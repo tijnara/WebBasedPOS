@@ -15,6 +15,17 @@ import LandingGlobalStyles from '../components/landing/LandingGlobalStyles';
 import ForgotPasswordModal from '../components/landing/ForgotPasswordModal';
 import LandingProductTour from '../components/landing/LandingProductTour';
 
+function isSystemOwner(userPayload) {
+    if (!userPayload || userPayload.isDemo) return false;
+    const isAdminFlag = Boolean(
+        userPayload.isadmin ||
+        userPayload.isAdmin ||
+        userPayload.is_admin ||
+        userPayload.isSuperAdmin
+    );
+    return Number(userPayload.store_id) === 1 && isAdminFlag;
+}
+
 function checkWebGLSupport() {
     if (typeof window === 'undefined') return false;
     try {
@@ -67,25 +78,30 @@ function StaticLandingFallback() {
     );
 }
 
-export default function SeasideNewLanding() {
+export default function GoodLedgerLanding() {
     const router = useRouter();
     const storeSlug = typeof router.query.store === 'string' ? router.query.store : undefined;
 
     const { data: store } = usePublicStore(storeSlug);
     const { data: settings } = useSettings(store?.id) || {};
 
-    const businessName = store?.name || settings?.business_name || 'Seaside';
-    const logoUrl = store?.logo_url || settings?.logo_url || '/seaside.png';
+    const resolvedStoreId = Number(store?.id || settings?.store_id) || 1;
+    const isMainPlatformStore = resolvedStoreId === 1;
+
+    const businessName = store?.name || settings?.business_name || 'GoodLedger';
+    const logoUrl = isMainPlatformStore
+        ? '/logo-square.png'
+        : store?.logo_url || settings?.logo_url || '/logo-square.png';
     const businessHours =
         store?.branding?.operatingHours ||
         settings?.business_hours ||
-        'Monday - Saturday: 8:00 AM - 5:00 PM for Delivery\nMonday, Wednesday, Friday and Saturday: 8:00 AM - 5:00 PM';
+        'Monday - Saturday: 8:00 AM - 5:00 PM';
     const physicalAddress =
-        store?.address || settings?.physical_address || 'Laois, Labrador, Pangasinan';
+        store?.address || settings?.physical_address || '';
     const facebookLink =
         store?.branding?.facebookUrl ||
         settings?.facebook_link ||
-        'https://www.facebook.com/61587059323111/';
+        '';
 
     const setAuth = useStore((state) => state.setAuth);
     const darkMode = useStore((state) => state.darkMode);
@@ -108,6 +124,7 @@ export default function SeasideNewLanding() {
         setCanRenderWebGL(checkWebGLSupport());
         router.prefetch?.('/about')?.catch(() => {});
         router.prefetch?.('/pos')?.catch(() => {});
+        router.prefetch?.('/owner/add-store')?.catch(() => {});
     }, [router]);
 
     const completeLoginAndNavigate = async (userPayload) => {
@@ -125,9 +142,10 @@ export default function SeasideNewLanding() {
         useStore.setState({ sessionLoaded: true });
         setAuth(userPayload);
 
-        const navigated = await router.replace('/pos');
+        const targetRoute = isSystemOwner(userPayload) ? '/owner/add-store' : '/pos';
+        const navigated = await router.replace(targetRoute);
         if (!navigated && typeof window !== 'undefined') {
-            window.location.assign('/pos');
+            window.location.assign(targetRoute);
         }
     };
 
@@ -147,7 +165,7 @@ export default function SeasideNewLanding() {
                 isadmin: true,
                 isAdmin: true,
                 isDemo: true,
-                store_id: store?.id || 1
+                store_id: resolvedStoreId
             });
         } catch {
             setIsDemoLoading(false);
@@ -172,7 +190,7 @@ export default function SeasideNewLanding() {
                     isadmin: true,
                     isAdmin: true,
                     isDemo: true,
-                    store_id: store?.id || 1
+                    store_id: resolvedStoreId
                 });
                 return;
             }
@@ -231,7 +249,7 @@ export default function SeasideNewLanding() {
                 isAdmin: false,
                 isApproved: false,
                 categoryId: 2,
-                storeId: store?.id || 1
+                storeId: resolvedStoreId
             });
 
             setActiveCard('login');
@@ -269,7 +287,7 @@ export default function SeasideNewLanding() {
         const prefillEmail = identifier.includes('@') ? identifier : '';
         setContactPrefill({
             email: prefillEmail,
-            message: `Hello Admin, I recently registered my staff account (${identifier || 'Staff'}) and would like to request access approval for ${businessName} POS.`,
+            message: `Hello Admin, I recently registered my staff account (${identifier || 'Staff'}) and would like to request access approval for ${businessName}.`,
             focus: prefillEmail ? 'message' : 'email',
             nonce: Date.now()
         });
@@ -351,12 +369,13 @@ export default function SeasideNewLanding() {
                             onForgotPassword={handleOpenForgotPassword}
                             onSignUp={handleSignUp}
                             regError={regError}
+                            businessName={businessName}
                             businessHours={businessHours}
                             physicalAddress={physicalAddress}
                             facebookLink={facebookLink}
                             contactPrefill={contactPrefill}
                             isDarkMode={darkMode}
-                            storeId={store?.id || 1}
+                            storeId={resolvedStoreId}
                         />
                     </div>
                 </div>

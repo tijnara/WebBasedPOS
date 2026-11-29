@@ -58,12 +58,14 @@ function RevealSection({ children, delay = 0 }) {
     );
 }
 
-export default function SeasideWaterLanding() {
+export default function AboutStorePage() {
     const router = useRouter();
     const storeSlug = typeof router.query.store === 'string' ? router.query.store : undefined;
 
-    const { data: store } = usePublicStore(storeSlug);
-    const { data: settings } = useSettings(store?.id);
+    const { data: store, isLoading: isStoreLoading } = usePublicStore(storeSlug);
+    const resolvedStoreId = storeSlug ? store?.id : store?.id || 1;
+    const { data: settings } = useSettings(resolvedStoreId);
+
     const darkMode = useStore((s) => s.darkMode);
     const toggleDarkMode = useStore((s) => s.toggleDarkMode);
     const [scrolled, setScrolled] = useState(false);
@@ -71,27 +73,33 @@ export default function SeasideWaterLanding() {
     // Merge store record + business_settings so every child component gets unified tenant branding
     const effectiveSettings = useMemo(() => {
         const branding = store?.branding || {};
+        const waitingForSlugStore = Boolean(storeSlug && isStoreLoading && !store);
+
         return {
             ...settings,
             store_id: store?.id ?? settings?.store_id ?? 1,
-            store_slug: store?.slug ?? settings?.store_slug ?? null,
-            business_name: store?.name || settings?.business_name || 'Seaside',
-            tagline: store?.tagline || settings?.tagline || 'Water Refilling Station',
-            logo_url: store?.logo_url || settings?.logo_url || '/seaside.png',
-            physical_address: store?.address || settings?.physical_address || 'Barangay Laois, Labrador, 2402 Pangasinan',
-            contact_number: store?.contact_number || settings?.contact_number || '+639602196388',
-            email: branding.email || settings?.email || 'seasidewrs@gmail.com',
-            business_hours: branding.operatingHours || settings?.business_hours || 'Mon - Sat: 8:00 AM - 5:00 PM',
+            store_slug: store?.slug ?? settings?.store_slug ?? storeSlug ?? null,
+            business_name: waitingForSlugStore
+                ? 'GoodLedger'
+                : store?.name || settings?.business_name || 'GoodLedger',
+            tagline: store?.tagline || settings?.tagline || 'Store & Operations Platform',
+            logo_url: waitingForSlugStore
+                ? '/logo-square.png'
+                : store?.logo_url || settings?.logo_url || '/logo-square.png',
+            physical_address: store?.address || settings?.physical_address || '',
+            contact_number: store?.contact_number || settings?.contact_number || '',
+            email: branding.email || settings?.email || '',
+            business_hours: branding.operatingHours || settings?.business_hours || '',
             location_embed: branding.mapEmbedUrl || settings?.location_embed || '',
             location_description: branding.locationDescription || settings?.location_description || '',
             delivery_areas: branding.deliveryAreas || settings?.delivery_areas || null,
             station_label: branding.stationLabel || settings?.station_label || '',
             messenger_link: branding.messengerUrl || settings?.messenger_link || '',
             facebook_link: branding.facebookUrl || settings?.facebook_link || '',
-            about_content: branding.aboutContent || settings?.about_content || '',
-            primary_color: store?.primary_color || settings?.primary_color || '#8DB600'
+            about_content: branding.aboutContent || settings?.about_content || settings?.hero_subtitle || '',
+            primary_color: store?.primary_color || settings?.primary_color || '#6abf45'
         };
-    }, [store, settings]);
+    }, [store, settings, storeSlug, isStoreLoading]);
 
     useEffect(() => {
         const onScroll = () => setScrolled(window.scrollY > 20);
@@ -115,7 +123,9 @@ export default function SeasideWaterLanding() {
 
         const handleHashChangeComplete = (url) => {
             const hash = `#${url.split('#')[1]}`;
-            handleScroll(hash);
+            if (hash && hash !== '#undefined') {
+                handleScroll(hash);
+            }
         };
 
         router.events.on('hashChangeComplete', handleHashChangeComplete);
@@ -125,15 +135,18 @@ export default function SeasideWaterLanding() {
     const businessName = effectiveSettings.business_name;
     const logoUrl = effectiveSettings.logo_url;
     const isExternalLogo = typeof logoUrl === 'string' && logoUrl.startsWith('http');
-    const contactPhone = effectiveSettings.contact_number;
+    const contactPhone = effectiveSettings.contact_number || '';
     const cleanSmsNumber = contactPhone.replace(/[^0-9+]/g, '');
     const smsBody = encodeURIComponent(
-        `Hi ${businessName}, I would like to inquire about water refills.`
+        `Hi ${businessName}, I would like to inquire about your services.`
     );
     const messengerLink =
         effectiveSettings.messenger_link ||
         effectiveSettings.facebook_link ||
-        'https://www.facebook.com/share/1CSQtnEWYf/';
+        '';
+    const homeHref = effectiveSettings.store_slug
+        ? `/?store=${encodeURIComponent(effectiveSettings.store_slug)}`
+        : '/';
 
     return (
         <div className="landing-about-root relative min-h-screen w-full font-sans bg-gradient-to-br from-[#f3fae6] via-[#ecfdf5] to-[#e0f2fe] dark:from-[#060b13] dark:via-[#08101c] dark:to-[#060b13] text-slate-800 dark:text-slate-100 antialiased selection:bg-[#8DB600] selection:text-white dark:[color-scheme:dark] transition-colors duration-300 overflow-x-hidden">
@@ -153,7 +166,7 @@ export default function SeasideWaterLanding() {
                 }`}
             >
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-                    <Link href="/" className="flex items-center gap-3 group seaside-brand-enter">
+                    <Link href={homeHref} className="flex items-center gap-3 group seaside-brand-enter">
                         <div className="relative w-10 h-10 overflow-hidden rounded-xl bg-white/90 dark:bg-white/10 backdrop-blur-md shadow-2xs border border-slate-200/80 dark:border-white/15 flex items-center justify-center p-1 seaside-tile-glow group-hover:scale-105 transition-transform shrink-0">
                             <span
                                 aria-hidden="true"
@@ -215,7 +228,7 @@ export default function SeasideWaterLanding() {
                         )}
 
                         <Link
-                            href="/"
+                            href={homeHref}
                             style={{
                                 background:
                                     'linear-gradient(135deg, #8DB600 0%, #65a30d 55%, #0d9488 100%)',
@@ -268,24 +281,30 @@ export default function SeasideWaterLanding() {
             <ScrollToTop />
 
             {/* Mobile Action Bar */}
-            <div className="fixed bottom-0 left-0 right-0 p-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-lg dark:shadow-black/60 flex gap-3 z-50 md:hidden transition-colors">
-                <Button
-                    className="flex-1 bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold h-11 rounded-xl shadow-xs flex items-center justify-center gap-2 text-xs active:scale-95 transition-all"
-                    onClick={() => {
-                        window.location.href = `sms:${cleanSmsNumber}?body=${smsBody}`;
-                    }}
-                >
-                    <AnimatedLandingIcon name="mail" size={18} strokeColor="#ffffff" />
-                    <span>Text Message</span>
-                </Button>
-                <Button
-                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold h-11 rounded-xl shadow-xs flex items-center justify-center gap-2 text-xs active:scale-95 transition-all"
-                    onClick={() => window.open(messengerLink, '_blank')}
-                >
-                    <AnimatedLandingIcon name="messenger" size={18} strokeColor="#ffffff" />
-                    <span>Messenger</span>
-                </Button>
-            </div>
+            {(cleanSmsNumber || messengerLink) && (
+                <div className="fixed bottom-0 left-0 right-0 p-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-lg dark:shadow-black/60 flex gap-3 z-50 md:hidden transition-colors">
+                    {cleanSmsNumber && (
+                        <Button
+                            className="flex-1 bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold h-11 rounded-xl shadow-xs flex items-center justify-center gap-2 text-xs active:scale-95 transition-all"
+                            onClick={() => {
+                                window.location.href = `sms:${cleanSmsNumber}?body=${smsBody}`;
+                            }}
+                        >
+                            <AnimatedLandingIcon name="mail" size={18} strokeColor="#ffffff" />
+                            <span>Text Message</span>
+                        </Button>
+                    )}
+                    {messengerLink && (
+                        <Button
+                            className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold h-11 rounded-xl shadow-xs flex items-center justify-center gap-2 text-xs active:scale-95 transition-all"
+                            onClick={() => window.open(messengerLink, '_blank', 'noopener,noreferrer')}
+                        >
+                            <AnimatedLandingIcon name="messenger" size={18} strokeColor="#ffffff" />
+                            <span>Messenger</span>
+                        </Button>
+                    )}
+                </div>
+            )}
 
             <LandingGlobalStyles />
 

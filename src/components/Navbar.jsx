@@ -1,5 +1,5 @@
 // src/components/Navbar.jsx
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useLayoutEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { subHours } from 'date-fns';
@@ -44,6 +44,94 @@ import ActiveShiftIndicator from './navbar/ActiveShiftIndicator';
 import NotificationBell from './navbar/NotificationBell';
 import StartShiftModal from './navbar/StartShiftModal';
 import EndShiftModal from './navbar/EndShiftModal';
+
+const STANDALONE_ROUTES = new Set([
+    '/owner/add-store',
+    '/register-store',
+]);
+
+const useIsomorphicLayoutEffect =
+    typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+function AutoFitBrandText({
+                              text,
+                              maxFontSize = 18,
+                              minFontSize = 12,
+                              step = 1,
+                              maxLines = 2,
+                              className = '',
+                              children,
+                          }) {
+    const containerRef = useRef(null);
+    const textRef = useRef(null);
+    const [fontSize, setFontSize] = useState(maxFontSize);
+
+    const fitText = useCallback(() => {
+        const container = containerRef.current;
+        const el = textRef.current;
+        if (!container || !el) return;
+
+        let currentSize = maxFontSize;
+        el.style.fontSize = `${currentSize}px`;
+
+        const availableWidth = container.clientWidth;
+        if (availableWidth <= 0) return;
+
+        if (maxLines <= 1) {
+            while (currentSize > minFontSize && el.scrollWidth > availableWidth + 1) {
+                currentSize = Math.max(minFontSize, currentSize - step);
+                el.style.fontSize = `${currentSize}px`;
+            }
+        } else {
+            const maxAllowedHeight = currentSize * 1.18 * maxLines + 2;
+            while (
+                currentSize > minFontSize &&
+                (el.scrollWidth > availableWidth + 1 || el.scrollHeight > maxAllowedHeight + 1)
+                ) {
+                currentSize = Math.max(minFontSize, currentSize - step);
+                el.style.fontSize = `${currentSize}px`;
+            }
+        }
+
+        setFontSize((prev) => (prev === currentSize ? prev : currentSize));
+    }, [maxFontSize, minFontSize, step, maxLines, text]);
+
+    useIsomorphicLayoutEffect(() => {
+        fitText();
+    }, [fitText]);
+
+    useEffect(() => {
+        const container = containerRef.current;
+        if (!container || typeof ResizeObserver === 'undefined') return;
+
+        const observer = new ResizeObserver(() => fitText());
+        observer.observe(container);
+
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(fitText).catch(() => {});
+        }
+
+        return () => observer.disconnect();
+    }, [fitText]);
+
+    const lineClass = maxLines === 2 ? 'line-clamp-2 break-words block' : 'truncate block';
+
+    return (
+        <div ref={containerRef} className="min-w-0 flex-1 overflow-hidden">
+            <span
+                ref={textRef}
+                title={typeof text === 'string' ? text : undefined}
+                style={{
+                    fontSize: `${fontSize}px`,
+                    lineHeight: maxLines > 1 ? 1.15 : 1.2,
+                }}
+                className={`${lineClass} ${className}`}
+            >
+                {children ?? text}
+            </span>
+        </div>
+    );
+}
 
 const HamburgerIcon = (props) => (
     <svg {...props} stroke="currentColor" fill="none" viewBox="0 0 24 24">
@@ -125,6 +213,15 @@ const DESKTOP_LOGO_STYLE = {
 
 export default function Navbar() {
     const router = useRouter();
+
+    if (STANDALONE_ROUTES.has(router.pathname)) {
+        return null;
+    }
+
+    return <NavbarContent router={router} />;
+}
+
+function NavbarContent({ router }) {
     const queryClient = useQueryClient();
 
     const user = useStore(s => s.user);
@@ -282,7 +379,6 @@ export default function Navbar() {
     const { data: publicStore } = usePublicStore();
     const { data: notes = [] } = useNotes();
 
-    // Dynamic Store Branding with GoodLedger SaaS Fallback
     const brandName = (
         businessSettings?.business_name ||
         publicStore?.name ||
@@ -916,11 +1012,17 @@ export default function Navbar() {
                 className="hidden md:flex flex-col w-64 fixed inset-y-0 left-0 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 z-40 shadow-xs"
             >
                 <div
-                    className="h-16 flex items-center px-6 border-b border-slate-200/80 dark:border-slate-800 shrink-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                    className="min-h-16 py-2 flex items-center px-4 border-b border-slate-200/80 dark:border-slate-800 shrink-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                     onClick={() => router.push('/')}
                 >
                     {renderBrandLogo('desktop')}
-                    <span className="font-black text-lg text-slate-900 dark:text-white ml-3 tracking-tight truncate">
+                    <AutoFitBrandText
+                        text={brandName}
+                        maxFontSize={18}
+                        minFontSize={12}
+                        maxLines={2}
+                        className="font-black text-slate-900 dark:text-white ml-2.5 tracking-tight"
+                    >
                         {isDefaultBrand ? (
                             <>
                                 Good<span className="text-green-600 dark:text-lime-400">Ledger</span>
@@ -928,7 +1030,7 @@ export default function Navbar() {
                         ) : (
                             <span className="text-green-800 dark:text-lime-400">{brandName}</span>
                         )}
-                    </span>
+                    </AutoFitBrandText>
                 </div>
                 <nav className="flex-1 overflow-y-auto py-4 menu-scrollbar flex flex-col gap-1">{renderLinks(true)}</nav>
             </aside>

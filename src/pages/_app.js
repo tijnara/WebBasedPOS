@@ -23,30 +23,33 @@ import { Analytics } from "@vercel/analytics/next";
 import CinematicTransition from '../components/transitions/CinematicTransition';
 
 const titleMap = {
-    '/': 'Seaside Purified Water Refilling Station | Labrador, Pangasinan',
-    '/about': 'About Us | Seaside WRS',
-    '/dashboard': 'Dashboard | Seaside WRS',
-    '/pos': 'POS | Seaside WRS',
-    '/inventory': 'Inventory | Seaside WRS',
-    '/report': 'Reports | Seaside WRS',
-    '/user-management': 'User Management | Seaside WRS',
-    '/product-management': 'Product Management | Seaside WRS',
-    '/customer-management': 'Customer Management | Seaside WRS',
-    '/gallery-management': 'Gallery Management | Seaside WRS',
-    '/article-management': 'Article Management | Seaside WRS',
-    '/settings': 'Settings | Seaside WRS',
-    '/history': 'History | Seaside WRS',
-    '/scanned-logs': 'Scanned Logs | Seaside WRS',
-    '/expenses': 'Expenses | Seaside WRS',
-    '/salary-monitoring': 'Salary Monitoring | Seaside WRS',
-    '/debt-management': 'Debt Management | Seaside WRS',
-    '/incentives': 'Incentives | Seaside WRS',
-    '/terms': 'Terms of Service | Seaside WRS',
-    '/privacy': 'Privacy Policy | Seaside WRS',
-    '/contact': 'Contact Us | Seaside WRS',
-    '/maintenance': 'Maintenance Tracking | Seaside WRS',
-    '/activity-logs': 'Activity Logs | Seaside WRS',
-    '/refill-game': 'Refill Simulator Data | Seaside WRS',
+    '/': 'GoodLedger | Store & Operations Platform',
+    '/about': 'About | GoodLedger',
+    '/owner/add-store': 'Owner Console | GoodLedger',
+    '/register-store': 'Register Store | GoodLedger',
+    '/admin/stores': 'Stores Management | GoodLedger',
+    '/dashboard': 'Dashboard | GoodLedger',
+    '/pos': 'POS | GoodLedger',
+    '/inventory': 'Inventory | GoodLedger',
+    '/report': 'Reports | GoodLedger',
+    '/user-management': 'User Management | GoodLedger',
+    '/product-management': 'Product Management | GoodLedger',
+    '/customer-management': 'Customer Management | GoodLedger',
+    '/gallery-management': 'Gallery Management | GoodLedger',
+    '/article-management': 'Article Management | GoodLedger',
+    '/settings': 'Settings | GoodLedger',
+    '/history': 'History | GoodLedger',
+    '/scanned-logs': 'Scanned Logs | GoodLedger',
+    '/expenses': 'Expenses | GoodLedger',
+    '/salary-monitoring': 'Salary Monitoring | GoodLedger',
+    '/debt-management': 'Debt Management | GoodLedger',
+    '/incentives': 'Incentives | GoodLedger',
+    '/terms': 'Terms of Service | GoodLedger',
+    '/privacy': 'Privacy Policy | GoodLedger',
+    '/contact': 'Contact Us | GoodLedger',
+    '/maintenance': 'Maintenance Tracking | GoodLedger',
+    '/activity-logs': 'Activity Logs | GoodLedger',
+    '/refill-game': 'Refill Simulator Data | GoodLedger',
 };
 
 const NON_TRANSACTION_QUERY_KEYS = new Set([
@@ -65,8 +68,11 @@ const LAST_ACTIVE_STORAGE_KEY = 'seaside_last_active_at';
 const IDLE_THRESHOLD_MS = 30 * 60 * 1000; // 30 minutes closed/idle threshold
 
 const isPublicRoute = (pathname) =>
-    ['/', '/about', '/terms', '/privacy', '/contact', '/404'].includes(pathname) ||
+    ['/', '/about', '/register-store', '/terms', '/privacy', '/contact', '/404'].includes(pathname) ||
     pathname.startsWith('/resources');
+
+const isStandaloneConsoleRoute = (pathname) =>
+    ['/owner/add-store', '/register-store'].includes(pathname);
 
 // --- WATER RIPPLE CSS LOADER ---
 const WaterRippleLoader = ({ text = "Loading..." }) => {
@@ -92,11 +98,11 @@ const WaterRippleLoader = ({ text = "Loading..." }) => {
                     style={{ animation: 'water-ripple 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) infinite 0.4s' }}
                 />
                 <img
-                    src="/seaside.png"
-                    alt="Seaside Logo"
+                    src="/logo-square.png"
+                    alt="GoodLedger Logo"
                     width={36}
                     height={36}
-                    className="w-9 h-9 object-contain z-10"
+                    className="w-9 h-9 object-contain z-10 rounded-lg"
                     style={{ animation: 'float-bounce 2s ease-in-out infinite' }}
                 />
             </div>
@@ -167,11 +173,11 @@ class AppErrorBoundary extends React.Component {
                     <div className="max-w-sm w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xl space-y-4">
                         <div className="w-14 h-14 rounded-2xl bg-lime-50 dark:bg-lime-950/60 border border-lime-200 dark:border-lime-800/60 flex items-center justify-center mx-auto">
                             <img
-                                src="/seaside.png"
-                                alt="Seaside WRS"
+                                src="/logo-square.png"
+                                alt="GoodLedger"
                                 width={36}
                                 height={36}
-                                className="w-9 h-9 object-contain"
+                                className="w-9 h-9 object-contain rounded-lg"
                             />
                         </div>
                         <div className="space-y-1.5">
@@ -351,7 +357,6 @@ export default function App({ Component, pageProps }) {
     const isOfflineRef = useRef(false);
     const reconnectTimerRef = useRef(null);
 
-    // Synchronously mark cinematic splash active on '/' before child effects mount
     if (typeof window !== 'undefined') {
         const cleanPath = (router.pathname || '').split('?')[0].split('#')[0].toLowerCase();
         if (!initialCheckDoneRef.current && (cleanPath === '/' || cleanPath === '/about') && !isOffline) {
@@ -731,30 +736,30 @@ export default function App({ Component, pageProps }) {
     }, [darkMode]);
 
     useEffect(() => {
-        const title = titleMap[router.pathname] || 'Seaside WRS';
+        const title = titleMap[router.pathname] || 'GoodLedger';
         document.title = title;
     }, [router.pathname]);
 
     const publicPage = isPublicRoute(router.pathname);
-    const hideNav = publicPage || !user;
+    const standaloneConsole = isStandaloneConsoleRoute(router.pathname);
+    const hideNav = publicPage || standaloneConsole || !user;
 
     return (
         <QueryClientProvider client={queryClient}>
             <RealtimeSyncManager />
             <HydrationBoundary state={pageProps.dehydratedState}>
                 <Head>
-                    <title>Seaside WRS</title>
-                    <meta property="og:title" content="Seaside WRS" />
-                    <meta property="og:description" content="Seaside Purified Water Refilling Station in Labrador, Pangasinan" />
-                    <meta property="og:image" content="https://seasidepos.vercel.app/seasideHD_.png" />
-                    <meta property="og:url" content="https://seasidepos.vercel.app/" />
+                    <title>GoodLedger | Store &amp; Operations Platform</title>
+                    <meta property="og:title" content="GoodLedger" />
+                    <meta property="og:description" content="Multi-tenant store management and operations platform" />
+                    <meta property="og:image" content="https://goodledger.vercel.app/logo-square.png" />
+                    <meta property="og:url" content="https://goodledger.vercel.app/" />
                     <meta property="og:type" content="website" />
-                    <meta property="fb:app_id" content="27475487768800861" />
-                    <link rel="icon" href="/seaside.png" />
+                    <link rel="icon" href="/logo-square.png" />
                     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
-                    <meta name="theme-color" content="#8DB600" />
+                    <meta name="theme-color" content="#6abf45" />
                     <link rel="manifest" href="/manifest.json" />
-                    <link rel="apple-touch-icon" href="/seasidelogo_.png" />
+                    <link rel="apple-touch-icon" href="/logo-square.png" />
                 </Head>
 
                 {isOffline && (
@@ -783,7 +788,7 @@ export default function App({ Component, pageProps }) {
                 <AppErrorBoundary>
                     <AuthGate>
                         <div className={`app responsive-page ${!hideNav ? 'md:pl-64' : ''}`}>
-                            {user?.isDemo && !publicPage && (
+                            {user?.isDemo && !publicPage && !standaloneConsole && (
                                 <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800/60 shadow-sm">
                                     <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-2 text-amber-800 dark:text-amber-200">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -794,7 +799,7 @@ export default function App({ Component, pageProps }) {
                             {!hideNav && <Navbar />}
                             {!hideNav && <TabBar />}
 
-                            {publicPage ? (
+                            {publicPage || standaloneConsole ? (
                                 <Component {...pageProps} />
                             ) : (
                                 <main className="main pb-32 md:pb-6">

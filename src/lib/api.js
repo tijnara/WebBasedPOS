@@ -77,7 +77,7 @@ export async function login(credentials, fallbackPassword) {
         }
 
         // 3. Sync readable password_plain & ensure store_id is resolved from public.users
-        let resolvedStoreId = user.store_id || null;
+        let resolvedStoreId = user.store_id ?? null;
         try {
             const { data: updatedUser } = await supabase
                 .from('users')
@@ -86,14 +86,34 @@ export async function login(credentials, fallbackPassword) {
                 .select('store_id')
                 .maybeSingle();
 
-            if (updatedUser?.store_id) {
+            if (updatedUser?.store_id !== undefined && updatedUser?.store_id !== null) {
                 resolvedStoreId = updatedUser.store_id;
             }
         } catch {
             // Non-blocking if password_plain column hasn't been added yet
         }
 
-        // 4. Determine user role with fallback for isadmin
+        const numericStoreId = Number(resolvedStoreId) || 1;
+
+        // 4. Block sign-in if the tenant store is explicitly marked inactive
+        try {
+            const { data: storeRow } = await supabase
+                .from('stores')
+                .select('is_active')
+                .eq('id', numericStoreId)
+                .maybeSingle();
+
+            if (storeRow && storeRow.is_active === false) {
+                return {
+                    status: 'ERROR',
+                    message: 'This store workspace is currently inactive. Please contact support.'
+                };
+            }
+        } catch {
+            // Non-blocking if stores table isn't queried or accessible
+        }
+
+        // 5. Determine user role with fallback for isadmin
         let role = user.role || 'Staff';
         if (
             role !== 'Admin' &&
@@ -110,7 +130,7 @@ export async function login(credentials, fallbackPassword) {
 
         const finalUser = {
             ...user,
-            store_id: resolvedStoreId || 1,
+            store_id: numericStoreId,
             status: 'SUCCESS',
             role,
             isAdmin: role === 'Admin',
@@ -153,13 +173,15 @@ export async function register({
     }
 
     const targetStoreId = Number(storeId) || 1;
+    const cleanEmail = email ? email.trim().toLowerCase() : null;
+    const cleanPhone = phone ? phone.trim() : null;
 
     try {
         const { data, error } = await supabase.rpc('create_new_user', {
             p_name: name.trim(),
             p_password: password,
-            p_email: email ? email.trim() : null,
-            p_phone: phone ? phone.trim() : null,
+            p_email: cleanEmail,
+            p_phone: cleanPhone,
             p_category_id: categoryId,
             p_color: color,
             p_isadmin: isAdmin,
@@ -190,13 +212,13 @@ export async function register({
             user: {
                 id: createdId,
                 name: name.trim(),
-                email: email ? email.trim() : null,
+                email: cleanEmail,
                 role: isAdmin ? 'Admin' : 'Staff',
                 store_id: targetStoreId
             },
             action: 'CREATE',
             entity_type: 'USER',
-            description: `New staff registration submitted: ${name.trim()} (${email || phone || 'No contact'}) — awaiting approval`
+            description: `New staff registration submitted: ${name.trim()} (${cleanEmail || cleanPhone || 'No contact'}) — awaiting approval`
         });
 
         return data;

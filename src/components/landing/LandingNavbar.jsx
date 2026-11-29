@@ -1,5 +1,5 @@
 // src/components/landing/LandingNavbar.jsx
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
 
@@ -11,10 +11,21 @@ export default function LandingNavbar({
                                           store,
                                           settings
                                       }) {
-    const businessName = store?.name || settings?.business_name || 'Seaside';
-    const logoUrl = store?.logo_url || settings?.logo_url || '/seaside.png';
+    const resolvedStoreId = Number(store?.id || settings?.store_id) || 1;
+    const isMainPlatformStore = resolvedStoreId === 1;
+
+    const businessName = store?.name || settings?.business_name || 'GoodLedger';
+    const logoUrl = isMainPlatformStore
+        ? '/logo-square.png'
+        : store?.logo_url || settings?.logo_url || '/logo-square.png';
     const storeSlug = store?.slug || settings?.store_slug;
     const aboutHref = storeSlug ? `/about?store=${encodeURIComponent(storeSlug)}` : '/about';
+
+    const [imgError, setImgError] = useState(false);
+
+    useEffect(() => {
+        setImgError(false);
+    }, [logoUrl]);
 
     return (
         <header className="relative z-30 w-full max-w-7xl mx-auto px-3 pt-2 pb-1 sm:px-6 sm:py-3.5 lg:px-12">
@@ -35,11 +46,18 @@ export default function LandingNavbar({
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-0 seaside-brand-sheen"
                         />
-                        <img
-                            src={logoUrl}
-                            alt={`${businessName} Logo`}
-                            className="relative z-10 w-full h-full object-contain seaside-palm-breeze"
-                        />
+                        {imgError ? (
+                            <span className="relative z-10 text-sm sm:text-base font-black text-green-800 dark:text-lime-400">
+                                {(businessName?.[0] || 'G').toUpperCase()}
+                            </span>
+                        ) : (
+                            <img
+                                src={logoUrl}
+                                alt={`${businessName} Logo`}
+                                onError={() => setImgError(true)}
+                                className="relative z-10 w-full h-full object-contain rounded-lg seaside-palm-breeze"
+                            />
+                        )}
                     </div>
 
                     <div className="relative overflow-hidden seaside-wordmark-enter">

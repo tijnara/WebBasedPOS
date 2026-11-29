@@ -15,6 +15,7 @@ import { DEBOUNCE_DELAY_MS, DEFAULT_ITEMS_PER_PAGE, CUSTOMER_SEARCH_LIMIT } from
 import {
     Search,
     ScanLine,
+    Barcode,
     Keyboard,
     X
 } from 'lucide-react';
@@ -582,7 +583,6 @@ export default function POSPage() {
 
     return (
         <div className="pos-page flex flex-col md:flex-row gap-2.5 h-full max-h-full w-full overflow-hidden p-1.5 md:p-2.5 bg-slate-100 dark:bg-[#0b111e] box-border">
-            {/* Hide distracting horizontal scrollbar tracks while keeping smooth touch swipe */}
             <style jsx global>{`
                 .pos-page .category-scroll-container,
                 .pos-page .no-scrollbar {
@@ -600,7 +600,7 @@ export default function POSPage() {
             {/* --- LEFT PANEL: CATALOG & ACTIONS --- */}
             <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#111827] rounded-2xl shadow-2xs border border-slate-200 dark:border-slate-800 overflow-hidden relative z-10 h-full max-h-full min-h-0">
 
-                {/* Clean Header Row: Search + Camera + Scan List */}
+                {/* Clean Header Row: Search + Camera + Scan List + Scan Barcode */}
                 <div
                     id="tour-pos-search-bar"
                     className="p-2.5 sm:p-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 bg-white dark:bg-[#111827] shrink-0"
@@ -648,16 +648,29 @@ export default function POSPage() {
                         </button>
                     </div>
 
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleOpenScanList}
-                        className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50 font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-                        title="Scan Sales List"
-                    >
-                        <ScanLine className="w-3.5 h-3.5 shrink-0" />
-                        <span>Scan List</span>
-                    </Button>
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleOpenScanList}
+                            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50 font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            title="Scan Sales List"
+                        >
+                            <ScanLine className="w-3.5 h-3.5 shrink-0" />
+                            <span>Scan List</span>
+                        </Button>
+
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleCameraButtonClick}
+                            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-slate-50 dark:bg-[#1a2333] border-slate-200/90 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            title="Scan Barcode"
+                        >
+                            <Barcode className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span>Scan Barcode</span>
+                        </Button>
+                    </div>
                 </div>
 
                 {/* Single Clean Category Filter Bar + Desktop-Only Hotkeys */}
@@ -689,7 +702,7 @@ export default function POSPage() {
                     {/* Desktop-Only Quick Add Hotkeys Bar */}
                     <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 border-t border-slate-100 dark:border-slate-800/70">
                         <div className="flex items-center gap-1 pr-1.5 text-slate-400 shrink-0">
-                            <img src="/seasidelogo_.png" alt="Seaside" className="w-3.5 h-3.5 object-contain" />
+                            <img src="/logo-square.png" alt="GoodLedger" className="w-3.5 h-3.5 object-contain rounded-xs" />
                             <span className="text-[10px] font-bold uppercase tracking-wider">QUICK</span>
                         </div>
 

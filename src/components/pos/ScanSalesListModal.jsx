@@ -127,6 +127,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
+    const [brandLogoError, setBrandLogoError] = useState(false);
 
     const [deliveryDate, setDeliveryDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
 
@@ -445,7 +446,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                             discount_amount: 0
                         }]);
 
-                    if (itemErr) throw itemErr;
+                    if (itemErr) throw saleErr;
                     stockDeductions[finalProductId] = (stockDeductions[finalProductId] || 0) + qty;
                 }
 
@@ -532,6 +533,24 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
         }
     };
 
+    const renderBrandBadge = (sizeClass = 'w-10 h-10') => {
+        if (brandLogoError) {
+            return (
+                <div className={`${sizeClass} rounded-xl bg-emerald-700 text-white font-black flex items-center justify-center text-sm shrink-0`}>
+                    G
+                </div>
+            );
+        }
+        return (
+            <img
+                src="/logo-square.png"
+                alt="GoodLedger Logo"
+                onError={() => setBrandLogoError(true)}
+                className="w-full h-full object-contain rounded-lg"
+            />
+        );
+    };
+
     return (
         <div className="fixed inset-0 bg-black/60 z-[120] flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800 transition-colors">
@@ -540,7 +559,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 <div className="bg-emerald-600 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-sm overflow-hidden shrink-0">
-                            <img src="/seaside.png" alt="Seaside Logo" className="w-full h-full object-contain" />
+                            {renderBrandBadge('w-10 h-10')}
                         </div>
                         <div>
                             <h2 className="text-base font-bold leading-tight tracking-tight">Scan Sales Sheet / Log</h2>
@@ -655,7 +674,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                     />
 
                                     <div className="w-16 h-16 bg-white dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-sm border border-slate-100 dark:border-slate-700 p-2 overflow-hidden">
-                                        <img src="/seaside.png" alt="Seaside Logo" className="w-full h-full object-contain" />
+                                        {renderBrandBadge('w-12 h-12')}
                                     </div>
                                     <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm mb-1">Scan or Upload Delivery Log</h3>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 max-w-sm mx-auto">

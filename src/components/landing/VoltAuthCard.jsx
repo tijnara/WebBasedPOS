@@ -1,4 +1,3 @@
-// src/components/landing/VoltAuthCard.jsx
 import React, { useState, useEffect } from 'react';
 import {
     Lock,
@@ -33,15 +32,18 @@ export default function VoltAuthCard({
                                          onForgotPassword,
                                          onSignUp,
                                          regError = null,
+                                         businessName = 'GoodLedger',
                                          businessHours = '',
                                          physicalAddress = '',
                                          facebookLink = '',
                                          contactPrefill = null,
-                                         isDarkMode: isDarkModeProp
+                                         isDarkMode: isDarkModeProp,
+                                         storeId = 1
                                      }) {
-    // Directly subscribe to Zustand's darkMode state!
+    // Directly subscribe to Zustand's darkMode state
     const storeDarkMode = useStore((s) => s.darkMode);
     const isDark = typeof isDarkModeProp === 'boolean' ? isDarkModeProp : Boolean(storeDarkMode);
+    const targetStoreId = Number(storeId) || 1;
 
     // Login form state
     const [loginEmail, setLoginEmail] = useState('');
@@ -67,7 +69,11 @@ export default function VoltAuthCard({
     // Volt interactive mascot state
     const [eyesClosed, setEyesClosed] = useState(false);
     const [celebrateEyes, setCelebrateEyes] = useState(false);
-    const [voltMessage, setVoltMessage] = useState('Look at our pure Seaside water! 💧');
+    const [voltMessage, setVoltMessage] = useState(`Welcome to ${businessName}! 💧`);
+
+    useEffect(() => {
+        setVoltMessage(`Welcome to ${businessName}! 💧`);
+    }, [businessName]);
 
     useEffect(() => {
         if (contactPrefill) {
@@ -95,13 +101,13 @@ export default function VoltAuthCard({
         if (type === 'password') {
             setVoltMessage('Eyes closed tight! Your password is safe with me! 🤫');
         } else {
-            setVoltMessage('Showing off pure Seaside water while you type... 💧✨');
+            setVoltMessage(`Ready for ${businessName} while you type... 💧✨`);
         }
     };
 
     const handleInputBlur = () => {
         setEyesClosed(false);
-        setVoltMessage('Look at our pure Seaside water! 💧');
+        setVoltMessage(`Welcome to ${businessName}! 💧`);
     };
 
     const handleTogglePassword = () => {
@@ -110,7 +116,7 @@ export default function VoltAuthCard({
             setVoltMessage(
                 next
                     ? 'Password visible! Still not peeking! 🙈💧'
-                    : 'Seaside vault locked tight! 💧'
+                    : 'Vault locked tight! 💧'
             );
             return next;
         });
@@ -122,7 +128,7 @@ export default function VoltAuthCard({
 
         setEyesClosed(false);
         setCelebrateEyes(true);
-        setVoltMessage('Verifying credentials! Seaside Pure on deck! 💧');
+        setVoltMessage(`Verifying credentials for ${businessName}! 💧`);
 
         await onLogin?.({
             email: loginEmail,
@@ -218,6 +224,7 @@ export default function VoltAuthCard({
 
             const { error } = await supabase.from('contact_messages').insert([
                 {
+                    store_id: targetStoreId,
                     email: contactEmail.trim().toLowerCase(),
                     message: contactMessage.trim(),
                     created_at: isoManila
@@ -228,10 +235,10 @@ export default function VoltAuthCard({
 
             setContactStatus({
                 type: 'success',
-                text: 'Message sent! Our Seaside team will get back to you shortly.'
+                text: `Message sent! ${businessName} will get back to you shortly.`
             });
             setContactMessage('');
-            setVoltMessage('Message delivered to Seaside HQ! 💧📨');
+            setVoltMessage('Message delivered! 💧📨');
         } catch (err) {
             setContactStatus({
                 type: 'error',
@@ -242,7 +249,6 @@ export default function VoltAuthCard({
         }
     };
 
-    // Adaptive styles strictly for the Login / Sign-Up / Contact Form Card
     const formCardSurfaceStyle = isDark
         ? {
             background:
@@ -417,7 +423,6 @@ export default function VoltAuthCard({
                     transform-origin: center;
                 }
 
-                /* Metallic Glossy Apple Green Chassis Finishes (Unchanged Across Day/Night) */
                 .apple-metal-head {
                     background: linear-gradient(
                             155deg,
@@ -452,7 +457,6 @@ export default function VoltAuthCard({
                             0 3px 8px rgba(0, 0, 0, 0.4);
                 }
 
-                /* Subtle Periodic Diagonal Specular Shimmer Across Metallic Armor */
                 @keyframes armorShimmerSweep {
                     0%, 66% {
                         transform: translateX(-175%) skewX(-24deg);
@@ -589,7 +593,6 @@ export default function VoltAuthCard({
                     animation: gulpExpansion 2.6s ease-out infinite;
                 }
 
-                /* Synced Showcase Float — Always Stays Above Top Edge of Card */
                 @keyframes bottleFloatBob {
                     0%, 100% {
                         transform: translateY(0px) rotate(-2deg);
@@ -706,7 +709,7 @@ export default function VoltAuthCard({
             `}</style>
 
             <div className="w-full max-w-[385px] sm:max-w-[400px] flex flex-col items-center relative my-0 pb-14 z-10 mx-auto">
-                {/* Speech Bubble (Kept 100% Identical Across Day & Night Mode) */}
+                {/* Speech Bubble */}
                 <section
                     aria-label="Robot dialogue"
                     className="bubble-float flex flex-col items-center mb-2.5 z-30"
@@ -723,23 +726,18 @@ export default function VoltAuthCard({
                     </div>
                 </section>
 
-                {/* Volt Robot Mascot (Kept 100% Identical Across Day & Night Mode) */}
+                {/* Volt Robot Mascot */}
                 <div className="robot-sipping-bob relative flex items-center justify-center z-10 -mb-[20px]">
                     <div className="relative w-[100px] h-[78px] flex items-center justify-center">
-                        {/* Robot Left Ear Bolt */}
                         <div className="apple-metal-bolt apple-shimmer-surface absolute -left-2 top-[28px] w-2.5 h-3.5 rounded-l-md z-0" />
-                        {/* Robot Right Ear Bolt */}
                         <div className="apple-metal-bolt apple-shimmer-surface shimmer-delay-right absolute -right-2 top-[28px] w-2.5 h-3.5 rounded-r-md z-0" />
 
-                        {/* Head Outer Metallic Glossy Apple Green Frame */}
                         <div className="apple-metal-head apple-shimmer-surface shimmer-delay-head w-full h-full rounded-[20px] p-[5px] flex items-center justify-center relative z-10">
                             <div className="absolute top-[2px] inset-x-3 h-[5px] rounded-full bg-gradient-to-b from-white/75 to-transparent pointer-events-none z-20" />
 
-                            {/* Robot Screen / Visor */}
                             <div className="w-full h-full bg-[#070b14] rounded-[15px] p-1.5 flex flex-col items-center justify-center relative z-20 overflow-hidden transition-colors duration-300 border border-[#1a2e05]/80 shadow-inner">
                                 <div className="absolute -top-3 -left-3 w-12 h-8 bg-white/5 rotate-[-18deg] rounded-full pointer-events-none" />
 
-                                {/* Eyes Wrapper */}
                                 <div
                                     className={`flex items-center justify-between w-[50px] mb-1 px-1 relative transition-all duration-300 ${
                                         eyesClosed ? 'eyes-closed' : ''
@@ -757,7 +755,6 @@ export default function VoltAuthCard({
                                     />
                                 </div>
 
-                                {/* Robot Smiling Mouth */}
                                 <div className="relative flex items-center justify-center w-6 h-2.5">
                                     <svg
                                         className="w-6 h-2.5 overflow-visible drop-shadow-[0_0_6px_rgba(163,230,53,0.9)]"
@@ -784,7 +781,6 @@ export default function VoltAuthCard({
                                     <div className="gulp-swallow absolute -bottom-1 right-1 w-3 h-2 rounded-full bg-lime-400/30 blur-[1px] pointer-events-none" />
                                 </div>
 
-                                {/* Blushing Cheeks */}
                                 <div className="gulp-swallow absolute bottom-1.5 left-2.5 w-2 h-1.5 bg-lime-400/80 rounded-full blur-[0.6px]" />
                                 <div className="gulp-swallow absolute bottom-1.5 right-2.5 w-2 h-1.5 bg-lime-400/80 rounded-full blur-[0.6px]" />
                             </div>
@@ -792,12 +788,11 @@ export default function VoltAuthCard({
                     </div>
                 </div>
 
-                {/* Form Card Container with Unchanged Robot Parts & Zustand-Synced Day/Night Login Form */}
+                {/* Form Card Container */}
                 <div className="relative w-full z-20">
-                    {/* FULL SEASIDE BOTTLE (Unchanged Across Day & Night Mode, No Arm Connector) */}
                     <div
                         className="bottle-showcase-hold absolute -top-[68px] left-[calc(50%+68px)] z-30 flex flex-col items-center select-none pointer-events-none"
-                        data-purpose="seaside-bottle-showcase"
+                        data-purpose="brand-bottle-showcase"
                         aria-hidden="true"
                     >
                         <div className="relative flex flex-col items-center z-20">
@@ -814,16 +809,15 @@ export default function VoltAuthCard({
                             <div className="rising-bubble-3 absolute bottom-2.5 left-3 w-1 h-1 rounded-full bg-white/75" />
 
                             <div className="relative z-10 w-full bg-[#0369a1]/95 py-1 px-0.5 border-y border-sky-300/70 flex flex-col items-center shadow-inner">
-                                <span className="text-[7px] font-black tracking-tight leading-none text-[#a3e635] drop-shadow-[0_0_4px_rgba(163,230,53,0.85)]">
-                                    SEASIDE
+                                <span className="text-[6.5px] font-black tracking-tight leading-none text-[#a3e635] drop-shadow-[0_0_4px_rgba(163,230,53,0.85)] truncate max-w-full">
+                                    {businessName}
                                 </span>
                                 <span className="text-[4px] font-extrabold tracking-wider uppercase leading-none mt-0.5 text-[#bef264]">
-                                    PURIFIED WATER
+                                    PURE &amp; FRESH
                                 </span>
                             </div>
                         </div>
 
-                        {/* Volt's Right Metallic Apple Green Paw Holding Base of Bottle */}
                         <div className="absolute bottom-2.5 -left-2.5 z-20 flex items-center pointer-events-none">
                             <div className="apple-metal-paw apple-shimmer-surface shimmer-delay-right w-3.5 h-5 rounded-l-lg flex flex-col justify-evenly py-0.5 px-0.5">
                                 <div className="w-2 h-[2px] bg-[#0f172a]/75 rounded relative z-20" />
@@ -832,7 +826,7 @@ export default function VoltAuthCard({
                         </div>
                     </div>
 
-                    {/* Volt Left Peace-Sign Hand Behind Top-Left Edge of Card (Unchanged) */}
+                    {/* Volt Left Peace-Sign Hand */}
                     <div
                         className="peace-hand-wave absolute -top-[44px] left-6 sm:left-9 z-10 pointer-events-none select-none"
                         data-purpose="robot-peace-hand"
@@ -961,7 +955,7 @@ export default function VoltAuthCard({
                         </svg>
                     </div>
 
-                    {/* Left Hydro-Thruster Boot Behind Bottom-Left of Login Card (Unchanged) */}
+                    {/* Left Hydro-Thruster Boot */}
                     <div className="robot-foot-left absolute -bottom-11 left-8 sm:left-10 z-10 pointer-events-none flex flex-col items-center">
                         <svg
                             width="82"
@@ -1051,7 +1045,7 @@ export default function VoltAuthCard({
                         </svg>
                     </div>
 
-                    {/* Right Hydro-Thruster Boot Behind Bottom-Right of Login Card (Unchanged) */}
+                    {/* Right Hydro-Thruster Boot */}
                     <div className="robot-foot-right absolute -bottom-11 right-8 sm:right-10 z-10 pointer-events-none flex flex-col items-center">
                         <svg
                             width="82"
@@ -1141,7 +1135,7 @@ export default function VoltAuthCard({
                         </svg>
                     </div>
 
-                    {/* ==================== ZUSTAND-SYNCED LOGIN / SIGNUP / CONTACT FORM CARD ==================== */}
+                    {/* ==================== LOGIN / SIGNUP / CONTACT FORM CARD ==================== */}
                     <section
                         id="tour-auth-card"
                         style={formCardSurfaceStyle}
@@ -1149,7 +1143,6 @@ export default function VoltAuthCard({
                             isDark ? 'text-slate-100' : 'text-slate-800'
                         }`}
                     >
-                        {/* Top Segmented Pill Toggle (Sign In / Staff Sign Up) */}
                         {activeCard !== 'contact' ? (
                             <div
                                 id="tour-auth-tabs"
@@ -1199,7 +1192,7 @@ export default function VoltAuthCard({
                                         isDark ? 'text-lime-400' : 'text-emerald-700'
                                     }`}
                                 >
-                                    Contact Seaside Station
+                                    Contact {businessName}
                                 </span>
                                 <button
                                     type="button"
@@ -1215,7 +1208,6 @@ export default function VoltAuthCard({
                             </div>
                         )}
 
-                        {/* ==================== SIGN IN VIEW ==================== */}
                         {activeCard === 'login' && (
                             <>
                                 <div className="text-center mb-3">
@@ -1231,11 +1223,10 @@ export default function VoltAuthCard({
                                             isDark ? 'text-slate-400' : 'text-slate-500'
                                         }`}
                                     >
-                                        Log in to your Seaside dashboard.
+                                        Log in to your {businessName} dashboard.
                                     </p>
                                 </div>
 
-                                {/* Pending Admin Approval Notice */}
                                 {pendingApprovalInfo && (
                                     <div
                                         className={`mb-3 p-2.5 rounded-2xl border text-xs space-y-1 ${
@@ -1285,7 +1276,6 @@ export default function VoltAuthCard({
                                     </div>
                                 )}
 
-                                {/* Auth Error Banner */}
                                 {authError && (
                                     <div
                                         role="alert"
@@ -1326,7 +1316,7 @@ export default function VoltAuthCard({
                                                 onChange={(e) => setLoginEmail(e.target.value)}
                                                 onFocus={() => handleInputFocus('email')}
                                                 onBlur={handleInputBlur}
-                                                placeholder="name@seaside.com"
+                                                placeholder="name@company.com"
                                                 className={`w-full pl-10 pr-4 py-2 border rounded-2xl text-[13px] focus:outline-none focus:ring-1 transition-all duration-200 ${inputClass}`}
                                             />
                                         </div>
@@ -1412,7 +1402,7 @@ export default function VoltAuthCard({
                                                 isDark ? 'text-slate-400' : 'text-slate-600'
                                             }`}
                                         >
-                                            New Seaside staff?{' '}
+                                            New {businessName} staff?{' '}
                                             <button
                                                 type="button"
                                                 onClick={() => onSwitchCard?.('signup')}
@@ -1468,7 +1458,6 @@ export default function VoltAuthCard({
                             </>
                         )}
 
-                        {/* ==================== STAFF SIGN UP VIEW ==================== */}
                         {activeCard === 'signup' && (
                             <>
                                 <div className="text-center mb-3">
@@ -1484,7 +1473,7 @@ export default function VoltAuthCard({
                                             isDark ? 'text-slate-400' : 'text-slate-500'
                                         }`}
                                     >
-                                        Create a Seaside staff account for Admin approval.
+                                        Create a {businessName} staff account for Admin approval.
                                     </p>
                                 </div>
 
@@ -1542,7 +1531,7 @@ export default function VoltAuthCard({
                                                 onChange={(e) => setRegEmail(e.target.value)}
                                                 onFocus={() => handleInputFocus('email')}
                                                 onBlur={handleInputBlur}
-                                                placeholder="staff@seaside.com"
+                                                placeholder="staff@company.com"
                                                 className={`w-full pl-10 pr-4 py-1.5 border rounded-2xl text-[12.5px] focus:outline-none focus:ring-1 ${inputClass}`}
                                             />
                                         </div>
@@ -1664,7 +1653,6 @@ export default function VoltAuthCard({
                             </>
                         )}
 
-                        {/* ==================== CONTACT VIEW ==================== */}
                         {activeCard === 'contact' && (
                             <div className="space-y-2.5">
                                 <div>
@@ -1680,42 +1668,48 @@ export default function VoltAuthCard({
                                             isDark ? 'text-slate-400' : 'text-slate-500'
                                         }`}
                                     >
-                                        Send a message directly to Seaside administration.
+                                        Send a message directly to {businessName}.
                                     </p>
                                 </div>
 
-                                <div
-                                    className={`p-2.5 rounded-2xl border space-y-1 text-xs ${
-                                        isDark
-                                            ? 'bg-[#080e1b] border-[#1e293b] text-slate-300'
-                                            : 'bg-white border-emerald-900/10 text-slate-700 shadow-xs'
-                                    }`}
-                                >
-                                    <div className="flex items-start gap-2">
-                                        <MapPin className={`w-4 h-4 shrink-0 mt-0.5 ${iconAccentClass}`} />
-                                        <span>{physicalAddress}</span>
+                                {(physicalAddress || businessHours || facebookLink) && (
+                                    <div
+                                        className={`p-2.5 rounded-2xl border space-y-1 text-xs ${
+                                            isDark
+                                                ? 'bg-[#080e1b] border-[#1e293b] text-slate-300'
+                                                : 'bg-white border-emerald-900/10 text-slate-700 shadow-xs'
+                                        }`}
+                                    >
+                                        {physicalAddress && (
+                                            <div className="flex items-start gap-2">
+                                                <MapPin className={`w-4 h-4 shrink-0 mt-0.5 ${iconAccentClass}`} />
+                                                <span>{physicalAddress}</span>
+                                            </div>
+                                        )}
+                                        {businessHours && (
+                                            <div className="flex items-start gap-2">
+                                                <Clock
+                                                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                                        isDark ? 'text-sky-400' : 'text-sky-600'
+                                                    }`}
+                                                />
+                                                <span className="whitespace-pre-line">{businessHours}</span>
+                                            </div>
+                                        )}
+                                        {facebookLink && (
+                                            <a
+                                                href={facebookLink}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className={`inline-block font-bold hover:underline ${
+                                                    isDark ? 'text-lime-400' : 'text-emerald-700'
+                                                }`}
+                                            >
+                                                Visit Official Facebook Page →
+                                            </a>
+                                        )}
                                     </div>
-                                    <div className="flex items-start gap-2">
-                                        <Clock
-                                            className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                                isDark ? 'text-sky-400' : 'text-sky-600'
-                                            }`}
-                                        />
-                                        <span className="whitespace-pre-line">{businessHours}</span>
-                                    </div>
-                                    {facebookLink && (
-                                        <a
-                                            href={facebookLink}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className={`inline-block font-bold hover:underline ${
-                                                isDark ? 'text-lime-400' : 'text-emerald-700'
-                                            }`}
-                                        >
-                                            Visit Official Facebook Page →
-                                        </a>
-                                    )}
-                                </div>
+                                )}
 
                                 {contactStatus && (
                                     <div

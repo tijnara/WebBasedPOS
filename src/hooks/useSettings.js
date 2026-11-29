@@ -4,9 +4,21 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 
+async function getNextBusinessSettingsId() {
+    const { data, error } = await supabase
+        .from('business_settings')
+        .select('id')
+        .order('id', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    if (error) return null;
+    return Number(data?.id || 0) + 1;
+}
+
 export function useSettings(storeIdOverride) {
     const currentUser = useStore((s) => s.user);
-    const targetStoreId = storeIdOverride || currentUser?.store_id || 1;
+    const targetStoreId = Number(storeIdOverride || currentUser?.store_id) || 1;
 
     return useQuery({
         queryKey: ['business-settings', targetStoreId],
@@ -15,6 +27,8 @@ export function useSettings(storeIdOverride) {
                 .from('business_settings')
                 .select('*')
                 .eq('store_id', targetStoreId)
+                .order('id', { ascending: true })
+                .limit(1)
                 .maybeSingle();
 
             if (error && error.code !== 'PGRST116') throw error;
@@ -30,14 +44,19 @@ export function useUpdateSettings() {
 
     return useMutation({
         mutationFn: async (payload) => {
-            const targetStoreId = payload?.store_id || currentUser?.store_id || 1;
-            const record = { ...payload, store_id: targetStoreId };
+            const targetStoreId = Number(payload?.store_id || currentUser?.store_id) || 1;
+            const record = {
+                ...payload,
+                store_id: targetStoreId,
+                updated_at: new Date().toISOString()
+            };
 
-            // Check if a settings row already exists for this store
             const { data: existing, error: fetchError } = await supabase
                 .from('business_settings')
                 .select('id')
                 .eq('store_id', targetStoreId)
+                .order('id', { ascending: true })
+                .limit(1)
                 .maybeSingle();
 
             if (fetchError && fetchError.code !== 'PGRST116') throw fetchError;
@@ -51,9 +70,11 @@ export function useUpdateSettings() {
                     .select()
                     .single();
             } else {
+                const nextId = await getNextBusinessSettingsId();
+                const insertRecord = nextId ? { ...record, id: nextId } : record;
                 result = await supabase
                     .from('business_settings')
-                    .insert(record)
+                    .insert(insertRecord)
                     .select()
                     .single();
             }
@@ -67,16 +88,18 @@ export function useUpdateSettings() {
                 throw result.error;
             }
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: targetStoreId },
                 action: 'UPDATE',
                 entity_type: 'SETTINGS',
-                description: `Updated store & page settings`
+                description: `Updated store & page settings for store #${targetStoreId}`
             });
 
             return result.data;
         },
-        onSuccess: () => {
+        onSuccess: (updatedRow) => {
+            const storeId = Number(updatedRow?.store_id || currentUser?.store_id) || 1;
+            queryClient.invalidateQueries({ queryKey: ['business-settings', storeId] });
             queryClient.invalidateQueries({ queryKey: ['business-settings'] });
             queryClient.invalidateQueries({ queryKey: ['public-store'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
