@@ -4,7 +4,21 @@ import { useRouter } from 'next/router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { subHours } from 'date-fns';
 import currency from 'currency.js';
-import { Sun, Moon, LogOut, ChevronDown, Landmark, Receipt, TestTube, History, X, User, Images, Gamepad2 } from 'lucide-react';
+import {
+    Sun,
+    Moon,
+    LogOut,
+    ChevronDown,
+    Landmark,
+    Receipt,
+    TestTube,
+    History,
+    X,
+    User,
+    Images,
+    Gamepad2,
+    Building2
+} from 'lucide-react';
 
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
@@ -76,6 +90,7 @@ const navCategoriesSource = [
     {
         category: 'Administration & Content',
         links: [
+            { name: 'Stores', path: '/admin/stores', icon: <Building2 className="h-5 w-5 menu-icon" />, adminOnly: true, superAdminOnly: true },
             { name: 'Users', path: '/user-management', icon: <UsersIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
             { name: 'Staff Approvals', path: '/admin/user-approvals', icon: <UsersIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
             { name: 'Articles', path: '/article-management', icon: <DocumentReportIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
@@ -120,6 +135,7 @@ export default function Navbar() {
 
     const [clientUser, setClientUser] = useState(null);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [logoError, setLogoError] = useState(false);
 
     const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
     const [actualCash, setActualCash] = useState('');
@@ -266,17 +282,23 @@ export default function Navbar() {
     const { data: publicStore } = usePublicStore();
     const { data: notes = [] } = useNotes();
 
-    // Dynamic Store Branding
+    // Dynamic Store Branding with GoodLedger SaaS Fallback
     const brandName = (
         businessSettings?.business_name ||
         publicStore?.name ||
-        'Seaside'
+        'GoodLedger'
     ).trim();
 
     const brandLogo =
         businessSettings?.logo_url ||
         publicStore?.logo_url ||
-        '/seaside.png';
+        '/logo-square.png';
+
+    const isDefaultBrand = brandName.toLowerCase() === 'goodledger';
+
+    useEffect(() => {
+        setLogoError(false);
+    }, [brandLogo]);
 
     const pendingCount = pendingUsers.length;
     const unreadMessages = useMemo(() => {
@@ -624,7 +646,10 @@ export default function Navbar() {
     };
 
     const renderLinks = (isSidebar) => navCategories.map(({ category, links }) => {
-        const visibleLinks = links.filter(l => !l.adminOnly || isAdmin);
+        const visibleLinks = links.filter(l =>
+            (!l.adminOnly || isAdmin) &&
+            (!l.superAdminOnly || targetStoreId === 1)
+        );
         if (visibleLinks.length === 0) return null;
         const isOpen = !category || openCategories.has(category);
         const hasAlerts =
@@ -725,6 +750,35 @@ export default function Navbar() {
         );
     });
 
+    const renderBrandLogo = (size) => {
+        const isMobile = size === 'mobile';
+        const style = isMobile ? MOBILE_LOGO_STYLE : DESKTOP_LOGO_STYLE;
+        const px = isMobile ? 32 : 36;
+
+        if (logoError) {
+            return (
+                <div
+                    style={style}
+                    className="rounded-lg bg-green-600 text-white font-black flex items-center justify-center text-sm shrink-0 shadow-2xs"
+                >
+                    {brandName[0]?.toUpperCase() || 'G'}
+                </div>
+            );
+        }
+
+        return (
+            <img
+                src={brandLogo}
+                alt={`${brandName} Logo`}
+                width={px}
+                height={px}
+                style={style}
+                onError={() => setLogoError(true)}
+                className={`${isMobile ? 'w-8 h-8 max-w-[32px] max-h-[32px]' : 'w-9 h-9 max-w-[36px] max-h-[36px]'} object-contain shrink-0 block rounded-lg`}
+            />
+        );
+    };
+
     return (
         <>
             {/* MOBILE HEADER BAR */}
@@ -750,14 +804,7 @@ export default function Navbar() {
                         className="brand flex items-center justify-center w-8 h-8 shrink-0 overflow-hidden cursor-pointer select-none"
                         onClick={() => handleNavigate('/pos', 'Sales & Operations', false)}
                     >
-                        <img
-                            src={brandLogo}
-                            alt={`${brandName} Logo`}
-                            width={32}
-                            height={32}
-                            style={MOBILE_LOGO_STYLE}
-                            className="w-8 h-8 max-w-[32px] max-h-[32px] object-contain shrink-0 block"
-                        />
+                        {renderBrandLogo('mobile')}
                     </div>
                 </div>
 
@@ -811,7 +858,7 @@ export default function Navbar() {
                 <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-full bg-lime-100 dark:bg-lime-900/40 text-[#5f7d00] dark:text-lime-400 font-black flex items-center justify-center text-sm border border-lime-300 dark:border-lime-700/80 shrink-0 shadow-2xs">
-                            {clientUser?.name?.[0] || 'S'}
+                            {clientUser?.name?.[0]?.toUpperCase() || brandName[0]?.toUpperCase() || 'G'}
                         </div>
                         <div className="min-w-0">
                             <p className="text-sm font-bold text-slate-900 dark:text-white truncate leading-tight">
@@ -868,17 +915,19 @@ export default function Navbar() {
                 id="tour-dash-sidebar"
                 className="hidden md:flex flex-col w-64 fixed inset-y-0 left-0 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 z-40 shadow-xs"
             >
-                <div className="h-16 flex items-center px-6 border-b border-slate-200/80 dark:border-slate-800 shrink-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors" onClick={() => router.push('/')}>
-                    <img
-                        src={brandLogo}
-                        alt={`${brandName} Logo`}
-                        width={36}
-                        height={36}
-                        style={DESKTOP_LOGO_STYLE}
-                        className="w-9 h-9 max-w-[36px] max-h-[36px] object-contain shrink-0 block"
-                    />
-                    <span className="font-black text-lg text-green-800 dark:text-lime-400 ml-3 tracking-tight truncate">
-                        {brandName}
+                <div
+                    className="h-16 flex items-center px-6 border-b border-slate-200/80 dark:border-slate-800 shrink-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+                    onClick={() => router.push('/')}
+                >
+                    {renderBrandLogo('desktop')}
+                    <span className="font-black text-lg text-slate-900 dark:text-white ml-3 tracking-tight truncate">
+                        {isDefaultBrand ? (
+                            <>
+                                Good<span className="text-green-600 dark:text-lime-400">Ledger</span>
+                            </>
+                        ) : (
+                            <span className="text-green-800 dark:text-lime-400">{brandName}</span>
+                        )}
                     </span>
                 </div>
                 <nav className="flex-1 overflow-y-auto py-4 menu-scrollbar flex flex-col gap-1">{renderLinks(true)}</nav>
