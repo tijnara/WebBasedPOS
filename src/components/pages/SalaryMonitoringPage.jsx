@@ -84,7 +84,7 @@ const getNextPeriod = (currentStartStr) => {
 
 export default function SalaryMonitoringPage() {
     useEffect(() => {
-        document.title = 'Salary Monitoring | Seaside WRS';
+        document.title = 'Salary Monitoring | GoodLedger';
     }, []);
 
     const queryClient = useQueryClient?.() || null;
@@ -477,7 +477,7 @@ export default function SalaryMonitoringPage() {
     return (
         <div className="salary-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-6 space-y-2.5 sm:space-y-6 pb-24 md:pb-8 transition-colors dark:[color-scheme:dark]">
             <Head>
-                <title>Salary Monitoring | Seaside POS</title>
+                <title>Salary Monitoring | GoodLedger</title>
             </Head>
 
             <style jsx global>{`

@@ -700,10 +700,14 @@ export default function POSPage() {
                     </div>
 
                     {/* Desktop-Only Quick Add Hotkeys Bar */}
-                    <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 border-t border-slate-100 dark:border-slate-800/70">
-                        <div className="flex items-center gap-1 pr-1.5 text-slate-400 shrink-0">
-                            <img src="/logo-square.png" alt="GoodLedger" className="w-3.5 h-3.5 object-contain rounded-xs" />
-                            <span className="text-[10px] font-bold uppercase tracking-wider">QUICK</span>
+                    <div className="hidden md:flex items-center gap-2 overflow-x-auto no-scrollbar pt-1.5 mt-0.5 border-t border-slate-200/80 dark:border-slate-800/80">
+                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 shrink-0">
+                            <span className="w-4 h-4 rounded-sm bg-slate-900 dark:bg-slate-800 flex items-center justify-center overflow-hidden shrink-0">
+                                <img src="/logo-square.png" alt="GoodLedger" className="w-3.5 h-3.5 object-contain" />
+                            </span>
+                            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-lime-400">
+                                QUICK
+                            </span>
                         </div>
 
                         {[
@@ -722,32 +726,47 @@ export default function POSPage() {
                                         handleAdd(prod);
                                         addToast({ title: 'Quick Add', description: `${prod.name} added.`, variant: 'success' });
                                     }}
-                                    className="flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500/60 rounded-lg text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-all flex-shrink-0 active:scale-95 group cursor-pointer"
+                                    className="flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/90 hover:border-emerald-500/70 dark:hover:border-lime-400/60 rounded-lg text-[11px] font-bold text-slate-800 dark:text-slate-100 shadow-2xs transition-all flex-shrink-0 active:scale-95 group cursor-pointer"
                                 >
-                                    <kbd className="flex min-w-[15px] h-4 items-center justify-center bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded text-[9px] text-slate-600 dark:text-slate-300 font-bold">
+                                    <kbd className="flex min-w-[16px] h-4 items-center justify-center bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded text-[9.5px] text-slate-700 dark:text-slate-200 font-mono font-extrabold">
                                         {key}
                                     </kbd>
                                     <span className="truncate max-w-[130px]">{prod.name}</span>
-                                    <span className="text-[#659000] dark:text-emerald-400 font-black font-mono">
+                                    <span className="text-emerald-700 dark:text-lime-400 font-black font-mono">
                                         ₱{Number(prod.price).toFixed(2)}
                                     </span>
                                 </button>
                             );
                         })}
 
-                        <div className="hidden xl:flex items-center gap-2.5 ml-auto text-[10.5px] text-slate-400 font-medium shrink-0">
-                            <span className="flex items-center gap-1">
-                                <Keyboard className="w-3 h-3 text-slate-500" />
-                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F1</kbd> Search
+                        <div className="hidden xl:flex items-center gap-2.5 ml-auto text-[11px] text-slate-600 dark:text-slate-300 font-semibold shrink-0">
+                            <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-bold">
+                                <Keyboard className="w-3.5 h-3.5 text-emerald-600 dark:text-lime-400" />
+                                <span>Shortcuts:</span>
                             </span>
-                            <span className="flex items-center gap-1">
-                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F2</kbd> Cust
+                            <span className="inline-flex items-center gap-1">
+                                <kbd className="font-mono font-extrabold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-300/80 dark:border-slate-700 px-1.5 py-0.5 rounded text-[9.5px] shadow-2xs">
+                                    F1
+                                </kbd>
+                                <span>Search</span>
                             </span>
-                            <span className="flex items-center gap-1">
-                                <kbd className="font-mono font-bold text-[#5f7d00] dark:text-emerald-400 bg-lime-100 dark:bg-emerald-950/60 px-1 rounded text-[9px]">F3</kbd> Custom
+                            <span className="inline-flex items-center gap-1">
+                                <kbd className="font-mono font-extrabold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-300/80 dark:border-slate-700 px-1.5 py-0.5 rounded text-[9.5px] shadow-2xs">
+                                    F2
+                                </kbd>
+                                <span>Cust</span>
                             </span>
-                            <span className="flex items-center gap-1">
-                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F4</kbd> Pay
+                            <span className="inline-flex items-center gap-1">
+                                <kbd className="font-mono font-extrabold text-emerald-800 dark:text-lime-300 bg-lime-100 dark:bg-emerald-950/70 border border-lime-300/80 dark:border-emerald-800/70 px-1.5 py-0.5 rounded text-[9.5px] shadow-2xs">
+                                    F3
+                                </kbd>
+                                <span>Custom</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                                <kbd className="font-mono font-extrabold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-300/80 dark:border-slate-700 px-1.5 py-0.5 rounded text-[9.5px] shadow-2xs">
+                                    F4
+                                </kbd>
+                                <span>Pay</span>
                             </span>
                         </div>
                     </div>

@@ -74,6 +74,29 @@ const isPublicRoute = (pathname) =>
 const isStandaloneConsoleRoute = (pathname) =>
     ['/owner/add-store', '/register-store'].includes(pathname);
 
+function AppFooter({ compact = false, offsetSidebar = false }) {
+    return (
+        <footer
+            className={`fixed bottom-0 right-0 z-30 border-t border-slate-200/80 dark:border-slate-800/90 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md text-slate-600 dark:text-slate-400 transition-colors ${
+                offsetSidebar ? 'left-0 md:left-64' : 'left-0'
+            } ${compact ? 'py-1.5 px-3 sm:px-5 text-[11px]' : 'py-2 px-4 sm:px-6 text-xs'}`}
+        >
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+                <div className="inline-flex items-center gap-2 min-w-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-lime-400 shrink-0" />
+                    <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                        Good<span className="text-emerald-700 dark:text-lime-400 font-extrabold">Ledger</span>
+                    </span>
+                </div>
+
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+                    by: <span className="font-bold text-slate-700 dark:text-slate-200">tijnara</span>
+                </div>
+            </div>
+        </footer>
+    );
+}
+
 // --- WATER RIPPLE CSS LOADER ---
 const WaterRippleLoader = ({ text = "Loading..." }) => {
     return (
@@ -787,7 +810,7 @@ export default function App({ Component, pageProps }) {
 
                 <AppErrorBoundary>
                     <AuthGate>
-                        <div className={`app responsive-page ${!hideNav ? 'md:pl-64' : ''}`}>
+                        <div className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 ${!hideNav ? 'md:pl-64' : ''}`}>
                             {user?.isDemo && !publicPage && !standaloneConsole && (
                                 <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800/60 shadow-sm">
                                     <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-2 text-amber-800 dark:text-amber-200">
@@ -800,16 +823,20 @@ export default function App({ Component, pageProps }) {
                             {!hideNav && <TabBar />}
 
                             {publicPage || standaloneConsole ? (
-                                <Component {...pageProps} />
+                                <div className="pb-6">
+                                    <Component {...pageProps} />
+                                </div>
                             ) : (
-                                <main className="main pb-32 md:pb-6">
+                                <main className="main pb-28 md:pb-12">
                                     <div className="container">
                                         <Component {...pageProps} />
                                     </div>
                                 </main>
                             )}
 
-                            <div className="toasts fixed bottom-24 md:bottom-4 right-4 z-50 flex flex-col items-end gap-3" aria-live="polite">
+                            <AppFooter compact={router.pathname === '/pos'} offsetSidebar={!hideNav} />
+
+                            <div className="toasts fixed bottom-24 md:bottom-12 right-4 z-50 flex flex-col items-end gap-3" aria-live="polite">
                                 {toasts.map(t => (
                                     <div key={t.id} className={`toast bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4 rounded-lg shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
                                         t.variant === 'destructive' ? 'border-l-4 border-red-500' :
