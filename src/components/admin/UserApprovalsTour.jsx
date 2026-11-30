@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
-const USER_APPROVALS_TOUR_STORAGE_KEY = 'seaside_has_seen_user_approvals_tour';
+const USER_APPROVALS_TOUR_STORAGE_KEY = 'goodledger_has_seen_user_approvals_tour';
 
 function isElementVisible(el) {
     if (!el) return false;
@@ -98,10 +98,12 @@ export default function UserApprovalsTour({
 
     const steps = useMemo(() => {
         const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
-        const listSelector =
-            isDesktop && isElementVisible(document.getElementById('tour-approvals-desktop-table'))
-                ? '#tour-approvals-desktop-table'
-                : '#tour-approvals-mobile-list';
+        const listTargetId =
+            isDesktop &&
+            typeof document !== 'undefined' &&
+            isElementVisible(document.getElementById('tour-approvals-desktop-table'))
+                ? 'tour-approvals-desktop-table'
+                : 'tour-approvals-mobile-list';
 
         return [
             {
@@ -138,7 +140,7 @@ export default function UserApprovalsTour({
             },
             {
                 id: 'ua-list',
-                targetId: listSelector,
+                targetId: listTargetId,
                 title: activeTab === 'pending' ? '4. Pending Approval Actions' : '4. Active Account Role Controls',
                 description:
                     activeTab === 'pending'
@@ -374,6 +376,8 @@ export default function UserApprovalsTour({
             : '0 22px 45px -12px rgba(15, 23, 42, 0.25)'
     };
 
+    const overlayColor = isDark ? 'rgba(2, 6, 23, 0.48)' : 'rgba(15, 23, 42, 0.35)';
+
     return createPortal(
         <>
             {!isOpen && (
@@ -382,7 +386,7 @@ export default function UserApprovalsTour({
                     onClick={openTour}
                     title="Replay Approvals Guide"
                     aria-label="Replay Approvals Guide"
-                    className={`fixed bottom-28 md:bottom-6 right-4 sm:right-6 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
+                    className={`fixed bottom-28 md:bottom-12 right-4 sm:right-6 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
                         isDark
                             ? 'bg-[#0f172a]/90 hover:bg-[#162238] border-lime-400/35 text-slate-200 shadow-black/50'
                             : 'bg-white/95 hover:bg-emerald-50 border-emerald-500/30 text-slate-700 shadow-teal-900/10'
@@ -398,15 +402,13 @@ export default function UserApprovalsTour({
             {isOpen && (
                 <div
                     className="fixed inset-0 z-[10000] pointer-events-auto"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={currentStep.title}
+                    style={{ background: 'transparent' }}
                 >
                     <div
                         onClick={closeTour}
                         className="fixed inset-0"
                         style={{
-                            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.48)'
+                            background: targetRect ? 'transparent' : overlayColor
                         }}
                     />
 
@@ -418,15 +420,19 @@ export default function UserApprovalsTour({
                                 left: `${targetRect.left}px`,
                                 width: `${targetRect.width}px`,
                                 height: `${targetRect.height}px`,
+                                background: 'transparent',
                                 border: isDark ? '2px solid #a3e635' : '2px solid #10b981',
                                 boxShadow: isDark
-                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(163, 230, 53, 0.45)'
-                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(16, 185, 129, 0.35)'
+                                    ? `0 0 0 9999px ${overlayColor}, 0 0 24px rgba(163, 230, 53, 0.45)`
+                                    : `0 0 0 9999px ${overlayColor}, 0 0 22px rgba(16, 185, 129, 0.35)`
                             }}
                         />
                     )}
 
                     <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={currentStep.title}
                         onClick={(e) => e.stopPropagation()}
                         style={popoverStyle}
                         className="fixed z-[10002] rounded-[22px] p-4 sm:p-5 backdrop-blur-xl transition-all duration-200"
