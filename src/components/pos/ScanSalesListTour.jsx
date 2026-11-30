@@ -4,15 +4,15 @@ import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
-const SCAN_TOUR_STORAGE_KEY = 'seaside_has_seen_scan_list_tour';
+const SCAN_TOUR_STORAGE_KEY = 'goodledger_has_seen_scan_list_tour';
 
 const SCAN_TOUR_STEPS = [
     {
         id: 'intro',
         targetId: null,
-        title: '📷 Scan Sales Sheet Guide',
+        title: 'Scan Sales Sheet Guide',
         description:
-            'Extract handwritten or printed delivery logs with AI, link customers, and save the sheet photo—press Esc anytime to exit.',
+            'Extract handwritten or printed delivery logs, match customer accounts, and archive the sheet photo. Press Esc anytime to close.',
         side: 'bottom'
     },
     {
@@ -20,7 +20,7 @@ const SCAN_TOUR_STEPS = [
         targetId: 'tour-scan-delivery-date',
         title: '1. Delivery Date',
         description:
-            'Select the delivery date these scanned orders belong to before saving them to sales history.',
+            'Set the delivery date for these orders before scanning so recorded sales and archived sheets match the right day.',
         side: 'bottom'
     },
     {
@@ -28,15 +28,15 @@ const SCAN_TOUR_STEPS = [
         targetId: 'tour-scan-sub-tabs',
         title: '2. Scan New Sheet vs. Saved Images',
         description:
-            'Switch to "Scan New Sheet" to process a photo, or open "Saved Scan Images" to inspect previously archived delivery sheets.',
+            'Use Scan New Sheet to transcribe a photo, or open Saved Scan Images / the archive page to review past sheets.',
         side: 'bottom'
     },
     {
         id: 'capture-zone',
         targetId: 'tour-scan-capture-zone',
-        title: '3. Take Photo or Upload Image',
+        title: '3. Take Photo, Upload, or Try Sample',
         description:
-            'Use "Take Photo" with your camera or "Upload Image" from your device to automatically transcribe customer rows, quantities, and totals.',
+            'Take or upload a clear, flat photo with aligned customer names, quantities, and amounts—or use View Accepted Sample Photo / Try Sample Sheet first.',
         side: 'bottom'
     },
     {
@@ -44,7 +44,7 @@ const SCAN_TOUR_STEPS = [
         targetId: 'tour-scan-save-bar',
         title: '4. Save Sales & Scan Image',
         description:
-            'Once rows are reviewed, click Save to record the sales, update credit/stock, and archive the scan image.',
+            'Review the extracted rows, customer links, quantities, and Cash/Utang tags, then save to record sales and archive the sheet.',
         side: 'top'
     }
 ];

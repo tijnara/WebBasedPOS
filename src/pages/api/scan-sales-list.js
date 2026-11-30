@@ -10,6 +10,56 @@ export const config = {
     },
 };
 
+const MODEL_CANDIDATES = [
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+];
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isTransientOverload(err) {
+    const code = err?.status || err?.code || err?.error?.code;
+    const statusText = String(err?.statusText || err?.error?.status || err?.message || '');
+    return (
+        code === 503 ||
+        code === 429 ||
+        code === 'UNAVAILABLE' ||
+        code === 'RESOURCE_EXHAUSTED' ||
+        statusText.includes('503') ||
+        statusText.includes('429') ||
+        statusText.includes('UNAVAILABLE') ||
+        statusText.includes('high demand') ||
+        statusText.includes('RESOURCE_EXHAUSTED')
+    );
+}
+
+async function generateWithFallback(ai, contents, config) {
+    let lastError = null;
+
+    for (const model of MODEL_CANDIDATES) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                return await ai.models.generateContent({
+                    model,
+                    contents,
+                    ...(config ? { config } : {}),
+                });
+            } catch (err) {
+                lastError = err;
+                if (!isTransientOverload(err)) {
+                    throw err;
+                }
+                if (attempt === 0) {
+                    await sleep(750);
+                }
+            }
+        }
+    }
+
+    throw lastError;
+}
+
 // Universal parser: parses pipe-separated lines, markdown tables, or JSON
 function parseOcrOutput(rawText) {
     let clean = (rawText || '').trim();
@@ -75,7 +125,6 @@ function parseOcrOutput(rawText) {
 
     // Guard against phantom first-row "Walk-in" if the second row is the actual first customer
     if (results.length > 1 && results[0].name.toLowerCase() === 'walk-in' && results[1].name.toLowerCase() !== 'walk-in') {
-        // If there's a phantom Walk-in at row 0, merge or remove the ghost header row
         results.shift();
     }
 
@@ -115,28 +164,28 @@ COLUMN STRUCTURE:
 
 CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
 1. DATE HEADER IS NOT A TRANSACTION:
-   - At the top, text like "Feb 13" is ONLY the date of the notebook page. Completely ignore it.
-   - DO NOT create a transaction row for the date header.
+  - At the top, text like "Feb 13" is ONLY the date of the notebook page. Completely ignore it.
+  - DO NOT create a transaction row for the date header.
 
 2. DO NOT INVENT A "Walk-in" ROW AT THE TOP:
-   - The first numbers on the right (e.g., "2" and "50") belong to the FIRST customer name written on the left (e.g., "Danny").
-   - Even if the first numbers sit slightly higher on the paper than the word "Danny", they are part of Danny's order.
-   - Row 1 MUST BE the first customer name (e.g., "Danny | 2 | 50 | pd").
-   - NEVER start the list with "Walk-in".
+- The first numbers on the right (e.g., "2" and "50") belong to the FIRST customer name written on the left (e.g., "Danny").
+  - Even if the first numbers sit slightly higher on the paper than the word "Danny", they are part of Danny's order.
+  - Row 1 MUST BE the first customer name (e.g., "Danny | 2 | 50 | pd").
+  - NEVER start the list with "Walk-in".
 
 3. SEQUENTIAL 1-TO-1 COLUMN PAIRING:
    Match the N-th customer name on the left with the N-th quantity/total on the right:
-   - 1st customer (e.g., Danny) -> 1st numbers (2, 50, pd)
-   - 2nd customer (e.g., Gaslin) -> 2nd numbers (11, 220, pd)
-   - 3rd customer (e.g., Ramos) -> 3rd numbers (12, 240, pd)
-   - 4th customer (e.g., JCA) -> 4th numbers (5, 100, pd)
-   - 5th customer (e.g., Myra) -> 5th numbers (8, 160, pd)
-   - 6th customer (e.g., Japon) -> 6th numbers (12, 240, pd)
-   - 7th customer (e.g., Coria) -> 7th numbers (1, 20, pd)
-   - 8th customer (e.g., Doro) -> 8th numbers (9, 180, pd)
-   - 9th customer (e.g., Isidra) -> 9th numbers (5, 100, pd)
-   - 10th customer (e.g., Medy) -> 10th numbers (5, 100, pd)
-   - 11th customer (e.g., Cecila) -> 11th numbers (3, 60, pd)
+- 1st customer (e.g., Danny) -> 1st numbers (2, 50, pd)
+- 2nd customer (e.g., Gaslin) -> 2nd numbers (11, 220, pd)
+- 3rd customer (e.g., Ramos) -> 3rd numbers (12, 240, pd)
+- 4th customer (e.g., JCA) -> 4th numbers (5, 100, pd)
+- 5th customer (e.g., Myra) -> 5th numbers (8, 160, pd)
+- 6th customer (e.g., Japon) -> 6th numbers (12, 240, pd)
+- 7th customer (e.g., Coria) -> 7th numbers (1, 20, pd)
+- 8th customer (e.g., Doro) -> 8th numbers (9, 180, pd)
+- 9th customer (e.g., Isidra) -> 9th numbers (5, 100, pd)
+- 10th customer (e.g., Medy) -> 10th numbers (5, 100, pd)
+- 11th customer (e.g., Cecila) -> 11th numbers (3, 60, pd)
 
 4. OUTPUT FORMAT:
    Return ONLY lines separated by pipes (|) in this exact format:
@@ -147,22 +196,22 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
 
         const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
 
-        const response = await ai.models.generateContent({
-            model: 'gemini-3.1-flash-lite',
-            contents: [
-                {
-                    role: 'user',
-                    parts: [
-                        { text: prompt },
-                        { inlineData: { mimeType, data: cleanBase64 } }
-                    ]
-                }
-            ],
-            config: {
-                temperature: 0.1,
-                maxOutputTokens: 2500
+        const contents = [
+            {
+                role: 'user',
+                parts: [
+                    { text: prompt },
+                    { inlineData: { mimeType, data: cleanBase64 } }
+                ]
             }
-        });
+        ];
+
+        const config = {
+            temperature: 0.1,
+            maxOutputTokens: 2500
+        };
+
+        const response = await generateWithFallback(ai, contents, config);
 
         const rawText = response.text || '';
         const rawRows = parseOcrOutput(rawText);

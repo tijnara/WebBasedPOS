@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import {
     Camera, Trash2, Check, Loader2, FileImage, Plus, Calendar,
-    UserCheck, UserPlus, Images, ExternalLink, Eye, X
+    UserCheck, UserPlus, Images, ExternalLink, Eye, X, FileText
 } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
@@ -14,6 +14,8 @@ import { logActivity } from '../../hooks/useActivityLogs';
 import { format } from 'date-fns';
 import currency from 'currency.js';
 import ScanSalesListTour from './ScanSalesListTour';
+
+const SAMPLE_SHEET_PATH = '/scanListsample.jpg';
 
 const compressImage = (file, maxDimension = 1200, quality = 0.8) => {
     return new Promise((resolve, reject) => {
@@ -50,6 +52,48 @@ const compressImage = (file, maxDimension = 1200, quality = 0.8) => {
         };
         reader.onerror = (err) => reject(err);
     });
+};
+
+const fetchImageAsCompressedBase64 = async (imageUrl, maxDimension = 1200, quality = 0.8) => {
+    const response = await fetch(imageUrl);
+    if (!response.ok) {
+        throw new Error('Could not load sample image.');
+    }
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = () => reject(new Error('Failed to decode sample image.'));
+            el.src = objectUrl;
+        });
+
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+            if (width > height) {
+                height = Math.round((height * maxDimension) / width);
+                width = maxDimension;
+            } else {
+                width = Math.round((width * maxDimension) / height);
+                height = maxDimension;
+            }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, width, height);
+
+        return canvas.toDataURL('image/jpeg', quality);
+    } finally {
+        URL.revokeObjectURL(objectUrl);
+    }
 };
 
 const dataUrlToBlob = (dataUrl) => {
@@ -128,6 +172,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     const [isSaving, setIsSaving] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
     const [brandLogoError, setBrandLogoError] = useState(false);
+    const [showSamplePreview, setShowSamplePreview] = useState(true);
+    const [sampleLightboxOpen, setSampleLightboxOpen] = useState(false);
 
     const [deliveryDate, setDeliveryDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
 
@@ -168,6 +214,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
         try {
             setErrorMessage('');
+            setShowSamplePreview(false);
             setIsAnalyzing(true);
             setParsedItems([]);
 
@@ -180,6 +227,25 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             setIsAnalyzing(false);
             setErrorMessage(err.message || 'Failed to read image.');
             addToast({ title: 'Image Error', description: 'Failed to process image.', variant: 'destructive' });
+        }
+    };
+
+    const handleTestWithSample = async () => {
+        try {
+            setErrorMessage('');
+            setSampleLightboxOpen(false);
+            setIsAnalyzing(true);
+            setParsedItems([]);
+
+            const compressedBase64 = await fetchImageAsCompressedBase64(SAMPLE_SHEET_PATH);
+            setImagePreview(compressedBase64);
+            await processImage(compressedBase64);
+        } catch (err) {
+            console.error(err);
+            setIsAnalyzing(false);
+            const msg = err.message || 'Failed to load sample delivery sheet.';
+            setErrorMessage(msg);
+            addToast({ title: 'Sample Error', description: msg, variant: 'destructive' });
         }
     };
 
@@ -697,6 +763,83 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                             <FileImage className="w-4 h-4 text-emerald-600 dark:text-emerald-500" /> Upload Image
                                         </button>
                                     </div>
+
+                                    {/* Sample Photo Reference Before Scanning */}
+                                    <div className="mt-5 pt-4 border-t border-slate-200/80 dark:border-slate-700/80 max-w-lg mx-auto">
+                                        <div className="flex items-center justify-center gap-3 flex-wrap">
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowSamplePreview((prev) => !prev)}
+                                                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                                            >
+                                                <Eye className="w-3.5 h-3.5" />
+                                                <span>{showSamplePreview ? 'Hide Sample Photo' : 'View Accepted Sample Photo'}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={handleTestWithSample}
+                                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
+                                            >
+                                                <FileText className="w-3.5 h-3.5" />
+                                                <span>Try Sample Sheet</span>
+                                            </button>
+                                        </div>
+
+                                        {showSamplePreview && (
+                                            <div className="mt-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 text-left shadow-sm">
+                                                <div className="flex flex-col sm:flex-row gap-3.5 items-start">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSampleLightboxOpen(true)}
+                                                        className="relative w-full sm:w-32 h-40 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shrink-0 group cursor-pointer"
+                                                        title="Click to enlarge sample photo"
+                                                    >
+                                                        <img
+                                                            src={SAMPLE_SHEET_PATH}
+                                                            alt="Sample accepted delivery sheet"
+                                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                                        />
+                                                        <span className="sr-only">Enlarge sample photo</span>
+                                                    </button>
+
+                                                    <div className="space-y-2 text-xs flex-1">
+                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                            <p className="font-black text-slate-800 dark:text-slate-100">
+                                                                Scan Guide: What Makes a Good Photo
+                                                            </p>
+                                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
+                                                                1 Row = 1 Order
+                                                            </span>
+                                                        </div>
+
+                                                        <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300 leading-snug list-disc pl-4">
+                                                            <li><strong>Aligned rows:</strong> Customer name on the left, quantity in the middle, and peso amount + payment mark (<code>pd</code> / <code>utang</code>) on the right.</li>
+                                                            <li><strong>Ignore top date headers:</strong> Dates like <code>Feb 03</code> are used for the date header, not as a customer row.</li>
+                                                            <li><strong>Bright, flat framing:</strong> Keep the page flat in even light without shadows or glare blocking numbers.</li>
+                                                        </ul>
+
+                                                        <div className="flex items-center gap-3 pt-1">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSampleLightboxOpen(true)}
+                                                                className="text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:underline cursor-pointer"
+                                                            >
+                                                                Enlarge Photo
+                                                            </button>
+                                                            <span className="text-slate-300 dark:text-slate-600">•</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={handleTestWithSample}
+                                                                className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                                                            >
+                                                                Scan Sample Now →
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             )}
 
@@ -972,6 +1115,60 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                 ))}
                             </div>
                         )}
+                    </div>
+                )}
+
+                {/* Lightbox Modal for Sample Delivery Sheet */}
+                {sampleLightboxOpen && (
+                    <div
+                        className="fixed inset-0 bg-black/80 z-[140] flex items-center justify-center p-4"
+                        onClick={() => setSampleLightboxOpen(false)}
+                    >
+                        <div
+                            className="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-700"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                                <div>
+                                    <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                                        Sample Accepted Delivery Sheet
+                                    </h4>
+                                    <p className="text-xs text-slate-500">
+                                        Handwritten list showing names, quantities, and amounts per row
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setSampleLightboxOpen(false)}
+                                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                            <div className="p-4 overflow-y-auto space-y-3">
+                                <img
+                                    src={SAMPLE_SHEET_PATH}
+                                    alt="Sample accepted delivery sheet"
+                                    className="w-full max-h-[65vh] object-contain rounded-xl bg-slate-950"
+                                />
+                                <div className="flex justify-end gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSampleLightboxOpen(false)}
+                                        className="px-3.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                                    >
+                                        Close
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleTestWithSample}
+                                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                                    >
+                                        Scan Sample Now
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 )}
 
