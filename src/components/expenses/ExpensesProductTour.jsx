@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
-const EXPENSES_TOUR_STORAGE_KEY = 'seaside_has_seen_expenses_page_tour';
+const EXPENSES_TOUR_STORAGE_KEY = 'goodledger_has_seen_expenses_page_tour';
 
 function isElementVisible(el) {
     if (!el) return false;
@@ -167,7 +167,11 @@ export default function ExpensesProductTour({
 
         return allSteps.filter((s) => {
             if (s.id === 'exp-mobile-tabs') {
-                return !isDesktop && isElementVisible(document.getElementById('tour-exp-mobile-tabs'));
+                return (
+                    !isDesktop &&
+                    typeof document !== 'undefined' &&
+                    isElementVisible(document.getElementById('tour-exp-mobile-tabs'))
+                );
             }
             return true;
         });
@@ -405,6 +409,8 @@ export default function ExpensesProductTour({
             : '0 22px 45px -12px rgba(15, 23, 42, 0.25)'
     };
 
+    const overlayColor = isDark ? 'rgba(2, 6, 23, 0.48)' : 'rgba(15, 23, 42, 0.35)';
+
     return createPortal(
         <>
             {!isOpen && (
@@ -413,7 +419,7 @@ export default function ExpensesProductTour({
                     onClick={openTour}
                     title="Replay Expenses Guide"
                     aria-label="Replay Expenses Guide"
-                    className={`fixed bottom-28 md:bottom-6 right-4 sm:right-6 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
+                    className={`fixed bottom-28 md:bottom-12 right-4 sm:right-6 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
                         isDark
                             ? 'bg-[#0f172a]/90 hover:bg-[#162238] border-lime-400/35 text-slate-200 shadow-black/50'
                             : 'bg-white/95 hover:bg-emerald-50 border-emerald-500/30 text-slate-700 shadow-teal-900/10'
@@ -429,15 +435,13 @@ export default function ExpensesProductTour({
             {isOpen && (
                 <div
                     className="fixed inset-0 z-[10000] pointer-events-auto"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={currentStep.title}
+                    style={{ background: 'transparent' }}
                 >
                     <div
                         onClick={closeTour}
                         className="fixed inset-0"
                         style={{
-                            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.48)'
+                            background: targetRect ? 'transparent' : overlayColor
                         }}
                     />
 
@@ -449,15 +453,19 @@ export default function ExpensesProductTour({
                                 left: `${targetRect.left}px`,
                                 width: `${targetRect.width}px`,
                                 height: `${targetRect.height}px`,
+                                background: 'transparent',
                                 border: isDark ? '2px solid #a3e635' : '2px solid #10b981',
                                 boxShadow: isDark
-                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(163, 230, 53, 0.45)'
-                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(16, 185, 129, 0.35)'
+                                    ? `0 0 0 9999px ${overlayColor}, 0 0 24px rgba(163, 230, 53, 0.45)`
+                                    : `0 0 0 9999px ${overlayColor}, 0 0 22px rgba(16, 185, 129, 0.35)`
                             }}
                         />
                     )}
 
                     <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={currentStep.title}
                         onClick={(e) => e.stopPropagation()}
                         style={popoverStyle}
                         className="fixed z-[10002] rounded-[22px] p-4 sm:p-5 backdrop-blur-xl transition-all duration-200"

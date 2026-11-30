@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
-const PROD_PAGE_TOUR_KEY = 'seaside_has_seen_product_management_tour';
-const PROD_MODAL_TOUR_KEY = 'seaside_has_seen_product_modal_tour';
+const PROD_PAGE_TOUR_KEY = 'goodledger_has_seen_product_management_tour';
+const PROD_MODAL_TOUR_KEY = 'goodledger_has_seen_product_modal_tour';
 
 function isElementVisible(el) {
     if (!el) return false;
@@ -164,10 +164,10 @@ export default function ProductManagementTour({
         }
 
         const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
-        const catalogSelector =
-            isDesktop && isElementVisible(document.getElementById('tour-prod-desktop-table'))
-                ? '#tour-prod-desktop-table'
-                : '#tour-prod-mobile-list';
+        const catalogTargetId =
+            isDesktop && typeof document !== 'undefined' && isElementVisible(document.getElementById('tour-prod-desktop-table'))
+                ? 'tour-prod-desktop-table'
+                : 'tour-prod-mobile-list';
 
         return [
             {
@@ -204,7 +204,7 @@ export default function ProductManagementTour({
             },
             {
                 id: 'p-catalog',
-                targetId: catalogSelector,
+                targetId: catalogTargetId,
                 title: '4. Catalog & Quick Actions',
                 description:
                     'Jump to Inventory to restock, toggle POS visibility with the eye icon, edit details/visuals, or delete an item.',
@@ -439,6 +439,8 @@ export default function ProductManagementTour({
             : '0 22px 45px -12px rgba(15, 23, 42, 0.25)'
     };
 
+    const overlayColor = isDark ? 'rgba(2, 6, 23, 0.48)' : 'rgba(15, 23, 42, 0.35)';
+
     return createPortal(
         <>
             {!isOpen && (
@@ -447,7 +449,7 @@ export default function ProductManagementTour({
                     onClick={openTour}
                     title="Replay Product Guide"
                     aria-label="Replay Product Guide"
-                    className={`fixed bottom-28 md:bottom-6 right-4 sm:right-6 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
+                    className={`fixed bottom-28 md:bottom-12 right-4 sm:right-6 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
                         isInsideModal ? 'z-[10001]' : 'z-40'
                     } ${
                         isDark
@@ -467,15 +469,13 @@ export default function ProductManagementTour({
             {isOpen && (
                 <div
                     className="fixed inset-0 z-[10000] pointer-events-auto"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={currentStep.title}
+                    style={{ background: 'transparent' }}
                 >
                     <div
                         onClick={closeTour}
                         className="fixed inset-0"
                         style={{
-                            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.48)'
+                            background: targetRect ? 'transparent' : overlayColor
                         }}
                     />
 
@@ -487,15 +487,19 @@ export default function ProductManagementTour({
                                 left: `${targetRect.left}px`,
                                 width: `${targetRect.width}px`,
                                 height: `${targetRect.height}px`,
+                                background: 'transparent',
                                 border: isDark ? '2px solid #a3e635' : '2px solid #10b981',
                                 boxShadow: isDark
-                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(163, 230, 53, 0.45)'
-                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(16, 185, 129, 0.35)'
+                                    ? `0 0 0 9999px ${overlayColor}, 0 0 24px rgba(163, 230, 53, 0.45)`
+                                    : `0 0 0 9999px ${overlayColor}, 0 0 22px rgba(16, 185, 129, 0.35)`
                             }}
                         />
                     )}
 
                     <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={currentStep.title}
                         onClick={(e) => e.stopPropagation()}
                         style={popoverStyle}
                         className="fixed z-[10002] rounded-[22px] p-4 sm:p-5 backdrop-blur-xl transition-all duration-200"
