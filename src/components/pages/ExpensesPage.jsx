@@ -61,6 +61,23 @@ const getManilaWeekBounds = (dateObj = new Date()) => {
 const isExcludedMaintenanceCategory = (catName) =>
     String(catName || '').trim().toLowerCase() === 'maintenance';
 
+// Only auto-sync weekly recurring categories once their scheduled weekday in the current Manila week has arrived
+const isRecurringCategoryDue = (cat, weekStartStr, todayStr) => {
+    if (!cat) return false;
+    if (cat.is_recurring_daily) return true;
+    if (!cat.is_recurring) return false;
+
+    const rawDay = Number(cat.recurring_day ?? 1);
+    const normalizedDay = Number.isFinite(rawDay) ? ((rawDay % 7) + 7) % 7 : 1;
+    const offsetFromMonday = normalizedDay === 0 ? 6 : normalizedDay - 1;
+
+    const [y, m, d] = weekStartStr.split('-').map(Number);
+    const scheduledUtc = new Date(Date.UTC(y, m - 1, d + offsetFromMonday));
+    const scheduledDateStr = scheduledUtc.toISOString().slice(0, 10);
+
+    return scheduledDateStr <= todayStr;
+};
+
 const EMPTY_EXPENSES = [];
 
 export default function ExpensesPage() {
@@ -157,6 +174,13 @@ export default function ExpensesPage() {
         [categorySignature]
     );
 
+    const dueAutoSyncCategories = useMemo(() => {
+        const currentBounds = getManilaWeekBounds(new Date());
+        return categories.filter((c) =>
+            isRecurringCategoryDue(c, currentBounds.weekStartStr, currentBounds.todayStr)
+        );
+    }, [categories]);
+
     const { data: salesSummary } = useSalesSummary({
         startDate: dateFrom ? new Date(`${dateFrom}T00:00:00+08:00`) : undefined,
         endDate: dateTo ? new Date(`${dateTo}T23:59:59.999+08:00`) : undefined
@@ -214,9 +238,9 @@ export default function ExpensesPage() {
         [mutateCreateExpenseAsync]
     );
 
-    // Only auto-sync non-Maintenance recurring categories in Manila time
+    // Only auto-sync due non-Maintenance recurring categories in Manila time
     useAutoSyncExpenses({
-        categories,
+        categories: dueAutoSyncCategories,
         user,
         isFetching,
         createExpense: stableCreateExpense,

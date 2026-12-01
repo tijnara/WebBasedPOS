@@ -16,6 +16,23 @@ const WEEKDAY_SHORT_TO_INDEX = {
     Sat: 6
 };
 
+const WEEKDAY_NAME_TO_INDEX = {
+    sunday: 0,
+    sun: 0,
+    monday: 1,
+    mon: 1,
+    tuesday: 2,
+    tue: 2,
+    wednesday: 3,
+    wed: 3,
+    thursday: 4,
+    thu: 4,
+    friday: 5,
+    fri: 5,
+    saturday: 6,
+    sat: 6
+};
+
 export function getManilaNowParts(dateObj = new Date()) {
     try {
         const parts = new Intl.DateTimeFormat('en-US', {
@@ -42,13 +59,16 @@ export function getManilaNowParts(dateObj = new Date()) {
             WEEKDAY_SHORT_TO_INDEX[map.weekday] ??
             new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 
+        const rawHour = String(map.hour || '08').padStart(2, '0');
+        const hour = rawHour === '24' ? '00' : rawHour;
+
         return {
             year,
             month,
             day,
             dayOfWeek,
             dateStr: `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-            hour: String(map.hour || '08').padStart(2, '0'),
+            hour,
             minute: String(map.minute || '00').padStart(2, '0'),
             second: String(map.second || '00').padStart(2, '0')
         };
@@ -74,10 +94,26 @@ export function getManilaDateString(dateObj = new Date()) {
 
 // Monday = 1 .. Saturday = 6, Sunday = 0 (last day of the week)
 function getManilaWeekDateForDay(recurringDay, manilaNow) {
-    const normalizedTarget =
-        Number.isInteger(Number(recurringDay)) && Number(recurringDay) >= 0 && Number(recurringDay) <= 6
-            ? Number(recurringDay)
-            : 1;
+    let normalizedTarget = 1;
+
+    if (typeof recurringDay === 'string' && recurringDay.trim() !== '') {
+        const trimmed = recurringDay.trim().toLowerCase();
+        if (trimmed in WEEKDAY_NAME_TO_INDEX) {
+            normalizedTarget = WEEKDAY_NAME_TO_INDEX[trimmed];
+        } else if (
+            Number.isInteger(Number(trimmed)) &&
+            Number(trimmed) >= 0 &&
+            Number(trimmed) <= 6
+        ) {
+            normalizedTarget = Number(trimmed);
+        }
+    } else if (
+        Number.isInteger(Number(recurringDay)) &&
+        Number(recurringDay) >= 0 &&
+        Number(recurringDay) <= 6
+    ) {
+        normalizedTarget = Number(recurringDay);
+    }
 
     const offsetFromMonday = (normalizedTarget + 6) % 7; // Mon -> 0 .. Sat -> 5, Sun -> 6
     const daysSinceMonday = (manilaNow.dayOfWeek + 6) % 7;
@@ -183,15 +219,17 @@ export function useAutoSyncExpenses({
                                     }) {
     const isSyncingRef = useRef(false);
 
+    const categoriesRef = useRef(categories);
     const createExpenseRef = useRef(createExpense);
     const queryClientRef = useRef(queryClient);
     const addToastRef = useRef(addToast);
 
     useEffect(() => {
+        categoriesRef.current = categories;
         createExpenseRef.current = createExpense;
         queryClientRef.current = queryClient;
         addToastRef.current = addToast;
-    }, [createExpense, queryClient, addToast]);
+    }, [categories, createExpense, queryClient, addToast]);
 
     const userId = user?.id ?? null;
     const isDemo = Boolean(user?.isDemo);
@@ -214,14 +252,16 @@ export function useAutoSyncExpenses({
 
         const syncExpenses = async () => {
             try {
-                const eligibleCategories = (categories || []).filter(
+                const eligibleCategories = (categoriesRef.current || []).filter(
                     (cat) => cat?.name && String(cat.name).trim().toLowerCase() !== 'maintenance'
                 );
 
                 const manilaNow = getManilaNowParts(new Date());
                 const todayStr = manilaNow.dateStr;
 
-                const recurringDailyCategories = eligibleCategories.filter((cat) => Boolean(cat.is_recurring_daily));
+                const recurringDailyCategories = eligibleCategories.filter((cat) =>
+                    Boolean(cat.is_recurring_daily)
+                );
                 let dailyCount = 0;
 
                 for (const cat of recurringDailyCategories) {
@@ -251,14 +291,22 @@ export function useAutoSyncExpenses({
                     }
                 }
 
-                const recurringWeeklyCategories = eligibleCategories.filter((cat) => Boolean(cat.is_recurring));
+                const recurringWeeklyCategories = eligibleCategories.filter((cat) =>
+                    Boolean(cat.is_recurring)
+                );
                 let weeklyCount = 0;
 
                 if (recurringWeeklyCategories.length > 0) {
                     const categoriesByDate = {};
 
                     recurringWeeklyCategories.forEach((cat) => {
-                        const targetDateStr = getManilaWeekDateForDay(cat.recurring_day ?? 1, manilaNow);
+                        const targetDateStr = getManilaWeekDateForDay(
+                            cat.recurring_day ?? 1,
+                            manilaNow
+                        );
+                        // Do not insert weekly recurring expenses ahead of their scheduled Manila date
+                        if (targetDateStr > todayStr) return;
+
                         if (!categoriesByDate[targetDateStr]) {
                             categoriesByDate[targetDateStr] = [];
                         }
@@ -330,5 +378,5 @@ export function useAutoSyncExpenses({
         return () => {
             cancelled = true;
         };
-    }, [categoriesSignature, userId, isDemo, isFetching, syncTick, categories]);
+    }, [categoriesSignature, userId, isDemo, isFetching, syncTick]);
 }
