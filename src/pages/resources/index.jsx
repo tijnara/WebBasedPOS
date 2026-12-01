@@ -1,39 +1,40 @@
-import React, { useState, useEffect } from 'react';
+// src/pages/resources/index.jsx
+import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Search, X, Sparkles, BookOpen } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { motion } from 'framer-motion';
-
-// --- Adsterra Monetization Components ---
-import Meta from '../../components/landing/Meta';
 import Footer from '../../components/landing/Footer';
-import { AdsterraVerticalBanner, AdsterraBanner } from '../../components/landing/AdBanners';
 
 // --- High-Fidelity Reality 3D Icon Components ---
-const IconWrapper = ({ children, index }) => (
-    <div className="relative flex items-center justify-center">
-        <motion.div
-            className="absolute -bottom-2 w-12 h-2 bg-black/10 rounded-[100%] blur-md"
-            animate={{ scale: [1, 0.7, 1], opacity: [0.3, 0.1, 0.3] }}
-            transition={{ duration: 4, repeat: Infinity, ease: "easeInOut", delay: index * 0.15 }}
-        />
-        <motion.div
-            className="w-20 h-20 rounded-full bg-white relative z-10 flex items-center justify-center"
-            style={{
-                background: 'rgba(255, 255, 255, 1)',
-                boxShadow: 'inset 0 -8px 10px rgba(0,0,0,0.05), inset 0 8px 15px rgba(255,255,255,1), 0 10px 30px rgba(0, 0, 0, 0.1)',
-            }}
-            animate={{ y: [0, -15, 0] }}
-            transition={{ duration: 4, repeat: Infinity, ease: "easeInOut", delay: index * 0.15 }}
-            whileHover={{ scale: 1.1, rotateZ: 5 }}
-        >
-            <div className="transform scale-110 drop-shadow-[0_5px_5px_rgba(0,0,0,0.15)]">
-                {children}
-            </div>
-        </motion.div>
-    </div>
-);
+const IconWrapper = ({ children, index = 0, size = 'md' }) => {
+    const isLarge = size === 'lg';
+    return (
+        <div className="relative flex items-center justify-center shrink-0">
+            <motion.div
+                className={`absolute -bottom-2 ${isLarge ? 'w-16 h-2.5' : 'w-12 h-2'} bg-black/10 rounded-[100%] blur-md`}
+                animate={{ scale: [1, 0.72, 1], opacity: [0.3, 0.12, 0.3] }}
+                transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut', delay: index * 0.15 }}
+            />
+            <motion.div
+                className={`${isLarge ? 'w-24 h-24' : 'w-20 h-20'} rounded-full bg-white relative z-10 flex items-center justify-center`}
+                style={{
+                    background: 'rgba(255, 255, 255, 1)',
+                    boxShadow:
+                        'inset 0 -8px 10px rgba(0,0,0,0.05), inset 0 8px 15px rgba(255,255,255,1), 0 10px 30px rgba(0, 0, 0, 0.1)'
+                }}
+                animate={{ y: [0, -12, 0] }}
+                transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut', delay: index * 0.15 }}
+                whileHover={{ scale: 1.08, rotateZ: 4 }}
+            >
+                <div className={`${isLarge ? 'scale-125' : 'scale-110'} transform drop-shadow-[0_5px_5px_rgba(0,0,0,0.15)]`}>
+                    {children}
+                </div>
+            </motion.div>
+        </div>
+    );
+};
 
 // Realistic 3D SVG Assets
 const DropletsIcon = ({ gradId }) => (
@@ -53,7 +54,7 @@ const ShieldIcon = ({ gradId }) => (
 const SunIcon = ({ gradId }) => (
     <svg width="40" height="40" viewBox="0 0 48 48" fill="none">
         <circle cx="24" cy="24" r="10" fill={`url(#${gradId})`} />
-        {[0, 45, 90, 135, 180, 225, 270, 315].map(deg => (
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
             <rect key={deg} x="22" y="4" width="4" height="8" rx="2" fill={`url(#${gradId})`} transform={`rotate(${deg} 24 24)`} />
         ))}
     </svg>
@@ -115,175 +116,421 @@ const IconMap = {
     BookOpen: BookIcon
 };
 
-export default function ResourcesPage({ articles }) {
-    // Scroll state tracker
-    const [isScrolled, setIsScrolled] = useState(false);
+const TOPIC_FILTERS = [
+    { id: 'all', label: 'All Guides' },
+    { id: 'safety', label: 'Water Safety & Testing' },
+    { id: 'hydration', label: 'Hydration & Health' },
+    { id: 'care', label: 'Delivery & Dispenser Care' }
+];
 
-    useEffect(() => {
-        const handleScroll = () => {
-            // Trigger the "scrolled" state when user scrolls past 60px
-            setIsScrolled(window.scrollY > 60);
-        };
-        window.addEventListener('scroll', handleScroll);
-        return () => window.removeEventListener('scroll', handleScroll);
-    }, []);
+const TOPIC_META = {
+    safety: {
+        label: 'Water Safety',
+        badgeClass: 'bg-teal-50 text-teal-800 border-teal-200/80'
+    },
+    hydration: {
+        label: 'Hydration & Health',
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80'
+    },
+    care: {
+        label: 'Delivery & Care',
+        badgeClass: 'bg-lime-50 text-[#5f7d00] border-lime-200/80'
+    }
+};
+
+function sanitizeSlug(raw) {
+    return String(raw || '')
+        .trim()
+        .toLowerCase()
+        .replace(/^\/+|\/+$/g, '');
+}
+
+function inferTopic(article) {
+    const text = `${article.title || ''} ${article.description || ''} ${article.icon_name || ''}`.toLowerCase();
+    if (['test', 'filter', 'purif', 'microscope', 'shield', 'safety', 'tds'].some((k) => text.includes(k))) {
+        return 'safety';
+    }
+    if (['hydrat', 'summer', 'heat', 'health', 'heart', 'sun'].some((k) => text.includes(k))) {
+        return 'hydration';
+    }
+    return 'care';
+}
+
+function formatManilaDate(isoStr) {
+    if (!isoStr) return 'Seaside Guide';
+    try {
+        return new Intl.DateTimeFormat('en-PH', {
+            timeZone: 'Asia/Manila',
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric'
+        }).format(new Date(isoStr));
+    } catch {
+        return 'Seaside Guide';
+    }
+}
+
+export default function ResourcesPage({ articles = [] }) {
+    const [searchQuery, setSearchQuery] = useState('');
+    const [activeTopic, setActiveTopic] = useState('all');
+
+    const normalizedArticles = useMemo(() => {
+        return (articles || [])
+            .filter((item) => Boolean(sanitizeSlug(item?.slug)))
+            .map((item, idx) => {
+                const cleanSlug = sanitizeSlug(item.slug);
+                const topic = inferTopic(item);
+                return {
+                    ...item,
+                    slug: cleanSlug,
+                    topic,
+                    formattedDate: formatManilaDate(item.created_at),
+                    gradId: `resource-grad-${item.id ?? idx}`
+                };
+            });
+    }, [articles]);
+
+    const featuredArticle = normalizedArticles[0] || null;
+
+    const filteredArticles = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return normalizedArticles.filter((item) => {
+            const matchesTopic = activeTopic === 'all' || item.topic === activeTopic;
+            const matchesQuery =
+                !q ||
+                item.title?.toLowerCase().includes(q) ||
+                item.description?.toLowerCase().includes(q);
+            return matchesTopic && matchesQuery;
+        });
+    }, [normalizedArticles, activeTopic, searchQuery]);
+
+    const isFiltering = Boolean(searchQuery.trim()) || activeTopic !== 'all';
+    const gridArticles = isFiltering
+        ? filteredArticles
+        : filteredArticles.slice(featuredArticle ? 1 : 0);
 
     return (
-        <>
-            <Meta /> {/* Triggers Adsterra Popunders for passive revenue */}
+        <div className="min-h-screen font-sans bg-slate-50 text-slate-900 selection:bg-lime-200 flex flex-col justify-between">
+            <Head>
+                <title>Knowledge Hub | Seaside Purified Water</title>
+                <meta
+                    name="description"
+                    content="Educational guides on 21-stage water purification, laboratory testing, dispenser maintenance, and hydration from Seaside Purified Water."
+                />
+            </Head>
 
-            <div className="min-h-screen font-sans bg-slate-50 flex flex-col justify-between relative">
-
-                {/* FLOATING & SCALING BACK BUTTON */}
-                <div
-                    className={`fixed z-50 transition-all duration-300 ease-out origin-top-left
-                        ${isScrolled
-                        ? 'top-4 left-4 md:top-6 md:left-6 scale-[1.15] shadow-2xl'
-                        : 'top-12 left-8 md:top-24 md:left-[100px] scale-100 shadow-sm'
-                    }
-                    `}
-                >
-                    <Link href="/"
-                          className={`inline-flex items-center w-max backdrop-blur-md rounded-full text-slate-900 hover:text-black font-extrabold uppercase tracking-[0.2em] transition-colors
-                            ${isScrolled ? 'bg-white px-5 py-3 text-[13px] border border-slate-100' : 'bg-white/70 px-4 py-2 text-xs'}
-                        `}
+            {/* STICKY TOP BAR */}
+            <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4">
+                    <Link
+                        href="/"
+                        className="inline-flex items-center gap-2.5 text-slate-800 hover:text-black font-extrabold text-xs uppercase tracking-[0.18em] group transition-colors"
                     >
-                        <ArrowLeft className={`${isScrolled ? 'w-5 h-5' : 'w-4 h-4'} mr-2 transition-all duration-300`} />
-                        Back to Home
+                        <span className="w-8 h-8 rounded-full bg-slate-100 group-hover:bg-lime-100 flex items-center justify-center transition-colors">
+                            <ArrowLeft className="w-4 h-4 text-slate-800" />
+                        </span>
+                        <span>Back to Home</span>
                     </Link>
+
+                    <div className="flex items-center gap-2">
+                        <img
+                            src="/seaside.png"
+                            alt="Seaside WRS"
+                            width={28}
+                            height={28}
+                            className="w-7 h-7 object-contain"
+                        />
+                        <span className="text-xs sm:text-sm font-black tracking-tight text-slate-900">
+                            Seaside <span className="text-[#659000]">Knowledge Hub</span>
+                        </span>
+                    </div>
                 </div>
+            </header>
 
-                <div className="w-full flex-grow flex flex-col lg:flex-row">
+            {/* MAIN CONTENT */}
+            <main className="w-full max-w-6xl mx-auto flex-grow px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-8 sm:space-y-10">
+                {/* SPLIT HERO CARD */}
+                <section className="rounded-3xl bg-white border border-slate-200/90 shadow-sm overflow-hidden">
+                    <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+                        <div className="md:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-center space-y-4">
+                            <div className="inline-flex items-center gap-1.5 w-max px-3 py-1 rounded-full bg-lime-50 border border-lime-200 text-[#5f7d00] text-[11px] font-extrabold uppercase tracking-wider">
+                                <Sparkles className="w-3.5 h-3.5" />
+                                <span>Pure Water Education</span>
+                            </div>
 
-                    {/* LEFT CONTENT AREA */}
-                    <div className="w-full lg:w-3/4 flex flex-col items-start py-8 px-4 md:py-16 md:px-20">
-                        <Head>
-                            <title>Knowledge Hub | Seaside Purified Water</title>
-                        </Head>
+                            <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-black text-slate-900 tracking-tight leading-[1.05]">
+                                <span
+                                    style={{
+                                        background: 'linear-gradient(to right, #8DB600, #0d9488)',
+                                        WebkitBackgroundClip: 'text',
+                                        WebkitTextFillColor: 'transparent',
+                                        backgroundClip: 'text',
+                                        color: 'transparent'
+                                    }}
+                                >
+                                    SEASIDE
+                                </span>{' '}
+                                <br />
+                                Knowledge Hub
+                            </h1>
 
-                        {/* HERO HEADER SECTION WITH WALLPAPER */}
-                        <div className="relative w-full xl:w-4/5 h-[50vh] min-h-[400px] mb-10 rounded-2xl overflow-hidden shadow-md">
-                            {/* Background Image Layer */}
-                            <div
-                                className="absolute inset-0 bg-cover bg-center md:bg-top"
-                                style={{ backgroundImage: "url('/resourceswallpaper.png')" }}
+                            <p className="text-sm sm:text-base text-slate-600 leading-relaxed font-medium">
+                                A collection of guides to help you understand the importance of pure water, regular testing, and container care for your family&apos;s health and well-being.
+                            </p>
+
+                            {/* Instant Article Search */}
+                            <div className="pt-1">
+                                <div className="relative flex items-center">
+                                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        placeholder="Search articles on testing, hydration, care..."
+                                        className="w-full h-11 pl-10 pr-9 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#8DB600] focus:ring-2 focus:ring-[#8DB600]/20 transition-all"
+                                    />
+                                    {searchQuery && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setSearchQuery('')}
+                                            aria-label="Clear search"
+                                            className="absolute right-3 p-1 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
+                                        >
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Wallpaper Showcase Column */}
+                        <div className="md:col-span-6 relative min-h-[240px] sm:min-h-[300px] bg-gradient-to-br from-lime-50 via-teal-50/50 to-sky-50 border-t md:border-t-0 md:border-l border-slate-100 overflow-hidden flex items-center justify-center p-3 sm:p-4">
+                            <img
+                                src="/resourceswallpaper.png"
+                                alt="Seaside Knowledge Hub Illustration"
+                                className="w-full h-full max-h-[340px] object-contain rounded-2xl"
                             />
-
-                            {/* Slight white gradient at the bottom to ensure text readability */}
-                            <div className="absolute inset-0 bg-gradient-to-t from-white/70 via-white/10 to-transparent" />
-
-                            {/* Content Over the Image */}
-                            <div className="absolute inset-0 flex flex-col p-6 md:p-10">
-                                {/* The back button was removed from here because it is now fixed to the viewport above */}
-
-                                {/* Title Text Wrapper: Bottom on mobile, Center on desktop (md/lg) */}
-                                <div className="flex-1 flex flex-col justify-end md:justify-center">
-                                    <h1 className="text-[3.5rem] sm:text-[4.5rem] lg:text-[6rem] font-black text-black tracking-tighter leading-[0.85] drop-shadow-sm">
-                                        <span style={{
-                                            background: 'linear-gradient(to right, #8DB600, #0d9488)',
-                                            WebkitBackgroundClip: 'text',
-                                            WebkitTextFillColor: 'transparent',
-                                            backgroundClip: 'text',
-                                            color: 'transparent'
-                                        }}>SEASIDE</span> <br />Knowledge Hub
-                                    </h1>
-
-                                    {/* Mobile-only Subtitle */}
-                                    <p className="block md:hidden mt-3 text-sm font-bold text-white leading-tight max-w-[280px] drop-shadow-md">
-                                        A collection of articles to help you understand the importance of pure water for your family's health and well-being.
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Article Container (Clean White Box Below the Hero) */}
-                        <div className="w-full xl:w-4/5 bg-white p-6 md:p-10 rounded-2xl shadow-sm border border-slate-100">
-
-                            {/* LATEST RELEASE */}
-                            {articles.length > 0 && (
-                                <div className="mb-12 flex flex-col items-start pt-2 border-b border-slate-100 pb-12">
-                                    <span className="text-slate-500 font-black text-sm tracking-[0.3em] uppercase mb-4">Latest Release</span>
-                                    <h3 className="text-3xl md:text-4xl font-black text-slate-900 mb-8 leading-[0.9] tracking-tighter max-w-lg">
-                                        {articles[0].title}
-                                    </h3>
-                                    <Link href={`/resources/${articles[0].slug}`} className="inline-flex items-center justify-center px-10 py-4 bg-black hover:bg-slate-800 text-white rounded-full font-black text-sm uppercase tracking-widest transition-all shadow-xl hover:scale-105 active:scale-95">
-                                        Read Now
-                                    </Link>
-                                </div>
-                            )}
-
-                            {/* ARTICLE LIST */}
-                            <div className="flex flex-col gap-12 mt-6">
-                                {articles.map((article, index) => {
-                                    const Icon = IconMap[article.icon_name] || BookIcon;
-                                    const gradId = `resource-grad-${index}`;
-
-                                    return (
-                                        <Link key={article.id} href={`/resources/${article.slug}`} className="group flex flex-col md:flex-row items-start gap-8 transition-all duration-300">
-                                            {/* UPDATED SVG LINEAR GRADIENT */}
-                                            <svg width="0" height="0" className="absolute">
-                                                <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
-                                                    <stop offset="0%" stopColor="#8DB600" />
-                                                    <stop offset="100%" stopColor="#0d9488" />
-                                                </linearGradient>
-                                            </svg>
-
-                                            <IconWrapper index={index}>
-                                                <Icon gradId={gradId} />
-                                            </IconWrapper>
-
-                                            <div className="flex-1 pt-2">
-                                                <h2 className="text-2xl md:text-3xl font-black text-slate-900 mb-3 group-hover:text-teal-700 transition-colors leading-tight">
-                                                    {article.title}
-                                                </h2>
-                                                <p className="text-base md:text-lg text-slate-600 leading-relaxed font-medium">
-                                                    {article.description}
-                                                </p>
-                                                <span className="inline-flex items-center mt-4 text-teal-700 font-bold text-xs uppercase tracking-widest group-hover:gap-3 transition-all">
-                                                    Read Article <span className="ml-2">→</span>
-                                                </span>
-                                            </div>
-                                        </Link>
-                                    )
-                                })}
-                            </div>
-                        </div>
-
-                        {/* Mobile Adsterra Banner (Shows only on small screens) */}
-                        <div className="w-full flex justify-center mt-16 lg:hidden">
-                            <AdsterraBanner />
                         </div>
                     </div>
+                </section>
 
-                    {/* RIGHT SIDEBAR (Adsterra 160x600 Banner) */}
-                    <aside className="hidden lg:flex lg:w-1/4 justify-center items-start pt-16 pr-8 pb-10 border-l border-slate-200">
-                        <div className="sticky top-32">
-                            <span className="text-[10px] text-slate-400 uppercase tracking-widest mb-2 block text-center">Advertisement</span>
-                            <AdsterraVerticalBanner />
-                        </div>
-                    </aside>
+                {/* TOPIC FILTER BAR */}
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        {TOPIC_FILTERS.map((tab) => {
+                            const active = activeTopic === tab.id;
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => setActiveTopic(tab.id)}
+                                    className={`px-4 py-2 rounded-full text-xs font-extrabold tracking-wide whitespace-nowrap transition-all cursor-pointer ${
+                                        active
+                                            ? 'bg-slate-900 text-white shadow-xs'
+                                            : 'bg-white text-slate-600 border border-slate-200/90 hover:border-slate-300 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {tab.label}
+                                </button>
+                            );
+                        })}
+                    </div>
 
+                    <span className="text-xs font-bold text-slate-400">
+                        {filteredArticles.length} {filteredArticles.length === 1 ? 'article' : 'articles'}
+                    </span>
                 </div>
 
-                {/* Footer */}
-                <div className="w-full bg-white relative z-20 border-t border-slate-200">
-                    <Footer />
-                </div>
+                {/* LATEST RELEASE SPOTLIGHT CARD */}
+                {!isFiltering && featuredArticle && (
+                    <section aria-label="Latest Release">
+                        <Link
+                            href={`/resources/${featuredArticle.slug}`}
+                            className="group block rounded-3xl bg-white border border-slate-200/90 shadow-sm hover:shadow-xl hover:border-[#8DB600]/60 transition-all duration-300 overflow-hidden"
+                        >
+                            <svg aria-hidden="true" className="w-0 h-0 overflow-hidden pointer-events-none">
+                                <defs>
+                                    <linearGradient id={`${featuredArticle.gradId}-featured`} x1="0%" y1="0%" x2="100%" y2="0%">
+                                        <stop offset="0%" stopColor="#8DB600" />
+                                        <stop offset="100%" stopColor="#0d9488" />
+                                    </linearGradient>
+                                </defs>
+                            </svg>
+
+                            <div className="grid grid-cols-1 md:grid-cols-12">
+                                <div className="md:col-span-5 relative min-h-[220px] bg-gradient-to-br from-lime-50/90 via-teal-50/60 to-sky-50 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-r border-slate-100">
+                                    {featuredArticle.image_url ? (
+                                        <img
+                                            src={featuredArticle.image_url}
+                                            alt={featuredArticle.title}
+                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                        />
+                                    ) : (
+                                        <div className="p-8 flex flex-col items-center gap-3">
+                                            {(() => {
+                                                const FeaturedIcon = IconMap[featuredArticle.icon_name] || BookIcon;
+                                                return (
+                                                    <IconWrapper index={0} size="lg">
+                                                        <FeaturedIcon gradId={`${featuredArticle.gradId}-featured`} />
+                                                    </IconWrapper>
+                                                );
+                                            })()}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="md:col-span-7 p-6 sm:p-8 lg:p-9 flex flex-col justify-between space-y-6">
+                                    <div className="space-y-3">
+                                        <div className="flex items-center gap-2.5 flex-wrap">
+                                            <span className="text-slate-500 font-black text-[11px] tracking-[0.22em] uppercase">
+                                                Latest Release
+                                            </span>
+                                            <span
+                                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                                    TOPIC_META[featuredArticle.topic]?.badgeClass || TOPIC_META.care.badgeClass
+                                                }`}
+                                            >
+                                                {TOPIC_META[featuredArticle.topic]?.label || 'Station Guide'}
+                                            </span>
+                                        </div>
+
+                                        <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-[1.08] group-hover:text-teal-700 transition-colors">
+                                            {featuredArticle.title}
+                                        </h2>
+
+                                        <p className="text-sm sm:text-base text-slate-600 leading-relaxed font-medium line-clamp-3">
+                                            {featuredArticle.description}
+                                        </p>
+                                    </div>
+
+                                    <div className="pt-2 flex items-center justify-between gap-4 border-t border-slate-100">
+                                        <span className="text-xs font-semibold text-slate-400">
+                                            {featuredArticle.formattedDate}
+                                        </span>
+                                        <span className="inline-flex items-center justify-center px-7 py-3 bg-black group-hover:bg-teal-700 text-white rounded-full font-black text-xs uppercase tracking-widest transition-all shadow-md group-hover:scale-[1.02]">
+                                            <span>Read Now</span>
+                                            <ArrowRight className="w-3.5 h-3.5 ml-2 group-hover:translate-x-0.5 transition-transform" />
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </Link>
+                    </section>
+                )}
+
+                {/* ARTICLE GRID */}
+                {filteredArticles.length === 0 ? (
+                    <div className="bg-white rounded-3xl border border-slate-200/90 p-12 text-center space-y-3 shadow-2xs">
+                        <BookOpen className="w-10 h-10 text-slate-300 mx-auto" />
+                        <h3 className="text-lg font-black text-slate-900">No articles found</h3>
+                        <p className="text-sm text-slate-500 max-w-md mx-auto">
+                            {normalizedArticles.length === 0
+                                ? 'No published articles are available yet. Publish a guide in Article Management to see it here.'
+                                : 'No guides matched your current search or topic filter.'}
+                        </p>
+                        {isFiltering && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSearchQuery('');
+                                    setActiveTopic('all');
+                                }}
+                                className="mt-2 inline-flex items-center px-5 py-2.5 rounded-full bg-slate-900 hover:bg-teal-700 text-white text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+                            >
+                                Reset Filters
+                            </button>
+                        )}
+                    </div>
+                ) : (
+                    <section aria-label="Knowledge Hub Articles" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {gridArticles.map((article, index) => {
+                            const Icon = IconMap[article.icon_name] || BookIcon;
+                            const topicInfo = TOPIC_META[article.topic] || TOPIC_META.care;
+
+                            return (
+                                <Link
+                                    key={article.id || article.slug}
+                                    href={`/resources/${article.slug}`}
+                                    className="group flex flex-col justify-between rounded-3xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-xl hover:-translate-y-0.5 hover:border-[#8DB600]/60 transition-all duration-300 overflow-hidden"
+                                >
+                                    <svg aria-hidden="true" className="w-0 h-0 overflow-hidden pointer-events-none">
+                                        <defs>
+                                            <linearGradient id={article.gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+                                                <stop offset="0%" stopColor="#8DB600" />
+                                                <stop offset="100%" stopColor="#0d9488" />
+                                            </linearGradient>
+                                        </defs>
+                                    </svg>
+
+                                    <div>
+                                        {/* Card Visual Top: Cover Photo or Custom 3D Floating Orb Icon */}
+                                        <div className="relative h-48 bg-gradient-to-br from-slate-50 via-lime-50/70 to-teal-50/60 border-b border-slate-100 flex items-center justify-center overflow-hidden">
+                                            {article.image_url ? (
+                                                <img
+                                                    src={article.image_url}
+                                                    alt={article.title}
+                                                    loading="lazy"
+                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                                                />
+                                            ) : (
+                                                <IconWrapper index={index}>
+                                                    <Icon gradId={article.gradId} />
+                                                </IconWrapper>
+                                            )}
+
+                                            <span
+                                                className={`absolute top-3.5 left-3.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border backdrop-blur-xs ${topicInfo.badgeClass}`}
+                                            >
+                                                {topicInfo.label}
+                                            </span>
+                                        </div>
+
+                                        {/* Card Content */}
+                                        <div className="p-6 space-y-2.5">
+                                            <span className="text-[11px] font-semibold text-slate-400 block">
+                                                {article.formattedDate}
+                                            </span>
+
+                                            <h2 className="text-xl font-black text-slate-900 group-hover:text-teal-700 transition-colors leading-snug line-clamp-2">
+                                                {article.title}
+                                            </h2>
+
+                                            <p className="text-sm text-slate-600 leading-relaxed font-medium line-clamp-3">
+                                                {article.description}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between text-teal-700 font-extrabold text-xs uppercase tracking-widest">
+                                        <span>Read Article</span>
+                                        <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                                    </div>
+                                </Link>
+                            );
+                        })}
+                    </section>
+                )}
+            </main>
+
+            {/* Footer */}
+            <div className="w-full bg-white relative z-20 border-t border-slate-200">
+                <Footer />
             </div>
-        </>
+        </div>
     );
 }
 
-export async function getServerSideProps() {
+export async function getStaticProps() {
     const { data: articles, error } = await supabase
         .from('articles')
-        .select('id, title, slug, description, icon_name')
+        .select('id, title, slug, description, icon_name, image_url, created_at')
         .eq('is_published', true)
         .order('created_at', { ascending: false });
 
     return {
         props: {
-            articles: articles || [],
+            articles: !error && Array.isArray(articles) ? articles : []
         },
+        revalidate: 60
     };
 }

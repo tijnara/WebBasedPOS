@@ -31,6 +31,7 @@ export default function Footer({ settings }) {
                                     alt="Seaside Logo"
                                     width={36}
                                     height={36}
+                                    unoptimized={Boolean(settings?.logo_url)}
                                     className="object-contain"
                                 />
                             </div>
@@ -61,29 +62,29 @@ export default function Footer({ settings }) {
                         </h4>
                         <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
                             <li>
-                                <a href="#services" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
+                                <Link href="/#services" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
                                     Refill Services
-                                </a>
+                                </Link>
                             </li>
                             <li>
-                                <a href="#why-choose" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
+                                <Link href="/#why-choose" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
                                     Why Choose Us
-                                </a>
+                                </Link>
                             </li>
                             <li>
-                                <a href="#process" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
+                                <Link href="/#process" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
                                     21-Stage Process
-                                </a>
+                                </Link>
                             </li>
                             <li>
-                                <a href="#location" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
+                                <Link href="/#location" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
                                     Station Location
-                                </a>
+                                </Link>
                             </li>
                             <li>
-                                <a href="#contact" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
+                                <Link href="/#contact" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
                                     Inquire &amp; Order
-                                </a>
+                                </Link>
                             </li>
                         </ul>
                     </div>
@@ -94,6 +95,17 @@ export default function Footer({ settings }) {
                             Health &amp; Hydration
                         </h4>
                         <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
+                            <li>
+                                <Link
+                                    href="/resources"
+                                    className="inline-flex items-center gap-1.5 font-bold text-[#659000] dark:text-lime-400 hover:underline transition-colors"
+                                >
+                                    <span>Knowledge Hub</span>
+                                    <span className="px-1.5 py-0.2 rounded-full bg-lime-100 dark:bg-lime-950/70 text-[#5f7d00] dark:text-lime-400 text-[10px] font-extrabold uppercase tracking-wider">
+                                        All Guides
+                                    </span>
+                                </Link>
+                            </li>
                             <li>
                                 <Link
                                     href="/resources/benefits-of-21-stage-purified-water"
