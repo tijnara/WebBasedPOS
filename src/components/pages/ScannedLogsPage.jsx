@@ -7,16 +7,90 @@ import { useScannedLogs, useDeleteScannedLog } from '../../hooks/useScannedLogs'
 import { useStore } from '../../store/useStore';
 import { Button, Input } from '../ui';
 import {
-    Images, Search, Calendar, Eye, Trash2, ArrowLeft,
+    Images, Search, Calendar, CalendarRange, Eye, Trash2, ArrowLeft,
     Receipt, User, Package, Maximize2, Minimize2, X, RotateCcw,
-    FileText, ZoomIn, ZoomOut
+    FileText, ZoomIn, ZoomOut, ChevronDown
 } from 'lucide-react';
 import ScannedLogsProductTour from '../scanned-logs/ScannedLogsProductTour';
 
+const MANILA_TIME_ZONE = 'Asia/Manila';
+
+function toManilaDateStr(rawDate) {
+    if (!rawDate) return null;
+    const str = String(rawDate).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+
+    const parsed = new Date(str);
+    if (Number.isNaN(parsed.getTime())) return null;
+
+    try {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: MANILA_TIME_ZONE,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(parsed);
+    } catch {
+        return format(parsed, 'yyyy-MM-dd');
+    }
+}
+
+function getMondaySundayBounds(dateStr) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const utcDate = new Date(Date.UTC(y, m - 1, d));
+    const dayOfWeek = utcDate.getUTCDay(); // 0 = Sun, 1 = Mon .. 6 = Sat
+    const daysSinceMonday = (dayOfWeek + 6) % 7;
+
+    const mondayUtc = new Date(Date.UTC(y, m - 1, d - daysSinceMonday));
+    const sundayUtc = new Date(Date.UTC(y, m - 1, d - daysSinceMonday + 6));
+
+    return {
+        weekStartStr: mondayUtc.toISOString().slice(0, 10),
+        weekEndStr: sundayUtc.toISOString().slice(0, 10)
+    };
+}
+
+function getManilaWeekMeta(rawDeliveryDate, currentWeekStartStr, lastWeekStartStr) {
+    const dateStr = toManilaDateStr(rawDeliveryDate);
+    if (!dateStr) {
+        return {
+            key: 'unknown',
+            weekStartStr: '',
+            weekEndStr: '',
+            label: 'Unknown Delivery Date',
+            relativeTag: null
+        };
+    }
+
+    const { weekStartStr, weekEndStr } = getMondaySundayBounds(dateStr);
+    const startObj = new Date(`${weekStartStr}T12:00:00+08:00`);
+    const endObj = new Date(`${weekEndStr}T12:00:00+08:00`);
+
+    const sameYear = weekStartStr.slice(0, 4) === weekEndStr.slice(0, 4);
+    const label = sameYear
+        ? `${format(startObj, 'MMM d')} – ${format(endObj, 'MMM d, yyyy')}`
+        : `${format(startObj, 'MMM d, yyyy')} – ${format(endObj, 'MMM d, yyyy')}`;
+
+    let relativeTag = null;
+    if (weekStartStr === currentWeekStartStr) {
+        relativeTag = 'This Week';
+    } else if (weekStartStr === lastWeekStartStr) {
+        relativeTag = 'Last Week';
+    }
+
+    return {
+        key: `${weekStartStr}_${weekEndStr}`,
+        weekStartStr,
+        weekEndStr,
+        label,
+        relativeTag
+    };
+}
+
 /**
- - Reusable split viewer for both the Scanned Sheet Modal and Full Screen view.
- - Guarantees the scanned sheet image and extracted items are always visible together
- - on both mobile and desktop viewports.
+ * Reusable split viewer for both the Scanned Sheet Modal and Full Screen view.
+ * Guarantees the scanned sheet image and extracted items are always visible together
+ * on both mobile and desktop viewports.
  */
 function ScannedLogComparisonView({
                                       imageUrl,
@@ -187,6 +261,7 @@ export default function ScannedLogsPage() {
     const [selectedLog, setSelectedLog] = useState(null);
     const [lightboxOpen, setLightboxOpen] = useState(false);
     const [zoomLevel, setZoomLevel] = useState(1);
+    const [collapsedWeeks, setCollapsedWeeks] = useState({});
 
     const { data: logs = [], isLoading } = useScannedLogs({
         startDate: startDate || undefined,
@@ -200,6 +275,64 @@ export default function ScannedLogsPage() {
         () => logs.reduce((sum, item) => sum + (Number(item.total_amount) || 0), 0),
         [logs]
     );
+
+    // Group scanned sheets by Weekly (Monday to Sunday) in Asia/Manila time
+    const weeklyGroups = useMemo(() => {
+        if (!Array.isArray(logs) || logs.length === 0) return [];
+
+        const todayManilaStr = toManilaDateStr(new Date()) || format(new Date(), 'yyyy-MM-dd');
+        const { weekStartStr: currentWeekStartStr } = getMondaySundayBounds(todayManilaStr);
+        const [cy, cm, cd] = currentWeekStartStr.split('-').map(Number);
+        const lastWeekStartStr = new Date(Date.UTC(cy, cm - 1, cd - 7))
+            .toISOString()
+            .slice(0, 10);
+
+        const groupsMap = new Map();
+
+        logs.forEach((log) => {
+            const meta = getManilaWeekMeta(
+                log.delivery_date,
+                currentWeekStartStr,
+                lastWeekStartStr
+            );
+
+            if (!groupsMap.has(meta.key)) {
+                groupsMap.set(meta.key, {
+                    ...meta,
+                    items: [],
+                    totalAmount: 0
+                });
+            }
+
+            const group = groupsMap.get(meta.key);
+            group.items.push(log);
+            group.totalAmount += Number(log.total_amount) || 0;
+        });
+
+        const sortedGroups = Array.from(groupsMap.values()).sort((a, b) => {
+            if (a.key === 'unknown') return 1;
+            if (b.key === 'unknown') return -1;
+            return b.weekStartStr.localeCompare(a.weekStartStr);
+        });
+
+        sortedGroups.forEach((group) => {
+            group.items.sort((a, b) => {
+                const dateA = toManilaDateStr(a.delivery_date) || '';
+                const dateB = toManilaDateStr(b.delivery_date) || '';
+                if (dateB !== dateA) return dateB.localeCompare(dateA);
+                return Number(b.id || 0) - Number(a.id || 0);
+            });
+        });
+
+        return sortedGroups;
+    }, [logs]);
+
+    const toggleWeekCollapse = (weekKey) => {
+        setCollapsedWeeks((prev) => ({
+            ...prev,
+            [weekKey]: !prev[weekKey]
+        }));
+    };
 
     const handleDelete = async (e, log) => {
         e.stopPropagation();
@@ -269,7 +402,7 @@ export default function ScannedLogsPage() {
                         Scanned Delivery Sheets
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                        Archive of all handwritten sheets scanned in POS and their extracted transaction records.
+                        Archive of all handwritten sheets scanned in POS grouped weekly (Monday to Sunday).
                     </p>
                 </div>
 
@@ -280,10 +413,10 @@ export default function ScannedLogsPage() {
                     <Images className="w-5 h-5 text-[#8DB600]" />
                     <div>
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Archived Sheets
+                            Archived Sheets ({weeklyGroups.length} {weeklyGroups.length === 1 ? 'week' : 'weeks'})
                         </span>
                         <span className="text-sm font-black text-slate-900 dark:text-white">
-                            {logs.length} sheets{' '}
+                            {logs.length} {logs.length === 1 ? 'sheet' : 'sheets'}{' '}
                             <span className="font-mono text-[#5f7d00] dark:text-lime-400 font-bold ml-1">
                                 ({currency(totalArchivedSales, { symbol: '₱' }).format()})
                             </span>
@@ -372,7 +505,7 @@ export default function ScannedLogsPage() {
                 )}
             </div>
 
-            {/* Gallery Grid */}
+            {/* Weekly Grouped Gallery (Monday to Sunday) */}
             {isLoading ? (
                 <div className="text-center py-16 text-xs sm:text-sm font-semibold text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
                     Loading scanned delivery sheets...
@@ -386,67 +519,123 @@ export default function ScannedLogsPage() {
                     </p>
                 </div>
             ) : (
-                <div
-                    id="tour-scanned-gallery"
-                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4"
-                >
-                    {logs.map((log) => (
-                        <div
-                            key={log.id}
-                            onClick={() => {
-                                setSelectedLog(log);
-                                setZoomLevel(1);
-                            }}
-                            className="bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden hover:shadow-md transition-all cursor-pointer flex flex-col group"
-                        >
-                            <div className="relative h-48 sm:h-56 bg-slate-950 overflow-hidden flex items-center justify-center">
-                                <img
-                                    src={log.image_url}
-                                    alt={`Scanned sheet ${log.delivery_date}`}
-                                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
-                                />
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent pointer-events-none" />
-                                <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 bg-slate-900/85 backdrop-blur-md text-white text-[11px] font-bold px-2 py-1 rounded-full border border-white/10 shadow-sm">
-                                    <Calendar className="w-3 h-3 text-[#8DB600]" />
-                                    <span>
-                                        {log.delivery_date
-                                            ? format(new Date(`${log.delivery_date}T00:00:00+08:00`), 'MMM d, yyyy')
-                                            : 'Unknown Date'}
-                                    </span>
-                                </div>
-                                {isAdmin && (
-                                    <button
-                                        type="button"
-                                        onClick={(e) => handleDelete(e, log)}
-                                        className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-rose-600/90 hover:bg-rose-600 text-white shadow-sm opacity-90 hover:opacity-100 transition-opacity cursor-pointer border border-white/20"
-                                        title="Delete scan image"
-                                    >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                )}
-                                <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-white">
-                                    <span className="text-sm font-black font-mono">
-                                        {currency(log.total_amount, { symbol: '₱' }).format()}
-                                    </span>
-                                    <span className="text-[11px] font-bold bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-md border border-white/20">
-                                        {log.items_count || log.items_snapshot?.length || 0} orders
-                                    </span>
-                                </div>
-                            </div>
+                <div id="tour-scanned-gallery" className="space-y-4 sm:space-y-6">
+                    {weeklyGroups.map((group) => {
+                        const isCollapsed = Boolean(collapsedWeeks[group.key]);
 
-                            <div className="p-3 sm:p-3.5 flex items-center justify-between text-xs border-t border-slate-100 dark:border-slate-800">
-                                <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 truncate">
-                                    <User className="w-3.5 h-3.5 shrink-0" />
-                                    <span className="truncate">
-                                        Scanned by <strong className="text-slate-700 dark:text-slate-200">{log.scanned_by_name || 'Staff'}</strong>
-                                    </span>
-                                </div>
-                                <span className="text-[#5f7d00] dark:text-lime-400 font-bold flex items-center gap-1 shrink-0">
-                                    <Eye className="w-3.5 h-3.5" /> View
-                                </span>
-                            </div>
-                        </div>
-                    ))}
+                        return (
+                            <section
+                                key={group.key}
+                                className="bg-white/70 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs"
+                            >
+                                {/* Week Section Header */}
+                                <button
+                                    type="button"
+                                    onClick={() => toggleWeekCollapse(group.key)}
+                                    aria-expanded={!isCollapsed}
+                                    className="w-full px-3.5 sm:px-5 py-3 bg-white dark:bg-slate-900 hover:bg-slate-50/90 dark:hover:bg-slate-800/80 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+                                >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="w-8 h-8 rounded-xl bg-lime-50 dark:bg-lime-950/60 border border-lime-200/80 dark:border-lime-800/60 flex items-center justify-center shrink-0">
+                                            <CalendarRange className="w-4 h-4 text-[#5f7d00] dark:text-lime-400" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 tracking-tight">
+                                                    {group.label}
+                                                </h2>
+                                                {group.relativeTag && (
+                                                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-lime-100 dark:bg-lime-950/80 text-[#5f7d00] dark:text-lime-400 border border-lime-200 dark:border-lime-800/70">
+                                                        {group.relativeTag}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+                                                Weekly Group • Monday to Sunday
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
+                                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                            {group.items.length} {group.items.length === 1 ? 'sheet' : 'sheets'}
+                                        </span>
+                                        <span className="text-xs sm:text-sm font-black font-mono text-[#5f7d00] dark:text-lime-400">
+                                            {currency(group.totalAmount, { symbol: '₱' }).format()}
+                                        </span>
+                                        <ChevronDown
+                                            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                                                isCollapsed ? '-rotate-90' : 'rotate-0'
+                                            }`}
+                                        />
+                                    </div>
+                                </button>
+
+                                {/* Week Sheet Cards */}
+                                {!isCollapsed && (
+                                    <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                                        {group.items.map((log) => (
+                                            <div
+                                                key={log.id}
+                                                onClick={() => {
+                                                    setSelectedLog(log);
+                                                    setZoomLevel(1);
+                                                }}
+                                                className="bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden hover:shadow-md transition-all cursor-pointer flex flex-col group"
+                                            >
+                                                <div className="relative h-48 sm:h-56 bg-slate-950 overflow-hidden flex items-center justify-center">
+                                                    <img
+                                                        src={log.image_url}
+                                                        alt={`Scanned sheet ${log.delivery_date}`}
+                                                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                                                    />
+                                                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent pointer-events-none" />
+                                                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 bg-slate-900/85 backdrop-blur-md text-white text-[11px] font-bold px-2 py-1 rounded-full border border-white/10 shadow-sm">
+                                                        <Calendar className="w-3 h-3 text-[#8DB600]" />
+                                                        <span>
+                                                            {log.delivery_date
+                                                                ? format(new Date(`${log.delivery_date}T00:00:00+08:00`), 'EEE, MMM d, yyyy')
+                                                                : 'Unknown Date'}
+                                                        </span>
+                                                    </div>
+                                                    {isAdmin && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => handleDelete(e, log)}
+                                                            className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-rose-600/90 hover:bg-rose-600 text-white shadow-sm opacity-90 hover:opacity-100 transition-opacity cursor-pointer border border-white/20"
+                                                            title="Delete scan image"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    )}
+                                                    <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-white">
+                                                        <span className="text-sm font-black font-mono">
+                                                            {currency(log.total_amount, { symbol: '₱' }).format()}
+                                                        </span>
+                                                        <span className="text-[11px] font-bold bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-md border border-white/20">
+                                                            {log.items_count || log.items_snapshot?.length || 0} orders
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="p-3 sm:p-3.5 flex items-center justify-between text-xs border-t border-slate-100 dark:border-slate-800">
+                                                    <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 truncate">
+                                                        <User className="w-3.5 h-3.5 shrink-0" />
+                                                        <span className="truncate">
+                                                            Scanned by <strong className="text-slate-700 dark:text-slate-200">{log.scanned_by_name || 'Staff'}</strong>
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-[#5f7d00] dark:text-lime-400 font-bold flex items-center gap-1 shrink-0">
+                                                        <Eye className="w-3.5 h-3.5" /> View
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </section>
+                        );
+                    })}
                 </div>
             )}
 
