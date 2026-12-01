@@ -7,20 +7,26 @@ import AnimatedLandingIcon from './AnimatedLandingIcon';
 
 export default function Footer({ settings, store }) {
     const darkMode = useStore((s) => s.darkMode);
-    const businessName = store?.name || settings?.business_name || 'Seaside';
-    const tagline = store?.tagline || settings?.tagline || 'Water Refilling Station';
-    const logoUrl = store?.logo_url || settings?.logo_url || '/seaside.png';
-    const isExternalLogo = typeof logoUrl === 'string' && logoUrl.startsWith('http');
+    const businessName = store?.name || settings?.business_name || 'GoodLedger';
+    const tagline = store?.tagline || settings?.hero_tagline || settings?.tagline || 'Water Refilling Station';
+    const logoUrl = store?.logo_url || settings?.logo_url || '/logo-square.png';
+    const isExternalLogo =
+        typeof logoUrl === 'string' &&
+        (logoUrl.startsWith('http') || logoUrl.startsWith('data:'));
+
     const address =
-        store?.address || settings?.physical_address || 'Laois, Labrador, Pangasinan, Philippines';
-    const phone = store?.contact_number || settings?.contact_number || '+63 960 219 6388';
-    const email = store?.branding?.email || settings?.email || 'seasidewrs@gmail.com';
+        store?.address || settings?.physical_address || 'Philippines';
+    const phone = store?.contact_number || settings?.contact_number || '—';
+    const email = store?.branding?.email || settings?.email || '—';
     const stationLabel =
         store?.branding?.stationLabel || settings?.station_label || `${businessName} Station`;
     const aboutContent =
         store?.branding?.aboutContent ||
         settings?.about_content ||
-        `Providing ${address} and nearby communities with commercial 21-stage reverse osmosis drinking water, container sterilization, and doorstep delivery.`;
+        `Providing ${address} and nearby communities with purified drinking water, container sanitization, and reliable doorstep delivery.`;
+
+    const storeSlug = store?.slug || settings?.store_slug || null;
+    const posLoginHref = storeSlug ? `/?store=${encodeURIComponent(storeSlug)}` : '/';
 
     const iconStroke = darkMode ? '#a3e635' : '#8DB600';
 
@@ -32,7 +38,7 @@ export default function Footer({ settings, store }) {
                     {/* Brand Profile */}
                     <div className="lg:col-span-4 space-y-4">
                         <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 p-1 flex items-center justify-center shadow-xs border border-lime-400/40 dark:border-slate-700 shrink-0">
+                            <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 p-1 flex items-center justify-center shadow-xs border border-lime-400/40 dark:border-slate-700 shrink-0 overflow-hidden">
                                 <Image
                                     src={logoUrl}
                                     alt={`${businessName} Logo`}
@@ -80,7 +86,7 @@ export default function Footer({ settings, store }) {
                             </li>
                             <li>
                                 <a href="#process" className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors">
-                                    21-Stage Process
+                                    Purification Process
                                 </a>
                             </li>
                             <li>
@@ -99,39 +105,15 @@ export default function Footer({ settings, store }) {
                     {/* Resources */}
                     <div className="lg:col-span-3 space-y-3">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                            Health &amp; Hydration
+                            Quick Access
                         </h4>
                         <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
                             <li>
                                 <Link
-                                    href="/resources/benefits-of-21-stage-purified-water"
-                                    className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors"
-                                >
-                                    Science of 21-Stage RO
-                                </Link>
-                            </li>
-                            <li>
-                                <Link
-                                    href="/resources/staying-hydrated-in-labrador-summer-tips"
-                                    className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors"
-                                >
-                                    Hydration Tips
-                                </Link>
-                            </li>
-                            <li>
-                                <Link
-                                    href="/resources/maintaining-your-water-containers-at-home"
-                                    className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors"
-                                >
-                                    Water Jug Cleaning Guide
-                                </Link>
-                            </li>
-                            <li>
-                                <Link
-                                    href="/"
+                                    href={posLoginHref}
                                     className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors font-bold text-slate-800 dark:text-slate-200"
                                 >
-                                    Staff POS Login
+                                    Staff POS Portal
                                 </Link>
                             </li>
                         </ul>

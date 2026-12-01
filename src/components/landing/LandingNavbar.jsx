@@ -1,6 +1,11 @@
 // src/components/landing/LandingNavbar.jsx
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useStore } from '../../store/useStore';
+import {
+    usePublicOrAuthStorePermissions,
+    isRouteAllowedForStore,
+} from '../../hooks/useStores';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
 
 export default function LandingNavbar({
@@ -9,16 +14,38 @@ export default function LandingNavbar({
                                           darkMode,
                                           toggleDarkMode,
                                           store,
-                                          settings
+                                          settings,
                                       }) {
+    const user = useStore((s) => s.user);
     const resolvedStoreId = Number(store?.id || settings?.store_id) || 1;
     const isMainPlatformStore = resolvedStoreId === 1;
+
+    const isLoggedSystemOwner = Boolean(
+        user &&
+        !user.isDemo &&
+        Number(user.store_id) === 1 &&
+        (user.isadmin || user.isAdmin || user.is_admin || user.isSuperAdmin)
+    );
 
     const businessName = store?.name || settings?.business_name || 'GoodLedger';
     const logoUrl = isMainPlatformStore
         ? '/logo-square.png'
         : store?.logo_url || settings?.logo_url || '/logo-square.png';
-    const storeSlug = store?.slug || settings?.store_slug;
+
+    const storeSlug = store?.slug || settings?.store_slug || null;
+    const { data: storePerm } = usePublicOrAuthStorePermissions(storeSlug);
+
+    // Block bare /about ("GoodLedger Main") for non-system-owners;
+    // For tenant stores (?store=slug), check if /about is enabled in allowed_pages.
+    const effectiveAllowedPages =
+        storePerm?.allowed_pages ?? store?.allowed_pages ?? null;
+    const effectiveStoreId = storePerm?.id || resolvedStoreId;
+
+    const canShowAbout = isMainPlatformStore
+        ? isLoggedSystemOwner
+        : Boolean(storeSlug) &&
+        isRouteAllowedForStore('/about', effectiveAllowedPages, effectiveStoreId);
+
     const aboutHref = storeSlug ? `/about?store=${encodeURIComponent(storeSlug)}` : '/about';
 
     const [imgError, setImgError] = useState(false);
@@ -67,34 +94,37 @@ export default function LandingNavbar({
                     </div>
                 </div>
 
-                {/* Right Controls: Desktop Guest Pill, About, Contact, Theme Toggle */}
+                {/* Right Controls: Conditional About, Contact, Theme Toggle */}
                 <div className="flex items-center gap-1.5 sm:gap-4 md:gap-6 text-xs sm:text-sm font-semibold tracking-wide shrink-0">
-                    {/* Tablet/Desktop Guest Pill pointing toward About */}
-                    <Link
-                        href={aboutHref}
-                        className="hidden md:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-lime-500/35 dark:border-lime-400/25 shadow-xs hover:border-[#8DB600]/70 dark:hover:border-lime-400/50 transition-all duration-300 cursor-pointer"
-                    >
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#8DB600] dark:bg-lime-400 animate-pulse shrink-0" />
-                        <span className="text-[10px] font-black uppercase tracking-wider text-[#5f7d00] dark:text-[#a3d100] whitespace-nowrap">
-                            For Our Guests:
-                        </span>
-                        <span className="hidden xl:inline text-[11px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                            Learn about {businessName}
-                        </span>
-                        <span
-                            aria-hidden="true"
-                            className="text-xs font-black text-[#5f7d00] dark:text-[#a3d100] leading-none"
-                        >
-                            →
-                        </span>
-                    </Link>
+                    {canShowAbout && (
+                        <>
+                            <Link
+                                href={aboutHref}
+                                className="hidden md:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-lime-500/35 dark:border-lime-400/25 shadow-xs hover:border-[#8DB600]/70 dark:hover:border-lime-400/50 transition-all duration-300 cursor-pointer"
+                            >
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#8DB600] dark:bg-lime-400 animate-pulse shrink-0" />
+                                <span className="text-[10px] font-black uppercase tracking-wider text-[#5f7d00] dark:text-[#a3d100] whitespace-nowrap">
+                                    For Our Guests:
+                                </span>
+                                <span className="hidden xl:inline text-[11px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                                    Learn about {businessName}
+                                </span>
+                                <span
+                                    aria-hidden="true"
+                                    className="text-xs font-black text-[#5f7d00] dark:text-[#a3d100] leading-none"
+                                >
+                                    →
+                                </span>
+                            </Link>
 
-                    <Link
-                        href={aboutHref}
-                        className="text-slate-700 hover:text-[#5f7d00] dark:text-white/85 dark:hover:text-white transition-colors duration-300 cursor-pointer font-bold px-2 py-1 rounded-lg ring-1 ring-lime-500/30 dark:ring-lime-400/25 shrink-0"
-                    >
-                        About
-                    </Link>
+                            <Link
+                                href={aboutHref}
+                                className="text-slate-700 hover:text-[#5f7d00] dark:text-white/85 dark:hover:text-white transition-colors duration-300 cursor-pointer font-bold px-2 py-1 rounded-lg ring-1 ring-lime-500/30 dark:ring-lime-400/25 shrink-0"
+                            >
+                                About
+                            </Link>
+                        </>
+                    )}
 
                     <button
                         type="button"
@@ -127,29 +157,31 @@ export default function LandingNavbar({
                 </div>
             </nav>
 
-            {/* Mobile-First Guest Callout Row pointing to the About link */}
-            <div className="flex md:hidden items-center justify-center mt-1.5 w-full">
-                <Link
-                    href={aboutHref}
-                    className="inline-flex items-center justify-between gap-2 px-3 py-1 rounded-full bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-lime-500/35 dark:border-lime-400/25 shadow-2xs max-w-full"
-                >
-                    <span className="flex items-center gap-1.5 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#8DB600] dark:bg-lime-400 animate-pulse shrink-0" />
-                        <span className="text-[9px] font-black uppercase tracking-wider text-[#5f7d00] dark:text-[#a3d100] shrink-0">
-                            For Our Guests:
-                        </span>
-                        <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-200 truncate">
-                            Learn about {businessName}
-                        </span>
-                    </span>
-                    <span
-                        aria-hidden="true"
-                        className="text-[11px] font-black text-[#5f7d00] dark:text-[#a3d100] shrink-0"
+            {/* Mobile-First Guest Callout Row (only shown if /about is permitted) */}
+            {canShowAbout && (
+                <div className="flex md:hidden items-center justify-center mt-1.5 w-full">
+                    <Link
+                        href={aboutHref}
+                        className="inline-flex items-center justify-between gap-2 px-3 py-1 rounded-full bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-lime-500/35 dark:border-lime-400/25 shadow-2xs max-w-full"
                     >
-                        → About
-                    </span>
-                </Link>
-            </div>
+                        <span className="flex items-center gap-1.5 min-w-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#8DB600] dark:bg-lime-400 animate-pulse shrink-0" />
+                            <span className="text-[9px] font-black uppercase tracking-wider text-[#5f7d00] dark:text-[#a3d100] shrink-0">
+                                For Our Guests:
+                            </span>
+                            <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                                Learn about {businessName}
+                            </span>
+                        </span>
+                        <span
+                            aria-hidden="true"
+                            className="text-[11px] font-black text-[#5f7d00] dark:text-[#a3d100] shrink-0"
+                        >
+                            → About
+                        </span>
+                    </Link>
+                </div>
+            )}
         </header>
     );
 }

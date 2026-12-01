@@ -107,7 +107,6 @@ export default function GoodLedgerLanding() {
     const darkMode = useStore((state) => state.darkMode);
     const toggleDarkMode = useStore((state) => state.toggleDarkMode);
 
-    // Active card view: 'login' | 'signup' | 'contact'
     const [activeCard, setActiveCard] = useState('login');
     const [forgotOpen, setForgotOpen] = useState(false);
     const [forgotInitialEmail, setForgotInitialEmail] = useState('');
@@ -122,10 +121,12 @@ export default function GoodLedgerLanding() {
 
     useEffect(() => {
         setCanRenderWebGL(checkWebGLSupport());
-        router.prefetch?.('/about')?.catch(() => {});
+        if (storeSlug) {
+            router.prefetch?.(`/about?store=${encodeURIComponent(storeSlug)}`)?.catch(() => {});
+        }
         router.prefetch?.('/pos')?.catch(() => {});
         router.prefetch?.('/owner/add-store')?.catch(() => {});
-    }, [router]);
+    }, [router, storeSlug]);
 
     const completeLoginAndNavigate = async (userPayload) => {
         if (typeof window !== 'undefined') {

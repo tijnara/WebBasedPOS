@@ -17,7 +17,8 @@ import {
     User,
     Images,
     Gamepad2,
-    Building2
+    Building2,
+    Globe
 } from 'lucide-react';
 
 import { supabase } from '../lib/supabaseClient';
@@ -26,6 +27,7 @@ import { useNotes } from '../hooks/useNotes';
 import { useMaintenanceAlerts } from '../hooks/useVehicles';
 import { useSettings } from '../hooks/useSettings';
 import { usePublicStore } from '../hooks/usePublicStore';
+import { useStorePermissions, isRouteAllowedForStore } from '../hooks/useStores';
 import { Button } from './ui';
 import {
     CartIcon,
@@ -179,6 +181,7 @@ const navCategoriesSource = [
         category: 'Administration & Content',
         links: [
             { name: 'Stores', path: '/admin/stores', icon: <Building2 className="h-5 w-5 menu-icon" />, adminOnly: true, superAdminOnly: true },
+            { name: 'About Storefront', path: '/about', icon: <Globe className="h-5 w-5 menu-icon" /> },
             { name: 'Users', path: '/user-management', icon: <UsersIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
             { name: 'Staff Approvals', path: '/admin/user-approvals', icon: <UsersIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
             { name: 'Articles', path: '/article-management', icon: <DocumentReportIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
@@ -226,6 +229,7 @@ function NavbarContent({ router }) {
 
     const user = useStore(s => s.user);
     const logout = useStore(s => s.logout);
+    const addToast = useStore(s => s.addToast);
     const isDemo = useStore(s => s.user?.isDemo);
     const darkMode = useStore(s => s.darkMode);
     const toggleDarkMode = useStore(s => s.toggleDarkMode);
@@ -250,6 +254,22 @@ function NavbarContent({ router }) {
     });
 
     const targetStoreId = Number(clientUser?.store_id || user?.store_id) || 1;
+    const { data: storePermissions } = useStorePermissions(targetStoreId);
+    const allowedPages = storePermissions?.allowed_pages ?? null;
+
+    // Enforce direct URL route access for restricted stores
+    useEffect(() => {
+        if (!clientUser || targetStoreId === 1 || !Array.isArray(allowedPages)) return;
+
+        if (!isRouteAllowedForStore(router.pathname, allowedPages, targetStoreId)) {
+            addToast?.({
+                title: 'Module Not Enabled',
+                description: 'This page is not enabled for your store plan.',
+                variant: 'warning',
+            });
+            router.replace('/pos');
+        }
+    }, [router.pathname, allowedPages, targetStoreId, clientUser, router, addToast]);
 
     const isAdmin = useMemo(() => {
         if (!clientUser) return false;
@@ -274,6 +294,8 @@ function NavbarContent({ router }) {
 
         return false;
     }, [clientUser]);
+
+    const isSystemOwnerAccount = Boolean(targetStoreId === 1 && isAdmin && !isDemo);
 
     const [lastSeenMessageTime, setLastSeenMessageTime] = useState(null);
     const [lastSeenNotesTime, setLastSeenNotesTime] = useState(0);
@@ -378,6 +400,11 @@ function NavbarContent({ router }) {
     const { data: businessSettings } = useSettings();
     const { data: publicStore } = usePublicStore();
     const { data: notes = [] } = useNotes();
+
+    const tenantSlug = useMemo(
+        () => storePermissions?.slug || publicStore?.slug || null,
+        [storePermissions?.slug, publicStore?.slug]
+    );
 
     const brandName = (
         businessSettings?.business_name ||
@@ -519,6 +546,13 @@ function NavbarContent({ router }) {
         }
 
         navChannel
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, (payload) => {
+                const changedId = payload?.new?.id ?? payload?.old?.id;
+                if (!changedId || Number(changedId) === targetStoreId) {
+                    queryClient.invalidateQueries({ queryKey: ['store-permissions', targetStoreId] });
+                    queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
+                }
+            })
             .on('postgres_changes', { event: '*', schema: 'public', table: 'notes' }, (payload) => {
                 if (isSameStore(payload)) queryClient.invalidateQueries({ queryKey: ['notes'] });
             })
@@ -572,15 +606,20 @@ function NavbarContent({ router }) {
     }, [user, router.events]);
 
     const handleLogout = async () => {
+        const loginLandingUrl =
+            targetStoreId !== 1 && tenantSlug
+                ? `/?store=${encodeURIComponent(tenantSlug)}`
+                : '/';
+
         try {
             if (logout) await logout();
         } catch (err) {
             console.error('Logout error:', err);
         } finally {
-            if (router.pathname !== '/') {
-                await router.replace('/');
+            if (router.asPath !== loginLandingUrl) {
+                await router.replace(loginLandingUrl);
             } else if (typeof window !== 'undefined') {
-                window.location.assign('/');
+                window.location.assign(loginLandingUrl);
             }
         }
     };
@@ -731,21 +770,44 @@ function NavbarContent({ router }) {
         }
     };
 
+    const handleBrandClick = () => {
+        const target = isSystemOwnerAccount ? '/owner/add-store' : '/pos';
+        if (router.pathname !== target) {
+            router.push(target);
+        }
+    };
+
     const handleNavigate = (path, category, isMessages) => {
         if (category) setOpenCategories(new Set([category]));
         if (isMessages) markMessagesAsSeen();
         setIsMenuOpen(false);
 
-        if (router.pathname !== path) {
-            router.push(path);
+        let targetUrl = path;
+        if (path === '/about') {
+            if (targetStoreId === 1) {
+                targetUrl = isSystemOwnerAccount ? '/about' : '/pos';
+            } else {
+                targetUrl = tenantSlug ? `/about?store=${encodeURIComponent(tenantSlug)}` : '/pos';
+            }
+        }
+
+        if (router.asPath !== targetUrl) {
+            router.push(targetUrl);
         }
     };
 
     const renderLinks = (isSidebar) => navCategories.map(({ category, links }) => {
-        const visibleLinks = links.filter(l =>
-            (!l.adminOnly || isAdmin) &&
-            (!l.superAdminOnly || targetStoreId === 1)
-        );
+        const visibleLinks = links.filter((l) => {
+            if (l.adminOnly && !isAdmin) return false;
+            if (l.superAdminOnly && !isSystemOwnerAccount) return false;
+            if (!isRouteAllowedForStore(l.path, allowedPages, targetStoreId)) return false;
+            if (l.path === '/about') {
+                if (targetStoreId === 1 && !isSystemOwnerAccount) return false;
+                if (targetStoreId !== 1 && !tenantSlug) return false;
+            }
+            return true;
+        });
+
         if (visibleLinks.length === 0) return null;
         const isOpen = !category || openCategories.has(category);
         const hasAlerts =
@@ -898,13 +960,12 @@ function NavbarContent({ router }) {
                     <div
                         style={MOBILE_LOGO_STYLE}
                         className="brand flex items-center justify-center w-8 h-8 shrink-0 overflow-hidden cursor-pointer select-none"
-                        onClick={() => handleNavigate('/pos', 'Sales & Operations', false)}
+                        onClick={handleBrandClick}
                     >
                         {renderBrandLogo('mobile')}
                     </div>
                 </div>
 
-                {/* Right Actions: Shift Indicator, Notifications & LiveClock */}
                 <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
                     {clientUser && (
                         <div className="scale-90 origin-right shrink-0">
@@ -936,7 +997,7 @@ function NavbarContent({ router }) {
                 </div>
             </div>
 
-            {/* MOBILE FULL SLIDE-OVER DRAWER WITH BACKDROP */}
+            {/* MOBILE SLIDE-OVER DRAWER */}
             {isMenuOpen && (
                 <div
                     className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[60] transition-opacity duration-200 md:hidden"
@@ -950,7 +1011,6 @@ function NavbarContent({ router }) {
                     isMenuOpen ? 'translate-x-0' : '-translate-x-full'
                 }`}
             >
-                {/* Drawer Header */}
                 <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-full bg-lime-100 dark:bg-lime-900/40 text-[#5f7d00] dark:text-lime-400 font-black flex items-center justify-center text-sm border border-lime-300 dark:border-lime-700/80 shrink-0 shadow-2xs">
@@ -976,12 +1036,10 @@ function NavbarContent({ router }) {
                     </button>
                 </div>
 
-                {/* Drawer Scrollable Navigation Links */}
                 <nav className="flex-1 overflow-y-auto p-3 space-y-1 menu-scrollbar">
                     {renderLinks(false)}
                 </nav>
 
-                {/* Drawer Footer: Quick Theme & Logout Actions */}
                 <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-between shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
                     <button
                         type="button"
@@ -1013,7 +1071,7 @@ function NavbarContent({ router }) {
             >
                 <div
                     className="min-h-16 py-2 flex items-center px-4 border-b border-slate-200/80 dark:border-slate-800 shrink-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
-                    onClick={() => router.push('/')}
+                    onClick={handleBrandClick}
                 >
                     {renderBrandLogo('desktop')}
                     <AutoFitBrandText
@@ -1069,7 +1127,6 @@ function NavbarContent({ router }) {
                     />
                 </div>
 
-                {/* High Contrast User Badge & Actions */}
                 <div className="flex items-center gap-3 border-l border-slate-200 dark:border-slate-800 pl-5 h-8">
                     <div className="flex items-center gap-2.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
                         <div className="w-6 h-6 rounded-full bg-lime-500 text-white font-black text-xs flex items-center justify-center shrink-0">
@@ -1107,7 +1164,6 @@ function NavbarContent({ router }) {
                 </div>
             </header>
 
-            {/* MODALS */}
             <StartShiftModal
                 isOpen={isStartShiftModalOpen}
                 startingCash={startingCash}

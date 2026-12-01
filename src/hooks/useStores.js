@@ -6,6 +6,185 @@ import { logActivity } from './useActivityLogs';
 
 const STORES_KEY = ['saas-stores'];
 
+export const STORE_PAGE_CATALOG = [
+    // Core Overview
+    { path: '/dashboard', label: 'Dashboard', group: 'Overview' },
+
+    // Sales & Operations
+    { path: '/pos', label: 'POS Terminal', group: 'Sales & Operations', required: true },
+    { path: '/history', label: 'Sale History', group: 'Sales & Operations' },
+    { path: '/scanned-logs', label: 'Scanned Logs', group: 'Sales & Operations' },
+    { path: '/customer-management', label: 'Customers', group: 'Sales & Operations' },
+    { path: '/maintenance', label: 'Maintenance', group: 'Sales & Operations' },
+
+    // Catalog & Inventory
+    { path: '/product-management', label: 'Products', group: 'Catalog & Inventory' },
+    { path: '/inventory', label: 'Inventory', group: 'Catalog & Inventory' },
+    { path: '/gallery-management', label: 'Gallery', group: 'Catalog & Inventory' },
+
+    // Finance & Analytics
+    { path: '/expenses', label: 'Expenses', group: 'Finance & Analytics' },
+    { path: '/salary-monitoring', label: 'Salary Monitoring', group: 'Finance & Analytics' },
+    { path: '/debt-management', label: 'Debt Management', group: 'Finance & Analytics' },
+    { path: '/incentives', label: 'Incentives', group: 'Finance & Analytics' },
+    { path: '/report', label: 'Sales Reports', group: 'Finance & Analytics' },
+    { path: '/mock-sales-report', label: 'Mock Sales', group: 'Finance & Analytics' },
+    { path: '/refill-game', label: 'Refill Simulator', group: 'Finance & Analytics' },
+
+    // Administration & Content
+    { path: '/about', label: 'About Storefront', group: 'Administration & Content' },
+    { path: '/user-management', label: 'Users & Staff', group: 'Administration & Content' },
+    { path: '/admin/user-approvals', label: 'Staff Approvals', group: 'Administration & Content' },
+    { path: '/article-management', label: 'Resource Articles', group: 'Administration & Content' },
+    { path: '/activity-logs', label: 'Activity Logs', group: 'Administration & Content' },
+    { path: '/settings', label: 'Page Settings', group: 'Administration & Content' },
+    { path: '/Messages', label: 'Customer Messages', group: 'Administration & Content' },
+];
+
+export const ALL_STORE_PAGE_PATHS = STORE_PAGE_CATALOG.map((p) => p.path);
+
+export const STORE_PAGE_PRESETS = {
+    starter: {
+        label: 'Starter POS',
+        description: 'Essential counter & delivery operations',
+        paths: [
+            '/pos',
+            '/history',
+            '/customer-management',
+            '/product-management',
+            '/inventory',
+            '/expenses',
+            '/settings',
+        ],
+    },
+    standard: {
+        label: 'Standard Operations',
+        description: 'POS + Analytics, Debts, Maintenance & Staff',
+        paths: [
+            '/dashboard',
+            '/pos',
+            '/history',
+            '/scanned-logs',
+            '/customer-management',
+            '/maintenance',
+            '/product-management',
+            '/inventory',
+            '/expenses',
+            '/salary-monitoring',
+            '/debt-management',
+            '/report',
+            '/about',
+            '/user-management',
+            '/admin/user-approvals',
+            '/activity-logs',
+            '/settings',
+            '/Messages',
+        ],
+    },
+    full: {
+        label: 'Full Suite',
+        description: 'All GoodLedger modules unlocked',
+        paths: ALL_STORE_PAGE_PATHS,
+    },
+};
+
+export function normalizeAllowedPages(raw) {
+    if (!Array.isArray(raw)) return null;
+    const set = new Set(
+        raw
+            .map((p) => String(p || '').trim())
+            .filter(Boolean)
+    );
+    // Guarantee every store always keeps /pos accessible
+    set.add('/pos');
+    return Array.from(set);
+}
+
+const KNOWN_CATALOG_LOWER = new Set(
+    STORE_PAGE_CATALOG.map((p) => p.path.toLowerCase())
+);
+
+export function isRouteAllowedForStore(pathname, allowedPages, storeId = null) {
+    // Store #1 (System Owner) always has full access
+    if (Number(storeId) === 1) return true;
+    // null / undefined = unrestricted legacy store
+    if (!Array.isArray(allowedPages)) return true;
+
+    const clean = String(pathname || '').split('?')[0].split('#')[0].toLowerCase();
+    if (!clean || clean === '/pos') return true;
+
+    if (!KNOWN_CATALOG_LOWER.has(clean)) return true;
+
+    return allowedPages.some((p) => String(p || '').toLowerCase() === clean);
+}
+
+/**
+ * Helper for both authenticated POS views AND public ?store=<slug> landing/footer components
+ * so you can hide the "/about" link whenever the store owner does not have /about enabled.
+ */
+export function usePublicOrAuthStorePermissions(storeSlug = null) {
+    const user = useStore((s) => s.user);
+    const cleanSlug = typeof storeSlug === 'string' ? storeSlug.trim().toLowerCase() : '';
+    const authStoreId = Number(user?.store_id) || 0;
+
+    return useQuery({
+        queryKey: ['public-or-auth-store-permissions', cleanSlug || authStoreId || 'root'],
+        staleTime: 1000 * 60 * 5,
+        queryFn: async () => {
+            if (!cleanSlug && (authStoreId === 0 || authStoreId === 1)) {
+                return { id: 1, slug: null, is_active: true, allowed_pages: null };
+            }
+
+            let query = supabase
+                .from('stores')
+                .select('id, name, slug, is_active, allowed_pages');
+
+            query = cleanSlug ? query.eq('slug', cleanSlug) : query.eq('id', authStoreId);
+
+            const { data, error } = await query.maybeSingle();
+            if (error || !data) {
+                return { id: authStoreId || 1, slug: cleanSlug || null, is_active: true, allowed_pages: null };
+            }
+
+            return {
+                ...data,
+                allowed_pages: normalizeAllowedPages(data.allowed_pages),
+            };
+        },
+    });
+}
+
+export function useStorePermissions(explicitStoreId = null) {
+    const user = useStore((s) => s.user);
+    const storeId = Number(explicitStoreId || user?.store_id) || 1;
+    const isDemo = Boolean(user?.isDemo);
+
+    return useQuery({
+        queryKey: ['store-permissions', storeId],
+        enabled: Boolean(user) && !isDemo,
+        staleTime: 1000 * 60 * 5,
+        queryFn: async () => {
+            if (storeId === 1) {
+                return { id: 1, is_active: true, allowed_pages: null };
+            }
+            const { data, error } = await supabase
+                .from('stores')
+                .select('id, name, slug, is_active, allowed_pages')
+                .eq('id', storeId)
+                .maybeSingle();
+
+            if (error) {
+                return { id: storeId, is_active: true, allowed_pages: null };
+            }
+
+            return {
+                ...data,
+                allowed_pages: normalizeAllowedPages(data?.allowed_pages),
+            };
+        },
+    });
+}
+
 export function useStores() {
     const user = useStore((s) => s.user);
     const isSuperAdmin = Boolean(
@@ -19,13 +198,79 @@ export function useStores() {
         queryKey: STORES_KEY,
         enabled: isSuperAdmin,
         queryFn: async () => {
-            const { data, error } = await supabase
-                .from('stores')
-                .select('*')
-                .order('id', { ascending: true });
+            const [storesRes, settingsRes, usersRes] = await Promise.all([
+                supabase.from('stores').select('*').order('id', { ascending: true }),
+                supabase.from('business_settings').select('*').order('id', { ascending: true }),
+                supabase.from('users').select('*').order('id', { ascending: true }),
+            ]);
 
-            if (error) throw error;
-            return data || [];
+            if (storesRes.error) throw storesRes.error;
+
+            const storesList = storesRes.data || [];
+            const settingsList = settingsRes.data || [];
+            const usersList = usersRes.data || [];
+
+            const settingsByStore = new Map();
+            for (const row of settingsList) {
+                const sid = Number(row.store_id) || 1;
+                settingsByStore.set(sid, row);
+            }
+
+            const usersByStore = new Map();
+            for (const u of usersList) {
+                const sid = Number(u.store_id) || 1;
+                if (!usersByStore.has(sid)) usersByStore.set(sid, []);
+                usersByStore.get(sid).push(u);
+            }
+
+            return storesList.map((store) => {
+                const sid = Number(store.id);
+                const settings = settingsByStore.get(sid) || null;
+                const storeUsers = usersByStore.get(sid) || [];
+                const ownerUser =
+                    storeUsers.find((u) => u.isadmin || u.isAdmin || u.is_admin) ||
+                    storeUsers[0] ||
+                    null;
+
+                return {
+                    ...store,
+                    logo_url: store.logo_url || settings?.logo_url || null,
+                    brand_color: store.brand_color || ownerUser?.color || '#6abf45',
+                    settings,
+                    owner: ownerUser,
+                    users: storeUsers,
+                };
+            });
+        },
+    });
+}
+
+async function safeCountByStore(tableName, storeId) {
+    try {
+        const { count, error } = await supabase
+            .from(tableName)
+            .select('id', { count: 'exact', head: true })
+            .eq('store_id', storeId);
+        if (error) return 0;
+        return Number(count || 0);
+    } catch {
+        return 0;
+    }
+}
+
+export function useStoreOperationalCounts(storeId) {
+    const numericId = Number(storeId) || 0;
+    return useQuery({
+        queryKey: ['saas-store-counts', numericId],
+        enabled: numericId > 0,
+        staleTime: 1000 * 60 * 2,
+        queryFn: async () => {
+            const [products, customers, sales] = await Promise.all([
+                safeCountByStore('products', numericId),
+                safeCountByStore('customers', numericId),
+                safeCountByStore('sales', numericId),
+            ]);
+            return { products, customers, sales };
         },
     });
 }
@@ -38,10 +283,7 @@ async function getNextBusinessSettingsId() {
         .limit(1)
         .maybeSingle();
 
-    if (error) {
-        return null;
-    }
-
+    if (error) return null;
     return Number(data?.id || 0) + 1;
 }
 
@@ -51,9 +293,7 @@ async function resolveOwnerCategoryId() {
         .select('id, name')
         .order('id', { ascending: true });
 
-    if (error || !Array.isArray(data) || data.length === 0) {
-        return null;
-    }
+    if (error || !Array.isArray(data) || data.length === 0) return null;
 
     const adminCat = data.find((c) =>
         /admin|owner|manager/i.test(String(c?.name || ''))
@@ -87,6 +327,7 @@ export function useCreateStore() {
                                heroTagline = '',
                                facebookLink = '',
                                aboutContent = '',
+                               allowedPages = ALL_STORE_PAGE_PATHS,
                            }) => {
             const currentUser = useStore.getState().user;
             const cleanName = String(storeName || '').trim();
@@ -97,6 +338,7 @@ export function useCreateStore() {
                 .replace(/^-|-$/g, '');
             const cleanEmail = String(adminEmail || '').trim().toLowerCase();
             const cleanPhone = String(phone || '').trim() || null;
+            const normalizedPages = normalizeAllowedPages(allowedPages) || ALL_STORE_PAGE_PATHS;
 
             if (!cleanName) throw new Error('Store name is required.');
             if (!cleanSlug) throw new Error('Store slug is required.');
@@ -104,29 +346,44 @@ export function useCreateStore() {
                 throw new Error('Store owner email and password are required.');
             }
 
-            // 1. Check duplicate slug or email
             const [slugCheck, emailCheck] = await Promise.all([
                 supabase.from('stores').select('id').eq('slug', cleanSlug).maybeSingle(),
                 supabase.from('users').select('id').eq('email', cleanEmail).maybeSingle(),
             ]);
 
-            if (slugCheck.data) {
-                throw new Error(`Slug "${cleanSlug}" is already taken.`);
-            }
-            if (emailCheck.data) {
-                throw new Error(`Email "${cleanEmail}" is already registered.`);
-            }
+            if (slugCheck.data) throw new Error(`Slug "${cleanSlug}" is already taken.`);
+            if (emailCheck.data) throw new Error(`Email "${cleanEmail}" is already registered.`);
 
-            // 2. Insert new tenant store
-            const { data: newStore, error: storeErr } = await supabase
+            let newStore = null;
+            const { data: insertedWithPages, error: storeErr } = await supabase
                 .from('stores')
-                .insert([{ name: cleanName, slug: cleanSlug, is_active: true }])
+                .insert([
+                    {
+                        name: cleanName,
+                        slug: cleanSlug,
+                        is_active: true,
+                        allowed_pages: normalizedPages,
+                    },
+                ])
                 .select()
                 .single();
 
-            if (storeErr) throw storeErr;
+            if (storeErr) {
+                if (String(storeErr.message || '').includes('allowed_pages')) {
+                    const { data: fallbackStore, error: fallbackErr } = await supabase
+                        .from('stores')
+                        .insert([{ name: cleanName, slug: cleanSlug, is_active: true }])
+                        .select()
+                        .single();
+                    if (fallbackErr) throw fallbackErr;
+                    newStore = fallbackStore;
+                } else {
+                    throw storeErr;
+                }
+            } else {
+                newStore = insertedWithPages;
+            }
 
-            // 3. Insert business_settings row with explicit next id + frontend branding fields
             const nextSettingsId = await getNextBusinessSettingsId();
             const settingsPayload = {
                 ...(nextSettingsId ? { id: nextSettingsId } : {}),
@@ -135,7 +392,8 @@ export function useCreateStore() {
                 email: cleanEmail,
                 contact_number: cleanPhone,
                 logo_url: String(logoUrl || '').trim() || '/logo-square.png',
-                business_hours: String(businessHours || '').trim() || 'Monday - Saturday: 8:00 AM - 5:00 PM',
+                business_hours:
+                    String(businessHours || '').trim() || 'Monday - Saturday: 8:00 AM - 5:00 PM',
                 physical_address: String(physicalAddress || '').trim() || null,
                 hero_title: String(heroTitle || '').trim() || `${cleanName} Management System`,
                 hero_subtitle: String(heroSubtitle || '').trim() || null,
@@ -153,7 +411,6 @@ export function useCreateStore() {
                 console.warn('business_settings setup warning:', settingsErr.message);
             }
 
-            // 4. Resolve a valid category_id and create initial Admin / Store Owner account
             const ownerCategoryId = await resolveOwnerCategoryId();
             const userPayload = {
                 store_id: newStore.id,
@@ -169,34 +426,91 @@ export function useCreateStore() {
                 dateadded: new Date().toISOString(),
             };
 
-            const { error: userErr } = await supabase
-                .from('users')
-                .insert([userPayload]);
-
+            const { error: userErr } = await supabase.from('users').insert([userPayload]);
             if (userErr) throw userErr;
 
             await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'STORE',
-                description: `Created store "${cleanName}" (ID #${newStore.id}, slug: ${cleanSlug}) and owner ${cleanEmail}`,
+                description: `Created store "${cleanName}" (ID #${newStore.id}, slug: ${cleanSlug}, ${normalizedPages.length} allowed pages) and owner ${cleanEmail}`,
             });
 
             return newStore;
         },
         onSuccess: (newStore) => {
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
+            queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
+            queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             queryClient.invalidateQueries({ queryKey: ['business-settings'] });
             addToast?.({
                 title: 'Store & Owner Created',
-                description: `"${newStore.name}" is ready with its frontend branding.`,
+                description: `"${newStore.name}" is ready with its branding and module access.`,
                 variant: 'success',
             });
         },
         onError: (err) => {
             addToast?.({
                 title: 'Failed to Create Store',
+                description: err.message,
+                variant: 'destructive',
+            });
+        },
+    });
+}
+
+export function useUpdateStoreAllowedPages() {
+    const queryClient = useQueryClient();
+    const addToast = useStore((s) => s.addToast);
+
+    return useMutation({
+        mutationFn: async ({ id, storeName = '', allowedPages }) => {
+            if (Number(id) === 1) {
+                throw new Error('System Owner Store #1 always retains full access.');
+            }
+
+            const currentUser = useStore.getState().user;
+            const normalizedPages = normalizeAllowedPages(allowedPages) || ALL_STORE_PAGE_PATHS;
+
+            const { data, error } = await supabase
+                .from('stores')
+                .update({ allowed_pages: normalizedPages })
+                .eq('id', id)
+                .select()
+                .single();
+
+            if (error) {
+                if (String(error.message || '').includes('allowed_pages')) {
+                    throw new Error(
+                        'Database column "allowed_pages" is missing on public.stores. Run the ALTER TABLE SQL migration first.'
+                    );
+                }
+                throw error;
+            }
+
+            await logActivity({
+                user: currentUser,
+                action: 'UPDATE',
+                entity_type: 'STORE',
+                description: `Updated allowed pages (${normalizedPages.length} modules) for store "${storeName || data.name}" (#${id})`,
+            });
+
+            return data;
+        },
+        onSuccess: (updated) => {
+            queryClient.invalidateQueries({ queryKey: STORES_KEY });
+            queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
+            queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
+            addToast?.({
+                title: 'Page Access Updated',
+                description: `Saved module permissions for "${updated.name}".`,
+                variant: 'success',
+            });
+        },
+        onError: (err) => {
+            addToast?.({
+                title: 'Permission Update Failed',
                 description: err.message,
                 variant: 'destructive',
             });
@@ -226,6 +540,8 @@ export function useToggleStoreStatus() {
         },
         onSuccess: (updated) => {
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
+            queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
+            queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
             addToast?.({
                 title: updated.is_active ? 'Store Activated' : 'Store Deactivated',
                 description: `${updated.name} is now ${updated.is_active ? 'active' : 'inactive'}.`,

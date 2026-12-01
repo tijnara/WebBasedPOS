@@ -7,6 +7,8 @@ import '../components/pages/POSPage.css';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStore } from '../store/useStore';
 import { useRouter } from 'next/router';
+import { supabase } from '../lib/supabaseClient';
+import { isRouteAllowedForStore, normalizeAllowedPages } from '../hooks/useStores';
 import Navbar from '../components/Navbar';
 import TabBar from '../components/TabBar';
 import OfflineScreen from '../components/OfflineScreen';
@@ -65,7 +67,7 @@ const NON_TRANSACTION_QUERY_KEYS = new Set([
 
 const RELOAD_GUARD_KEY = 'seaside_last_auto_reload_ts';
 const LAST_ACTIVE_STORAGE_KEY = 'seaside_last_active_at';
-const IDLE_THRESHOLD_MS = 30 * 60 * 1000; // 30 minutes closed/idle threshold
+const IDLE_THRESHOLD_MS = 30 * 60 * 1000;
 
 const isPublicRoute = (pathname) =>
     ['/', '/about', '/register-store', '/terms', '/privacy', '/contact', '/404'].includes(pathname) ||
@@ -97,7 +99,6 @@ function AppFooter({ compact = false, offsetSidebar = false }) {
     );
 }
 
-// --- WATER RIPPLE CSS LOADER ---
 const WaterRippleLoader = ({ text = "Loading..." }) => {
     return (
         <div className="flex flex-col items-center justify-center gap-5">
@@ -140,6 +141,143 @@ const WaterRippleLoader = ({ text = "Loading..." }) => {
 
 function RealtimeSyncManager() {
     useRealtimeSync();
+    return null;
+}
+
+/**
+ * Enforces /about page permission for both logged-in store owners/staff AND public ?store=<slug> visitors,
+ * since Navbar.jsx is hidden on public routes.
+ */
+function StoreRouteAccessGuard() {
+    const router = useRouter();
+    const user = useStore((s) => s.user);
+    const sessionLoaded = useStore((s) => s.sessionLoaded);
+    const addToast = useStore((s) => s.addToast);
+
+    const isAboutRoute = (router.pathname || '').split('?')[0].toLowerCase() === '/about';
+    const [verifyingAbout, setVerifyingAbout] = useState(isAboutRoute);
+
+    useEffect(() => {
+        if (!router.isReady || !sessionLoaded) return;
+
+        const cleanPath = (router.pathname || '').split('?')[0].toLowerCase();
+        if (cleanPath !== '/about') {
+            setVerifyingAbout(false);
+            return;
+        }
+
+        setVerifyingAbout(true);
+
+        const slugParam =
+            typeof router.query?.store === 'string' ? router.query.store.trim().toLowerCase() : '';
+        const userStoreId = Number(user?.store_id) || 0;
+        const isSysOwner = Boolean(
+            user &&
+            !user.isDemo &&
+            userStoreId === 1 &&
+            (user.isadmin || user.isAdmin || user.is_admin || user.isSuperAdmin)
+        );
+
+        // CASE 1: Bare http://localhost:3000/about (no ?store= slug)
+        if (!slugParam) {
+            // System Owner (#1) can view root /about
+            if (isSysOwner) {
+                setVerifyingAbout(false);
+                return;
+            }
+
+            // Logged-out visitor or Demo user -> block GoodLedger Main /about immediately
+            if (!user || user.isDemo || userStoreId <= 1) {
+                router.replace(user ? '/pos' : '/');
+                return;
+            }
+
+            // Logged-in Tenant Store Owner/Staff -> look up their own store
+            let cancelled = false;
+            (async () => {
+                const { data } = await supabase
+                    .from('stores')
+                    .select('id, slug, is_active, allowed_pages')
+                    .eq('id', userStoreId)
+                    .maybeSingle();
+
+                if (cancelled) return;
+
+                const allowed = normalizeAllowedPages(data?.allowed_pages);
+                const canUseAbout =
+                    Boolean(data?.slug) &&
+                    data?.is_active !== false &&
+                    isRouteAllowedForStore('/about', allowed, userStoreId);
+
+                if (canUseAbout) {
+                    // Route them to THEIR store's About page, never GoodLedger Main
+                    router.replace(`/about?store=${encodeURIComponent(data.slug)}`);
+                } else {
+                    addToast?.({
+                        title: 'Access Restricted',
+                        description: 'The About page is not enabled for your store.',
+                        variant: 'warning',
+                    });
+                    router.replace('/pos');
+                }
+            })();
+
+            return () => {
+                cancelled = true;
+            };
+        }
+
+        // CASE 2: Tenant /about?store=<slug>
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('stores')
+                .select('id, slug, is_active, allowed_pages')
+                .eq('slug', slugParam)
+                .maybeSingle();
+
+            if (cancelled) return;
+
+            // Block if store doesn't exist, is Store #1 without System Owner auth, or is inactive
+            if (!data || data.is_active === false || (Number(data.id) === 1 && !isSysOwner)) {
+                router.replace(user ? '/pos' : '/');
+                return;
+            }
+
+            // If a logged-in tenant owner tries to view ANOTHER store's /about, bounce to their own or /pos
+            if (user && !isSysOwner && userStoreId > 1 && Number(data.id) !== userStoreId) {
+                router.replace('/pos');
+                return;
+            }
+
+            const allowed = normalizeAllowedPages(data.allowed_pages);
+            if (!isRouteAllowedForStore('/about', allowed, data.id)) {
+                addToast?.({
+                    title: 'Page Disabled',
+                    description: 'The About page is not enabled for this store.',
+                    variant: 'warning',
+                });
+                router.replace(user ? '/pos' : `/?store=${encodeURIComponent(slugParam)}`);
+                return;
+            }
+
+            setVerifyingAbout(false);
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [router.isReady, sessionLoaded, router.pathname, router.query?.store, user, addToast, router]);
+
+    // Prevent flashing GoodLedger Main while redirecting
+    if (isAboutRoute && verifyingAbout) {
+        return (
+            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+                <WaterRippleLoader text="Checking Storefront..." />
+            </div>
+        );
+    }
+
     return null;
 }
 
@@ -772,6 +910,7 @@ export default function App({ Component, pageProps }) {
 
     return (
         <QueryClientProvider client={queryClient}>
+            <StoreRouteAccessGuard />
             {enableStaffRealtime && <RealtimeSyncManager />}
             <HydrationBoundary state={pageProps.dehydratedState}>
                 <Head>
