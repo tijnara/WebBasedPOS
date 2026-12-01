@@ -24,6 +24,15 @@ import {
 
 const ICON_OPTIONS = ['Droplets', 'Shield', 'Sun', 'Snowflake', 'Truck', 'Microscope', 'HeartPulse', 'AlertTriangle', 'BookOpen'];
 
+const sanitizeSlug = (raw) =>
+    String(raw || '')
+        .trim()
+        .toLowerCase()
+        .replace(/^\/+|\/+$/g, '')
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/(^-|-$)+/g, '');
+
 const ImageUploader = ({ previewUrl, onFileSelect, disabled }) => {
     const fileInputRef = useRef(null);
     const handleDivClick = () => !disabled && fileInputRef.current?.click();
@@ -206,6 +215,9 @@ export default function ArticleManagementPage() {
     }
 
     const resetForm = () => {
+        if (imagePreview && imagePreview.startsWith('blob:')) {
+            URL.revokeObjectURL(imagePreview);
+        }
         setEditing(null);
         setTitle('');
         setSlug('');
@@ -218,6 +230,9 @@ export default function ArticleManagementPage() {
     };
 
     const handleEdit = (article) => {
+        if (imagePreview && imagePreview.startsWith('blob:')) {
+            URL.revokeObjectURL(imagePreview);
+        }
         setEditing(article);
         setTitle(article.title || '');
         setSlug(article.slug || '');
@@ -234,20 +249,24 @@ export default function ArticleManagementPage() {
         const val = e.target.value;
         setTitle(val);
         if (!editing) {
-            setSlug(val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, ''));
+            setSlug(sanitizeSlug(val));
         }
     };
 
     const handleFileSelect = (file) => {
+        if (imagePreview && imagePreview.startsWith('blob:')) {
+            URL.revokeObjectURL(imagePreview);
+        }
         setImageFile(file);
         setImagePreview(URL.createObjectURL(file));
     };
 
     const handleCopySlug = (articleSlug) => {
-        const fullUrl = `${window.location.origin}/articles/${articleSlug}`;
+        const cleanSlug = sanitizeSlug(articleSlug);
+        const fullUrl = `${window.location.origin}/resources/${cleanSlug}`;
         navigator.clipboard.writeText(fullUrl);
         setCopiedSlug(articleSlug);
-        addToast({ title: 'Link Copied', description: 'Article URL copied to clipboard.', variant: 'success' });
+        addToast({ title: 'Link Copied', description: 'Resource article URL copied to clipboard.', variant: 'success' });
         setTimeout(() => setCopiedSlug(null), 2500);
     };
 
@@ -278,10 +297,12 @@ export default function ArticleManagementPage() {
             return;
         }
 
-        if (!title.trim() || !slug.trim() || !description.trim()) {
+        const cleanSlug = sanitizeSlug(slug);
+
+        if (!title.trim() || !cleanSlug || !description.trim()) {
             addToast({
                 title: 'Missing Required Fields',
-                description: 'Title, URL slug, and short summary are required.',
+                description: 'Title, valid URL slug, and short summary are required.',
                 variant: 'destructive'
             });
             return;
@@ -299,7 +320,7 @@ export default function ArticleManagementPage() {
             }
             const payload = {
                 title: title.trim(),
-                slug: slug.trim(),
+                slug: cleanSlug,
                 description: description.trim(),
                 content,
                 icon_name: iconName,
@@ -525,7 +546,7 @@ export default function ArticleManagementPage() {
                                 <tr>
                                     <th className="w-28 py-3 px-3 text-left">Status</th>
                                     <th className="py-3 px-3 text-left">Article Details</th>
-                                    <th className="w-48 py-3 px-3 text-left">URL Slug</th>
+                                    <th className="w-56 py-3 px-3 text-left">Resource URL</th>
                                     <th className="w-28 py-3 px-3 text-right">Actions</th>
                                 </tr>
                                 </thead>
@@ -543,99 +564,104 @@ export default function ArticleManagementPage() {
                                         </td>
                                     </tr>
                                 ) : (
-                                    paginatedArticles.map((item) => (
-                                        <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
-                                            <td className="w-28 py-3 px-3 align-middle whitespace-nowrap">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleTogglePublish(item)}
-                                                    disabled={isDemo}
-                                                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                                                        item.is_published
-                                                            ? 'bg-lime-50 dark:bg-lime-950/50 text-[#5f7d00] dark:text-lime-400 border-lime-200 dark:border-lime-900/60 hover:bg-lime-100 dark:hover:bg-lime-900/40'
-                                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
-                                                    }`}
-                                                    title="Click to toggle status"
-                                                >
-                                                    <span className={`w-1.5 h-1.5 rounded-full ${item.is_published ? 'bg-[#8DB600] dark:bg-lime-400' : 'bg-slate-400 dark:bg-slate-500'}`}></span>
-                                                    <span>{item.is_published ? 'Published' : 'Draft'}</span>
-                                                </button>
-                                            </td>
+                                    paginatedArticles.map((item) => {
+                                        const cleanSlug = sanitizeSlug(item.slug);
+                                        const resourceHref = `/resources/${cleanSlug}`;
 
-                                            <td className="py-3 px-3 align-middle min-w-0">
-                                                <div className="flex items-center gap-2.5 min-w-0">
-                                                    <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
-                                                        {item.image_url ? (
-                                                            <img
-                                                                src={item.image_url}
-                                                                alt={item.title}
-                                                                className="w-full h-full object-cover"
-                                                                onError={(e) => { e.target.onerror = null; e.target.src = '/seaside.png'; }}
-                                                            />
-                                                        ) : (
-                                                            <BookOpen className="w-4 h-4 text-slate-400 dark:text-slate-500" />
-                                                        )}
-                                                    </div>
-                                                    <div className="min-w-0 flex-1">
-                                                        <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate" title={item.title}>
-                                                            {item.title}
-                                                        </h3>
-                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5" title={item.description}>
-                                                            {item.description || 'No description provided'}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </td>
-
-                                            <td className="w-48 py-3 px-3 align-middle min-w-0">
-                                                <div className="flex items-center gap-1.5 min-w-0">
-                                                    <span className="truncate text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-md border border-slate-200/80 dark:border-slate-700 font-mono text-[11px] min-w-0 flex-1" title={`/${item.slug}`}>
-                                                        /{item.slug}
-                                                    </span>
+                                        return (
+                                            <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
+                                                <td className="w-28 py-3 px-3 align-middle whitespace-nowrap">
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleCopySlug(item.slug)}
-                                                        className="w-7 h-7 flex items-center justify-center text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shrink-0 transition-colors cursor-pointer"
-                                                        title="Copy link"
-                                                    >
-                                                        {copiedSlug === item.slug ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                                                    </button>
-                                                </div>
-                                            </td>
-
-                                            <td className="w-28 py-3 px-3 text-right align-middle whitespace-nowrap">
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <a
-                                                        href={`/articles/${item.slug}`}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="w-7 h-7 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors"
-                                                        title="Preview live article"
-                                                    >
-                                                        <ExternalLink className="w-3.5 h-3.5" />
-                                                    </a>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleEdit(item)}
+                                                        onClick={() => handleTogglePublish(item)}
                                                         disabled={isDemo}
-                                                        className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors disabled:opacity-30 cursor-pointer"
-                                                        title="Edit article"
+                                                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                                            item.is_published
+                                                                ? 'bg-lime-50 dark:bg-lime-950/50 text-[#5f7d00] dark:text-lime-400 border-lime-200 dark:border-lime-900/60 hover:bg-lime-100 dark:hover:bg-lime-900/40'
+                                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                                        }`}
+                                                        title="Click to toggle status"
                                                     >
-                                                        <Pencil className="w-3.5 h-3.5" />
+                                                        <span className={`w-1.5 h-1.5 rounded-full ${item.is_published ? 'bg-[#8DB600] dark:bg-lime-400' : 'bg-slate-400 dark:bg-slate-500'}`}></span>
+                                                        <span>{item.is_published ? 'Published' : 'Draft'}</span>
                                                     </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleDelete(item)}
-                                                        disabled={isDemo}
-                                                        className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors disabled:opacity-30 cursor-pointer"
-                                                        title="Delete article"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))
+                                                </td>
+
+                                                <td className="py-3 px-3 align-middle min-w-0">
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
+                                                            {item.image_url ? (
+                                                                <img
+                                                                    src={item.image_url}
+                                                                    alt={item.title}
+                                                                    className="w-full h-full object-cover"
+                                                                    onError={(e) => { e.target.onerror = null; e.target.src = '/logo-square.png'; }}
+                                                                />
+                                                            ) : (
+                                                                <BookOpen className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+                                                            )}
+                                                        </div>
+                                                        <div className="min-w-0 flex-1">
+                                                            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate" title={item.title}>
+                                                                {item.title}
+                                                            </h3>
+                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5" title={item.description}>
+                                                                {item.description || 'No description provided'}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                </td>
+
+                                                <td className="w-56 py-3 px-3 align-middle min-w-0">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <span className="truncate text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 px-2 py-1 rounded-md border border-slate-200/80 dark:border-slate-700 font-mono text-[11px] min-w-0 flex-1" title={resourceHref}>
+                                                            {resourceHref}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleCopySlug(item.slug)}
+                                                            className="w-7 h-7 flex items-center justify-center text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shrink-0 transition-colors cursor-pointer"
+                                                            title="Copy link"
+                                                        >
+                                                            {copiedSlug === item.slug ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                                                        </button>
+                                                    </div>
+                                                </td>
+
+                                                <td className="w-28 py-3 px-3 text-right align-middle whitespace-nowrap">
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        <a
+                                                            href={resourceHref}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="w-7 h-7 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors"
+                                                            title={item.is_published ? 'Preview live article' : 'Preview article (must be Published to load publicly)'}
+                                                        >
+                                                            <ExternalLink className="w-3.5 h-3.5" />
+                                                        </a>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleEdit(item)}
+                                                            disabled={isDemo}
+                                                            className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors disabled:opacity-30 cursor-pointer"
+                                                            title="Edit article"
+                                                        >
+                                                            <Pencil className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDelete(item)}
+                                                            disabled={isDemo}
+                                                            className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors disabled:opacity-30 cursor-pointer"
+                                                            title="Delete article"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
                                 )}
                                 </tbody>
                             </table>
@@ -663,94 +689,99 @@ export default function ArticleManagementPage() {
                         No articles found.
                     </div>
                 ) : (
-                    paginatedArticles.map((item) => (
-                        <div key={item.id} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5 transition-colors">
-                            <div className="flex items-start justify-between gap-2.5">
-                                <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
-                                        {item.image_url ? (
-                                            <img
-                                                src={item.image_url}
-                                                alt={item.title}
-                                                className="w-full h-full object-cover"
-                                                onError={(e) => { e.target.onerror = null; e.target.src = '/seaside.png'; }}
-                                            />
-                                        ) : (
-                                            <BookOpen className="w-4 h-4 text-slate-400 dark:text-slate-500" />
-                                        )}
+                    paginatedArticles.map((item) => {
+                        const cleanSlug = sanitizeSlug(item.slug);
+                        const resourceHref = `/resources/${cleanSlug}`;
+
+                        return (
+                            <div key={item.id} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5 transition-colors">
+                                <div className="flex items-start justify-between gap-2.5">
+                                    <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
+                                            {item.image_url ? (
+                                                <img
+                                                    src={item.image_url}
+                                                    alt={item.title}
+                                                    className="w-full h-full object-cover"
+                                                    onError={(e) => { e.target.onerror = null; e.target.src = '/logo-square.png'; }}
+                                                />
+                                            ) : (
+                                                <BookOpen className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+                                            )}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 leading-snug truncate" title={item.title}>
+                                                {item.title}
+                                            </h3>
+                                            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono block truncate mt-0.5">
+                                                {resourceHref}
+                                            </span>
+                                        </div>
                                     </div>
-                                    <div className="flex-1 min-w-0">
-                                        <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 leading-snug truncate" title={item.title}>
-                                            {item.title}
-                                        </h3>
-                                        <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono block truncate mt-0.5">
-                                            /{item.slug}
-                                        </span>
-                                    </div>
-                                </div>
 
-                                <button
-                                    type="button"
-                                    onClick={() => handleTogglePublish(item)}
-                                    disabled={isDemo}
-                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 cursor-pointer ${
-                                        item.is_published
-                                            ? 'bg-lime-50 dark:bg-lime-950/50 text-[#5f7d00] dark:text-lime-400 border-lime-200 dark:border-lime-900/60'
-                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                    }`}
-                                >
-                                    {item.is_published ? 'Published' : 'Draft'}
-                                </button>
-                            </div>
-
-                            {item.description && (
-                                <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                                    {item.description}
-                                </p>
-                            )}
-
-                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                                <button
-                                    type="button"
-                                    onClick={() => handleCopySlug(item.slug)}
-                                    className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 flex items-center gap-1 cursor-pointer"
-                                >
-                                    {copiedSlug === item.slug ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />}
-                                    <span>{copiedSlug === item.slug ? 'Copied' : 'Copy Link'}</span>
-                                </button>
-
-                                <div className="flex items-center gap-1.5">
-                                    <a
-                                        href={`/articles/${item.slug}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="p-1.5 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg"
-                                        title="Preview"
-                                    >
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                    </a>
                                     <button
                                         type="button"
-                                        onClick={() => handleEdit(item)}
+                                        onClick={() => handleTogglePublish(item)}
                                         disabled={isDemo}
-                                        className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/50 cursor-pointer"
-                                        title="Edit"
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 cursor-pointer ${
+                                            item.is_published
+                                                ? 'bg-lime-50 dark:bg-lime-950/50 text-[#5f7d00] dark:text-lime-400 border-lime-200 dark:border-lime-900/60'
+                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                        }`}
                                     >
-                                        <Pencil className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDelete(item)}
-                                        disabled={isDemo}
-                                        className="p-1.5 text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
-                                        title="Delete"
-                                    >
-                                        <Trash2 className="w-3.5 h-3.5" />
+                                        {item.is_published ? 'Published' : 'Draft'}
                                     </button>
                                 </div>
+
+                                {item.description && (
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
+                                        {item.description}
+                                    </p>
+                                )}
+
+                                <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleCopySlug(item.slug)}
+                                        className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 flex items-center gap-1 cursor-pointer"
+                                    >
+                                        {copiedSlug === item.slug ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />}
+                                        <span>{copiedSlug === item.slug ? 'Copied' : 'Copy Link'}</span>
+                                    </button>
+
+                                    <div className="flex items-center gap-1.5">
+                                        <a
+                                            href={resourceHref}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="p-1.5 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg"
+                                            title={item.is_published ? 'Preview live article' : 'Preview article (must be Published to load publicly)'}
+                                        >
+                                            <ExternalLink className="w-3.5 h-3.5" />
+                                        </a>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleEdit(item)}
+                                            disabled={isDemo}
+                                            className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/50 cursor-pointer"
+                                            title="Edit"
+                                        >
+                                            <Pencil className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDelete(item)}
+                                            disabled={isDemo}
+                                            className="p-1.5 text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+                                            title="Delete"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
-                        </div>
-                    ))
+                        );
+                    })
                 )}
 
                 {filteredArticles.length > 0 && (
