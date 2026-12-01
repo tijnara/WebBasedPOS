@@ -731,19 +731,22 @@ export default function App({ Component, pageProps }) {
     }, [darkMode]);
 
     useEffect(() => {
-        const title = titleMap[router.pathname] || 'Seaside WRS';
-        document.title = title;
+        const mappedTitle = titleMap[router.pathname];
+        if (mappedTitle) {
+            document.title = mappedTitle;
+        }
     }, [router.pathname]);
 
     const publicPage = isPublicRoute(router.pathname);
     const hideNav = publicPage || !user;
+    const enableStaffRealtime = Boolean(user) && !publicPage;
 
     return (
         <QueryClientProvider client={queryClient}>
-            <RealtimeSyncManager />
+            {enableStaffRealtime && <RealtimeSyncManager />}
             <HydrationBoundary state={pageProps.dehydratedState}>
                 <Head>
-                    <title>Seaside WRS</title>
+                    <title>{titleMap[router.pathname] || 'Seaside WRS'}</title>
                     <meta property="og:title" content="Seaside WRS" />
                     <meta property="og:description" content="Seaside Purified Water Refilling Station in Labrador, Pangasinan" />
                     <meta property="og:image" content="https://seasidepos.vercel.app/seasideHD_.png" />
@@ -804,28 +807,30 @@ export default function App({ Component, pageProps }) {
                                 </main>
                             )}
 
-                            <div className="toasts fixed bottom-24 md:bottom-4 right-4 z-50 flex flex-col items-end gap-3" aria-live="polite">
-                                {toasts.map(t => (
-                                    <div key={t.id} className={`toast bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4 rounded-lg shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
-                                        t.variant === 'destructive' ? 'border-l-4 border-red-500' :
-                                            t.variant === 'success' ? 'border-l-4 border-[#8DB600]' :
-                                                t.variant === 'warning' ? 'border-l-4 border-amber-500' : 'border-l-4 border-blue-500'
-                                    }`}>
-                                        <div className="flex-1">
-                                            <div className="toast__title font-semibold text-gray-800 dark:text-gray-100">{t.title}</div>
-                                            {t.description && <div className="toast__desc text-sm text-gray-600 dark:text-gray-300 mt-1">{t.description}</div>}
+                            {toasts.length > 0 && (
+                                <div className="toasts fixed bottom-24 md:bottom-4 right-4 z-50 flex flex-col items-end gap-3" aria-live="polite">
+                                    {toasts.map(t => (
+                                        <div key={t.id} className={`toast bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4 rounded-lg shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
+                                            t.variant === 'destructive' ? 'border-l-4 border-red-500' :
+                                                t.variant === 'success' ? 'border-l-4 border-[#8DB600]' :
+                                                    t.variant === 'warning' ? 'border-l-4 border-amber-500' : 'border-l-4 border-blue-500'
+                                        }`}>
+                                            <div className="flex-1">
+                                                <div className="toast__title font-semibold text-gray-800 dark:text-gray-100">{t.title}</div>
+                                                {t.description && <div className="toast__desc text-sm text-gray-600 dark:text-gray-300 mt-1">{t.description}</div>}
+                                            </div>
+                                            <Button type="button" variant="ghost" size="sm" className="p-1 -mr-2 -mt-2 h-auto text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full" onClick={() => dismissToast(t.id)} aria-label="Dismiss toast">
+                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                                                    <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
+                                                </svg>
+                                            </Button>
                                         </div>
-                                        <Button type="button" variant="ghost" size="sm" className="p-1 -mr-2 -mt-2 h-auto text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full" onClick={() => dismissToast(t.id)} aria-label="Dismiss toast">
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                                                <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
-                                            </svg>
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
-                        <GlobalVehicleAlert />
-                        <ScheduledFloaterToast />
+                        {enableStaffRealtime && <GlobalVehicleAlert />}
+                        {enableStaffRealtime && <ScheduledFloaterToast />}
                     </AuthGate>
                 </AppErrorBoundary>
                 <div id="modal-root"></div>
