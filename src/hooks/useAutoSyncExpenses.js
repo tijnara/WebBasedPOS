@@ -191,15 +191,17 @@ export function useAutoSyncExpenses({
                                     }) {
     const isSyncingRef = useRef(false);
 
+    const categoriesRef = useRef(categories);
     const createExpenseRef = useRef(createExpense);
     const queryClientRef = useRef(queryClient);
     const addToastRef = useRef(addToast);
 
     useEffect(() => {
+        categoriesRef.current = categories;
         createExpenseRef.current = createExpense;
         queryClientRef.current = queryClient;
         addToastRef.current = addToast;
-    }, [createExpense, queryClient, addToast]);
+    }, [categories, createExpense, queryClient, addToast]);
 
     const userId = user?.id ?? null;
     const storeId = Number(user?.store_id) || 1;
@@ -223,7 +225,7 @@ export function useAutoSyncExpenses({
 
         const syncExpenses = async () => {
             try {
-                const eligibleCategories = (categories || []).filter(
+                const eligibleCategories = (categoriesRef.current || []).filter(
                     (cat) => cat?.name && String(cat.name).trim().toLowerCase() !== 'maintenance'
                 );
 
@@ -269,6 +271,12 @@ export function useAutoSyncExpenses({
 
                     recurringWeeklyCategories.forEach((cat) => {
                         const targetDateStr = getManilaWeekDateForDay(cat.recurring_day ?? 1, manilaNow);
+
+                        // Never auto-create future-dated weekly expenses before their scheduled Manila date
+                        if (targetDateStr > todayStr) {
+                            return;
+                        }
+
                         if (!categoriesByDate[targetDateStr]) {
                             categoriesByDate[targetDateStr] = [];
                         }
@@ -341,5 +349,5 @@ export function useAutoSyncExpenses({
         return () => {
             cancelled = true;
         };
-    }, [categoriesSignature, userId, storeId, isDemo, isFetching, syncTick, categories]);
+    }, [categoriesSignature, userId, storeId, isDemo, isFetching, syncTick]);
 }

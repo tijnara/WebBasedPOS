@@ -1,16 +1,51 @@
 // src/hooks/useScannedLogs.js
+import { useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
+
+function parseItemsSnapshot(raw) {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === 'string') {
+        try {
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    }
+    return [];
+}
 
 export function useScannedLogs({ startDate, endDate, searchTerm = '', storeId = null } = {}) {
     const isDemo = useStore((s) => s.user?.isDemo);
     const userStoreId = useStore((s) => s.user?.store_id);
     const targetStoreId = Number(storeId || userStoreId) || 1;
 
+    const filterLogs = useCallback(
+        (data) => {
+            const logs = Array.isArray(data) ? data : [];
+            const term = searchTerm.trim().toLowerCase();
+            if (!term) return logs;
+
+            return logs.filter((log) => {
+                const staffMatch = (log.scanned_by_name || '').toLowerCase().includes(term);
+                const dateMatch = (log.delivery_date || '').includes(term);
+                const items = parseItemsSnapshot(log.items_snapshot);
+                const itemMatch = items.some(
+                    (item) =>
+                        (item.customer_name || item.customer || item.name || '').toLowerCase().includes(term) ||
+                        (item.product_name || item.item_name || item.product || '').toLowerCase().includes(term)
+                );
+                return staffMatch || dateMatch || itemMatch;
+            });
+        },
+        [searchTerm]
+    );
+
     return useQuery({
-        queryKey: ['scanned-sales-logs', targetStoreId, isDemo, startDate, endDate, searchTerm],
+        queryKey: ['scanned-sales-logs', targetStoreId, isDemo, startDate || '', endDate || ''],
         queryFn: async () => {
             if (isDemo) return [];
 
@@ -32,23 +67,9 @@ export function useScannedLogs({ startDate, endDate, searchTerm = '', storeId = 
             const { data, error } = await query;
             if (error) throw error;
 
-            let logs = data || [];
-            if (searchTerm.trim()) {
-                const term = searchTerm.trim().toLowerCase();
-                logs = logs.filter((log) => {
-                    const staffMatch = (log.scanned_by_name || '').toLowerCase().includes(term);
-                    const dateMatch = (log.delivery_date || '').includes(term);
-                    const itemMatch = Array.isArray(log.items_snapshot) &&
-                        log.items_snapshot.some((item) =>
-                            (item.customer_name || '').toLowerCase().includes(term) ||
-                            (item.product_name || '').toLowerCase().includes(term)
-                        );
-                    return staffMatch || dateMatch || itemMatch;
-                });
-            }
-
-            return logs;
+            return data || [];
         },
+        select: filterLogs,
         staleTime: 1000 * 60 * 2,
     });
 }
@@ -71,7 +92,7 @@ export function useDeleteScannedLog() {
             if (error) throw error;
 
             if (log.image_url && log.image_url.includes('/scanned-sheets/')) {
-                const pathPart = log.image_url.split('/scanned-sheets/')[1];
+                const pathPart = log.image_url.split('/scanned-sheets/')[1]?.split('?')[0];
                 if (pathPart) {
                     await supabase.storage.from('scanned-sheets').remove([decodeURIComponent(pathPart)]);
                 }
