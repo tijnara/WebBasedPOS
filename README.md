@@ -1,8 +1,8 @@
-# Seaside WebBasedPOS
+# GoodLedger
 
-A web-based point-of-sale and operations platform for Seaside Water Refilling Station in Labrador, Pangasinan. The application combines sales, inventory, customer accounts, staff operations, reporting, and the public-facing business website.
+A web-based multi-tenant point-of-sale and operations platform for stores and water refilling stations. The application combines sales, inventory, customer accounts, staff operations, reporting, store/owner management, and public-facing business storefronts.
 
-**Live site:** [seasidepos.vercel.app](https://seasidepos.vercel.app)
+**Live site:** [goodledger.vercel.app](https://goodledger.vercel.app)
 
 ## What the application includes
 
@@ -12,16 +12,17 @@ A web-based point-of-sale and operations platform for Seaside Water Refilling St
 - Product and inventory management, stock adjustments, bulk conversion, and inventory history.
 - Sales history and reporting, including sales and product summaries.
 
-### Customers and staff operations
+### Customers, multi-store, and staff operations
+- Multi-tenant store onboarding, store permissions, and per-store branding/theme customization.
 - Customer profiles, account balances, debt tracking, and repayment workflows.
 - User and role management, with administrator and staff experiences.
 - Shift and salary monitoring, staff incentives, and activity logs.
-- Maintenance and vehicle tracking, including global vehicle alerts.
+- Maintenance, filter lifespan, and vehicle tracking, including global vehicle alerts.
 - Demo mode for exploring the application with read-only data.
 
 ### Business website and administration
 - Public landing, about, contact, gallery, privacy, terms, and resource/article pages.
-- Admin pages for products, customers, users, settings, gallery, and article management.
+- Admin pages for products, customers, users, stores, settings, gallery, and article management.
 - Expense tracking, dashboard analytics, and report pages.
 - Responsive layouts, dark-mode support, and a web app manifest/service worker.
 
@@ -118,4 +119,4 @@ For bug reports and feature requests, [open an issue](https://github.com/tijnara
 
 ## License
 
-Copyright © 2025 Seaside POS. SEASIDE™ is a trademark of Seaside, LLC.
+Copyright © 2025 GoodLedger. All rights reserved.

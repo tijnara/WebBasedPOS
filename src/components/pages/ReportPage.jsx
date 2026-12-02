@@ -6,6 +6,9 @@ import { supabase } from '../../lib/supabaseClient';
 import { useSales, useUpdateSale } from '../../hooks/useSales';
 import { useSalesSummary } from '../../hooks/useSalesSummary';
 import { useProducts } from '../../hooks/useProducts';
+import { useSettings } from '../../hooks/useSettings';
+import { usePublicStore } from '../../hooks/usePublicStore';
+import { useStorePermissions } from '../../hooks/useStores';
 import { useDebounce } from '../../hooks/useDebounce';
 import { logActivity } from '../../hooks/useActivityLogs';
 import { useStore } from '../../store/useStore';
@@ -45,11 +48,12 @@ import FrequentOrdersTab from '../reports/FrequentOrdersTab';
 import LapsedCustomersTab from '../reports/LapsedCustomersTab';
 import ReportProductTour from '../reports/ReportProductTour';
 
+const APPLE_GREEN_HEX = '#6abf45';
+
 const formatCurrency = (amount) => {
     return currency(amount, { symbol: '₱', precision: 2 }).format();
 };
 
-// Modern Compact KPI Card for 2x2 Mobile / 4-Col Desktop Grid
 const ExecutiveKpiCard = ({
                               title,
                               value,
@@ -129,7 +133,6 @@ const ExecutiveKpiCard = ({
     );
 };
 
-// Admin Edit Modal for Reports
 const EditSaleModal = ({ sale, isOpen, onClose }) => {
     const updateSaleMutation = useUpdateSale();
 
@@ -175,7 +178,13 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
             <DialogContent className="p-0 sm:max-w-md w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-3xl dark:[color-scheme:dark] transition-colors">
                 <div className="px-6 py-4 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
                     <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center">
+                        <div
+                            style={{
+                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                color: 'var(--store-accent, #6abf45)',
+                            }}
+                            className="w-7 h-7 rounded-lg flex items-center justify-center"
+                        >
                             <Pencil className="w-4 h-4 stroke-[2.5]" />
                         </div>
                         <span>Edit Transaction #{sale.id}</span>
@@ -196,7 +205,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 value={customerName}
                                 onChange={(e) => setCustomerName(e.target.value)}
                                 required
-                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600]"
+                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer"
                             />
                         </div>
 
@@ -206,7 +215,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={paymentMethod}
                                     onChange={(e) => setPaymentMethod(e.target.value)}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:border-[#8DB600] cursor-pointer"
+                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
                                 >
                                     <option value="Cash" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Cash</option>
                                     <option value="GCash" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">GCash</option>
@@ -219,7 +228,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={status}
                                     onChange={(e) => setStatus(e.target.value)}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:border-[#8DB600] cursor-pointer"
+                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
                                 >
                                     <option value="Completed" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Completed</option>
                                     <option value="Unpaid" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Unpaid</option>
@@ -237,7 +246,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                     step="0.01"
                                     value={amountReceived}
                                     onChange={(e) => setAmountReceived(e.target.value)}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600]"
+                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono focus:bg-white dark:focus:bg-slate-900"
                                 />
                             </div>
                         )}
@@ -249,8 +258,9 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                         </Button>
                         <Button
                             type="submit"
+                            variant="primary"
                             disabled={updateSaleMutation.isPending}
-                            className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md cursor-pointer active:scale-95 transition-all"
+                            className="h-10 px-6 rounded-xl text-white text-xs font-bold shadow-md cursor-pointer active:scale-95 transition-all"
                         >
                             {updateSaleMutation.isPending ? 'Saving...' : 'Save Changes'}
                         </Button>
@@ -261,7 +271,6 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
     );
 };
 
-// Single & Bulk Delete Confirmation Modal
 const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, isDeleting }) => {
     const [reason, setReason] = useState('');
 
@@ -360,6 +369,33 @@ const ReportPage = () => {
     const searchParams = useSearchParams();
     const queryClient = useQueryClient();
     const { user, addToast } = useStore();
+    const storeId = Number(user?.store_id) || 1;
+
+    const { data: businessSettings } = useSettings();
+    const { data: publicStore } = usePublicStore();
+    const { data: storePermissions } = useStorePermissions(storeId);
+
+    const activeStoreName = useMemo(() => {
+        const raw =
+            businessSettings?.business_name ||
+            publicStore?.name ||
+            storePermissions?.name ||
+            'GoodLedger';
+        return String(raw).trim() || 'GoodLedger';
+    }, [businessSettings?.business_name, publicStore?.name, storePermissions?.name]);
+
+    const activeBrandColor = useMemo(() => {
+        if (storeId === 1) return APPLE_GREEN_HEX;
+        const candidate = String(user?.color || storePermissions?.brand_color || '').trim();
+        if (/^#[0-9A-Fa-f]{6}$/.test(candidate)) return candidate;
+        if (typeof document !== 'undefined') {
+            const cssVar = getComputedStyle(document.documentElement)
+                .getPropertyValue('--store-accent')
+                .trim();
+            if (/^#[0-9A-Fa-f]{6}$/.test(cssVar)) return cssVar;
+        }
+        return APPLE_GREEN_HEX;
+    }, [storeId, user?.color, storePermissions?.brand_color]);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -410,7 +446,6 @@ const ReportPage = () => {
 
     const FREQUENT_PAGE_SIZE = 10;
 
-    // Multi-Select & Modals State
     const [selectedSaleIds, setSelectedSaleIds] = useState([]);
     const [salesToDelete, setSalesToDelete] = useState([]);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -433,12 +468,10 @@ const ReportPage = () => {
         return () => window.removeEventListener('scroll', onScroll);
     }, []);
 
-    // Clear selection when filters or active tab change
     useEffect(() => {
         setSelectedSaleIds([]);
     }, [fromDate, toDate, selectedProductId, debouncedCustomerSearch, activeTab]);
 
-    // Explicit Asia/Manila (+08:00) date boundaries
     const interval = useMemo(() => {
         const start = fromDate ? new Date(`${fromDate}T00:00:00+08:00`) : null;
         const end = toDate ? new Date(`${toDate}T23:59:59.999+08:00`) : null;
@@ -489,7 +522,6 @@ const ReportPage = () => {
             const paddedMonth = String(month).padStart(2, '0');
             const paddedLastDay = String(lastDay).padStart(2, '0');
 
-            // Explicit Asia/Manila (+08:00) boundaries
             const startDate = new Date(`${year}-${paddedMonth}-01T00:00:00+08:00`).toISOString();
             const endDate = new Date(`${year}-${paddedMonth}-${paddedLastDay}T23:59:59.999+08:00`).toISOString();
 
@@ -556,7 +588,6 @@ const ReportPage = () => {
         staleTime: 1000 * 60 * 5,
     });
 
-    // Bulk & Single Delete Mutation (Restocks inventory + reverses Charge/Utang + deletes sale_items & sales)
     const bulkDeleteMutation = useMutation({
         mutationFn: async ({ targetSales, reason }) => {
             if (!targetSales || targetSales.length === 0) return 0;
@@ -564,7 +595,6 @@ const ReportPage = () => {
             const saleIds = targetSales.map((s) => s.id);
             const totalDeletedAmount = targetSales.reduce((sum, s) => sum + (Number(s.totalAmount || s.totalamount) || 0), 0);
 
-            // 1. Fetch all sale_items for these sales to restock inventory accurately
             const { data: itemsToRestock } = await supabase
                 .from('sale_items')
                 .select('sale_id, product_id, quantity')
@@ -600,7 +630,6 @@ const ReportPage = () => {
                 }
             }
 
-            // 2. Reverse Charge / Utang balances
             const chargeSales = targetSales.filter(
                 (s) => s.paymentMethod === 'Charge' || s.paymentMethod === 'Credit' || s.paymentmethod === 'Charge' || s.paymentmethod === 'Credit'
             );
@@ -638,7 +667,6 @@ const ReportPage = () => {
                 }
             }
 
-            // 3. Delete child sale_items first, then parent sales
             const { error: itemsErr } = await supabase
                 .from('sale_items')
                 .delete()
@@ -653,7 +681,6 @@ const ReportPage = () => {
 
             if (salesErr) throw salesErr;
 
-            // 4. Audit Log
             const reasonSuffix = reason ? ` — Reason: ${reason}` : '';
             logActivity({
                 user,
@@ -759,7 +786,6 @@ const ReportPage = () => {
         return `${startStr} — ${endStr}`;
     }, [interval]);
 
-    // Multi-Select Handlers
     const handleToggleSelectSale = (saleId) => {
         setSelectedSaleIds((prev) =>
             prev.includes(saleId) ? prev.filter((id) => id !== saleId) : [...prev, saleId]
@@ -894,9 +920,12 @@ const ReportPage = () => {
         ? `${format(new Date(weeklyGrowthData.thisWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.thisWeekEnd), 'd')} vs ${format(new Date(weeklyGrowthData.lastWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.lastWeekEnd), 'd')}`
         : undefined;
 
+    const activeTabButtonStyle = {
+        backgroundColor: 'var(--store-accent, #6abf45)',
+    };
+
     return (
         <div className="report-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 md:pb-8 space-y-3 sm:space-y-5 transition-colors">
-            {/* Ensure full mobile bottom dock clearance (< 768px) & edge-to-edge fit (< 640px) */}
             <style jsx global>{`
                 @media (max-width: 767px) {
                     .app:has(.report-page) .main,
@@ -924,10 +953,16 @@ const ReportPage = () => {
                 }
             `}</style>
 
-            {/* Executive Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-0.5 sm:px-0">
                 <div className="flex items-start sm:items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-[#8DB600]/15 border border-[#8DB600]/30 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0">
+                    <div
+                        style={{
+                            backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                            borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                            color: 'var(--store-accent, #6abf45)',
+                        }}
+                        className="w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0"
+                    >
                         <BarChart3 className="w-5 h-5" />
                     </div>
                     <div>
@@ -944,12 +979,11 @@ const ReportPage = () => {
                     id="tour-report-range"
                     className="inline-flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs text-xs font-bold text-slate-700 dark:text-slate-200"
                 >
-                    <Calendar className="w-3.5 h-3.5 text-[#8DB600] shrink-0" />
+                    <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent, #6abf45)' }} />
                     <span className="truncate">{activeRangeLabel}</span>
                 </div>
             </div>
 
-            {/* Compact 2x2 Mobile / 4-Column Desktop KPI Grid */}
             <div id="tour-report-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                 <ExecutiveKpiCard
                     title="Monthly Sales"
@@ -1000,7 +1034,6 @@ const ReportPage = () => {
                 />
             </div>
 
-            {/* Segmented Report Domain Switcher */}
             <div
                 id="tour-report-tabs"
                 className="flex bg-white dark:bg-slate-900 p-1 rounded-2xl w-full sm:w-max border border-slate-200 dark:border-slate-800 shadow-2xs"
@@ -1008,9 +1041,10 @@ const ReportPage = () => {
                 <button
                     type="button"
                     onClick={() => handleTabChange('sales')}
+                    style={activeTab === 'sales' ? activeTabButtonStyle : undefined}
                     className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         activeTab === 'sales'
-                            ? 'bg-[#8DB600] text-white shadow-xs'
+                            ? 'text-white shadow-xs'
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                 >
@@ -1030,9 +1064,10 @@ const ReportPage = () => {
                 <button
                     type="button"
                     onClick={() => handleTabChange('frequent')}
+                    style={activeTab === 'frequent' ? activeTabButtonStyle : undefined}
                     className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         activeTab === 'frequent'
-                            ? 'bg-[#8DB600] text-white shadow-xs'
+                            ? 'text-white shadow-xs'
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                 >
@@ -1043,9 +1078,10 @@ const ReportPage = () => {
                 <button
                     type="button"
                     onClick={() => handleTabChange('inactive')}
+                    style={activeTab === 'inactive' ? activeTabButtonStyle : undefined}
                     className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         activeTab === 'inactive'
-                            ? 'bg-[#8DB600] text-white shadow-xs'
+                            ? 'text-white shadow-xs'
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                 >
@@ -1054,7 +1090,6 @@ const ReportPage = () => {
                 </button>
             </div>
 
-            {/* Active Tab View */}
             <div id="tour-report-content">
                 {activeTab === 'frequent' && (
                     <FrequentOrdersTab
@@ -1111,6 +1146,8 @@ const ReportPage = () => {
                         onSelectAllDay={handleSelectAllDay}
                         onClearSelection={handleClearSelection}
                         onOpenBulkDelete={openBulkDeleteModal}
+                        businessName={activeStoreName}
+                        brandColor={activeBrandColor}
                     />
                 )}
 

@@ -26,7 +26,6 @@ const SalesReportDisplay = ({
                                 onToggleSelectSale,
                                 onSelectAllDay
                             }) => {
-    // Parse YYYY-MM-DD into a full date string
     const formattedDate = useMemo(() => {
         if (!currentDate) return null;
         try {
@@ -37,7 +36,6 @@ const SalesReportDisplay = ({
         }
     }, [currentDate]);
 
-    // Calculate sum of sales for this specific single day
     const dailyTotal = useMemo(() => {
         return salesList.reduce((acc, sale) => acc + Number(sale.totalAmount || sale.totalamount || 0), 0);
     }, [salesList]);
@@ -46,14 +44,20 @@ const SalesReportDisplay = ({
         return salesList.length > 0 && salesList.every((s) => selectedSaleIds.includes(s.id));
     }, [salesList, selectedSaleIds]);
 
-    // Highlight search match in customer names
     const highlightMatch = (text = '', query = '') => {
         if (!query.trim() || !text) return text;
         const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
         const parts = text.split(regex);
         return parts.map((part, i) =>
             regex.test(part) ? (
-                <mark key={i} className="bg-lime-200 dark:bg-lime-900 text-slate-900 dark:text-lime-200 rounded-xs px-0.5 font-black">
+                <mark
+                    key={i}
+                    style={{
+                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.24)',
+                        color: 'var(--store-accent, #6abf45)',
+                    }}
+                    className="rounded-xs px-0.5 font-black"
+                >
                     {part}
                 </mark>
             ) : (
@@ -67,7 +71,13 @@ const SalesReportDisplay = ({
             {/* Day Header Banner */}
             <div className="p-3.5 sm:p-4 bg-slate-50/90 dark:bg-slate-850 dark:bg-slate-800/80 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0 shadow-2xs">
+                    <div
+                        style={{
+                            backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                            color: 'var(--store-accent, #6abf45)',
+                        }}
+                        className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-2xs"
+                    >
                         <Calendar className="w-4 h-4 stroke-[2.5]" />
                     </div>
                     <div>
@@ -103,7 +113,10 @@ const SalesReportDisplay = ({
 
                     <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-2xs">
                         <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Daily Total:</span>
-                        <span className="text-sm font-black text-[#5f7d00] dark:text-lime-400 font-mono">
+                        <span
+                            style={{ color: 'var(--store-accent, #6abf45)' }}
+                            className="text-sm font-black font-mono"
+                        >
                             {formatCurrency(dailyTotal)}
                         </span>
                     </div>
@@ -132,7 +145,7 @@ const SalesReportDisplay = ({
                         <th className="px-3 py-3 text-left font-bold text-slate-600 dark:text-slate-300">Item(s) & Qty</th>
                         <th className="px-3 py-3 text-left font-bold text-slate-600 dark:text-slate-300">Price</th>
                         <th className="px-2 py-3 text-left font-bold text-slate-600 dark:text-slate-300">Discount</th>
-                        <th className="px-2 py-3 text-center font-bold text-slate-600 dark:text-slate-30 w-12">Qty</th>
+                        <th className="px-2 py-3 text-center font-bold text-slate-600 dark:text-slate-300 w-12">Qty</th>
                         <th className="px-3 py-3 text-right font-bold text-slate-600 dark:text-slate-300">Total</th>
                         <th className="px-3 py-3 text-center font-bold text-slate-600 dark:text-slate-300">Payment</th>
                         <th className="px-3 py-3 text-center font-bold text-slate-600 dark:text-slate-300">Status</th>
@@ -191,7 +204,12 @@ const SalesReportDisplay = ({
                                             {(sale.sale_items || sale.items || []).map((item, idx) => (
                                                 <div key={idx} className="truncate max-w-[150px] text-slate-700 dark:text-slate-300">
                                                     <span>{item.productName || item.product_name || item.name || 'Refill'}</span>
-                                                    <span className="font-black text-emerald-600 dark:text-emerald-400 ml-1">x{item.quantity}</span>
+                                                    <span
+                                                        style={{ color: 'var(--store-accent, #6abf45)' }}
+                                                        className="font-black ml-1"
+                                                    >
+                                                        x{item.quantity}
+                                                    </span>
                                                 </div>
                                             ))}
                                         </div>
@@ -210,7 +228,10 @@ const SalesReportDisplay = ({
                                             {(sale.sale_items || sale.items || []).map((item, idx) => (
                                                 <span key={idx} className="whitespace-nowrap">
                                                     {item.discount_amount > 0 ? (
-                                                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                                        <span
+                                                            style={{ color: 'var(--store-accent, #6abf45)' }}
+                                                            className="font-bold"
+                                                        >
                                                             -{formatCurrency(item.discount_amount)}
                                                         </span>
                                                     ) : (
@@ -247,7 +268,10 @@ const SalesReportDisplay = ({
 
                                     <td className="px-3 py-2.5 whitespace-nowrap">
                                         <div className="inline-flex items-center space-x-1.5 font-semibold text-slate-600 dark:text-slate-300 truncate max-w-[120px]">
-                                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: sale.userColor || '#8DB600' }} />
+                                            <span
+                                                className="w-2 h-2 rounded-full shrink-0"
+                                                style={{ backgroundColor: sale.userColor || 'var(--store-accent, #6abf45)' }}
+                                            />
                                             <span className="truncate">{sale.staffName || 'Staff'}</span>
                                         </div>
                                     </td>

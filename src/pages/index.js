@@ -15,6 +15,8 @@ import LandingGlobalStyles from '../components/landing/LandingGlobalStyles';
 import ForgotPasswordModal from '../components/landing/ForgotPasswordModal';
 import LandingProductTour from '../components/landing/LandingProductTour';
 
+const APPLE_GREEN_HEX = '#6abf45';
+
 function isSystemOwner(userPayload) {
     if (!userPayload || userPayload.isDemo) return false;
     const isAdminFlag = Boolean(
@@ -71,7 +73,10 @@ function StaticLandingFallback() {
             aria-hidden="true"
             className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
         >
-            <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#8DB600]/20 dark:bg-[#8DB600]/15 blur-3xl" />
+            <div
+                style={{ backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.2)' }}
+                className="absolute -top-24 -left-24 w-96 h-96 rounded-full blur-3xl"
+            />
             <div className="absolute top-1/3 -right-24 w-[28rem] h-[28rem] rounded-full bg-sky-400/20 dark:bg-sky-500/15 blur-3xl" />
             <div className="absolute -bottom-24 left-1/3 w-96 h-96 rounded-full bg-emerald-400/20 dark:bg-emerald-500/10 blur-3xl" />
         </div>
@@ -88,7 +93,9 @@ export default function GoodLedgerLanding() {
     const resolvedStoreId = Number(store?.id || settings?.store_id) || 1;
     const isMainPlatformStore = resolvedStoreId === 1;
 
-    const businessName = store?.name || settings?.business_name || 'GoodLedger';
+    const businessName = isMainPlatformStore
+        ? 'GoodLedger'
+        : store?.name || settings?.business_name || 'GoodLedger';
     const logoUrl = isMainPlatformStore
         ? '/logo-square.png'
         : store?.logo_url || settings?.logo_url || '/logo-square.png';
@@ -381,20 +388,6 @@ export default function GoodLedgerLanding() {
                     </div>
                 </div>
             </main>
-
-            <footer
-                data-purpose="site-footer"
-                className="shrink-0 relative z-30 w-full border-t border-white/10 bg-[#060b13]/90 backdrop-blur-xl py-3 px-6 shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]"
-            >
-                <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-center text-center text-xs text-slate-300 tracking-wide font-medium">
-                    <p className="leading-relaxed">
-                        &copy; {new Date().getFullYear()} {businessName}. All rights reserved. &bull; By{' '}
-                        <span className="font-extrabold text-[#8DB600] text-lime-400 drop-shadow-[0_0_8px_rgba(141,182,0,0.5)]">
-                            tijnara
-                        </span>
-                    </p>
-                </div>
-            </footer>
 
             <ForgotPasswordModal
                 isOpen={forgotOpen}

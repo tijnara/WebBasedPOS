@@ -6,6 +6,9 @@ import { useSalaryRecords, useCreateSalary, useProcessDeductions } from '../../h
 import { useEmployees, useManageEmployee } from '../../hooks/useEmployees';
 import { useDebts } from '../../hooks/useDebts';
 import { useSalesSummary } from '../../hooks/useSalesSummary';
+import { useSettings } from '../../hooks/useSettings';
+import { usePublicStore } from '../../hooks/usePublicStore';
+import { useStorePermissions } from '../../hooks/useStores';
 import { format as formatDate, endOfMonth, subMonths, addMonths, startOfDay, endOfDay } from 'date-fns';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { Users, Calculator, History, ShieldAlert } from 'lucide-react';
@@ -21,6 +24,7 @@ import SalaryMonitoringTour from '../salary/SalaryMonitoringTour';
 import EmployeeManagementModalTour from '../salary/EmployeeManagementModalTour';
 
 const TIME_ZONE = 'Asia/Manila';
+const APPLE_GREEN_HEX = '#6abf45';
 
 // --- Date Math Helpers ---
 const getInitialPeriod = () => {
@@ -90,6 +94,33 @@ export default function SalaryMonitoringPage() {
     const queryClient = useQueryClient?.() || null;
     const { user, addToast } = useStore();
     const isDemo = Boolean(user?.isDemo);
+    const storeId = Number(user?.store_id) || 1;
+
+    const { data: businessSettings } = useSettings();
+    const { data: publicStore } = usePublicStore();
+    const { data: storePermissions } = useStorePermissions(storeId);
+
+    const activeStoreName = useMemo(() => {
+        const raw =
+            businessSettings?.business_name ||
+            publicStore?.name ||
+            storePermissions?.name ||
+            'GoodLedger';
+        return String(raw).trim() || 'GoodLedger';
+    }, [businessSettings?.business_name, publicStore?.name, storePermissions?.name]);
+
+    const activeBrandColor = useMemo(() => {
+        if (storeId === 1) return APPLE_GREEN_HEX;
+        const candidate = String(user?.color || storePermissions?.brand_color || '').trim();
+        if (/^#[0-9A-Fa-f]{6}$/.test(candidate)) return candidate;
+        if (typeof document !== 'undefined') {
+            const cssVar = getComputedStyle(document.documentElement)
+                .getPropertyValue('--store-accent')
+                .trim();
+            if (/^#[0-9A-Fa-f]{6}$/.test(cssVar)) return cssVar;
+        }
+        return APPLE_GREEN_HEX;
+    }, [storeId, user?.color, storePermissions?.brand_color]);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -117,33 +148,24 @@ export default function SalaryMonitoringPage() {
         return false;
     }, [user]);
 
-    // Mobile Navigation Sub-Tab ('payroll' | 'history')
     const [mobileTab, setMobileTab] = useState('payroll');
 
     const [period, setPeriod] = useState(getInitialPeriod());
     const [filterEmployee, setFilterEmployee] = useState('all');
 
-    // State for custom date range
     const [customStartDate, setCustomStartDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
     const [customEndDate, setCustomEndDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
     const [isCustomRangeActive, setIsCustomRangeActive] = useState(false);
 
-    // ============================================================
-    // STATE 1: AUTOMATED PAYROLL SECTION
-    // ============================================================
     const [payrollEmpId, setPayrollEmpId] = useState('');
     const [payrollDate, setPayrollDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
 
-    // ============================================================
-    // STATE 2: MANUAL SALARY SECTION
-    // ============================================================
     const [employeeName, setEmployeeName] = useState('');
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('Salary Payout');
     const [payoutDate, setPayoutDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
     const [excessMultiplier, setExcessMultiplier] = useState('1');
 
-    // Employee Modal State
     const [isManageModalOpen, setIsManageModalOpen] = useState(false);
     const [editingEmpId, setEditingEmpId] = useState(null);
     const [empFormName, setEmpFormName] = useState('');
@@ -167,7 +189,6 @@ export default function SalaryMonitoringPage() {
     const selectedPayrollEmp = employees?.find(e => String(e.id) === String(payrollEmpId));
     const payrollEmpName = selectedPayrollEmp?.name || '';
 
-    // Gross Salary based on positive salary entries
     const payrollGross = useMemo(() => {
         if (!payrollEmpName || !salaryRecords) return 0;
         return salaryRecords
@@ -175,7 +196,6 @@ export default function SalaryMonitoringPage() {
             .reduce((sum, r) => sum + Number(r.amount), 0);
     }, [payrollEmpName, salaryRecords]);
 
-    // Active deduction mapping
     const activeDeductions = useMemo(() => {
         if (!payrollEmpId || !payrollDate) return [];
 
@@ -504,7 +524,6 @@ export default function SalaryMonitoringPage() {
                 }
             `}</style>
 
-            {/* Header with Compact Manage Employees Action */}
             <div className="flex justify-between items-start sm:items-center gap-2.5 px-0.5 sm:px-0">
                 <div className="min-w-0">
                     <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -521,12 +540,11 @@ export default function SalaryMonitoringPage() {
                     variant="outline"
                     className="h-9 px-3 text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-2xs shrink-0 flex items-center gap-1.5 cursor-pointer"
                 >
-                    <Users className="w-4 h-4 text-[#8DB600] dark:text-lime-400 shrink-0" />
+                    <Users className="w-4 h-4 shrink-0" style={{ color: 'var(--store-accent, #6abf45)' }} />
                     <span>Manage Staff</span>
                 </Button>
             </div>
 
-            {/* Mobile Sub-Tab Navigation Bar */}
             <div
                 id="tour-sal-mobile-tabs"
                 className="flex xl:hidden bg-white dark:bg-slate-800 p-1 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xs"
@@ -534,9 +552,14 @@ export default function SalaryMonitoringPage() {
                 <button
                     type="button"
                     onClick={() => setMobileTab('payroll')}
+                    style={
+                        mobileTab === 'payroll'
+                            ? { backgroundColor: 'var(--store-accent, #6abf45)' }
+                            : undefined
+                    }
                     className={`flex-1 py-2 text-xs font-bold rounded-lg sm:rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         mobileTab === 'payroll'
-                            ? 'bg-[#8DB600] text-white shadow-xs'
+                            ? 'text-white shadow-xs'
                             : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                 >
@@ -557,7 +580,6 @@ export default function SalaryMonitoringPage() {
                 </button>
             </div>
 
-            {/* Section 1: Process & Log (Auto-Payroll & Manual Cards) */}
             <div className={mobileTab === 'payroll' ? 'grid grid-cols-1 xl:grid-cols-2 gap-2.5 sm:gap-6 items-start' : 'hidden xl:grid xl:grid-cols-2 gap-2.5 sm:gap-6 items-start'}>
                 <div id="tour-sal-auto-payroll" className="min-w-0">
                     <AutoPayrollCard
@@ -595,7 +617,6 @@ export default function SalaryMonitoringPage() {
                 </div>
             </div>
 
-            {/* Section 2: Salary History & Records */}
             <div id="tour-sal-history" className={mobileTab === 'history' ? 'block' : 'hidden xl:block'}>
                 <SalaryHistoryCard
                     period={period}
@@ -615,6 +636,8 @@ export default function SalaryMonitoringPage() {
                     getPrevPeriod={getPrevPeriod}
                     getNextPeriod={getNextPeriod}
                     isCustomRangeActive={isCustomRangeActive}
+                    businessName={activeStoreName}
+                    brandColor={activeBrandColor}
                 />
             </div>
 

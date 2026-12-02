@@ -45,16 +45,30 @@ const SaleCard = ({ sale, onDelete, onEdit, isAdmin }) => {
                 </div>
 
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <div className="text-sm font-black text-[#5f7d00] dark:text-lime-400 font-mono">
+                    <div
+                        style={{ color: 'var(--store-accent, #6abf45)' }}
+                        className="text-sm font-black font-mono"
+                    >
                         {formatCurrency(totalAmount)}
                     </div>
-                    <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${
-                        status === 'completed'
-                            ? 'bg-lime-50 dark:bg-emerald-950/70 text-[#5f7d00] dark:text-emerald-300 border border-lime-200 dark:border-emerald-800/80'
-                            : status === 'pending' || status === 'unpaid'
-                                ? 'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80'
-                                : 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
-                    }`}>
+                    <span
+                        style={
+                            status === 'completed'
+                                ? {
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
+                                    color: 'var(--store-accent, #6abf45)',
+                                }
+                                : undefined
+                        }
+                        className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${
+                            status === 'completed'
+                                ? 'border'
+                                : status === 'pending' || status === 'unpaid'
+                                    ? 'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80'
+                                    : 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80'
+                        }`}
+                    >
                         {sale.status || 'Completed'}
                     </span>
 
@@ -99,7 +113,10 @@ const SaleCard = ({ sale, onDelete, onEdit, isAdmin }) => {
                             <div key={idx} className="flex justify-between items-center text-xs">
                                 <span className="text-slate-800 dark:text-slate-200 font-medium truncate pr-2">
                                     {item.productName || item.product_name || 'Item'}{' '}
-                                    <strong className="text-emerald-600 dark:text-emerald-400 font-black ml-1">
+                                    <strong
+                                        style={{ color: 'var(--store-accent, #6abf45)' }}
+                                        className="font-black ml-1"
+                                    >
                                         x{item.quantity || 0}
                                     </strong>
                                 </span>
@@ -117,7 +134,7 @@ const SaleCard = ({ sale, onDelete, onEdit, isAdmin }) => {
                 <div className="inline-flex items-center gap-1.5 font-medium truncate">
                     <span
                         className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: sale.userColor || sale.users?.color || '#8DB600' }}
+                        style={{ backgroundColor: sale.userColor || sale.users?.color || 'var(--store-accent, #6abf45)' }}
                     />
                     <span className="text-slate-700 dark:text-slate-300 truncate">{staffName}</span>
                 </div>

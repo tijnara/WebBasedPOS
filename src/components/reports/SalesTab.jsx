@@ -77,7 +77,9 @@ const SalesTab = ({
                       onToggleSelectSale,
                       onSelectAllDay,
                       onClearSelection,
-                      onOpenBulkDelete
+                      onOpenBulkDelete,
+                      businessName = '',
+                      brandColor = ''
                   }) => {
     const handleEdit = openEditModal || onEditSale;
     const [showRetentionInsights, setShowRetentionInsights] = useState(false);
@@ -91,7 +93,6 @@ const SalesTab = ({
         { label: 'This Month', key: 'this_month' }
     ];
 
-    // Detect which quick preset matches the active date range
     const activePresetKey = useMemo(() => {
         if (!fromDate || !toDate) return null;
         const today = new Date();
@@ -123,7 +124,9 @@ const SalesTab = ({
                 totalRevenue,
                 totalGallons: totalGallonsSold,
                 activeRangeLabel,
-                productSummary: summaryData?.productQuantities || {}
+                productSummary: summaryData?.productQuantities || {},
+                businessName,
+                brandColor
             });
         } catch (err) {
             console.error('PDF generation error:', err);
@@ -136,7 +139,8 @@ const SalesTab = ({
     const handleExportCSV = () => {
         exportSalesToCSV({
             sales: chartSalesData || [],
-            activeRangeLabel
+            activeRangeLabel,
+            businessName
         });
     };
 
@@ -157,26 +161,34 @@ const SalesTab = ({
 
     return (
         <div className="space-y-3 sm:space-y-4 transition-colors">
-            {/* --- Unified Period Summary, Export & Filter Bar --- */}
             <div
                 className={`filter-bar bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200/90 dark:border-slate-800 transition-all space-y-3.5 sm:space-y-4 ${
                     elevated ? 'shadow-md' : 'shadow-2xs'
                 }`}
             >
-                {/* Top Summary Header: Period Revenue + Volume/Count Pills + PDF/CSV Exports */}
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[10.5px] sm:text-xs font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
                                 Period Sales Summary
                             </span>
-                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-lime-100/80 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 border border-lime-200/80 dark:border-lime-900/60">
+                            <span
+                                style={{
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                                    color: 'var(--store-accent, #6abf45)',
+                                }}
+                                className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border"
+                            >
                                 {activeRangeLabel || reportTitle}
                             </span>
                         </div>
 
                         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                            <div className="text-2xl sm:text-3xl font-black text-[#5f7d00] dark:text-lime-400 tracking-tight font-mono">
+                            <div
+                                style={{ color: 'var(--store-accent, #6abf45)' }}
+                                className="text-2xl sm:text-3xl font-black tracking-tight font-mono"
+                            >
                                 {isLoading ? '...' : formatCurrency(totalRevenue)}
                             </div>
 
@@ -196,24 +208,23 @@ const SalesTab = ({
                         </div>
                     </div>
 
-                    {/* Export Actions */}
                     <div className="flex items-center gap-2 self-start md:self-center shrink-0">
                         <Button
                             type="button"
                             variant="outline"
                             onClick={handleExportPDF}
                             disabled={isExportingPDF || isLoading || !chartSalesData?.length}
-                            className="h-9 px-3 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                            className="h-9 px-3 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 cursor-pointer"
                             title="Download PDF Summary Report"
                         >
                             {isExportingPDF ? (
                                 <>
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 dark:text-emerald-400" />
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--store-accent, #6abf45)' }} />
                                     <span>Exporting...</span>
                                 </>
                             ) : (
                                 <>
-                                    <FileDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                    <FileDown className="w-3.5 h-3.5" style={{ color: 'var(--store-accent, #6abf45)' }} />
                                     <span>Export PDF</span>
                                 </>
                             )}
@@ -233,7 +244,6 @@ const SalesTab = ({
                     </div>
                 </div>
 
-                {/* Interactive Product Breakdown Chips (Only shown when period has sold items) */}
                 {productQuantitiesList.length > 0 && (
                     <div className="flex items-center gap-1.5 flex-wrap pb-3 border-b border-slate-100 dark:border-slate-800">
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1">
@@ -254,10 +264,18 @@ const SalesTab = ({
                                             setCurrentPage(1);
                                         }
                                     }}
+                                    style={
+                                        isSelected
+                                            ? {
+                                                backgroundColor: 'var(--store-accent, #6abf45)',
+                                                borderColor: 'var(--store-accent, #6abf45)',
+                                            }
+                                            : undefined
+                                    }
                                     className={`text-[11px] font-bold px-2.5 py-1 rounded-xl border transition-all active:scale-95 cursor-pointer select-none ${
                                         isSelected
-                                            ? 'bg-[#8DB600] text-white border-[#8DB600] shadow-2xs'
-                                            : 'text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/90 border-slate-200/80 dark:border-slate-700 hover:border-[#8DB600]/60'
+                                            ? 'text-white shadow-2xs'
+                                            : 'text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/90 border-slate-200/80 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                                     }`}
                                     title={prodId ? `Click to filter by ${p.name}` : undefined}
                                 >
@@ -270,7 +288,6 @@ const SalesTab = ({
                     </div>
                 )}
 
-                {/* Quick Date Presets Row */}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-full">
                         <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-0.5 flex items-center gap-1 shrink-0">
@@ -287,7 +304,7 @@ const SalesTab = ({
                                     className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-all active:scale-95 cursor-pointer select-none whitespace-nowrap shrink-0 ${
                                         isCurrentPreset
                                             ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-2xs'
-                                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-lime-50 dark:hover:bg-lime-950/40 hover:border-lime-300 dark:hover:border-lime-800/80 hover:text-[#5f7d00] dark:hover:text-lime-400 text-slate-600 dark:text-slate-300'
+                                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
                                     }`}
                                 >
                                     {preset.label}
@@ -308,7 +325,6 @@ const SalesTab = ({
                     )}
                 </div>
 
-                {/* Filter Inputs Grid: Side-by-Side Date From / Date To on Mobile */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                     <div className="col-span-1">
                         <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -395,7 +411,6 @@ const SalesTab = ({
                 </div>
             </div>
 
-            {/* --- Weekly Sales Chart --- */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200/90 dark:border-slate-800 shadow-2xs transition-colors">
                 <WeeklySalesChart
                     salesData={chartSalesData}
@@ -404,7 +419,6 @@ const SalesTab = ({
                 />
             </div>
 
-            {/* --- Collapsible Retention & Customer Insights Drawer --- */}
             <div className="border border-slate-200/90 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 overflow-hidden shadow-2xs transition-colors">
                 <button
                     type="button"
@@ -412,7 +426,13 @@ const SalesTab = ({
                     className="w-full flex items-center justify-between p-3.5 sm:p-4 bg-slate-50/70 dark:bg-slate-800/60 hover:bg-slate-100/70 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
                 >
                     <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0">
+                        <div
+                            style={{
+                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                color: 'var(--store-accent, #6abf45)',
+                            }}
+                            className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                        >
                             <Users className="w-4 h-4" />
                         </div>
                         <span className="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-200 truncate">
@@ -422,7 +442,10 @@ const SalesTab = ({
                             Dropped-off &amp; Returning
                         </span>
                     </div>
-                    <span className="text-xs font-bold text-[#5f7d00] dark:text-lime-400 flex items-center gap-1 shrink-0 ml-2">
+                    <span
+                        style={{ color: 'var(--store-accent, #6abf45)' }}
+                        className="text-xs font-bold flex items-center gap-1 shrink-0 ml-2"
+                    >
                         <span>{showRetentionInsights ? 'Hide' : 'Show'}</span>
                         {showRetentionInsights ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                     </span>
@@ -445,7 +468,6 @@ const SalesTab = ({
                 )}
             </div>
 
-            {/* --- Admin Bulk Selection Bar (Appears when 1+ rows are checked) --- */}
             {isAdmin && selectedSaleIds.length > 0 && (
                 <div className="sticky top-14 md:top-16 z-20 bg-rose-50/95 dark:bg-rose-950/90 backdrop-blur-md border border-rose-200 dark:border-rose-800 rounded-2xl px-3.5 sm:px-4 py-2.5 sm:py-3 shadow-md flex flex-wrap items-center justify-between gap-2.5 animate-in fade-in duration-150">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -488,7 +510,6 @@ const SalesTab = ({
                 </div>
             )}
 
-            {/* --- Transaction Ledger (1 Day Per Page) --- */}
             {isLoading && (
                 <div className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs">
                     Loading sales transactions...
