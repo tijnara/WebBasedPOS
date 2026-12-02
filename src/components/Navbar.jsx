@@ -1,51 +1,28 @@
 // src/components/Navbar.jsx
-import React, { useEffect, useState, useMemo, useLayoutEffect, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { subHours } from 'date-fns';
 import currency from 'currency.js';
-import {
-    Sun,
-    Moon,
-    LogOut,
-    ChevronDown,
-    Landmark,
-    Receipt,
-    TestTube,
-    History,
-    X,
-    User,
-    Images,
-    Gamepad2,
-    Building2,
-    Globe,
-    PanelLeftClose,
-    PanelLeftOpen,
-    LayoutDashboard,
-    ShoppingCart,
-    FileClock,
-    Users,
-    Wrench,
-    Tags,
-    Boxes,
-    GalleryHorizontalEnd,
-    Wallet,
-    BarChart3,
-    UserCog,
-    UserCheck,
-    FileText,
-    SlidersHorizontal,
-    Mail
-} from 'lucide-react';
+import { Sun, Moon, LogOut, ChevronDown, Landmark, Receipt, TestTube, History, X, User, Images, Gamepad2 } from 'lucide-react';
 
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { useNotes } from '../hooks/useNotes';
 import { useMaintenanceAlerts } from '../hooks/useVehicles';
 import { useSettings } from '../hooks/useSettings';
-import { usePublicStore } from '../hooks/usePublicStore';
-import { useStorePermissions, isRouteAllowedForStore } from '../hooks/useStores';
 import { Button } from './ui';
+import {
+    CartIcon,
+    PackageIcon,
+    UserIcon,
+    ChartIcon,
+    UsersIcon,
+    GalleryIcon,
+    SettingsIcon,
+    DocumentReportIcon,
+    MailIcon
+} from './Icons';
 
 import LiveClock from './navbar/LiveClock';
 import ActiveShiftIndicator from './navbar/ActiveShiftIndicator';
@@ -53,148 +30,57 @@ import NotificationBell from './navbar/NotificationBell';
 import StartShiftModal from './navbar/StartShiftModal';
 import EndShiftModal from './navbar/EndShiftModal';
 
-const STANDALONE_ROUTES = new Set([
-    '/owner/add-store',
-    '/register-store',
-]);
-
-const useIsomorphicLayoutEffect =
-    typeof window !== 'undefined' ? useLayoutEffect : useEffect;
-
-function AutoFitBrandText({
-                              text,
-                              maxFontSize = 18,
-                              minFontSize = 12,
-                              step = 1,
-                              maxLines = 2,
-                              className = '',
-                              children,
-                          }) {
-    const containerRef = useRef(null);
-    const textRef = useRef(null);
-    const [fontSize, setFontSize] = useState(maxFontSize);
-
-    const fitText = useCallback(() => {
-        const container = containerRef.current;
-        const el = textRef.current;
-        if (!container || !el) return;
-
-        let currentSize = maxFontSize;
-        el.style.fontSize = `${currentSize}px`;
-
-        const availableWidth = container.clientWidth;
-        if (availableWidth <= 0) return;
-
-        if (maxLines <= 1) {
-            while (currentSize > minFontSize && el.scrollWidth > availableWidth + 1) {
-                currentSize = Math.max(minFontSize, currentSize - step);
-                el.style.fontSize = `${currentSize}px`;
-            }
-        } else {
-            const maxAllowedHeight = currentSize * 1.18 * maxLines + 2;
-            while (
-                currentSize > minFontSize &&
-                (el.scrollWidth > availableWidth + 1 || el.scrollHeight > maxAllowedHeight + 1)
-                ) {
-                currentSize = Math.max(minFontSize, currentSize - step);
-                el.style.fontSize = `${currentSize}px`;
-            }
-        }
-
-        setFontSize((prev) => (prev === currentSize ? prev : currentSize));
-    }, [maxFontSize, minFontSize, step, maxLines, text]);
-
-    useIsomorphicLayoutEffect(() => {
-        fitText();
-    }, [fitText]);
-
-    useEffect(() => {
-        const container = containerRef.current;
-        if (!container || typeof ResizeObserver === 'undefined') return;
-
-        const observer = new ResizeObserver(() => fitText());
-        observer.observe(container);
-
-        if (document.fonts && document.fonts.ready) {
-            document.fonts.ready.then(fitText).catch(() => {});
-        }
-
-        return () => observer.disconnect();
-    }, [fitText]);
-
-    const lineClass = maxLines === 2 ? 'line-clamp-2 break-words block' : 'truncate block';
-
-    return (
-        <div ref={containerRef} className="min-w-0 flex-1 overflow-hidden">
-            <span
-                ref={textRef}
-                title={typeof text === 'string' ? text : undefined}
-                style={{
-                    fontSize: `${fontSize}px`,
-                    lineHeight: maxLines > 1 ? 1.15 : 1.2,
-                }}
-                className={`${lineClass} ${className}`}
-            >
-                {children ?? text}
-            </span>
-        </div>
-    );
-}
-
 const HamburgerIcon = (props) => (
     <svg {...props} stroke="currentColor" fill="none" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7" />
     </svg>
 );
 
-// Distinct, non-duplicate icons across all 23 modules for instant recognition in collapsed rail mode
 const navCategoriesSource = [
     {
         category: null,
         links: [
-            { name: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard className="h-5 w-5 menu-icon" /> },
+            { name: 'Dashboard', path: '/dashboard', icon: <ChartIcon className="h-5 w-5 menu-icon" /> },
         ]
     },
     {
         category: 'Sales & Operations',
         links: [
-            { name: 'POS', path: '/pos', icon: <ShoppingCart className="h-5 w-5 menu-icon" /> },
-            { name: 'Sale History', path: '/history', icon: <FileClock className="h-5 w-5 menu-icon" /> },
+            { name: 'POS', path: '/pos', icon: <CartIcon className="h-5 w-5 menu-icon" /> },
+            { name: 'Sale History', path: '/history', icon: <ChartIcon className="h-5 w-5 menu-icon" /> },
             { name: 'Scanned Logs', path: '/scanned-logs', icon: <Images className="h-5 w-5 menu-icon" /> },
-            { name: 'Customer', path: '/customer-management', icon: <Users className="h-5 w-5 menu-icon" /> },
-            { name: 'Maintenance', path: '/maintenance', icon: <Wrench className="h-5 w-5 menu-icon" /> },
+            { name: 'Customer', path: '/customer-management', icon: <UserIcon className="h-5 w-5 menu-icon" /> },
+            { name: 'Maintenance', path: '/maintenance', icon: <SettingsIcon className="h-5 w-5 menu-icon" /> },
         ]
     },
     {
         category: 'Catalog & Inventory',
         links: [
-            { name: 'Products', path: '/product-management', icon: <Tags className="h-5 w-5 menu-icon" /> },
-            { name: 'Inventory', path: '/inventory', icon: <Boxes className="h-5 w-5 menu-icon" /> },
-            { name: 'Gallery', path: '/gallery-management', icon: <GalleryHorizontalEnd className="h-5 w-5 menu-icon" />, adminOnly: true, hideInDemo: true },
+            { name: 'Products', path: '/product-management', icon: <PackageIcon className="h-5 w-5 menu-icon" /> },
+            { name: 'Inventory', path: '/inventory', icon: <PackageIcon className="h-5 w-5 menu-icon" /> },
+            { name: 'Gallery', path: '/gallery-management', icon: <GalleryIcon className="h-5 w-5 menu-icon" />, adminOnly: true, hideInDemo: true },
         ]
     },
     {
         category: 'Finance & Analytics',
         links: [
-            { name: 'Expenses', path: '/expenses', icon: <Receipt className="h-5 w-5 menu-icon" /> },
-            { name: 'Salary', path: '/salary-monitoring', icon: <Wallet className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Debt Management', path: '/debt-management', icon: <Landmark className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Report', path: '/report', icon: <BarChart3 className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Mock Sales', path: '/mock-sales-report', icon: <TestTube className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Expenses', path: '/expenses', icon: <Receipt className="h-6 w-6" /> },
+            { name: 'Salary', path: '/salary-monitoring', icon: <UserIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Debt Management', path: '/debt-management', icon: <Landmark className="h-6 w-6" />, adminOnly: true },
+            { name: 'Report', path: '/report', icon: <ChartIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Mock Sales', path: '/mock-sales-report', icon: <TestTube className="h-6 w-6" />, adminOnly: true },
             { name: 'Refill Simulator', path: '/refill-game', icon: <Gamepad2 className="h-5 w-5 menu-icon" /> },
         ]
     },
     {
         category: 'Administration & Content',
         links: [
-            { name: 'Stores', path: '/admin/stores', icon: <Building2 className="h-5 w-5 menu-icon" />, adminOnly: true, superAdminOnly: true },
-            { name: 'About Storefront', path: '/about', icon: <Globe className="h-5 w-5 menu-icon" /> },
-            { name: 'Users', path: '/user-management', icon: <UserCog className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Staff Approvals', path: '/admin/user-approvals', icon: <UserCheck className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Articles', path: '/article-management', icon: <FileText className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Users', path: '/user-management', icon: <UsersIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Staff Approvals', path: '/admin/user-approvals', icon: <UsersIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Articles', path: '/article-management', icon: <DocumentReportIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
             { name: 'Activity Logs', path: '/activity-logs', icon: <History className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Page Settings', path: '/settings', icon: <SlidersHorizontal className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Messages', path: '/Messages', icon: <Mail className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Page Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Messages', path: '/Messages', icon: <MailIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
         ]
     },
 ];
@@ -221,35 +107,18 @@ const DESKTOP_LOGO_STYLE = {
     transition: 'none'
 };
 
-export default function Navbar({ isCollapsed = false, onToggleCollapse }) {
+export default function Navbar() {
     const router = useRouter();
-
-    if (STANDALONE_ROUTES.has(router.pathname)) {
-        return null;
-    }
-
-    return (
-        <NavbarContent
-            router={router}
-            isCollapsed={isCollapsed}
-            onToggleCollapse={onToggleCollapse}
-        />
-    );
-}
-
-function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
     const queryClient = useQueryClient();
 
     const user = useStore(s => s.user);
     const logout = useStore(s => s.logout);
-    const addToast = useStore(s => s.addToast);
     const isDemo = useStore(s => s.user?.isDemo);
     const darkMode = useStore(s => s.darkMode);
     const toggleDarkMode = useStore(s => s.toggleDarkMode);
 
     const [clientUser, setClientUser] = useState(null);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
-    const [logoError, setLogoError] = useState(false);
 
     const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
     const [actualCash, setActualCash] = useState('');
@@ -265,23 +134,6 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
         next.has(cat) ? next.delete(cat) : next.add(cat);
         return next;
     });
-
-    const targetStoreId = Number(clientUser?.store_id || user?.store_id) || 1;
-    const { data: storePermissions } = useStorePermissions(targetStoreId);
-    const allowedPages = storePermissions?.allowed_pages ?? null;
-
-    useEffect(() => {
-        if (!clientUser || targetStoreId === 1 || !Array.isArray(allowedPages)) return;
-
-        if (!isRouteAllowedForStore(router.pathname, allowedPages, targetStoreId)) {
-            addToast?.({
-                title: 'Module Not Enabled',
-                description: 'This page is not enabled for your store plan.',
-                variant: 'warning',
-            });
-            router.replace('/pos');
-        }
-    }, [router.pathname, allowedPages, targetStoreId, clientUser, router, addToast]);
 
     const isAdmin = useMemo(() => {
         if (!clientUser) return false;
@@ -307,34 +159,31 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
         return false;
     }, [clientUser]);
 
-    const isSystemOwnerAccount = Boolean(targetStoreId === 1 && isAdmin && !isDemo);
-
     const [lastSeenMessageTime, setLastSeenMessageTime] = useState(null);
     const [lastSeenNotesTime, setLastSeenNotesTime] = useState(0);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
-            const storedMsgTime = localStorage.getItem(`last_seen_contact_message_time_${targetStoreId}`)
-                || localStorage.getItem('last_seen_contact_message_time');
+            const storedMsgTime = localStorage.getItem('last_seen_contact_message_time');
             if (storedMsgTime) setLastSeenMessageTime(storedMsgTime);
             if (clientUser?.id) {
                 const storedNotesTime = parseInt(localStorage.getItem(`notes_last_seen_${clientUser.id}`) || '0', 10);
                 setLastSeenNotesTime(storedNotesTime);
             }
         }
-    }, [clientUser?.id, targetStoreId]);
+    }, [clientUser?.id]);
 
     useEffect(() => {
         if (router.pathname.toLowerCase() === '/messages') {
             const now = new Date().toISOString();
-            localStorage.setItem(`last_seen_contact_message_time_${targetStoreId}`, now);
+            localStorage.setItem('last_seen_contact_message_time', now);
             setLastSeenMessageTime(now);
         }
-    }, [router.pathname, targetStoreId]);
+    }, [router.pathname]);
 
     const markMessagesAsSeen = () => {
         const now = new Date().toISOString();
-        localStorage.setItem(`last_seen_contact_message_time_${targetStoreId}`, now);
+        localStorage.setItem('last_seen_contact_message_time', now);
         setLastSeenMessageTime(now);
     };
 
@@ -356,13 +205,12 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
     }, [isMenuOpen]);
 
     const { data: pendingUsers = [] } = useQuery({
-        queryKey: ['pending-approvals-count', targetStoreId, clientUser?.id, isAdmin],
+        queryKey: ['pending-approvals-count', clientUser?.id, isAdmin],
         queryFn: async () => {
             if (!isAdmin || isDemo) return [];
             const { data, error } = await supabase
                 .from('users')
                 .select('id, name, email, phone, dateadded')
-                .eq('store_id', targetStoreId)
                 .eq('is_approved', false)
                 .eq('isadmin', false)
                 .order('dateadded', { ascending: false });
@@ -373,14 +221,13 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
     });
 
     const { data: recentMessages = [] } = useQuery({
-        queryKey: ['recent-contact-messages-count', targetStoreId, clientUser?.id, isAdmin],
+        queryKey: ['recent-contact-messages-count', clientUser?.id, isAdmin],
         queryFn: async () => {
             if (!isAdmin || isDemo) return [];
             const fortyEightHoursAgo = subHours(new Date(), 48).toISOString();
             const { data, error } = await supabase
                 .from('contact_messages')
                 .select('id, email, message, created_at')
-                .eq('store_id', targetStoreId)
                 .gte('created_at', fortyEightHoursAgo)
                 .order('created_at', { ascending: false });
             return error ? [] : data || [];
@@ -390,13 +237,12 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
     });
 
     const { data: lowStockProducts = [] } = useQuery({
-        queryKey: ['navbar-low-stock-products', targetStoreId, clientUser?.id, isDemo],
+        queryKey: ['navbar-low-stock-products', clientUser?.id, isDemo],
         queryFn: async () => {
             if (!clientUser || isDemo) return [];
             const { data, error } = await supabase
                 .from('products')
                 .select('id, name, stock_quantity, min_stock_level')
-                .eq('store_id', targetStoreId)
                 .gt('min_stock_level', 0);
 
             if (error || !Array.isArray(data)) return [];
@@ -410,30 +256,7 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
 
     const { data: maintenanceAlerts } = useMaintenanceAlerts();
     const { data: businessSettings } = useSettings();
-    const { data: publicStore } = usePublicStore();
     const { data: notes = [] } = useNotes();
-
-    const tenantSlug = useMemo(
-        () => storePermissions?.slug || publicStore?.slug || null,
-        [storePermissions?.slug, publicStore?.slug]
-    );
-
-    const brandName = (
-        businessSettings?.business_name ||
-        publicStore?.name ||
-        'GoodLedger'
-    ).trim();
-
-    const brandLogo =
-        businessSettings?.logo_url ||
-        publicStore?.logo_url ||
-        '/logo-square.png';
-
-    const isDefaultBrand = brandName.toLowerCase() === 'goodledger';
-
-    useEffect(() => {
-        setLogoError(false);
-    }, [brandLogo]);
 
     const pendingCount = pendingUsers.length;
     const unreadMessages = useMemo(() => {
@@ -522,12 +345,7 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
     useEffect(() => {
         if (!clientUser?.id || isDemo) return;
 
-        const isSameStore = (payload) => {
-            const eventStoreId = payload?.new?.store_id ?? payload?.old?.store_id;
-            return eventStoreId === undefined || eventStoreId === null || Number(eventStoreId) === targetStoreId;
-        };
-
-        const basePrefix = `rt:navbar-${targetStoreId}-${clientUser.id}`;
+        const basePrefix = `rt:navbar-${clientUser.id}`;
         supabase.getChannels().forEach((ch) => {
             if (
                 ch.topic === basePrefix ||
@@ -544,54 +362,43 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
 
         if (isAdmin) {
             navChannel
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, (payload) => {
-                    if (isSameStore(payload)) {
-                        queryClient.invalidateQueries({ queryKey: ['pending-approvals-count'] });
-                    }
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, () => {
+                    queryClient.invalidateQueries({ queryKey: ['pending-approvals-count'] });
                 })
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'contact_messages' }, (payload) => {
-                    if (isSameStore(payload)) {
-                        queryClient.invalidateQueries({ queryKey: ['recent-contact-messages-count'] });
-                        queryClient.invalidateQueries({ queryKey: ['contact-messages'] });
-                    }
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'contact_messages' }, () => {
+                    queryClient.invalidateQueries({ queryKey: ['recent-contact-messages-count'] });
+                    queryClient.invalidateQueries({ queryKey: ['contact-messages'] });
                 });
         }
 
         navChannel
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, (payload) => {
-                const changedId = payload?.new?.id ?? payload?.old?.id;
-                if (!changedId || Number(changedId) === targetStoreId) {
-                    queryClient.invalidateQueries({ queryKey: ['store-permissions', targetStoreId] });
-                    queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
-                }
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'notes' }, () => {
+                queryClient.invalidateQueries({ queryKey: ['notes'] });
             })
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'notes' }, (payload) => {
-                if (isSameStore(payload)) queryClient.invalidateQueries({ queryKey: ['notes'] });
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'water_test_schedules' }, () => {
+                queryClient.invalidateQueries({ queryKey: ['maintenance-alerts'] });
             })
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'water_test_schedules' }, (payload) => {
-                if (isSameStore(payload)) queryClient.invalidateQueries({ queryKey: ['maintenance-alerts'] });
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'maintenance_history' }, () => {
+                queryClient.invalidateQueries({ queryKey: ['maintenance-alerts'] });
             })
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'maintenance_history' }, (payload) => {
-                if (isSameStore(payload)) queryClient.invalidateQueries({ queryKey: ['maintenance-alerts'] });
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'filter_configs' }, () => {
+                queryClient.invalidateQueries({ queryKey: ['maintenance-alerts'] });
             })
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'filter_configs' }, (payload) => {
-                if (isSameStore(payload)) queryClient.invalidateQueries({ queryKey: ['maintenance-alerts'] });
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'vehicles' }, () => {
+                queryClient.invalidateQueries({ queryKey: ['maintenance-alerts'] });
             })
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'vehicles' }, (payload) => {
-                if (isSameStore(payload)) queryClient.invalidateQueries({ queryKey: ['maintenance-alerts'] });
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'business_settings' }, () => {
+                queryClient.invalidateQueries({ queryKey: ['business-settings'] });
             })
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'business_settings' }, (payload) => {
-                if (isSameStore(payload)) queryClient.invalidateQueries({ queryKey: ['business-settings'] });
-            })
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {
-                if (isSameStore(payload)) queryClient.invalidateQueries({ queryKey: ['navbar-low-stock-products'] });
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => {
+                queryClient.invalidateQueries({ queryKey: ['navbar-low-stock-products'] });
             })
             .subscribe();
 
         return () => {
             supabase.removeChannel(navChannel);
         };
-    }, [isAdmin, clientUser?.id, targetStoreId, isDemo, queryClient]);
+    }, [isAdmin, clientUser?.id, isDemo, queryClient]);
 
     const navCategories = useMemo(() => {
         if (isDemo) {
@@ -618,28 +425,22 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
     }, [user, router.events]);
 
     const handleLogout = async () => {
-        const loginLandingUrl =
-            targetStoreId !== 1 && tenantSlug
-                ? `/?store=${encodeURIComponent(tenantSlug)}`
-                : '/';
-
         try {
             if (logout) await logout();
         } catch (err) {
             console.error('Logout error:', err);
         } finally {
-            if (router.asPath !== loginLandingUrl) {
-                await router.replace(loginLandingUrl);
+            if (router.pathname !== '/') {
+                await router.replace('/');
             } else if (typeof window !== 'undefined') {
-                window.location.assign(loginLandingUrl);
+                window.location.assign('/');
             }
         }
     };
 
     const checkActiveShift = async () => {
         if (!user) return;
-        const storeId = Number(user.store_id) || 1;
-        const promptKey = `pos_shift_prompted_${storeId}_${user.id}`;
+        const promptKey = `pos_shift_prompted_${user.id}`;
         if (sessionStorage.getItem(promptKey) === 'true') return;
 
         try {
@@ -651,13 +452,7 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                 }
                 return;
             }
-            const { data: shifts, error } = await supabase
-                .from('shifts')
-                .select('id')
-                .eq('store_id', storeId)
-                .eq('staff_id', user.id)
-                .eq('status', 'OPEN')
-                .limit(1);
+            const { data: shifts, error } = await supabase.from('shifts').select('id').eq('staff_id', user.id).eq('status', 'OPEN').limit(1);
             if (error && error.code !== 'PGRST116') return;
             if (!shifts?.[0]) {
                 setStartingCash('');
@@ -665,7 +460,7 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
             }
             sessionStorage.setItem(promptKey, 'true');
         } catch (err) {
-            console.error('Shift check error:', err);
+            console.error("Shift check error:", err);
         }
     };
 
@@ -680,14 +475,7 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
             await queryClient.invalidateQueries({ queryKey: ['sales', 'active-shift'] });
             return;
         }
-        const storeId = Number(user?.store_id) || 1;
-        const { error } = await supabase.from('shifts').insert({
-            store_id: storeId,
-            staff_id: user.id,
-            start_time: new Date().toISOString(),
-            starting_cash: parsedStart,
-            status: 'OPEN'
-        });
+        const { error } = await supabase.from('shifts').insert({ staff_id: user.id, start_time: new Date().toISOString(), starting_cash: parsedStart, status: 'OPEN' });
         if (!error) {
             setIsStartShiftModalOpen(false);
             await queryClient.invalidateQueries({ queryKey: ['sales', 'active-shift'] });
@@ -707,23 +495,9 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
             setIsShiftModalOpen(true);
             return;
         }
-        const storeId = Number(user?.store_id) || 1;
-        const { data: shifts } = await supabase
-            .from('shifts')
-            .select('*')
-            .eq('store_id', storeId)
-            .eq('staff_id', user.id)
-            .eq('status', 'OPEN')
-            .order('start_time', { ascending: false })
-            .limit(1);
+        const { data: shifts } = await supabase.from('shifts').select('*').eq('staff_id', user.id).eq('status', 'OPEN').order('start_time', { ascending: false }).limit(1);
         if (!shifts?.[0]) return handleLogout();
-        const { data: sales } = await supabase
-            .from('sales')
-            .select('totalamount')
-            .eq('store_id', storeId)
-            .eq('created_by', user.id)
-            .eq('paymentmethod', 'Cash')
-            .gte('saletimestamp', shifts[0].start_time);
+        const { data: sales } = await supabase.from('sales').select('totalamount').eq('created_by', user.id).eq('paymentmethod', 'Cash').gte('saletimestamp', shifts[0].start_time);
         const totalSales = Array.isArray(sales) ? sales.reduce((sum, s) => sum.add(s.totalamount || 0), currency(0)).value : 0;
         const expected = currency(shifts[0].starting_cash || 0).add(totalSales).value;
         setShiftStats({ start: shifts[0].starting_cash || 0, sales: totalSales, expected });
@@ -747,7 +521,6 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
         const activeUser = user || clientUser;
         if (!activeUser || isEndingShift) return;
 
-        const storeId = Number(activeUser.store_id) || 1;
         const rawCash =
             submittedCash !== undefined && submittedCash !== null && submittedCash !== ''
                 ? submittedCash
@@ -759,7 +532,7 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
         try {
             if (activeUser.isDemo) {
                 sessionStorage.removeItem(`demo_shift_${activeUser.id}`);
-                sessionStorage.removeItem(`pos_shift_prompted_${storeId}_${activeUser.id}`);
+                sessionStorage.removeItem(`pos_shift_prompted_${activeUser.id}`);
             } else {
                 await supabase
                     .from('shifts')
@@ -768,10 +541,9 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                         ending_cash: endingCashValue,
                         status: 'CLOSED'
                     })
-                    .eq('store_id', storeId)
                     .eq('staff_id', activeUser.id)
                     .eq('status', 'OPEN');
-                sessionStorage.removeItem(`pos_shift_prompted_${storeId}_${activeUser.id}`);
+                sessionStorage.removeItem(`pos_shift_prompted_${activeUser.id}`);
             }
         } catch (err) {
             console.error('End shift error:', err);
@@ -782,262 +554,125 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
         }
     };
 
-    const handleBrandClick = () => {
-        const target = isSystemOwnerAccount ? '/owner/add-store' : '/pos';
-        if (router.pathname !== target) {
-            router.push(target);
-        }
-    };
-
     const handleNavigate = (path, category, isMessages) => {
         if (category) setOpenCategories(new Set([category]));
         if (isMessages) markMessagesAsSeen();
         setIsMenuOpen(false);
 
-        let targetUrl = path;
-        if (path === '/about') {
-            if (targetStoreId === 1) {
-                targetUrl = isSystemOwnerAccount ? '/about' : '/pos';
-            } else {
-                targetUrl = tenantSlug ? `/about?store=${encodeURIComponent(tenantSlug)}` : '/pos';
-            }
-        }
-
-        if (router.asPath !== targetUrl) {
-            router.push(targetUrl);
+        if (router.pathname !== path) {
+            router.push(path);
         }
     };
 
-    const getCategoryGlassStyle = (isOpenCat) => {
-        if (darkMode) {
-            return {
-                background: isOpenCat
-                    ? 'linear-gradient(135deg, rgba(132, 204, 22, 0.24) 0%, rgba(16, 185, 129, 0.14) 100%)'
-                    : 'linear-gradient(135deg, rgba(30, 41, 59, 0.52) 0%, rgba(15, 23, 42, 0.36) 100%)',
-                backdropFilter: 'blur(14px)',
-                WebkitBackdropFilter: 'blur(14px)',
-                border: isOpenCat
-                    ? '1px solid rgba(163, 230, 53, 0.38)'
-                    : '1px solid rgba(255, 255, 255, 0.1)',
-                boxShadow: '0 4px 14px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12)',
-            };
-        }
-
-        return {
-            background: isOpenCat
-                ? 'linear-gradient(135deg, rgba(132, 204, 22, 0.28) 0%, rgba(16, 185, 129, 0.16) 100%)'
-                : 'linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(240, 253, 244, 0.42) 100%)',
-            backdropFilter: 'blur(14px)',
-            WebkitBackdropFilter: 'blur(14px)',
-            border: isOpenCat
-                ? '1px solid rgba(106, 191, 69, 0.45)'
-                : '1px solid rgba(255, 255, 255, 0.85)',
-            boxShadow:
-                '0 4px 14px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
-        };
-    };
-
-    const activeLinkCrystalStyle = {
-        background:
-            'linear-gradient(135deg, rgba(132, 204, 22, 0.86) 0%, rgba(16, 185, 129, 0.8) 100%)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
-        border: '1px solid rgba(255, 255, 255, 0.5)',
-        boxShadow:
-            '0 8px 20px -4px rgba(106, 191, 69, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.55)',
-    };
-
-    const getLinkBadgeInfo = (path) => {
-        if (path === '/maintenance' && maintenanceTotalCount > 0) {
-            return { count: maintenanceTotalCount, colorClass: 'bg-cyan-500 text-white' };
-        }
-        if (path === '/inventory' && lowStockProducts.length > 0) {
-            return { count: lowStockProducts.length, colorClass: 'bg-amber-500 text-white' };
-        }
-        if (path === '/dashboard' && unreadNotesCount > 0) {
-            return { count: unreadNotesCount, colorClass: 'bg-amber-400 text-amber-950' };
-        }
-        if (path === '/admin/user-approvals' && pendingCount > 0) {
-            return { count: pendingCount, colorClass: 'bg-rose-500 text-white' };
-        }
-        if (path.toLowerCase() === '/messages' && unreadMessageCount > 0) {
-            return { count: unreadMessageCount, colorClass: 'bg-blue-500 text-white' };
-        }
-        return null;
-    };
-
-    const renderLinks = (isSidebar, collapsedMode = false) =>
-        navCategories.map(({ category, links }, catIdx) => {
-            const visibleLinks = links.filter((l) => {
-                if (l.adminOnly && !isAdmin) return false;
-                if (l.superAdminOnly && !isSystemOwnerAccount) return false;
-                if (!isRouteAllowedForStore(l.path, allowedPages, targetStoreId)) return false;
-                if (l.path === '/about') {
-                    if (targetStoreId === 1 && !isSystemOwnerAccount) return false;
-                    if (targetStoreId !== 1 && !tenantSlug) return false;
-                }
-                return true;
-            });
-
-            if (visibleLinks.length === 0) return null;
-
-            // MINI-RAIL MODE (Collapsed Desktop Sidebar)
-            if (isSidebar && collapsedMode) {
-                return (
-                    <div key={category ?? '__root__'} className="px-2.5 mb-1.5">
-                        {catIdx > 0 && (
-                            <div className="my-2 mx-2 border-t border-slate-300/50 dark:border-white/10" />
-                        )}
-                        <div className="flex flex-col items-center gap-1">
-                            {visibleLinks.map((link) => {
-                                const isActive = router.pathname === link.path;
-                                const isMessages = link.path.toLowerCase() === '/messages';
-                                const badge = getLinkBadgeInfo(link.path);
-
-                                return (
-                                    <button
-                                        key={link.name}
-                                        type="button"
-                                        title={category ? `${link.name} (${category})` : link.name}
-                                        aria-label={link.name}
-                                        style={isActive ? activeLinkCrystalStyle : {}}
-                                        onClick={() => handleNavigate(link.path, category, isMessages)}
-                                        className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-150 cursor-pointer active:scale-95 ${
-                                            isActive
-                                                ? 'text-white'
-                                                : 'text-emerald-800/85 dark:text-lime-400/85 hover:bg-white/60 dark:hover:bg-white/10 hover:text-emerald-950 dark:hover:text-lime-300'
-                                        }`}
-                                    >
-                                        {link.icon}
-                                        {badge && (
-                                            <span
-                                                className={`absolute -top-1 -right-1 ${badge.colorClass} text-[9px] font-black px-1 min-w-[16px] h-4 rounded-full flex items-center justify-center shadow-xs ring-2 ring-white/80 dark:ring-slate-900/80`}
-                                            >
-                                                {badge.count > 99 ? '99+' : badge.count}
-                                            </span>
-                                        )}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
-                );
-            }
-
-            // EXPANDED SIDEBAR / MOBILE DRAWER MODE
-            const isOpen = !category || openCategories.has(category);
-            const hasAlerts =
-                (category === 'Administration & Content' && (pendingCount > 0 || unreadMessageCount > 0)) ||
-                (category === 'Sales & Operations' && maintenanceTotalCount > 0) ||
-                (category === 'Catalog & Inventory' && lowStockProducts.length > 0);
-
-            return (
-                <div key={category ?? '__root__'} className="mb-2">
-                    {category && (
-                        <button
-                            type="button"
-                            className={`${
-                                isSidebar ? 'w-[calc(100%-1.5rem)] mx-3' : 'w-full'
-                            } flex items-center justify-between px-3.5 py-2.5 font-extrabold text-[11px] uppercase tracking-wider rounded-xl transition-all duration-150 active:scale-[0.98] cursor-pointer ${
-                                isOpen
-                                    ? 'text-emerald-950 dark:text-lime-300'
-                                    : 'text-slate-700 dark:text-slate-200 hover:text-emerald-900 dark:hover:text-lime-300'
-                            }`}
-                            style={getCategoryGlassStyle(isOpen)}
-                            onClick={() => toggleCategory(category)}
-                        >
-                            <div className="flex items-center gap-2 min-w-0">
-                                <span className="truncate">{category}</span>
-                                {hasAlerts && !isOpen && (
-                                    <span className="relative flex h-2 w-2">
-                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
-                                    </span>
-                                )}
-                            </div>
-                            <ChevronDown className={`h-4 w-4 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180 text-emerald-700 dark:text-lime-400' : 'text-slate-400'}`} />
-                        </button>
-                    )}
-                    {isOpen && (
-                        <div className={isSidebar ? "pl-3 ml-5 mt-1 space-y-0.5 border-l border-emerald-500/20 dark:border-lime-400/20 mr-2" : "pl-2 mt-1 space-y-1 border-l border-emerald-500/20 dark:border-lime-400/20 ml-2"}>
-                            {visibleLinks.map(link => {
-                                const isActive = router.pathname === link.path;
-                                const isMessages = link.path.toLowerCase() === '/messages';
-                                const badge = getLinkBadgeInfo(link.path);
-
-                                return (
-                                    <Button
-                                        key={link.name}
-                                        type="button"
-                                        variant="ghost"
-                                        className={`nav-item w-full justify-start px-3.5 py-2.5 transition-all rounded-xl cursor-pointer ${
-                                            isActive
-                                                ? 'text-white font-black'
-                                                : 'text-slate-700 dark:text-slate-200 hover:bg-white/55 dark:hover:bg-white/[0.08] font-semibold'
-                                        }`}
-                                        style={isActive ? activeLinkCrystalStyle : {}}
-                                        onClick={() => handleNavigate(link.path, category, isMessages)}
-                                    >
-                                        <div className="flex items-center justify-between w-full min-w-0">
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <span className={isActive ? 'text-white' : 'text-emerald-700/80 dark:text-lime-400/80'}>
-                                                    {link.icon}
-                                                </span>
-                                                <span className={`text-xs truncate ${isActive ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
-                                                    {link.name}
-                                                </span>
-                                            </div>
-
-                                            {badge && (
-                                                <span className={`${badge.colorClass} backdrop-blur-xs text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs`}>
-                                                    {badge.count}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </Button>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
-            );
-        });
-
-    const renderBrandLogo = (size) => {
-        const isMobile = size === 'mobile';
-        const style = isMobile ? MOBILE_LOGO_STYLE : DESKTOP_LOGO_STYLE;
-        const px = isMobile ? 32 : 36;
-
-        if (logoError) {
-            return (
-                <div
-                    style={style}
-                    className="rounded-lg bg-emerald-600/85 backdrop-blur-md text-white font-black flex items-center justify-center text-sm shrink-0 shadow-2xs border border-white/40"
-                >
-                    {brandName[0]?.toUpperCase() || 'G'}
-                </div>
-            );
-        }
+    const renderLinks = (isSidebar) => navCategories.map(({ category, links }) => {
+        const visibleLinks = links.filter(l => !l.adminOnly || isAdmin);
+        if (visibleLinks.length === 0) return null;
+        const isOpen = !category || openCategories.has(category);
+        const hasAlerts =
+            (category === 'Administration & Content' && (pendingCount > 0 || unreadMessageCount > 0)) ||
+            (category === 'Sales & Operations' && maintenanceTotalCount > 0) ||
+            (category === 'Catalog & Inventory' && lowStockProducts.length > 0);
 
         return (
-            <img
-                src={brandLogo}
-                alt={`${brandName} Logo`}
-                width={px}
-                height={px}
-                style={style}
-                onError={() => setLogoError(true)}
-                className={`${isMobile ? 'w-8 h-8 max-w-[32px] max-h-[32px]' : 'w-9 h-9 max-w-[36px] max-h-[36px]'} object-contain shrink-0 block rounded-lg`}
-            />
+            <div key={category ?? '__root__'} className="mb-2">
+                {category && (
+                    <button
+                        type="button"
+                        className={`${isSidebar ? 'w-[calc(100%-1.5rem)] mx-3' : 'w-full'} flex items-center justify-between px-3.5 py-2.5 font-bold text-[11px] uppercase tracking-wider text-white rounded-xl shadow-xs transition-all duration-150 active:scale-[0.98] cursor-pointer`}
+                        style={{ background: 'linear-gradient(90deg, #6abf45 0%, #4e9e2d 100%)' }}
+                        onClick={() => toggleCategory(category)}
+                    >
+                        <div className="flex items-center gap-2 min-w-0">
+                            <span className="drop-shadow-xs truncate">{category}</span>
+                            {hasAlerts && !isOpen && (
+                                <span className="relative flex h-2 w-2">
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                                </span>
+                            )}
+                        </div>
+                        <ChevronDown className={`h-4 w-4 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                )}
+                {isOpen && (
+                    <div className={isSidebar ? "pl-3 ml-5 mt-1 space-y-0.5" : "pl-1.5 mt-1 space-y-1"}>
+                        {visibleLinks.map(link => {
+                            const isActive = router.pathname === link.path;
+                            const isApprovals = link.path === '/admin/user-approvals';
+                            const isMessages = link.path.toLowerCase() === '/messages';
+                            const isDashboard = link.path === '/dashboard';
+                            const isMaintenance = link.path === '/maintenance';
+                            const isInventory = link.path === '/inventory';
+
+                            return (
+                                <Button
+                                    key={link.name}
+                                    type="button"
+                                    variant="ghost"
+                                    className={`nav-item w-full justify-start px-3.5 py-2.5 transition-all rounded-xl cursor-pointer ${
+                                        isActive
+                                            ? 'text-white font-black shadow-md'
+                                            : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold'
+                                    }`}
+                                    style={isActive ? { background: 'linear-gradient(90deg, rgba(106,191,69,0.95) 0%, rgba(78,158,45,0.9) 100%)' } : {}}
+                                    onClick={() => handleNavigate(link.path, category, isMessages)}
+                                >
+                                    <div className="flex items-center justify-between w-full min-w-0">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <span className={isActive ? 'text-white' : 'text-slate-600 dark:text-slate-400'}>
+                                                {link.icon}
+                                            </span>
+                                            <span className={`text-xs truncate ${isActive ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
+                                                {link.name}
+                                            </span>
+                                        </div>
+
+                                        {isMaintenance && maintenanceTotalCount > 0 && (
+                                            <span className="bg-cyan-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
+                                                {maintenanceTotalCount}
+                                            </span>
+                                        )}
+
+                                        {isInventory && lowStockProducts.length > 0 && (
+                                            <span className="bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
+                                                {lowStockProducts.length}
+                                            </span>
+                                        )}
+
+                                        {isDashboard && unreadNotesCount > 0 && (
+                                            <span className="bg-amber-400 text-amber-950 text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
+                                                {unreadNotesCount}
+                                            </span>
+                                        )}
+
+                                        {isApprovals && pendingCount > 0 && (
+                                            <span className="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
+                                                {pendingCount}
+                                            </span>
+                                        )}
+
+                                        {isMessages && unreadMessageCount > 0 && (
+                                            <span className="bg-blue-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
+                                                {unreadMessageCount}
+                                            </span>
+                                        )}
+                                    </div>
+                                </Button>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
         );
-    };
+    });
 
     return (
         <>
             {/* MOBILE HEADER BAR */}
             <div
                 id="tour-dash-mobile-topbar"
-                className="navbar md:hidden flex items-center justify-between gap-2 px-3 py-2 h-14 min-h-[56px] max-h-14 z-30 sticky top-0 overflow-visible"
+                style={{ transition: 'background-color 0.2s ease' }}
+                className="navbar md:hidden flex items-center justify-between gap-2 px-3 py-2 h-14 min-h-[56px] max-h-14 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 z-30 sticky top-0 shadow-2xs overflow-visible"
             >
                 <div className="flex items-center gap-2 min-w-0 shrink-0">
                     <Button
@@ -1046,7 +681,7 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                         size="sm"
                         onClick={() => setIsMenuOpen(true)}
                         aria-label="Open Navigation Drawer"
-                        className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 bg-white/45 dark:bg-white/[0.06] hover:bg-white/75 dark:hover:bg-white/15 border border-white/75 dark:border-white/10 rounded-xl shrink-0"
+                        className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl shrink-0"
                     >
                         <HamburgerIcon className="h-5 w-5" />
                     </Button>
@@ -1054,12 +689,20 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                     <div
                         style={MOBILE_LOGO_STYLE}
                         className="brand flex items-center justify-center w-8 h-8 shrink-0 overflow-hidden cursor-pointer select-none"
-                        onClick={handleBrandClick}
+                        onClick={() => handleNavigate('/pos', 'Sales & Operations', false)}
                     >
-                        {renderBrandLogo('mobile')}
+                        <img
+                            src="/seaside.png"
+                            alt="Seaside Logo"
+                            width={32}
+                            height={32}
+                            style={MOBILE_LOGO_STYLE}
+                            className="w-8 h-8 max-w-[32px] max-h-[32px] object-contain shrink-0 block"
+                        />
                     </div>
                 </div>
 
+                {/* Right Actions: Shift Indicator, Notifications & LiveClock */}
                 <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
                     {clientUser && (
                         <div className="scale-90 origin-right shrink-0">
@@ -1085,36 +728,37 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                         isMobile={true}
                     />
 
-                    <div className="border-l border-white/60 dark:border-white/10 pl-1.5 sm:pl-2 shrink-0">
+                    <div className="border-l border-slate-200 dark:border-slate-700/80 pl-1.5 sm:pl-2 shrink-0">
                         <LiveClock />
                     </div>
                 </div>
             </div>
 
-            {/* MOBILE SLIDE-OVER GLASS DRAWER */}
+            {/* MOBILE FULL SLIDE-OVER DRAWER WITH BACKDROP */}
             {isMenuOpen && (
                 <div
-                    className="fixed inset-0 bg-slate-950/35 backdrop-blur-md z-[60] transition-opacity duration-200 md:hidden"
+                    className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[60] transition-opacity duration-200 md:hidden"
                     onClick={() => setIsMenuOpen(false)}
                 />
             )}
 
             <aside
                 id="main-menu-mobile"
-                className={`fixed top-0 bottom-0 left-0 w-[84%] max-w-xs z-[60] flex flex-col transform transition-transform duration-200 ease-out md:hidden ${
+                className={`fixed top-0 bottom-0 left-0 w-[84%] max-w-xs bg-white dark:bg-slate-900 z-[60] shadow-2xl flex flex-col transform transition-transform duration-200 ease-out md:hidden ${
                     isMenuOpen ? 'translate-x-0' : '-translate-x-full'
                 }`}
             >
-                <div className="p-4 bg-white/35 dark:bg-slate-900/35 border-b border-white/65 dark:border-white/10 flex items-center justify-between shrink-0">
+                {/* Drawer Header */}
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-full bg-lime-400/25 dark:bg-lime-500/20 backdrop-blur-md text-emerald-900 dark:text-lime-300 font-black flex items-center justify-center text-sm border border-white/80 dark:border-lime-400/30 shrink-0 shadow-xs">
-                            {clientUser?.name?.[0]?.toUpperCase() || brandName[0]?.toUpperCase() || 'G'}
+                        <div className="w-10 h-10 rounded-full bg-lime-100 dark:bg-lime-900/40 text-[#5f7d00] dark:text-lime-400 font-black flex items-center justify-center text-sm border border-lime-300 dark:border-lime-700/80 shrink-0 shadow-2xs">
+                            {clientUser?.name?.[0] || 'S'}
                         </div>
                         <div className="min-w-0">
                             <p className="text-sm font-bold text-slate-900 dark:text-white truncate leading-tight">
                                 {clientUser?.name || 'Staff User'}
                             </p>
-                            <span className="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/65 dark:bg-white/10 text-emerald-800 dark:text-lime-300 border border-white/80 dark:border-white/15">
+                            <span className="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-lime-100 dark:bg-lime-900/40 text-[#5f7d00] dark:text-lime-300 border border-lime-200 dark:border-lime-800">
                                 {isAdmin ? 'Administrator' : 'Staff'}
                             </span>
                         </div>
@@ -1123,24 +767,26 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                     <button
                         type="button"
                         onClick={() => setIsMenuOpen(false)}
-                        className="p-1.5 rounded-xl bg-white/50 dark:bg-white/10 text-slate-600 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/20 border border-white/75 dark:border-white/10 transition-colors cursor-pointer"
+                        className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
                         aria-label="Close Drawer"
                     >
                         <X className="w-5 h-5" />
                     </button>
                 </div>
 
+                {/* Drawer Scrollable Navigation Links */}
                 <nav className="flex-1 overflow-y-auto p-3 space-y-1 menu-scrollbar">
-                    {renderLinks(false, false)}
+                    {renderLinks(false)}
                 </nav>
 
-                <div className="p-3 border-t border-white/65 dark:border-white/10 bg-white/35 dark:bg-slate-900/35 flex items-center justify-between shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+                {/* Drawer Footer: Quick Theme & Logout Actions */}
+                <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-between shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
                     <button
                         type="button"
                         onClick={toggleDarkMode}
-                        className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white/55 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/20 border border-white/80 dark:border-white/12 shadow-2xs transition-all cursor-pointer"
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors"
                     >
-                        {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+                        {darkMode ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-slate-600" />}
                         <span>{darkMode ? 'Light' : 'Dark'}</span>
                     </button>
 
@@ -1150,7 +796,7 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                             setIsMenuOpen(false);
                             prepareZReading();
                         }}
-                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 border border-rose-400/35 transition-all cursor-pointer"
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                     >
                         <LogOut className="w-4 h-4" />
                         <span>Sign Out</span>
@@ -1158,169 +804,98 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                 </div>
             </aside>
 
-            {/* COLLAPSIBLE DESKTOP SIDEBAR (w-64 Expanded <-> w-20 Icon Rail) */}
+            {/* DESKTOP SIDEBAR */}
             <aside
                 id="tour-dash-sidebar"
-                className={`hidden md:flex flex-col fixed inset-y-0 left-0 z-40 transition-[width] duration-300 ease-out ${
-                    isCollapsed ? 'w-20' : 'w-64'
-                }`}
+                className="hidden md:flex flex-col w-64 fixed inset-y-0 left-0 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 z-40 shadow-xs"
             >
-                <div
-                    onClick={handleBrandClick}
-                    title={isCollapsed ? brandName : undefined}
-                    className={`min-h-16 py-2 flex items-center border-b border-white/65 dark:border-white/10 shrink-0 cursor-pointer hover:bg-white/40 dark:hover:bg-white/[0.05] transition-all ${
-                        isCollapsed ? 'justify-center px-2' : 'px-4'
-                    }`}
-                >
-                    <div className="p-1 rounded-xl bg-white/65 dark:bg-white/10 border border-white/85 dark:border-white/15 shadow-2xs shrink-0">
-                        {renderBrandLogo('desktop')}
-                    </div>
-
-                    {!isCollapsed && (
-                        <AutoFitBrandText
-                            text={brandName}
-                            maxFontSize={18}
-                            minFontSize={12}
-                            maxLines={2}
-                            className="font-black text-slate-900 dark:text-white ml-2.5 tracking-tight"
-                        >
-                            {isDefaultBrand ? (
-                                <>
-                                    Good<span className="text-emerald-600 dark:text-lime-400">Ledger</span>
-                                </>
-                            ) : (
-                                <span className="text-emerald-900 dark:text-lime-400">{brandName}</span>
-                            )}
-                        </AutoFitBrandText>
-                    )}
+                <div className="h-16 flex items-center px-6 border-b border-slate-200/80 dark:border-slate-800 shrink-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors" onClick={() => router.push('/')}>
+                    <img
+                        src="/seaside.png"
+                        alt="Seaside Logo"
+                        width={36}
+                        height={36}
+                        style={DESKTOP_LOGO_STYLE}
+                        className="w-9 h-9 max-w-[36px] max-h-[36px] object-contain shrink-0 block"
+                    />
+                    <span className="font-black text-lg text-green-800 dark:text-lime-400 ml-3 tracking-tight">Seaside</span>
                 </div>
-
-                <nav className="flex-1 overflow-y-auto py-3 menu-scrollbar flex flex-col gap-0.5">
-                    {renderLinks(true, isCollapsed)}
-                </nav>
-
-                {/* Bottom Rail Toggle Button */}
-                {typeof onToggleCollapse === 'function' && (
-                    <div className="p-2.5 border-t border-white/65 dark:border-white/10 shrink-0 flex justify-center">
-                        <button
-                            type="button"
-                            onClick={onToggleCollapse}
-                            title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
-                            className={`h-9 rounded-xl bg-white/45 dark:bg-white/[0.06] hover:bg-white/75 dark:hover:bg-white/15 border border-white/75 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                                isCollapsed ? 'w-11' : 'w-full px-3'
-                            }`}
-                        >
-                            {isCollapsed ? (
-                                <PanelLeftOpen className="w-4 h-4 text-emerald-700 dark:text-lime-400" />
-                            ) : (
-                                <>
-                                    <PanelLeftClose className="w-4 h-4 text-emerald-700 dark:text-lime-400 shrink-0" />
-                                    <span className="truncate">Collapse Menu</span>
-                                    <span className="ml-auto text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                                        ⌃B
-                                    </span>
-                                </>
-                            )}
-                        </button>
-                    </div>
-                )}
+                <nav className="flex-1 overflow-y-auto py-4 menu-scrollbar flex flex-col gap-1">{renderLinks(true)}</nav>
             </aside>
 
-            {/* DESKTOP TOP HEADER (Synchronized Left Offset) */}
+            {/* DESKTOP TOP HEADER */}
             <header
                 id="tour-dash-topbar"
-                className={`hidden md:flex h-16 fixed top-0 right-0 z-30 items-center justify-between px-6 gap-4 transition-[left,background-color] duration-300 ease-out ${
-                    isCollapsed ? 'left-20' : 'left-64'
-                }`}
+                className="hidden md:flex h-16 fixed top-0 left-64 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 z-30 items-center justify-end px-6 gap-5 shadow-xs transition-colors"
             >
-                <div className="flex items-center gap-3">
-                    {typeof onToggleCollapse === 'function' && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={onToggleCollapse}
-                            title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
-                            aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-                            className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-lime-400 bg-white/55 dark:bg-slate-900/50 hover:bg-white/85 dark:hover:bg-slate-800/75 backdrop-blur-md shadow-xs border border-white/85 dark:border-white/12 rounded-xl cursor-pointer"
-                        >
-                            {isCollapsed ? (
-                                <PanelLeftOpen className="w-4 h-4" />
-                            ) : (
-                                <PanelLeftClose className="w-4 h-4" />
-                            )}
-                        </Button>
-                    )}
+                {clientUser && (
+                    <div className="flex items-center">
+                        <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                    </div>
+                )}
+
+                <div className="flex items-center gap-3 border-l border-slate-200 dark:border-slate-800 pl-5 h-8">
+                    <LiveClock />
                 </div>
 
-                <div className="flex items-center justify-end gap-5 ml-auto">
-                    {clientUser && (
-                        <div className="flex items-center">
-                            <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                <div className="flex items-center gap-3 border-l border-slate-200 dark:border-slate-800 pl-5 h-8">
+                    <NotificationBell
+                        isAdmin={isAdmin}
+                        waterTestAlert={waterTestAlert}
+                        filterAlerts={filterAlerts}
+                        vehicleAlerts={vehicleAlerts}
+                        lowStockProducts={lowStockProducts}
+                        activeScheduledNotice={activeScheduledNotice}
+                        pendingUsers={pendingUsers}
+                        pendingCount={pendingCount}
+                        unreadMessages={unreadMessages}
+                        unreadMessageCount={unreadMessageCount}
+                        unreadNotes={unreadNotes}
+                        unreadNotesCount={unreadNotesCount}
+                        totalNotifications={totalNotifications}
+                        onMarkMessagesSeen={markMessagesAsSeen}
+                    />
+                </div>
+
+                {/* High Contrast User Badge & Actions */}
+                <div className="flex items-center gap-3 border-l border-slate-200 dark:border-slate-800 pl-5 h-8">
+                    <div className="flex items-center gap-2.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
+                        <div className="w-6 h-6 rounded-full bg-lime-500 text-white font-black text-xs flex items-center justify-center shrink-0">
+                            {clientUser?.name?.[0]?.toUpperCase() || <User className="w-3.5 h-3.5" />}
                         </div>
-                    )}
-
-                    <div className="flex items-center gap-3 border-l border-white/65 dark:border-white/10 pl-5 h-8">
-                        <LiveClock />
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[130px]">
+                            {clientUser?.name || 'Staff User'}
+                        </span>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-green-700 dark:text-lime-400 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded-full border border-slate-200/60 dark:border-slate-700/60">
+                            {isAdmin ? 'Admin' : 'Staff'}
+                        </span>
                     </div>
 
-                    <div className="flex items-center gap-3 border-l border-white/65 dark:border-white/10 pl-5 h-8">
-                        <NotificationBell
-                            isAdmin={isAdmin}
-                            waterTestAlert={waterTestAlert}
-                            filterAlerts={filterAlerts}
-                            vehicleAlerts={vehicleAlerts}
-                            lowStockProducts={lowStockProducts}
-                            activeScheduledNotice={activeScheduledNotice}
-                            pendingUsers={pendingUsers}
-                            pendingCount={pendingCount}
-                            unreadMessages={unreadMessages}
-                            unreadMessageCount={unreadMessageCount}
-                            unreadNotes={unreadNotes}
-                            unreadNotesCount={unreadNotesCount}
-                            totalNotifications={totalNotifications}
-                            onMarkMessagesSeen={markMessagesAsSeen}
-                        />
-                    </div>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={toggleDarkMode}
+                        className="p-1.5 h-8 w-8 text-slate-600 dark:text-slate-300 hover:text-green-700 dark:hover:text-lime-400 bg-white dark:bg-slate-800 shadow-2xs border border-slate-200 dark:border-slate-700 rounded-xl"
+                        title="Toggle Theme"
+                    >
+                        {darkMode ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-slate-600" />}
+                    </Button>
 
-                    <div className="flex items-center gap-2.5 border-l border-white/65 dark:border-white/10 pl-5 h-8">
-                        <div className="flex items-center gap-2.5 px-3 py-1 rounded-full bg-white/55 dark:bg-slate-900/50 backdrop-blur-md border border-white/85 dark:border-white/12 shadow-xs">
-                            <div className="w-6 h-6 rounded-full bg-gradient-to-br from-lime-500 to-emerald-500 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                                {clientUser?.name?.[0]?.toUpperCase() || <User className="w-3.5 h-3.5" />}
-                            </div>
-                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[130px]">
-                                {clientUser?.name || 'Staff User'}
-                            </span>
-                            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-lime-300 bg-emerald-500/15 dark:bg-lime-400/15 px-2 py-0.5 rounded-full border border-emerald-500/25 dark:border-lime-400/25">
-                                {isAdmin ? 'Admin' : 'Staff'}
-                            </span>
-                        </div>
-
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={toggleDarkMode}
-                            className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-lime-400 bg-white/55 dark:bg-slate-900/50 hover:bg-white/85 dark:hover:bg-slate-800/75 backdrop-blur-md shadow-xs border border-white/85 dark:border-white/12 rounded-xl cursor-pointer"
-                            title="Toggle Theme"
-                        >
-                            {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
-                        </Button>
-
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={prepareZReading}
-                            className="p-1.5 h-8 w-8 text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 backdrop-blur-md shadow-xs border border-rose-400/35 dark:border-rose-400/25 rounded-xl cursor-pointer"
-                            title="Z-Reading / End Shift"
-                        >
-                            <LogOut className="w-4 h-4" />
-                        </Button>
-                    </div>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={prepareZReading}
+                        className="p-1.5 h-8 w-8 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 bg-white dark:bg-slate-800 shadow-2xs border border-slate-200 dark:border-slate-700 rounded-xl"
+                        title="Z-Reading / End Shift"
+                    >
+                        <LogOut className="w-4 h-4" />
+                    </Button>
                 </div>
             </header>
 
+            {/* MODALS */}
             <StartShiftModal
                 isOpen={isStartShiftModalOpen}
                 startingCash={startingCash}
