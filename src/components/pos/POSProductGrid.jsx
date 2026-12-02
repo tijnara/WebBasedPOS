@@ -25,7 +25,7 @@ function UniformPOSProductVisual({ product }) {
     const showImage = isDirectImageUrl(imageUrl) && !imgError;
 
     return (
-        <div className="w-16 h-16 sm:w-20 sm:h-20 aspect-square rounded-xl flex items-center justify-center overflow-hidden shrink-0">
+        <div className="w-16 h-16 sm:w-20 sm:h-20 aspect-square rounded-2xl bg-white/40 dark:bg-white/[0.04] border border-white/60 dark:border-white/[0.06] p-1 flex items-center justify-center overflow-hidden shrink-0">
             {showImage ? (
                 <img
                     src={imageUrl}
@@ -76,38 +76,38 @@ const POSProductGrid = ({
                     {Array.from({ length: 8 }).map((_, i) => (
                         <div
                             key={i}
-                            className="animate-pulse bg-white dark:bg-[#161f30] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3 h-44 sm:h-48 flex flex-col justify-between"
+                            className="animate-pulse bg-white/50 dark:bg-slate-900/45 backdrop-blur-md rounded-2xl border border-white/75 dark:border-white/10 p-3 h-44 sm:h-48 flex flex-col justify-between"
                         >
-                            <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto my-auto bg-slate-100 dark:bg-slate-800 rounded-2xl" />
+                            <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto my-auto bg-white/60 dark:bg-white/[0.06] rounded-2xl" />
                             <div className="space-y-1.5 mt-2">
-                                <div className="h-2 bg-slate-100 dark:bg-slate-800 rounded w-1/3" />
-                                <div className="h-3 bg-slate-100 dark:bg-slate-800 rounded w-3/4" />
+                                <div className="h-2 bg-white/60 dark:bg-white/[0.06] rounded w-1/3" />
+                                <div className="h-3 bg-white/60 dark:bg-white/[0.06] rounded w-3/4" />
                             </div>
                         </div>
                     ))}
                 </div>
             ) : (
                 <>
-                    {/* Mobile-First 2-Col -> Tablet 3-Col -> Desktop 4-Col Product Grid */}
+                    {/* Mobile-First 2-Col -> Tablet 3-Col -> Desktop 4-Col Frosted Product Grid */}
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3 items-stretch">
-                        {/* --- FIRST SLOT: Open Sale • Custom Item (P) --- */}
+                        {/* --- FIRST SLOT: Frosted Open Sale • Custom Item (P) --- */}
                         <button
                             type="button"
                             onClick={openCustomSale}
-                            className="pos-product-card group relative flex flex-col items-center justify-center text-center p-3 sm:p-4 min-h-[164px] sm:min-h-[186px] rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700/80 hover:border-[#8DB600] dark:hover:border-emerald-400/70 bg-white/70 dark:bg-[#131b2b] hover:bg-lime-50/40 dark:hover:bg-slate-800/60 transition-all duration-150 cursor-pointer active:scale-[0.98] select-none"
+                            className="pos-product-card group relative flex flex-col items-center justify-center text-center p-3 sm:p-4 min-h-[164px] sm:min-h-[186px] rounded-2xl border-2 border-dashed border-emerald-600/35 dark:border-lime-400/30 hover:border-[#8DB600] dark:hover:border-lime-400 bg-white/45 dark:bg-slate-900/45 hover:bg-lime-500/12 dark:hover:bg-lime-400/10 backdrop-blur-xl transition-all duration-150 cursor-pointer active:scale-[0.98] select-none shadow-xs"
                         >
-                            <div className="w-10 h-10 rounded-full border-2 border-slate-400/80 dark:border-slate-600 group-hover:border-[#8DB600] dark:group-hover:border-emerald-400 text-slate-600 dark:text-slate-300 group-hover:text-[#659000] dark:group-hover:text-emerald-400 flex items-center justify-center mb-2.5 transition-colors">
+                            <div className="w-11 h-11 rounded-2xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/35 dark:border-lime-400/30 text-emerald-700 dark:text-lime-400 group-hover:scale-105 flex items-center justify-center mb-2.5 transition-all shadow-2xs">
                                 <Plus className="w-5 h-5 stroke-[2.5]" />
                             </div>
-                            <span className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100 leading-snug">
+                            <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 leading-snug">
                                 Open Sale • Custom Item (P)
                             </span>
-                            <span className="text-[10.5px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
+                            <span className="text-[10.5px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
                                 Tap to add custom price
                             </span>
                         </button>
 
-                        {/* --- Catalog Products with Uniform 3D Presets & Uploaded Photos --- */}
+                        {/* --- Frosted Glass Catalog Product Cards --- */}
                         {validProducts.map((p) => {
                             const hotkey = p.id === 30 ? '1' : p.id === 3 ? '2' : p.id === 2 ? '3' : null;
                             const stockNum = Number(p.stock ?? p.stock_quantity ?? 0);
@@ -129,71 +129,71 @@ const POSProductGrid = ({
                                     type="button"
                                     onClick={() => handleAdd(p)}
                                     disabled={isOutOfStock}
-                                    className={`pos-product-card text-left rounded-2xl border p-3 sm:p-3.5 flex flex-col justify-between relative group select-none transition-all duration-150 outline-none min-h-[164px] sm:min-h-[186px] ${
+                                    className={`pos-product-card text-left rounded-2xl border p-3 sm:p-3.5 flex flex-col justify-between relative group select-none backdrop-blur-xl transition-all duration-150 outline-none min-h-[164px] sm:min-h-[186px] ${
                                         isOutOfStock
-                                            ? 'opacity-45 cursor-not-allowed border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/40'
+                                            ? 'opacity-45 cursor-not-allowed border-white/50 dark:border-white/[0.06] bg-white/30 dark:bg-slate-950/35'
                                             : qtyInCart > 0
-                                                ? 'bg-white dark:bg-[#161f30] border-[#8DB600] dark:border-emerald-400 ring-1 ring-[#8DB600]/40 shadow-sm active:scale-[0.98]'
-                                                : 'bg-white dark:bg-[#161f30] border-slate-200/90 dark:border-slate-800 hover:border-[#8DB600] dark:hover:border-emerald-500/50 shadow-2xs hover:shadow-md active:scale-[0.98] cursor-pointer'
+                                                ? 'bg-lime-500/12 dark:bg-lime-400/10 border-[#8DB600] dark:border-lime-400 ring-1 ring-[#8DB600]/45 shadow-md active:scale-[0.98] cursor-pointer'
+                                                : 'bg-white/62 dark:bg-slate-900/52 hover:bg-white/82 dark:hover:bg-slate-800/65 border-white/85 dark:border-white/12 hover:border-[#8DB600] dark:hover:border-lime-400/60 shadow-xs hover:shadow-md active:scale-[0.98] cursor-pointer'
                                     }`}
                                 >
-                                    {/* Top Badges Row: Hotkey / In-Cart + Available / Stock Counter */}
+                                    {/* Top Badges Row */}
                                     <div className="flex items-center justify-between gap-1 w-full z-10">
                                         <div className="flex items-center gap-1">
                                             {hotkey && (
-                                                <span className="min-w-[18px] h-[18px] px-1.5 py-0.5 flex items-center justify-center bg-slate-900 dark:bg-slate-700 text-white font-mono text-[9px] font-black rounded shadow-2xs">
+                                                <span className="min-w-[18px] h-[18px] px-1.5 py-0.5 flex items-center justify-center bg-slate-900/85 dark:bg-white/15 text-white font-mono text-[9px] font-black rounded-md border border-white/20 shadow-2xs">
                                                     {hotkey}
                                                 </span>
                                             )}
                                             {qtyInCart > 0 && (
-                                                <span className="bg-[#8DB600] text-white text-[9.5px] font-black px-1.5 py-0.5 rounded-full shadow-2xs font-mono">
+                                                <span className="bg-gradient-to-r from-[#8DB600] to-emerald-500 text-white text-[9.5px] font-black px-2 py-0.5 rounded-full shadow-xs font-mono border border-white/35">
                                                     {qtyInCart} in cart
                                                 </span>
                                             )}
                                         </div>
 
                                         {isService ? (
-                                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+                                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
                                                 Available
                                             </span>
                                         ) : isOutOfStock ? (
-                                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/12 text-rose-600 dark:text-rose-400 border border-rose-500/25">
+                                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30">
                                                 0 left
                                             </span>
                                         ) : (
-                                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/12 text-amber-700 dark:text-amber-400 border border-amber-500/25">
+                                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                                                 {formattedStock} left
                                             </span>
                                         )}
                                     </div>
 
-                                    {/* Center: Uniform Square 3D Preset or Uploaded Photo */}
+                                    {/* Center Visual */}
                                     <div className="w-full my-auto py-1 flex items-center justify-center">
                                         <UniformPOSProductVisual product={p} />
                                     </div>
 
-                                    {/* Bottom: Category, Name, Price & '+' Add Pill */}
+                                    {/* Bottom Info & Add Pill */}
                                     <div className="w-full space-y-0.5 z-10">
                                         <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400 block truncate">
                                             {p.category || 'GENERAL'}
                                         </span>
                                         <h4
-                                            className="font-extrabold text-xs sm:text-[13px] text-slate-900 dark:text-white line-clamp-1 leading-snug group-hover:text-[#5f7d00] dark:group-hover:text-emerald-300 transition-colors"
+                                            className="font-extrabold text-xs sm:text-[13px] text-slate-900 dark:text-white line-clamp-1 leading-snug group-hover:text-[#5f7d00] dark:group-hover:text-lime-300 transition-colors"
                                             title={p.name}
                                         >
                                             {p.name}
                                         </h4>
 
                                         <div className="flex items-center justify-between pt-1 w-full">
-                                            <span className="text-xs sm:text-sm font-black font-mono text-[#659000] dark:text-emerald-400 tracking-tight">
+                                            <span className="text-xs sm:text-sm font-black font-mono text-[#659000] dark:text-lime-400 tracking-tight">
                                                 {currency(p.price, { symbol: '₱' }).format()}
                                             </span>
 
                                             <span
-                                                className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center transition-all duration-150 shrink-0 ${
+                                                className={`w-6 h-6 sm:w-7 sm:h-7 rounded-xl flex items-center justify-center transition-all duration-150 shrink-0 ${
                                                     qtyInCart > 0
-                                                        ? 'bg-[#8DB600] text-white'
-                                                        : 'bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 group-hover:bg-[#8DB600] group-hover:border-[#8DB600] group-hover:text-white'
+                                                        ? 'bg-gradient-to-br from-[#8DB600] to-emerald-500 text-white border border-white/40 shadow-xs'
+                                                        : 'bg-white/75 dark:bg-white/10 border border-white/90 dark:border-white/15 text-slate-700 dark:text-slate-200 group-hover:bg-[#8DB600] group-hover:border-[#8DB600] group-hover:text-white'
                                                 }`}
                                             >
                                                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -205,9 +205,9 @@ const POSProductGrid = ({
                         })}
                     </div>
 
-                    {/* Pagination Bar */}
+                    {/* Frosted Pagination Bar */}
                     {totalPages > 1 && (
-                        <div className="flex items-center justify-between bg-white dark:bg-[#161f30] px-3 py-2 mt-3 rounded-xl border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 shadow-2xs">
+                        <div className="flex items-center justify-between bg-white/55 dark:bg-slate-900/55 backdrop-blur-xl px-3.5 py-2 mt-3 rounded-xl border border-white/80 dark:border-white/12 text-[11px] text-slate-600 dark:text-slate-300 shadow-xs">
                             <span className="font-semibold text-slate-500 dark:text-slate-400">
                                 Page <strong className="text-slate-800 dark:text-slate-100">{currentPage}</strong> of {totalPages}
                             </span>
@@ -216,7 +216,7 @@ const POSProductGrid = ({
                                     type="button"
                                     disabled={currentPage <= 1}
                                     onClick={() => setCurrentPage && setCurrentPage((prev) => Math.max(1, prev - 1))}
-                                    className="h-7 px-2.5 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
+                                    className="h-7 px-2.5 bg-white/65 dark:bg-white/[0.06] border border-white/85 dark:border-white/12 rounded-lg hover:bg-white/90 dark:hover:bg-white/15 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
                                 >
                                     <ChevronLeft className="w-3.5 h-3.5" /> Prev
                                 </button>
@@ -224,7 +224,7 @@ const POSProductGrid = ({
                                     type="button"
                                     disabled={currentPage >= totalPages}
                                     onClick={() => setCurrentPage && setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
-                                    className="h-7 px-2.5 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
+                                    className="h-7 px-2.5 bg-white/65 dark:bg-white/[0.06] border border-white/85 dark:border-white/12 rounded-lg hover:bg-white/90 dark:hover:bg-white/15 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
                                 >
                                     Next <ChevronRight className="w-3.5 h-3.5" />
                                 </button>

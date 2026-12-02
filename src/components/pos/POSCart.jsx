@@ -19,9 +19,33 @@ import {
 } from 'lucide-react';
 
 const PAYMENT_METHODS = [
-    { id: 'Cash', label: 'Cash', badge: null },
-    { id: 'GCash', label: 'GCash', badge: 'G' },
-    { id: 'Maya', label: 'Maya', badge: 'M' }
+    {
+        id: 'Cash',
+        label: 'Cash',
+        badge: null,
+        activeStyle: {
+            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.9) 0%, rgba(132, 204, 22, 0.84) 100%)',
+            boxShadow: '0 6px 16px -3px rgba(16, 185, 129, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+        },
+    },
+    {
+        id: 'GCash',
+        label: 'GCash',
+        badge: 'G',
+        activeStyle: {
+            background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.92) 0%, rgba(37, 99, 235, 0.86) 100%)',
+            boxShadow: '0 6px 16px -3px rgba(14, 165, 233, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+        },
+    },
+    {
+        id: 'Maya',
+        label: 'Maya',
+        badge: 'M',
+        activeStyle: {
+            background: 'linear-gradient(135deg, rgba(13, 148, 136, 0.92) 0%, rgba(16, 185, 129, 0.86) 100%)',
+            boxShadow: '0 6px 16px -3px rgba(20, 184, 166, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+        },
+    },
 ];
 
 const QUICK_TENDERS = [
@@ -61,11 +85,9 @@ const POSCart = ({
                      amountReceived: controlledAmountReceived,
                      setAmountReceived: controlledSetAmountReceived
                  }) => {
-    // Support both controlled props from POSPage and standalone fallback state
     const [localPaymentMethod, setLocalPaymentMethod] = useState('Cash');
     const [localAmountReceived, setLocalAmountReceived] = useState('');
 
-    // Inline customer autocomplete state
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [isEditingSelected, setIsEditingSelected] = useState(false);
     const [highlightedIndex, setHighlightedIndex] = useState(-1);
@@ -79,7 +101,6 @@ const POSCart = ({
     const amountReceived = controlledAmountReceived ?? localAmountReceived;
     const setAmountReceived = controlledSetAmountReceived ?? setLocalAmountReceived;
 
-    // Close recommendations dropdown when clicking outside the customer search box
     useEffect(() => {
         const handleClickOutside = (e) => {
             if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
@@ -92,12 +113,10 @@ const POSCart = ({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    // Reset keyboard highlight when results update
     useEffect(() => {
         setHighlightedIndex(customerSearchResults.length > 0 ? 0 : -1);
     }, [customerSearchResults]);
 
-    // When a customer becomes selected, exit editing mode
     useEffect(() => {
         if (selectedCustomer) {
             setIsEditingSelected(false);
@@ -108,13 +127,11 @@ const POSCart = ({
     const items = Object.entries(currentSale || {});
     const isEmpty = items.length === 0;
 
-    // Order display reference (#ORD-XXXX)
     const orderNumber = useMemo(() => {
         const seed = items.reduce((acc, [, it]) => acc + (it.quantity || 1) * 17, 428);
         return `#ORD-${String(seed).padStart(4, '0')}`;
     }, [items]);
 
-    // Calculate any line-item discounts if applied via EditCartItemModal
     const discountAmount = useMemo(() => {
         return items.reduce((sum, [, item]) => {
             if (!item.discountType || item.discountType === 'none' || !item.discountValue) {
@@ -213,16 +230,16 @@ const POSCart = ({
         isDropdownOpen && (trimmedSearch.length > 0 || (lastCustomer && lastCustomer.id));
 
     return (
-        <Card className="flex flex-col shadow-2xs rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 overflow-hidden h-full max-h-full transition-colors select-none">
+        <Card className="glass-panel flex flex-col rounded-2xl overflow-hidden h-full max-h-full transition-colors select-none">
             {/* TOP HEADER: Current Order + Direct Customer Search Field */}
-            <CardHeader className="bg-white dark:bg-[#111827] border-b border-slate-100 dark:border-slate-800/90 p-3.5 sm:p-4 flex-shrink-0 space-y-2.5 z-30">
+            <CardHeader className="bg-white/40 dark:bg-slate-900/45 backdrop-blur-xl border-b border-white/75 dark:border-white/10 p-3.5 sm:p-4 flex-shrink-0 space-y-2.5 z-30">
                 <div className="flex justify-between items-center gap-2">
                     <div className="min-w-0">
                         <div className="flex items-center gap-2">
                             <h3 className="font-black text-base sm:text-lg text-slate-900 dark:text-white tracking-tight leading-tight">
                                 Current Order
                             </h3>
-                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1a2333] text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700/70">
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg bg-white/65 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 border border-white/85 dark:border-white/12 shadow-2xs">
                                 {orderNumber}
                             </span>
                         </div>
@@ -231,7 +248,7 @@ const POSCart = ({
                     {!isEmpty && (
                         <button
                             type="button"
-                            className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+                            className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-500/15 rounded-xl border border-transparent hover:border-rose-500/25 transition-all disabled:opacity-50 cursor-pointer shrink-0"
                             onClick={clearSale}
                             disabled={isDemo}
                             title="Clear Order (Shift + Delete)"
@@ -259,9 +276,9 @@ const POSCart = ({
                                 onKeyDown={handleSearchKeyDown}
                                 style={{
                                     paddingLeft: '2.15rem',
-                                    paddingRight: trimmedSearch || isEditingSelected ? '2.25rem' : '2.25rem'
+                                    paddingRight: '2.25rem'
                                 }}
-                                className="w-full h-9 sm:h-10 rounded-xl bg-slate-100/90 dark:bg-[#1a2333] border border-slate-200/90 dark:border-slate-700/80 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 outline-none transition-all"
+                                className="w-full h-9 sm:h-10 rounded-xl bg-white/65 dark:bg-slate-950/55 backdrop-blur-md border border-white/85 dark:border-white/12 focus:bg-white/92 dark:focus:bg-slate-950/85 focus:border-[#8DB600] dark:focus:border-lime-400 focus:ring-2 focus:ring-lime-500/20 text-xs font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 outline-none transition-all shadow-2xs"
                             />
 
                             {trimmedSearch || isEditingSelected ? (
@@ -278,21 +295,20 @@ const POSCart = ({
                                     <X className="w-3.5 h-3.5" />
                                 </button>
                             ) : (
-                                <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[9px] font-mono font-bold text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded pointer-events-none">
+                                <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[9px] font-mono font-bold text-slate-500 dark:text-slate-400 bg-white/75 dark:bg-slate-800/80 border border-white/90 dark:border-white/12 rounded pointer-events-none">
                                     F2
                                 </kbd>
                             )}
                         </div>
                     ) : (
-                        /* Selected Registered Customer Chip (Click to search another or × for Walk-in) */
-                        <div className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-emerald-500/10 dark:bg-emerald-950/35 border border-emerald-500/40 rounded-xl transition-all">
+                        <div className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-emerald-500/12 dark:bg-emerald-500/15 backdrop-blur-md border border-emerald-500/35 rounded-xl transition-all">
                             <button
                                 type="button"
                                 onClick={handleSwitchToSearch}
                                 title="Click to search another customer"
                                 className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                             >
-                                <UserCheck className="w-3.5 h-3.5 text-[#5f7d00] dark:text-emerald-400 shrink-0" />
+                                <UserCheck className="w-3.5 h-3.5 text-[#5f7d00] dark:text-lime-400 shrink-0" />
                                 <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
                                     {selectedCustomer.name}
                                 </span>
@@ -308,18 +324,17 @@ const POSCart = ({
                                 onClick={() => handleChooseCustomer(null)}
                                 title="Reset to Walk-in Customer"
                                 aria-label="Reset to Walk-in Customer"
-                                className="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white/70 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                                className="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
                             >
                                 <X className="w-3.5 h-3.5" />
                             </button>
                         </div>
                     )}
 
-                    {/* Floating Registered Customer Recommendations Dropdown */}
+                    {/* Floating Registered Customer Glass Dropdown */}
                     {showRecommendations && (
-                        <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-slate-700 shadow-2xl z-50 overflow-hidden">
-                            <div className="max-h-60 overflow-y-auto p-1.5 space-y-1">
-                                {/* Quick Recent Customer when input is focused but empty */}
+                        <div className="absolute left-0 right-0 top-full mt-1.5 rounded-2xl bg-white/90 dark:bg-slate-900/92 backdrop-blur-2xl border border-white/85 dark:border-white/14 shadow-2xl z-50 overflow-hidden">
+                            <div className="max-h-60 overflow-y-auto menu-scrollbar p-1.5 space-y-1">
                                 {!trimmedSearch && lastCustomer && lastCustomer.id && (
                                     <>
                                         <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
@@ -328,7 +343,7 @@ const POSCart = ({
                                         <button
                                             type="button"
                                             onClick={() => handleChooseCustomer(lastCustomer)}
-                                            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-xs bg-slate-50 dark:bg-[#1a2438] text-slate-800 dark:text-slate-100 hover:bg-emerald-500/15 hover:text-[#5f7d00] dark:hover:text-emerald-300 font-bold transition-colors cursor-pointer"
+                                            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs bg-white/65 dark:bg-white/[0.06] text-slate-800 dark:text-slate-100 hover:bg-lime-500/15 hover:text-[#5f7d00] dark:hover:text-lime-300 font-bold transition-colors cursor-pointer"
                                         >
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -367,10 +382,10 @@ const POSCart = ({
                                                             type="button"
                                                             onMouseEnter={() => setHighlightedIndex(idx)}
                                                             onClick={() => handleChooseCustomer(customer)}
-                                                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors cursor-pointer ${
+                                                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition-colors cursor-pointer ${
                                                                 isHighlighted || isSelected
-                                                                    ? 'bg-emerald-500/15 text-[#5f7d00] dark:text-emerald-300 font-extrabold'
-                                                                    : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-semibold'
+                                                                    ? 'bg-emerald-500/15 text-[#5f7d00] dark:text-lime-300 font-extrabold'
+                                                                    : 'text-slate-800 dark:text-slate-100 hover:bg-white/65 dark:hover:bg-white/[0.06] font-semibold'
                                                             }`}
                                                         >
                                                             <div className="min-w-0 flex-1">
@@ -412,12 +427,11 @@ const POSCart = ({
                                                     </div>
                                                 )}
 
-                                                {/* Quick Register New Customer Option */}
                                                 {!isSearchingCustomers &&
                                                     debouncedCustomerSearchTerm &&
                                                     !hasExactNameMatch &&
                                                     handleAddCustomer && (
-                                                        <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+                                                        <div className="pt-1 border-t border-slate-200/60 dark:border-white/10">
                                                             <button
                                                                 type="button"
                                                                 onClick={async () => {
@@ -426,7 +440,7 @@ const POSCart = ({
                                                                     setIsEditingSelected(false);
                                                                 }}
                                                                 disabled={createCustomerMutation?.isPending || isDemo}
-                                                                className="w-full h-8 px-2.5 rounded-lg bg-[#8DB600] hover:bg-[#7ca000] text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50 transition-colors"
+                                                                className="w-full h-8 px-2.5 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50 transition-colors"
                                                             >
                                                                 <UserPlus className="w-3.5 h-3.5 shrink-0" />
                                                                 <span className="truncate">
@@ -447,137 +461,132 @@ const POSCart = ({
                 </div>
             </CardHeader>
 
-            {/* MIDDLE: Scrollable Order Items */}
-            <CardContent className="p-0 flex-1 relative flex flex-col min-h-0 bg-white dark:bg-[#111827] overflow-hidden">
+            {/* MIDDLE: Transparent Frosted Order Items Area (Never Turns Opaque Gray) */}
+            <CardContent className="p-0 flex-1 relative flex flex-col min-h-0 bg-transparent overflow-hidden">
                 {isEmpty ? (
-                    <div className="flex flex-col items-center justify-center text-center p-4 text-slate-400 dark:text-slate-500 h-full gap-2">
-                        <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-center text-slate-400">
+                    <div className="flex flex-col items-center justify-center text-center p-5 h-full gap-2.5">
+                        <div className="w-12 h-12 rounded-2xl bg-white/55 dark:bg-white/[0.06] backdrop-blur-md border border-white/80 dark:border-white/12 flex items-center justify-center text-emerald-700/70 dark:text-lime-400/80 shadow-xs">
                             <ShoppingBag className="w-5 h-5" />
                         </div>
-                        <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
                             Cart is empty
                         </p>
-                        <p className="text-[10.5px] text-slate-400 dark:text-slate-500 max-w-[180px] leading-relaxed">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[190px] leading-relaxed">
                             Scan a barcode or tap 3D products to ring up items
                         </p>
                     </div>
                 ) : (
-                    <div className="overflow-y-auto w-full flex-1 scroll-smooth px-3.5 sm:px-4">
-                        <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800/80">
-                            {items.map(([key, item]) => {
-                                const isCustom =
-                                    item.is_custom ||
-                                    String(item.id || item.productId).startsWith('custom_');
+                    <div className="overflow-y-auto menu-scrollbar w-full flex-1 scroll-smooth px-3 sm:px-3.5 py-2 space-y-1.5">
+                        {items.map(([key, item]) => {
+                            const isCustom =
+                                item.is_custom ||
+                                String(item.id || item.productId).startsWith('custom_');
 
-                                return (
-                                    <div
-                                        key={key}
-                                        className={`py-3 flex items-center justify-between gap-2 group hover:bg-slate-50/70 dark:hover:bg-slate-800/40 rounded-xl px-1.5 transition-colors cursor-pointer ${
-                                            stockWarningKey === key
-                                                ? 'ring-2 ring-rose-500 bg-rose-50/60 dark:bg-rose-950/30'
-                                                : ''
-                                        }`}
-                                        onClick={() => onEditItem && onEditItem(key)}
-                                    >
-                                        {/* Left: Item Name & Unit Info */}
-                                        <div className="flex-1 min-w-0 pr-1">
-                                            <div className="font-bold text-xs sm:text-[13px] text-slate-800 dark:text-slate-100 leading-snug flex items-center gap-1.5">
-                                                <span className="truncate">{item.name}</span>
-                                                {isCustom && (
-                                                    <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-300 shrink-0">
-                                                        Custom
-                                                    </span>
-                                                )}
-                                            </div>
-                                            {(item.quantity > 1 ||
-                                                (item.discountType && item.discountType !== 'none')) && (
-                                                <div className="text-[10px] text-slate-400 font-semibold mt-0.5 flex items-center gap-1.5">
-                                                    <span>
-                                                        {currency(item.price, { symbol: '₱' }).format()} ea
-                                                    </span>
-                                                    {item.discountType && item.discountType !== 'none' && (
-                                                        <span className="text-[#5f7d00] dark:text-emerald-400 font-bold">
-                                                            (-
-                                                            {item.discountType === 'percent'
-                                                                ? `${item.discountValue}%`
-                                                                : `₱${item.discountValue}`}
-                                                            )
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            )}
-                                            {stockWarningKey === key && (
-                                                <span className="text-[9px] text-rose-500 font-bold block mt-0.5">
-                                                    Stock Limit Reached
+                            return (
+                                <div
+                                    key={key}
+                                    className={`p-2.5 flex items-center justify-between gap-2 group rounded-xl border transition-all cursor-pointer ${
+                                        stockWarningKey === key
+                                            ? 'ring-2 ring-rose-500 bg-rose-500/15 border-rose-500/40'
+                                            : 'bg-white/50 dark:bg-white/[0.04] hover:bg-white/75 dark:hover:bg-white/[0.08] border-white/75 dark:border-white/[0.08]'
+                                    }`}
+                                    onClick={() => onEditItem && onEditItem(key)}
+                                >
+                                    <div className="flex-1 min-w-0 pr-1">
+                                        <div className="font-bold text-xs sm:text-[13px] text-slate-900 dark:text-slate-100 leading-snug flex items-center gap-1.5">
+                                            <span className="truncate">{item.name}</span>
+                                            {isCustom && (
+                                                <span className="text-[8.5px] font-bold px-1.5 py-0.2 rounded bg-lime-500/15 text-[#5f7d00] dark:text-lime-300 border border-lime-500/25 shrink-0">
+                                                    Custom
                                                 </span>
                                             )}
                                         </div>
-
-                                        {/* Center: Compact Quantity Stepper (- 1 +) */}
-                                        <div
-                                            className="flex items-center gap-1 bg-slate-100 dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 rounded-lg px-1.5 py-1 shrink-0"
-                                            onClick={(e) => e.stopPropagation()}
-                                        >
-                                            <button
-                                                type="button"
-                                                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 hover:text-rose-500 font-bold text-xs transition-colors cursor-pointer"
-                                                onClick={() =>
-                                                    item.quantity <= 1
-                                                        ? handleRemoveItem(key)
-                                                        : handleDecreaseQuantity(key)
-                                                }
-                                                disabled={isDemo}
-                                                aria-label="Decrease quantity"
-                                            >
-                                                -
-                                            </button>
-                                            <input
-                                                type="number"
-                                                min="1"
-                                                className="w-6 text-center text-xs font-black text-slate-900 dark:text-white bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                                value={item.quantity}
-                                                onChange={(e) => {
-                                                    const val = parseInt(e.target.value, 10);
-                                                    if (!isNaN(val) && val > 0 && handleSetQuantity) {
-                                                        handleSetQuantity(key, val);
-                                                    }
-                                                }}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    e.target.select();
-                                                }}
-                                                onFocus={(e) => e.target.select()}
-                                                disabled={isDemo}
-                                            />
-                                            <button
-                                                type="button"
-                                                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 hover:text-[#659000] dark:hover:text-emerald-400 font-bold text-xs transition-colors cursor-pointer"
-                                                onClick={() => handleIncreaseQuantity(key)}
-                                                disabled={isDemo}
-                                                aria-label="Increase quantity"
-                                            >
-                                                +
-                                            </button>
-                                        </div>
-
-                                        {/* Right: Line Total */}
-                                        <div className="w-16 text-right text-xs sm:text-[13px] font-black font-mono text-slate-900 dark:text-white shrink-0">
-                                            {currency(
-                                                Number(item.price) * Number(item.quantity),
-                                                { symbol: '₱' }
-                                            ).format()}
-                                        </div>
+                                        {(item.quantity > 1 ||
+                                            (item.discountType && item.discountType !== 'none')) && (
+                                            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-0.5 flex items-center gap-1.5">
+                                                <span>
+                                                    {currency(item.price, { symbol: '₱' }).format()} ea
+                                                </span>
+                                                {item.discountType && item.discountType !== 'none' && (
+                                                    <span className="text-[#5f7d00] dark:text-emerald-400 font-bold">
+                                                        (-
+                                                        {item.discountType === 'percent'
+                                                            ? `${item.discountValue}%`
+                                                            : `₱${item.discountValue}`}
+                                                        )
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
+                                        {stockWarningKey === key && (
+                                            <span className="text-[9px] text-rose-500 font-bold block mt-0.5">
+                                                Stock Limit Reached
+                                            </span>
+                                        )}
                                     </div>
-                                );
-                            })}
-                        </div>
+
+                                    {/* Compact Frosted Quantity Stepper */}
+                                    <div
+                                        className="flex items-center gap-1 bg-white/70 dark:bg-slate-950/60 border border-white/85 dark:border-white/12 rounded-lg px-1.5 py-1 shrink-0 shadow-2xs"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        <button
+                                            type="button"
+                                            className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-rose-500/15 hover:text-rose-500 font-bold text-xs transition-colors cursor-pointer"
+                                            onClick={() =>
+                                                item.quantity <= 1
+                                                    ? handleRemoveItem(key)
+                                                    : handleDecreaseQuantity(key)
+                                            }
+                                            disabled={isDemo}
+                                            aria-label="Decrease quantity"
+                                        >
+                                            -
+                                        </button>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            className="w-6 text-center text-xs font-black text-slate-900 dark:text-white bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                            value={item.quantity}
+                                            onChange={(e) => {
+                                                const val = parseInt(e.target.value, 10);
+                                                if (!isNaN(val) && val > 0 && handleSetQuantity) {
+                                                    handleSetQuantity(key, val);
+                                                }
+                                            }}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                e.target.select();
+                                            }}
+                                            onFocus={(e) => e.target.select()}
+                                            disabled={isDemo}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-lime-500/20 hover:text-[#659000] dark:hover:text-lime-400 font-bold text-xs transition-colors cursor-pointer"
+                                            onClick={() => handleIncreaseQuantity(key)}
+                                            disabled={isDemo}
+                                            aria-label="Increase quantity"
+                                        >
+                                            +
+                                        </button>
+                                    </div>
+
+                                    <div className="w-16 text-right text-xs sm:text-[13px] font-black font-mono text-slate-900 dark:text-white shrink-0">
+                                        {currency(
+                                            Number(item.price) * Number(item.quantity),
+                                            { symbol: '₱' }
+                                        ).format()}
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
             </CardContent>
 
-            {/* BOTTOM FOOTER: Totals, Payment Methods, Quick Tender & Charge */}
-            <div className="bg-slate-50/80 dark:bg-[#0d1422] border-t border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 flex-shrink-0 z-20 space-y-3 transition-colors">
-                {/* Subtotal / Discount & Tax / Total */}
+            {/* BOTTOM FOOTER: Frosted Totals, Crystal Payment Options, Quick Tender & Charge */}
+            <div className="bg-white/45 dark:bg-slate-950/55 backdrop-blur-xl border-t border-white/75 dark:border-white/10 p-3.5 sm:p-4 flex-shrink-0 z-20 space-y-3 transition-colors">
                 <div className="space-y-1.5 text-xs">
                     <div className="flex justify-between items-center text-slate-500 dark:text-slate-400 font-semibold">
                         <span>Subtotal</span>
@@ -591,17 +600,17 @@ const POSCart = ({
                             {currency(discountAmount, { symbol: '₱' }).format()}
                         </span>
                     </div>
-                    <div className="flex justify-between items-center pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div className="flex justify-between items-center pt-2 border-t border-slate-200/70 dark:border-white/10">
                         <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                             Total
                         </span>
-                        <span className="text-base sm:text-lg font-black font-mono tracking-tight text-[#659000] dark:text-emerald-400">
+                        <span className="text-base sm:text-lg font-black font-mono tracking-tight text-[#659000] dark:text-lime-400">
                             {currency(subtotal, { symbol: '₱' }).format()}
                         </span>
                     </div>
                 </div>
 
-                {/* Payment Method Pills: Cash / GCash / Maya */}
+                {/* Crystal Glass Payment Method Pills: Cash / GCash / Maya */}
                 <div className="grid grid-cols-3 gap-1.5">
                     {PAYMENT_METHODS.map((pm) => {
                         const isSelected = paymentMethod === pm.id;
@@ -610,10 +619,11 @@ const POSCart = ({
                                 key={pm.id}
                                 type="button"
                                 onClick={() => setPaymentMethod(pm.id)}
-                                className={`h-9 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                                style={isSelected ? pm.activeStyle : undefined}
+                                className={`h-9 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 border transition-all cursor-pointer active:scale-95 ${
                                     isSelected
-                                        ? 'bg-emerald-500 border-emerald-400 text-white shadow-xs'
-                                        : 'bg-white dark:bg-[#1a2333] border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600'
+                                        ? 'text-white border-white/45'
+                                        : 'bg-white/60 dark:bg-white/[0.06] hover:bg-white/85 dark:hover:bg-white/[0.12] border-white/85 dark:border-white/12 text-slate-700 dark:text-slate-200 shadow-2xs'
                                 }`}
                             >
                                 {pm.badge ? (
@@ -622,8 +632,8 @@ const POSCart = ({
                                             isSelected
                                                 ? 'bg-white/25 text-white'
                                                 : pm.id === 'GCash'
-                                                    ? 'bg-sky-500/20 text-sky-400'
-                                                    : 'bg-emerald-500/20 text-emerald-400'
+                                                    ? 'bg-sky-500/20 text-sky-600 dark:text-sky-400'
+                                                    : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                                         }`}
                                     >
                                         {pm.badge}
@@ -637,7 +647,7 @@ const POSCart = ({
                     })}
                 </div>
 
-                {/* Quick Tender Presets: Exact / ₱50 / ₱100 / ₱500 / ₱1,000 */}
+                {/* Frosted Quick Tender Presets: Exact / ₱50 / ₱100 / ₱500 / ₱1,000 */}
                 <div className="flex items-center justify-between gap-1">
                     {QUICK_TENDERS.map((preset) => {
                         const targetVal = preset.value === 'exact' ? subtotal : Number(preset.value);
@@ -653,10 +663,10 @@ const POSCart = ({
                                 type="button"
                                 disabled={isEmpty}
                                 onClick={() => handleQuickTender(preset.value)}
-                                className={`flex-1 py-1.5 rounded-lg text-[10.5px] font-extrabold border transition-all cursor-pointer disabled:opacity-40 ${
+                                className={`flex-1 py-1.5 rounded-lg text-[10.5px] font-extrabold border transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                                     isActive
-                                        ? 'bg-[#8DB600]/20 border-[#8DB600] text-[#5f7d00] dark:text-emerald-300'
-                                        : 'bg-white dark:bg-[#1a2333] border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
+                                        ? 'bg-lime-500/20 border-lime-500/60 text-emerald-900 dark:text-lime-300 shadow-2xs'
+                                        : 'bg-white/55 dark:bg-white/[0.05] hover:bg-white/85 dark:hover:bg-white/[0.12] border-white/80 dark:border-white/10 text-slate-600 dark:text-slate-300'
                                 }`}
                             >
                                 {preset.label}
@@ -665,21 +675,30 @@ const POSCart = ({
                     })}
                 </div>
 
-                {/* Live Change Indicator when Cash Tendered exceeds Total */}
                 {changeDue > 0 && (
-                    <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                    <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-emerald-500/12 border border-emerald-500/30 text-[11px] font-bold text-emerald-800 dark:text-lime-300">
                         <span>Tendered: {currency(numericTendered, { symbol: '₱' }).format()}</span>
                         <span>Change: {currency(changeDue, { symbol: '₱' }).format()}</span>
                     </div>
                 )}
 
-                {/* Charge CTA Button */}
+                {/* Glossy Crystal Charge CTA Button */}
                 <button
                     type="button"
-                    className={`w-full h-11 text-xs sm:text-sm rounded-xl font-black flex items-center justify-center gap-2 transition-all active:scale-[0.985] cursor-pointer ${
+                    style={
+                        !isEmpty && !isDemo && !createSaleMutation?.isPending
+                            ? {
+                                background:
+                                    'linear-gradient(135deg, rgba(16, 185, 129, 0.92) 0%, rgba(132, 204, 22, 0.88) 100%)',
+                                boxShadow:
+                                    '0 10px 24px -4px rgba(16, 185, 129, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.5)',
+                            }
+                            : undefined
+                    }
+                    className={`w-full h-11 text-xs sm:text-sm rounded-xl font-black flex items-center justify-center gap-2 transition-all active:scale-[0.985] ${
                         isEmpty || isDemo || createSaleMutation?.isPending
-                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-                            : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+                            ? 'bg-slate-200/70 dark:bg-white/[0.06] border border-white/60 dark:border-white/10 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                            : 'text-white border border-white/45 hover:brightness-105 cursor-pointer'
                     }`}
                     onClick={openPaymentModal}
                     disabled={isEmpty || createSaleMutation?.isPending || isDemo}
@@ -692,11 +711,10 @@ const POSCart = ({
                     </span>
                 </button>
 
-                {/* Last Transaction Footer */}
                 <div className="text-center pt-0.5">
-                    <span className="text-[10.5px] font-semibold text-slate-400 dark:text-slate-500">
+                    <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
                         Last Transaction:{' '}
-                        <strong className="text-slate-600 dark:text-slate-300 font-semibold">
+                        <strong className="text-slate-700 dark:text-slate-200 font-bold">
                             {lastCustomer ? lastCustomer.name : 'Walk-in'}
                             {lastTxTotal > 0 ? ` • ${currency(lastTxTotal, { symbol: '₱' }).format()}` : ''}
                         </strong>

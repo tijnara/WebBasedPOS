@@ -12,14 +12,14 @@ body:has(.pos-page) {
     padding: 0 !important;
 }
 
-/* 2. Desktop (>= 768px): Subtract 4rem (h-16) Header */
+/* 2. Desktop (>= 768px): Subtract 4rem (h-16) Top Header + 2.25rem Sticky AppFooter */
 @media (min-width: 768px) {
     body:has(.pos-page) .main,
     .app:has(.pos-page) .main {
-        height: calc(100vh - 4rem) !important;
-        height: calc(100dvh - 4rem) !important;
-        max-height: calc(100vh - 4rem) !important;
-        max-height: calc(100dvh - 4rem) !important;
+        height: calc(100vh - 6.25rem) !important;
+        height: calc(100dvh - 6.25rem) !important;
+        max-height: calc(100vh - 6.25rem) !important;
+        max-height: calc(100dvh - 6.25rem) !important;
         margin-top: 4rem !important;
         padding: 0 !important;
         overflow: hidden !important;
@@ -27,17 +27,22 @@ body:has(.pos-page) {
     }
 }
 
-/* 3. Mobile (< 768px): Subtract 3.5rem (h-14) Header AND 4rem (h-16) Bottom TabBar */
+/* 3. Mobile (< 768px): Subtract 3.5rem Top Navbar + 5.25rem Floating TabBar */
 @media (max-width: 767px) {
     body:has(.pos-page) .main,
     .app:has(.pos-page) .main {
-        height: calc(100vh - 3.5rem - 4rem) !important;
-        height: calc(100dvh - 3.5rem - 4rem) !important;
-        max-height: calc(100dvh - 3.5rem - 4rem) !important;
+        height: calc(100vh - 3.5rem - 5.25rem) !important;
+        height: calc(100dvh - 3.5rem - 5.25rem) !important;
+        max-height: calc(100dvh - 3.5rem - 5.25rem) !important;
         margin-top: 3.5rem !important;
         padding: 0 !important;
         overflow: hidden !important;
         box-sizing: border-box !important;
+    }
+
+    /* Hide desktop sticky footer on mobile POS so it doesn't peek behind TabBar */
+    .app:has(.pos-page) > footer {
+        display: none !important;
     }
 }
 
@@ -51,56 +56,55 @@ body:has(.pos-page) .container,
     overflow: hidden !important;
 }
 
-/* 4. Hide floating mascot and notes buttons on POS, but preserve POS action bars */
-body:has(.pos-page) > div > button.fixed:not(.pos-action),
+/* 4. Hide only floating notes/messages widgets on POS (never hide mobile cart bar or tour buttons) */
 body:has(.pos-page) .floating-notes,
 body:has(.pos-page) .floating-messages {
     display: none !important;
 }
 
-/* 5. Mobile Floating Cart & Action Bar Alignment */
+/* 5. Mobile Floating Current Order Bar — sits cleanly ABOVE the z-40 TabBar */
 @media (max-width: 767px) {
     .mobile-cart-bar,
     .pos-mobile-cart-footer,
     .pos-mobile-cart-bar {
         position: fixed !important;
-        bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px)) !important;
-        left: 0.75rem !important;
-        right: 0.75rem !important;
-        z-index: 39 !important;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15) !important;
-        border-radius: 1rem !important;
+        bottom: calc(5.65rem + env(safe-area-inset-bottom, 0px)) !important;
+        left: 0.65rem !important;
+        right: 0.65rem !important;
+        z-index: 46 !important;
+        border-radius: 1.15rem !important;
     }
 }
 
-/* 6. Remove sticky button focus rings */
+/* 6. Clean Glass Card Hover & Focus Behavior */
 .pos-product-card:focus,
-.pos-product-card:focus-visible,
-.pos-product-card:active {
+.pos-product-card:focus-visible {
     outline: none !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
 }
 
-.pos-product-card:hover {
-    border-color: #8DB600 !important;
-    transform: translateY(-1.5px);
+.pos-product-card:hover:not(:disabled) {
+    transform: translateY(-2px);
 }
 
-/* 7. Product Grid Scrollbar */
+/* 7. Product Grid Glass Scrollbar */
 .pos-product-scroll-area {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-color: rgba(132, 204, 22, 0.45) transparent;
 }
 
 .pos-product-scroll-area::-webkit-scrollbar {
-    width: 4px;
+    width: 5px;
 }
 
 .pos-product-scroll-area::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: rgba(148, 163, 184, 0.45);
     border-radius: 9999px;
+}
+
+.dark .pos-product-scroll-area::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.25);
 }
 
 .pos-product-scroll-area::-webkit-scrollbar-thumb:hover {
@@ -111,15 +115,4 @@ body:has(.pos-page) .floating-messages {
 .category-scroll-container {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    scrollbar-color: #8DB600 #f1f5f9;
-}
-
-.category-scroll-container::-webkit-scrollbar {
-    height: 4px;
-}
-
-.category-scroll-container::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 9999px;
 }

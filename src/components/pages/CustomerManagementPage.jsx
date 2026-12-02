@@ -29,20 +29,8 @@ import {
     Users, UserPlus, FileText, ShoppingBag,
     MapPin, ArrowUpDown, ChevronUp, ChevronDown,
     DollarSign, AlertCircle, CheckCircle2, Clock,
-    CreditCard, Search, X
+    CreditCard, Search, X, Pencil, Trash2
 } from 'lucide-react';
-
-const EditIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-    </svg>
-);
-
-const DeleteIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-    </svg>
-);
 
 const SortIcon = ({ columnKey, sortConfig }) => {
     const isActive = sortConfig.key === columnKey;
@@ -124,12 +112,12 @@ export default function CustomerManagementPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [balanceFilter, setBalanceFilter] = useState('all');
 
-    // Default sort alphabetical by name (ascending)
     const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
     const itemsPerPage = 10;
 
     const { user, addToast, setCurrentCustomer } = useStore();
-    const isDemo = user?.isDemo;
+    const isDemo = Boolean(user?.isDemo);
+    const targetStoreId = Number(user?.store_id) || 1;
 
     const { data: customersData = { customers: [], totalPages: 1 }, isLoading } = useCustomers({
         page: currentPage,
@@ -142,13 +130,15 @@ export default function CustomerManagementPage() {
 
     const { data: rawStats } = useCustomerStats();
 
-    // Query for all registered customers (used in Add to Existing lookup)
+    // Multi-tenant scoped lookup for existing customers
     const { data: allCustomersList = [] } = useQuery({
-        queryKey: ['customers-all-lookup'],
+        queryKey: ['customers-all-lookup', targetStoreId],
+        enabled: Boolean(user),
         queryFn: async () => {
             const { data, error } = await supabase
                 .from('customers')
                 .select('id, name, phone, address, email')
+                .eq('store_id', targetStoreId)
                 .order('name', { ascending: true })
                 .limit(2000);
             if (error) {
@@ -163,7 +153,6 @@ export default function CustomerManagementPage() {
     const customers = customersData.customers || [];
     const totalPages = customersData.totalPages || 1;
 
-    // Resilient KPIs with direct calculation fallbacks
     const metrics = useMemo(() => {
         const totalCount = rawStats?.totalCustomers ?? customersData?.totalCount ?? customers.length ?? 0;
         const totalDebt = Number(rawStats?.totalDebt ?? rawStats?.totalUtang ?? 0);
@@ -187,7 +176,6 @@ export default function CustomerManagementPage() {
     const [editing, setEditing] = useState(null);
     const [repayCustomer, setRepayCustomer] = useState(null);
 
-    // Form & Mode states
     const [entryMode, setEntryMode] = useState('new');
     const [selectedExistingId, setSelectedExistingId] = useState('');
     const [linkSales, setLinkSales] = useState(true);
@@ -212,7 +200,7 @@ export default function CustomerManagementPage() {
 
     useEffect(() => {
         const handleKeyDown = (e) => {
-            const activeTag = document.activeElement.tagName;
+            const activeTag = document.activeElement?.tagName;
             if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
             if ((e.ctrlKey && e.key === 'f') || e.key === '/') {
                 if (searchInputRef.current) searchInputRef.current.focus();
@@ -411,13 +399,18 @@ export default function CustomerManagementPage() {
 
             {/* Header & Primary Actions */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
-                <div>
-                    <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        Customer Management
-                    </h1>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Track customer records, delivery landmarks, last order dates, and credit balances.
-                    </p>
+                <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 dark:border-lime-400/25 backdrop-blur-md text-emerald-800 dark:text-lime-400 flex items-center justify-center shrink-0 shadow-xs">
+                        <Users className="w-5 h-5" />
+                    </div>
+                    <div>
+                        <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                            Customer Management
+                        </h1>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            Track customer records, delivery landmarks, last order dates, and credit balances.
+                        </p>
+                    </div>
                 </div>
 
                 <div id="tour-customer-actions" className="flex items-center gap-2 w-full sm:w-auto">
@@ -425,7 +418,7 @@ export default function CustomerManagementPage() {
                         <Button
                             type="button"
                             variant="outline"
-                            className="w-full sm:w-auto h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                            className="w-full sm:w-auto h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                             <FileText className="w-3.5 h-3.5 text-slate-400" />
                             <span>Inactive Report</span>
@@ -435,7 +428,7 @@ export default function CustomerManagementPage() {
                         type="button"
                         onClick={openModal}
                         variant="primary"
-                        className="flex-1 sm:flex-initial h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-black text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                        className="flex-1 sm:flex-initial h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                         disabled={isDemo}
                     >
                         <UserPlus className="w-4 h-4 stroke-[2.5]" />
@@ -455,7 +448,7 @@ export default function CustomerManagementPage() {
                             {metrics.totalCustomers}
                         </span>
                     </div>
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/12 dark:bg-lime-400/15 text-emerald-700 dark:text-lime-400 border border-emerald-500/20 flex items-center justify-center shrink-0">
                         <Users className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                 </div>
@@ -471,7 +464,7 @@ export default function CustomerManagementPage() {
                             {currency(metrics.totalDebt, { symbol: '₱' }).format()}
                         </span>
                     </div>
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25 flex items-center justify-center shrink-0">
                         <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                 </div>
@@ -485,7 +478,7 @@ export default function CustomerManagementPage() {
                             {metrics.customersWithDebt}
                         </span>
                     </div>
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 flex items-center justify-center shrink-0">
                         <DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                 </div>
@@ -499,7 +492,7 @@ export default function CustomerManagementPage() {
                             {metrics.cleanAccounts}
                         </span>
                     </div>
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-lime-50 dark:bg-lime-950/50 text-[#8DB600] dark:text-lime-400 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-lime-500/15 text-[#8DB600] dark:text-lime-400 border border-lime-500/25 flex items-center justify-center shrink-0">
                         <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                 </div>
@@ -523,7 +516,7 @@ export default function CustomerManagementPage() {
                             paddingLeft: '2.5rem',
                             paddingRight: searchTerm ? '2.25rem' : '0.875rem'
                         }}
-                        className="w-full h-9 sm:h-10 !pl-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        className="w-full h-9 sm:h-10 !pl-10 text-xs sm:text-sm rounded-xl"
                     />
                     {searchTerm && (
                         <button
@@ -546,8 +539,8 @@ export default function CustomerManagementPage() {
                         onClick={() => setBalanceFilter('all')}
                         className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                             balanceFilter === 'all'
-                                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                ? 'bg-emerald-700 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                                : 'bg-white/60 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/10 hover:bg-white/85 dark:hover:bg-slate-700'
                         }`}
                     >
                         All ({metrics.totalCustomers})
@@ -557,8 +550,8 @@ export default function CustomerManagementPage() {
                         onClick={() => setBalanceFilter('debt')}
                         className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                             balanceFilter === 'debt'
-                                ? 'bg-rose-600 text-white shadow-2xs'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                ? 'bg-rose-600 text-white shadow-xs'
+                                : 'bg-white/60 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/10 hover:bg-white/85 dark:hover:bg-slate-700'
                         }`}
                     >
                         <span>With Utang</span>
@@ -571,8 +564,8 @@ export default function CustomerManagementPage() {
                         onClick={() => setBalanceFilter('zero')}
                         className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                             balanceFilter === 'zero'
-                                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                ? 'bg-emerald-700 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                                : 'bg-white/60 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/10 hover:bg-white/85 dark:hover:bg-slate-700'
                         }`}
                     >
                         Zero Balance
@@ -587,7 +580,7 @@ export default function CustomerManagementPage() {
                     <select
                         value={sortConfig.key}
                         onChange={(e) => requestSort(e.target.value)}
-                        className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-[#8DB600] dark:[color-scheme:dark] cursor-pointer"
+                        className="rounded-lg px-2.5 py-1 text-xs font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-[#8DB600] dark:[color-scheme:dark] cursor-pointer"
                     >
                         <option value="name" className="bg-white dark:bg-slate-900">Customer Name</option>
                         <option value="phone" className="bg-white dark:bg-slate-900">Contact Number</option>
@@ -600,7 +593,7 @@ export default function CustomerManagementPage() {
                     <button
                         type="button"
                         onClick={() => requestSort(sortConfig.key)}
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[#8DB600] font-bold cursor-pointer"
+                        className="p-1.5 rounded-lg border border-white/80 dark:border-white/10 bg-white/60 dark:bg-slate-800/70 text-[#8DB600] font-bold cursor-pointer"
                         title="Toggle Asc/Desc"
                     >
                         {sortConfig.direction === 'asc' ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -608,14 +601,14 @@ export default function CustomerManagementPage() {
                 </div>
             </div>
 
-            {/* Desktop Table View - Global Cross-Page ASC/DESC Sorting */}
+            {/* Desktop Table View */}
             <div id="tour-customer-desktop-table">
-                <Card className="hidden md:block border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
+                <Card className="hidden md:block rounded-2xl overflow-hidden">
                     <CardContent className="p-0 overflow-x-hidden">
                         <div className="w-full overflow-x-hidden">
-                            <table className="w-full table-fixed text-xs divide-y divide-slate-100 dark:divide-slate-800">
+                            <table className="w-full table-fixed text-xs divide-y divide-slate-200/50 dark:divide-white/[0.06]">
                                 <thead>
-                                <tr className="bg-slate-50 dark:bg-slate-850 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200/80 dark:border-slate-800">
+                                <tr className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200/70 dark:border-white/10">
                                     <th className="w-[18%] py-3 px-3 text-left">
                                         <button
                                             type="button"
@@ -698,7 +691,7 @@ export default function CustomerManagementPage() {
                                     </th>
                                 </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                                <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.06]">
                                 {isLoading ? (
                                     <tr>
                                         <td colSpan={8} className="text-center py-12 text-slate-400">
@@ -720,10 +713,10 @@ export default function CustomerManagementPage() {
                                         const lastOrderDate = c.lastOrderDate || c.lastSeen;
 
                                         return (
-                                            <tr key={c.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
+                                            <tr key={c.id} className="transition-colors">
                                                 <td className="py-2.5 px-3 truncate">
                                                     <div className="flex items-center gap-2 min-w-0">
-                                                        <div className="w-7 h-7 rounded-full bg-[#8DB600]/15 text-[#8DB600] flex items-center justify-center font-black text-xs shrink-0">
+                                                        <div className="w-7 h-7 rounded-full bg-lime-500/15 text-[#659000] dark:text-lime-400 border border-lime-500/30 flex items-center justify-center font-black text-xs shrink-0">
                                                             {c.name?.charAt(0)?.toUpperCase() || 'C'}
                                                         </div>
                                                         <div className="flex flex-col min-w-0 truncate">
@@ -782,7 +775,7 @@ export default function CustomerManagementPage() {
 
                                                 <td className="py-2.5 px-2 text-center whitespace-nowrap">
                                                     {hasDebt ? (
-                                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-black bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 font-mono">
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-black bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 font-mono">
                                                             {currency(debt, { symbol: '₱' }).format()}
                                                         </span>
                                                     ) : (
@@ -819,7 +812,7 @@ export default function CustomerManagementPage() {
                                                                     remaining_balance: debt,
                                                                     debt_id: null
                                                                 })}
-                                                                className="px-2 py-1 text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer"
+                                                                className="px-2 py-1 text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 rounded-lg transition-colors cursor-pointer"
                                                                 title="Record Debt Repayment"
                                                                 disabled={isDemo}
                                                             >
@@ -830,7 +823,7 @@ export default function CustomerManagementPage() {
                                                         <button
                                                             type="button"
                                                             onClick={() => handleRingInPOS(c)}
-                                                            className="w-7 h-7 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-[#5f7d00] hover:bg-lime-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                            className="w-7 h-7 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-[#5f7d00] hover:bg-white/70 dark:hover:bg-white/10 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
                                                             title="Ring up in POS"
                                                         >
                                                             <ShoppingBag className="w-3.5 h-3.5" />
@@ -839,21 +832,21 @@ export default function CustomerManagementPage() {
                                                         <button
                                                             type="button"
                                                             onClick={() => startEdit(c)}
-                                                            className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                            className="w-7 h-7 flex items-center justify-center text-sky-600 dark:text-sky-400 hover:bg-sky-500/15 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
                                                             title="Edit Details"
                                                             disabled={isDemo}
                                                         >
-                                                            <EditIcon />
+                                                            <Pencil className="w-3.5 h-3.5" />
                                                         </button>
 
                                                         <button
                                                             type="button"
                                                             onClick={() => remove(c)}
-                                                            className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                            className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
                                                             title="Delete Customer"
                                                             disabled={isDemo}
                                                         >
-                                                            <DeleteIcon />
+                                                            <Trash2 className="w-3.5 h-3.5" />
                                                         </button>
                                                     </div>
                                                 </td>
@@ -864,7 +857,7 @@ export default function CustomerManagementPage() {
                                 </tbody>
                             </table>
                         </div>
-                        <div className="p-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                        <div className="p-3 border-t border-slate-200/60 dark:border-white/10 flex justify-end">
                             <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
                         </div>
                     </CardContent>
@@ -893,7 +886,7 @@ export default function CustomerManagementPage() {
                             <div key={c.id} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2.5">
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="w-9 h-9 rounded-xl bg-[#8DB600]/15 text-[#8DB600] font-black text-sm flex items-center justify-center shrink-0">
+                                        <div className="w-9 h-9 rounded-xl bg-lime-500/15 text-[#659000] dark:text-lime-400 border border-lime-500/30 font-black text-sm flex items-center justify-center shrink-0">
                                             {c.name?.charAt(0)?.toUpperCase() || 'C'}
                                         </div>
                                         <div className="min-w-0">
@@ -915,7 +908,7 @@ export default function CustomerManagementPage() {
                                     </div>
 
                                     {hasDebt ? (
-                                        <span className="text-xs font-black px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 shrink-0 font-mono">
+                                        <span className="text-xs font-black px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 shrink-0 font-mono">
                                             {currency(debt, { symbol: '₱' }).format()}
                                         </span>
                                     ) : (
@@ -925,8 +918,7 @@ export default function CustomerManagementPage() {
                                     )}
                                 </div>
 
-                                {/* Last Order Date Pill */}
-                                <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
+                                <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 bg-white/55 dark:bg-white/[0.04] px-2.5 py-1.5 rounded-xl border border-white/75 dark:border-white/[0.08]">
                                     <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold shrink-0">
                                         <Clock className="w-3.5 h-3.5 text-[#8DB600]" />
                                         <span>Last Order:</span>
@@ -937,14 +929,14 @@ export default function CustomerManagementPage() {
                                 </div>
 
                                 {c.address && c.address !== 'N/A' && (
-                                    <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
+                                    <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5 bg-white/55 dark:bg-white/[0.04] px-2.5 py-1.5 rounded-xl border border-white/75 dark:border-white/[0.08]">
                                         <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                         <span className="truncate">{c.address}</span>
                                     </div>
                                 )}
 
                                 {hasDebt && (
-                                    <div className="flex items-center justify-between bg-rose-50/70 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/40 p-2 rounded-lg text-[11px]">
+                                    <div className="flex items-center justify-between bg-rose-500/12 border border-rose-500/25 p-2 rounded-xl text-[11px]">
                                         <div>
                                             <span className="text-[9px] font-bold text-rose-500 dark:text-rose-400 uppercase tracking-wider block">
                                                 Utang Date
@@ -964,7 +956,7 @@ export default function CustomerManagementPage() {
                                     </div>
                                 )}
 
-                                <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                                <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-white/10">
                                     {hasDebt ? (
                                         <button
                                             type="button"
@@ -977,14 +969,14 @@ export default function CustomerManagementPage() {
                                                 remaining_balance: debt,
                                                 debt_id: null
                                             })}
-                                            className="px-2.5 py-1.5 text-xs font-black bg-rose-600 hover:bg-rose-700 text-white rounded-lg shadow-xs active:scale-95 transition-transform flex items-center gap-1.5 cursor-pointer"
+                                            className="px-2.5 py-1.5 text-xs font-black bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-xs active:scale-95 transition-transform flex items-center gap-1.5 cursor-pointer"
                                             disabled={isDemo}
                                         >
                                             <CreditCard className="w-3.5 h-3.5" />
                                             <span>Collect Utang</span>
                                         </button>
                                     ) : (
-                                        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 px-2.5 py-0.5 rounded-full border border-emerald-500/25">
                                             Clean Account
                                         </span>
                                     )}
@@ -993,7 +985,7 @@ export default function CustomerManagementPage() {
                                         <button
                                             type="button"
                                             onClick={() => handleRingInPOS(c)}
-                                            className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-[#5f7d00] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                            className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-[#5f7d00] bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
                                             title="Ring up in POS"
                                         >
                                             <ShoppingBag className="w-3.5 h-3.5" />
@@ -1001,20 +993,20 @@ export default function CustomerManagementPage() {
                                         <button
                                             type="button"
                                             onClick={() => startEdit(c)}
-                                            className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                            className="p-1.5 text-sky-600 dark:text-sky-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
                                             disabled={isDemo}
                                             title="Edit Customer"
                                         >
-                                            <EditIcon />
+                                            <Pencil className="w-3.5 h-3.5" />
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => remove(c)}
-                                            className="p-1.5 text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                            className="p-1.5 text-rose-600 dark:text-rose-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
                                             disabled={isDemo}
                                             title="Delete Customer"
                                         >
-                                            <DeleteIcon />
+                                            <Trash2 className="w-3.5 h-3.5" />
                                         </button>
                                     </div>
                                 </div>
@@ -1028,10 +1020,10 @@ export default function CustomerManagementPage() {
                 </div>
             </div>
 
-            {/* ADD / MERGE CUSTOMER MODAL (No <form> element — zero native reload) */}
+            {/* ADD / MERGE CUSTOMER GLASS MODAL */}
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-                <DialogContent className="p-0 sm:max-w-[520px] w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-3xl dark:[color-scheme:dark]">
-                    <DialogHeader className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-850 flex items-center justify-between">
+                <DialogContent className="glass-modal p-0 sm:max-w-[520px] w-full overflow-hidden rounded-3xl dark:[color-scheme:dark]">
+                    <DialogHeader className="px-6 py-4 border-b border-slate-200/70 dark:border-white/10 bg-white/45 dark:bg-slate-900/50 flex items-center justify-between">
                         <div>
                             <DialogTitle className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
                                 {editing ? 'Edit Customer Details' : 'Customer Registration'}
@@ -1040,12 +1032,12 @@ export default function CustomerManagementPage() {
                                 {editing ? 'Update customer delivery details.' : 'Register a new customer or attach records to an existing account.'}
                             </p>
                         </div>
-                        <DialogCloseButton type="button" onClick={closeModal} className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" />
+                        <DialogCloseButton onClick={closeModal} />
                     </DialogHeader>
 
                     {!editing && (
                         <div id="tour-cust-modal-mode-tabs" className="px-6 pt-4">
-                            <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700/80">
+                            <div className="flex bg-white/50 dark:bg-slate-800/60 p-1 rounded-2xl border border-white/80 dark:border-white/10">
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -1063,9 +1055,17 @@ export default function CustomerManagementPage() {
                                 <button
                                     type="button"
                                     onClick={() => setEntryMode('existing')}
+                                    style={
+                                        entryMode === 'existing'
+                                            ? {
+                                                background:
+                                                    'linear-gradient(135deg, rgba(132, 204, 22, 0.9) 0%, rgba(16, 185, 129, 0.84) 100%)',
+                                            }
+                                            : undefined
+                                    }
                                     className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                                         entryMode === 'existing'
-                                            ? 'bg-[#8DB600] text-white shadow-xs'
+                                            ? 'text-white shadow-xs'
                                             : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                                     }`}
                                 >
@@ -1078,7 +1078,7 @@ export default function CustomerManagementPage() {
                     <div onKeyDown={preventEnterReload}>
                         <div id="tour-cust-modal-fields" className="p-6 space-y-4">
                             {entryMode === 'existing' && !editing && (
-                                <div className="p-3.5 bg-lime-50/70 dark:bg-lime-950/30 rounded-2xl border border-lime-200 dark:border-lime-900/50 space-y-2">
+                                <div className="p-3.5 bg-lime-500/12 dark:bg-lime-950/35 rounded-2xl border border-lime-500/30 space-y-2">
                                     <Label className="text-xs font-bold text-lime-900 dark:text-lime-300">
                                         Select Existing Customer Account <span className="text-rose-500">*</span>
                                     </Label>
@@ -1095,7 +1095,7 @@ export default function CustomerManagementPage() {
                                                 if (found.email) setEmail(found.email);
                                             }
                                         }}
-                                        className="w-full h-10 px-3 text-xs font-bold bg-white dark:bg-slate-900 border border-lime-300 dark:border-lime-700 rounded-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-[#8DB600] cursor-pointer"
+                                        className="w-full h-10 px-3 text-xs font-bold rounded-xl text-slate-900 dark:text-white cursor-pointer"
                                     >
                                         <option value="" className="bg-white dark:bg-slate-900">-- Choose Customer from Database --</option>
                                         {allCustomersList.map((c) => (
@@ -1121,7 +1121,7 @@ export default function CustomerManagementPage() {
                                     placeholder="e.g. Juan Dela Cruz"
                                     autoFocus={entryMode === 'new'}
                                     disabled={isDemo || (entryMode === 'existing' && !selectedExistingId)}
-                                    className="h-10 mt-1 text-sm bg-slate-50 dark:bg-slate-800 rounded-xl border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:border-[#8DB600] focus:ring-[#8DB600]"
+                                    className="h-10 mt-1 text-sm rounded-xl"
                                 />
                             </div>
 
@@ -1134,7 +1134,7 @@ export default function CustomerManagementPage() {
                                         onChange={(e) => setPhone(e.target.value)}
                                         placeholder="0917 123 4567"
                                         disabled={isDemo}
-                                        className="h-10 mt-1 text-xs font-mono bg-slate-50 dark:bg-slate-800 rounded-xl border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                                        className="h-10 mt-1 text-xs font-mono rounded-xl"
                                     />
                                 </div>
                                 <div>
@@ -1146,7 +1146,7 @@ export default function CustomerManagementPage() {
                                         onChange={(e) => setEmail(e.target.value)}
                                         placeholder="customer@email.com"
                                         disabled={isDemo}
-                                        className="h-10 mt-1 text-xs bg-slate-50 dark:bg-slate-800 rounded-xl border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                                        className="h-10 mt-1 text-xs rounded-xl"
                                     />
                                 </div>
                             </div>
@@ -1159,7 +1159,7 @@ export default function CustomerManagementPage() {
                                     onChange={(e) => setAddress(e.target.value)}
                                     placeholder="e.g. Purok 3, Brgy. Laois (Near Solar Dryer)"
                                     disabled={isDemo}
-                                    className="h-10 mt-1 text-xs bg-slate-50 dark:bg-slate-800 rounded-xl border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                                    className="h-10 mt-1 text-xs rounded-xl"
                                 />
                             </div>
 
@@ -1182,22 +1182,23 @@ export default function CustomerManagementPage() {
 
                         <DialogFooter
                             id="tour-cust-modal-footer"
-                            className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-850 flex items-center justify-end gap-2.5"
+                            className="px-6 py-4 border-t border-slate-200/70 dark:border-white/10 bg-white/45 dark:bg-slate-900/50 flex items-center justify-end gap-2.5"
                         >
                             <Button
                                 variant="outline"
                                 type="button"
                                 onClick={closeModal}
                                 disabled={isMutating}
-                                className="h-10 px-5 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 cursor-pointer"
+                                className="h-10 px-5 rounded-xl text-xs font-bold cursor-pointer"
                             >
                                 Cancel
                             </Button>
                             <Button
+                                variant="primary"
                                 type="button"
                                 onClick={save}
                                 disabled={isMutating || isDemo}
-                                className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md cursor-pointer"
+                                className="h-10 px-6 rounded-xl text-xs font-bold cursor-pointer"
                             >
                                 {isMutating ? 'Saving...' : editing ? 'Update Customer' : entryMode === 'new' ? 'Save Customer' : 'Merge to Customer'}
                             </Button>
@@ -1211,7 +1212,6 @@ export default function CustomerManagementPage() {
                 isEditing={Boolean(editing)}
             />
 
-            {/* Repayment Modal */}
             {repayCustomer && (
                 <RepaymentModal
                     isOpen={!!repayCustomer}

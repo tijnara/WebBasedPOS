@@ -1,0 +1,390 @@
+/* styles/glassmorphism.css */
+
+/* 1. Transparent Workspace Canvas */
+.app.glass-workspace {
+    position: relative;
+    background: transparent !important;
+}
+
+.app.glass-workspace > main.main,
+.app.glass-workspace > main.main > .container {
+    position: relative;
+    z-index: 10;
+    background: transparent !important;
+}
+
+/* 2. Liquid Glass Chrome: Desktop Sidebar, Desktop Topbar, Mobile Topbar, Mobile Drawer & Sticky Footer */
+html:not(.dark) .app.glass-workspace #tour-dash-sidebar {
+    background: linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.48) 0%,
+            rgba(255, 255, 255, 0.34) 100%
+    ) !important;
+    backdrop-filter: blur(24px) saturate(195%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(195%) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.78) !important;
+    box-shadow:
+            6px 0 32px -4px rgba(15, 23, 42, 0.07),
+            inset -1px 0 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+html:not(.dark) .app.glass-workspace #tour-dash-topbar,
+html:not(.dark) .app.glass-workspace #tour-dash-mobile-topbar {
+    background: linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0.46) 0%,
+            rgba(255, 255, 255, 0.36) 100%
+    ) !important;
+    backdrop-filter: blur(24px) saturate(195%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(195%) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.8) !important;
+    box-shadow:
+            0 8px 28px -6px rgba(15, 23, 42, 0.06),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+html:not(.dark) .app.glass-workspace #main-menu-mobile {
+    background: linear-gradient(
+            165deg,
+            rgba(255, 255, 255, 0.68) 0%,
+            rgba(240, 253, 244, 0.52) 100%
+    ) !important;
+    backdrop-filter: blur(28px) saturate(200%) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(200%) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.85) !important;
+    box-shadow:
+            18px 0 44px rgba(15, 23, 42, 0.18),
+            inset -1px 0 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+html:not(.dark) .app.glass-workspace > footer {
+    background: linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0.46) 0%,
+            rgba(255, 255, 255, 0.34) 100%
+    ) !important;
+    backdrop-filter: blur(22px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(190%) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.82) !important;
+    box-shadow:
+            0 -6px 24px -4px rgba(15, 23, 42, 0.05),
+            inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+/* Dark Mode Chrome */
+.dark .app.glass-workspace #tour-dash-sidebar {
+    background: linear-gradient(
+            180deg,
+            rgba(15, 23, 42, 0.58) 0%,
+            rgba(8, 15, 28, 0.46) 100%
+    ) !important;
+    backdrop-filter: blur(24px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.11) !important;
+    box-shadow:
+            8px 0 34px rgba(0, 0, 0, 0.5),
+            inset -1px 0 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+.dark .app.glass-workspace #tour-dash-topbar,
+.dark .app.glass-workspace #tour-dash-mobile-topbar {
+    background: linear-gradient(
+            90deg,
+            rgba(15, 23, 42, 0.56) 0%,
+            rgba(10, 18, 32, 0.46) 100%
+    ) !important;
+    backdrop-filter: blur(24px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    box-shadow:
+            0 10px 30px rgba(0, 0, 0, 0.45),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+.dark .app.glass-workspace #main-menu-mobile {
+    background: linear-gradient(
+            165deg,
+            rgba(15, 23, 42, 0.76) 0%,
+            rgba(7, 13, 25, 0.64) 100%
+    ) !important;
+    backdrop-filter: blur(28px) saturate(195%) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(195%) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow:
+            20px 0 48px rgba(0, 0, 0, 0.72),
+            inset -1px 0 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+.dark .app.glass-workspace > footer {
+    background: linear-gradient(
+            90deg,
+            rgba(15, 23, 42, 0.56) 0%,
+            rgba(8, 15, 28, 0.46) 100%
+    ) !important;
+    backdrop-filter: blur(22px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(190%) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+    box-shadow:
+            0 -8px 28px rgba(0, 0, 0, 0.45),
+            inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 3. Workspace Cards, KPI Panels & Modals (STRICTLY Separated Light vs Dark so .bg-white never bleeds into Dark Mode) */
+html:not(.dark) .app.glass-workspace main .card,
+html:not(.dark) .app.glass-workspace main div.bg-white,
+html:not(.dark) .app.glass-workspace main section.bg-white,
+html:not(.dark) .glass-panel,
+html:not(.dark) .glass-modal,
+html:not(.dark) #modal-root .card,
+html:not(.dark) #modal-root div.bg-white,
+html:not(.dark) .dialog-backdrop > div {
+    background: linear-gradient(
+            145deg,
+            rgba(255, 255, 255, 0.66) 0%,
+            rgba(255, 255, 255, 0.44) 100%
+    ) !important;
+    backdrop-filter: blur(22px) saturate(190%);
+    -webkit-backdrop-filter: blur(22px) saturate(190%);
+    border-color: rgba(255, 255, 255, 0.84) !important;
+    box-shadow:
+            0 12px 32px -8px rgba(15, 23, 42, 0.08),
+            0 2px 6px -1px rgba(15, 23, 42, 0.03),
+            inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+.dark .app.glass-workspace main .card,
+.dark .app.glass-workspace main div.dark\:bg-slate-900,
+.dark .app.glass-workspace main section.dark\:bg-slate-900,
+.dark .app.glass-workspace main div.dark\:bg-gray-800,
+.dark .app.glass-workspace main div[class*="dark:bg-slate-900/"],
+.dark .app.glass-workspace main div[class*="dark:bg-[#111827]"],
+.dark .app.glass-workspace main div[class*="dark:bg-[#161f30]"],
+.dark .glass-panel,
+.dark .glass-modal,
+.dark #modal-root .card,
+.dark #modal-root div.dark\:bg-slate-900,
+.dark #modal-root div.dark\:bg-slate-800,
+.dark #modal-root div.dark\:bg-gray-800,
+.dark .dialog-backdrop > div {
+    background: linear-gradient(
+            145deg,
+            rgba(15, 23, 42, 0.68) 0%,
+            rgba(9, 15, 28, 0.48) 100%
+    ) !important;
+    backdrop-filter: blur(24px) saturate(190%);
+    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    box-shadow:
+            0 18px 42px -8px rgba(0, 0, 0, 0.62),
+            inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+/* 4. Frosted Inner Sub-surfaces (Table Headers, Filter Strips, Secondary Containers) */
+html:not(.dark) .app.glass-workspace main div.bg-slate-50,
+html:not(.dark) .app.glass-workspace main div.bg-gray-50,
+html:not(.dark) .app.glass-workspace main .table__head,
+html:not(.dark) #modal-root div.bg-slate-50 {
+    background-color: rgba(255, 255, 255, 0.44) !important;
+    border-color: rgba(255, 255, 255, 0.75) !important;
+}
+
+.dark .app.glass-workspace main div.dark\:bg-slate-800,
+.dark .app.glass-workspace main div[class*="dark:bg-slate-800/"],
+.dark .app.glass-workspace main div[class*="dark:bg-[#1a2333]"],
+.dark .app.glass-workspace main .table__head,
+.dark #modal-root div.dark\:bg-slate-800 {
+    background-color: rgba(30, 41, 59, 0.44) !important;
+    border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+/* 5. Liquid Glass Buttons (Primary, Outline, Secondary, Danger) */
+.app.glass-workspace .btn:not(.nav-item):not(.btn--ghost),
+#modal-root .btn:not(.btn--ghost),
+.dialog-backdrop .btn:not(.btn--ghost) {
+    backdrop-filter: blur(12px) saturate(170%);
+    -webkit-backdrop-filter: blur(12px) saturate(170%);
+    transition: all 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.app.glass-workspace .btn--primary,
+.app.glass-workspace .btn--success,
+.app.glass-workspace main button[class*="bg-[#8DB600]"],
+#modal-root .btn--primary,
+#modal-root button[class*="bg-[#8DB600]"],
+.dialog-backdrop .btn--primary {
+    background: linear-gradient(
+            135deg,
+            rgba(141, 182, 0, 0.9) 0%,
+            rgba(16, 185, 129, 0.84) 100%
+    ) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.45) !important;
+    box-shadow:
+            0 8px 20px -4px rgba(132, 204, 22, 0.38),
+            inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
+}
+
+.app.glass-workspace .btn--primary:hover:not(:disabled),
+.app.glass-workspace main button[class*="bg-[#8DB600]"]:hover:not(:disabled),
+#modal-root .btn--primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow:
+            0 10px 24px -4px rgba(132, 204, 22, 0.48),
+            inset 0 1px 0 rgba(255, 255, 255, 0.62) !important;
+}
+
+html:not(.dark) .app.glass-workspace .btn--outline,
+html:not(.dark) .app.glass-workspace .btn--secondary,
+html:not(.dark) #modal-root .btn--outline,
+html:not(.dark) #modal-root .btn--secondary,
+html:not(.dark) .dialog-backdrop .btn--outline {
+    background: linear-gradient(
+            145deg,
+            rgba(255, 255, 255, 0.68) 0%,
+            rgba(255, 255, 255, 0.44) 100%
+    ) !important;
+    border: 1px solid rgba(255, 255, 255, 0.86) !important;
+    box-shadow:
+            0 4px 12px rgba(15, 23, 42, 0.05),
+            inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+.dark .app.glass-workspace .btn--outline,
+.dark .app.glass-workspace .btn--secondary,
+.dark #modal-root .btn--outline,
+.dark #modal-root .btn--secondary,
+.dark .dialog-backdrop .btn--outline {
+    background: linear-gradient(
+            145deg,
+            rgba(30, 41, 59, 0.62) 0%,
+            rgba(15, 23, 42, 0.46) 100%
+    ) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    color: #f1f5f9 !important;
+    box-shadow:
+            0 6px 16px rgba(0, 0, 0, 0.35),
+            inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+.app.glass-workspace .btn--destructive,
+.app.glass-workspace .btn--danger,
+#modal-root .btn--destructive,
+#modal-root .btn--danger {
+    background: linear-gradient(
+            135deg,
+            rgba(239, 68, 68, 0.88) 0%,
+            rgba(225, 29, 72, 0.82) 100%
+    ) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.38) !important;
+    box-shadow:
+            0 8px 18px -4px rgba(239, 68, 68, 0.35),
+            inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+}
+
+/* 6. Glass Form Inputs (.input), Selects & Textareas (Excludes transparent inline steppers) */
+html:not(.dark) .app.glass-workspace main .input,
+html:not(.dark) .app.glass-workspace main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(.bg-transparent),
+html:not(.dark) .app.glass-workspace main select,
+html:not(.dark) .app.glass-workspace main textarea,
+html:not(.dark) #modal-root .input,
+html:not(.dark) #modal-root input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(.bg-transparent),
+html:not(.dark) #modal-root select,
+html:not(.dark) #modal-root textarea {
+    background: rgba(255, 255, 255, 0.58) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.86) !important;
+    box-shadow:
+            0 2px 8px rgba(15, 23, 42, 0.03),
+            inset 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+
+html:not(.dark) .app.glass-workspace main .input:focus,
+html:not(.dark) .app.glass-workspace main input:not(.bg-transparent):focus,
+html:not(.dark) .app.glass-workspace main select:focus,
+html:not(.dark) .app.glass-workspace main textarea:focus,
+html:not(.dark) #modal-root input:not(.bg-transparent):focus,
+html:not(.dark) #modal-root select:focus,
+html:not(.dark) #modal-root textarea:focus {
+    background: rgba(255, 255, 255, 0.88) !important;
+    border-color: rgba(132, 204, 22, 0.75) !important;
+    box-shadow:
+            0 0 0 3px rgba(132, 204, 22, 0.18),
+            inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+.dark .app.glass-workspace main .input,
+.dark .app.glass-workspace main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(.bg-transparent),
+.dark .app.glass-workspace main select,
+.dark .app.glass-workspace main textarea,
+.dark #modal-root .input,
+.dark #modal-root input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(.bg-transparent),
+.dark #modal-root select,
+.dark #modal-root textarea {
+    background: rgba(15, 23, 42, 0.52) !important;
+    border: 1px solid rgba(255, 255, 255, 0.13) !important;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35) !important;
+}
+
+.dark .app.glass-workspace main .input:focus,
+.dark .app.glass-workspace main input:not(.bg-transparent):focus,
+.dark .app.glass-workspace main select:focus,
+.dark .app.glass-workspace main textarea:focus,
+.dark #modal-root input:not(.bg-transparent):focus,
+.dark #modal-root select:focus,
+.dark #modal-root textarea:focus {
+    background: rgba(15, 23, 42, 0.82) !important;
+    border-color: rgba(163, 230, 53, 0.65) !important;
+    box-shadow: 0 0 0 3px rgba(163, 230, 53, 0.16) !important;
+}
+
+/* 7. Table Row Hover & Floating Guide Buttons */
+html:not(.dark) .app.glass-workspace main tbody tr:hover {
+    background-color: rgba(255, 255, 255, 0.48) !important;
+}
+
+.dark .app.glass-workspace main tbody tr:hover {
+    background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+html:not(.dark) button[aria-label*="Guide"] {
+    background: linear-gradient(
+            135deg,
+            rgba(255, 255, 255, 0.68) 0%,
+            rgba(240, 253, 244, 0.5) 100%
+    ) !important;
+    backdrop-filter: blur(18px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.85) !important;
+}
+
+.dark button[aria-label*="Guide"] {
+    background: linear-gradient(
+            135deg,
+            rgba(15, 23, 42, 0.72) 0%,
+            rgba(10, 18, 32, 0.56) 100%
+    ) !important;
+    backdrop-filter: blur(18px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+    border: 1px solid rgba(163, 230, 53, 0.35) !important;
+}
+
+/* 8. Low-Power / Reduced Transparency Accessibility Fallback */
+@media (prefers-reduced-transparency: reduce) {
+    html:not(.dark) .app.glass-workspace main .card,
+    html:not(.dark) .glass-panel,
+    html:not(.dark) .glass-modal {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(255, 255, 255, 0.96) !important;
+    }
+    .dark .app.glass-workspace main .card,
+    .dark .glass-panel,
+    .dark .glass-modal {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(15, 23, 42, 0.96) !important;
+    }
+}
