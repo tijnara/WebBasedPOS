@@ -1,5 +1,5 @@
 // src/components/customers/RepaymentModal.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogCloseButton,
     Button, Input, Label
@@ -8,81 +8,61 @@ import currency from 'currency.js';
 
 export default function RepaymentModal({ isOpen, onClose, customer, onRepay, isMutating, isDemo }) {
     const [amount, setAmount] = useState('');
-    const balance = Number(customer?.credit_balance ?? customer?.remaining_balance ?? 0);
-
-    useEffect(() => {
-        if (!isOpen) {
-            setAmount('');
-        }
-    }, [isOpen]);
+    const balance = customer?.credit_balance || 0;
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        const val = currency(amount).value;
-        if (!val || val <= 0 || isDemo) return;
-        onRepay(customer.id, val, customer?.debt_id || null);
+        const val = parseFloat(amount);
+        if (!val || val <= 0) return;
+        onRepay(customer.id, val);
         setAmount('');
     };
 
-    const parsedAmt = currency(amount || 0).value;
-    const remainingAfter = Math.max(0, currency(balance).subtract(parsedAmt).value);
-
     return (
         <Dialog open={isOpen} onOpenChange={onClose} className="flex items-center justify-center">
-            <DialogContent className="glass-modal sm:max-w-sm p-0 rounded-3xl overflow-hidden" style={{ zIndex: 100 }}>
-                <DialogHeader className="px-5 py-3.5 bg-white/45 dark:bg-slate-900/50 backdrop-blur-xl border-b border-white/75 dark:border-white/10">
+            <DialogContent className="sm:max-w-sm bg-white dark:bg-gray-900 responsive-page" style={{ zIndex: 100 }}>
+                <DialogHeader>
                     <DialogTitle>Repay Credit (Utang)</DialogTitle>
                     <DialogCloseButton onClick={onClose} />
                 </DialogHeader>
-                <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4">
-                    <div className="bg-rose-500/12 dark:bg-rose-950/40 backdrop-blur-md p-4 rounded-2xl border border-rose-500/30 text-center">
-                        <div className="text-xs text-rose-600 dark:text-rose-400 font-bold uppercase tracking-wider">
-                            Current Balance
-                        </div>
-                        <div className="text-3xl font-black font-mono text-rose-700 dark:text-rose-300 mt-1">
+                <form onSubmit={handleSubmit} className="p-4 space-y-4">
+                    <div className="bg-red-50 dark:bg-red-900/50 p-4 rounded-lg border border-red-100 dark:border-red-800 text-center">
+                        <div className="text-sm text-red-600 dark:text-red-400 font-medium uppercase tracking-wide">Current Balance</div>
+                        <div className="text-3xl font-bold text-red-700 dark:text-red-300 mt-1">
                             {currency(balance, { symbol: '₱' }).format()}
                         </div>
-                        {customer?.name && (
-                            <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 mt-1 truncate">
-                                {customer.name}
-                            </div>
-                        )}
                     </div>
 
                     <div className="space-y-2">
-                        <Label htmlFor="repayAmount">Payment Amount (₱)</Label>
+                        <Label htmlFor="repayAmount">Payment Amount</Label>
                         <Input
                             id="repayAmount"
                             type="number"
                             step="0.01"
-                            min="0.01"
+                            min="1"
+                            max={balance} // Optional: limit to balance
                             value={amount}
                             onChange={(e) => setAmount(e.target.value)}
                             placeholder="Enter amount"
-                            className="text-lg py-3 h-12 font-mono font-bold rounded-xl"
+                            className="text-lg py-3 h-12 font-medium"
                             autoFocus
                             required
                             disabled={isDemo}
                         />
-                        {amount !== '' && !Number.isNaN(parseFloat(amount)) && (
-                            <p className="text-xs text-slate-500 dark:text-slate-400 text-right font-semibold">
-                                Remaining:{' '}
-                                <span className="font-mono font-black text-slate-800 dark:text-slate-100">
-                                    {currency(remainingAfter, { symbol: '₱' }).format()}
-                                </span>
+                        {amount && !isNaN(amount) && (
+                            <p className="text-sm text-gray-500 dark:text-gray-400 text-right">
+                                Remaining: <span className="font-bold">{currency(balance - amount, { symbol: '₱' }).format()}</span>
                             </p>
                         )}
                     </div>
 
-                    <DialogFooter className="px-0 pb-0 pt-3 bg-transparent border-t border-slate-200/60 dark:border-white/10">
-                        <Button type="button" variant="outline" onClick={onClose} className="rounded-xl cursor-pointer">
-                            Cancel
-                        </Button>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
                         <Button
                             type="submit"
                             variant="success"
                             disabled={isMutating || !amount || parseFloat(amount) <= 0 || isDemo}
-                            className="rounded-xl font-bold cursor-pointer"
+                            className="btn--success"
                         >
                             {isMutating ? 'Processing...' : 'Confirm Payment'}
                         </Button>

@@ -15,10 +15,7 @@ import { DEBOUNCE_DELAY_MS, DEFAULT_ITEMS_PER_PAGE, CUSTOMER_SEARCH_LIMIT } from
 import {
     Search,
     ScanLine,
-    Barcode,
     Keyboard,
-    ShoppingCart,
-    Zap,
     X
 } from 'lucide-react';
 
@@ -38,7 +35,7 @@ import { supabase } from '../../lib/supabaseClient';
 export default function POSPage() {
     const queryClient = useQueryClient();
 
-    // Lock outer page scrolling while on POS split-terminal view
+    // Lock page scrolling while on POS
     useEffect(() => {
         const originalBodyOverflow = document.body.style.overflow;
         const originalHtmlOverflow = document.documentElement.style.overflow;
@@ -73,35 +70,29 @@ export default function POSPage() {
     const [customerSearchTerm, setCustomerSearchTerm] = useState('');
     const [debouncedCustomerSearchTerm, setDebouncedCustomerSearchTerm] = useState('');
     const [stockWarningKey, setStockWarningKey] = useState(null);
-
     const { user } = useStore();
     const isDemo = user?.isDemo;
-    const targetStoreId = Number(user?.store_id) || 1;
 
     const triggerStockWarning = (key) => {
         setStockWarningKey(key);
         setTimeout(() => setStockWarningKey(null), 3000);
     };
 
-    // Multi-tenant scoped category fetch
     useEffect(() => {
         const fetchCategories = async () => {
             const { data, error } = await supabase
                 .from('products')
                 .select('category')
-                .eq('store_id', targetStoreId)
                 .not('category', 'is', null)
                 .eq('is_hidden', false);
 
             if (!error && data) {
-                const uniqueCats = Array.from(
-                    new Set(data.map((item) => item.category || 'General'))
-                );
+                const uniqueCats = Array.from(new Set(data.map(item => item.category || 'General')));
                 setAvailableCategories(['All', ...uniqueCats.sort()]);
             }
         };
         fetchCategories();
-    }, [targetStoreId, isScanSalesModalOpen]);
+    }, []);
 
     useEffect(() => {
         const handler = setTimeout(() => {
@@ -188,11 +179,9 @@ export default function POSPage() {
 
     const [lastCustomer, setLastCustomer] = useState(() => {
         try {
-            const stored = localStorage.getItem(`lastCustomer_${targetStoreId}`) || localStorage.getItem('lastCustomer');
+            const stored = localStorage.getItem('lastCustomer');
             return stored ? JSON.parse(stored) : null;
-        } catch {
-            return null;
-        }
+        } catch { return null; }
     });
 
     useEffect(() => {
@@ -223,6 +212,7 @@ export default function POSPage() {
         setSearchTerm,
     });
 
+    // Keep amountReceived synced with subtotal unless user picked a higher quick-tender bill
     useEffect(() => {
         const cur = parseFloat(amountReceived);
         if (subtotal <= 0 || isNaN(cur) || cur < subtotal) {
@@ -238,9 +228,6 @@ export default function POSPage() {
 
     useEffect(() => {
         if (scannedProduct) {
-            if (scannedProduct.store_id && Number(scannedProduct.store_id) !== targetStoreId) {
-                return;
-            }
             handleAdd(scannedProduct);
             addToast({ title: 'Added', description: `${scannedProduct.name} added to cart.`, variant: 'success' });
             logActivity({
@@ -253,7 +240,7 @@ export default function POSPage() {
             setSearchTerm('');
             productSearchInputRef.current?.focus();
         }
-    }, [scannedProduct, targetStoreId]);
+    }, [scannedProduct]);
 
     const openPaymentModal = useCallback(() => {
         const currentTotal = getTotalAmount();
@@ -289,49 +276,30 @@ export default function POSPage() {
         isCartDrawerOpen, closeCartDrawer, openPaymentModalHandler
     ]);
 
-    // Multi-Tenant Aware Quick Hotkey Products (Keys '1', '2', '3')
-    const [hotkeyItems, setHotkeyItems] = useState([]);
+    // Hotkey Products loaded dynamically from DB
+    const [hotkeyProducts, setHotkeyProducts] = useState({});
 
     useEffect(() => {
-        let cancelled = false;
         const fetchHotkeys = async () => {
             const { data, error } = await supabase
                 .from('products')
                 .select('*')
-                .eq('store_id', targetStoreId)
-                .eq('is_hidden', false)
-                .order('id', { ascending: true })
-                .limit(20);
+                .in('id', [30, 3, 2]);
 
-            if (cancelled || error || !Array.isArray(data) || data.length === 0) {
-                if (!cancelled) setHotkeyItems([]);
-                return;
+            if (!error && data) {
+                const mapping = {};
+                data.forEach(p => {
+                    mapping[p.id] = {
+                        ...p,
+                        price: Number(p.price) || 0,
+                        stock: p.stock_quantity ?? p.stock ?? 0,
+                    };
+                });
+                setHotkeyProducts(mapping);
             }
-
-            const normalizeProd = (p) => ({
-                ...p,
-                price: Number(p.price) || 0,
-                stock: p.stock_quantity ?? p.stock ?? 0,
-            });
-
-            const preferredOrder = [30, 3, 2]
-                .map((pid) => data.find((row) => Number(row.id) === pid))
-                .filter(Boolean);
-
-            const chosen = preferredOrder.length > 0 ? preferredOrder : data.slice(0, 3);
-            setHotkeyItems(
-                chosen.slice(0, 3).map((prod, idx) => ({
-                    key: String(idx + 1),
-                    product: normalizeProd(prod),
-                }))
-            );
         };
-
         fetchHotkeys();
-        return () => {
-            cancelled = true;
-        };
-    }, [productsData, targetStoreId]);
+    }, [productsData]);
 
     const isServiceProduct = (p) => {
         if (!p) return false;
@@ -359,9 +327,7 @@ export default function POSPage() {
 
     useEffect(() => {
         const handleKeyDown = (event) => {
-            const isTyping =
-                ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) ||
-                document.activeElement?.isContentEditable;
+            const isTyping = ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName) || document.activeElement.isContentEditable;
 
             if (event.key === 'F1' || (!isTyping && event.key === '/')) {
                 event.preventDefault();
@@ -385,13 +351,16 @@ export default function POSPage() {
             }
 
             if (!isTyping && ['1', '2', '3'].includes(event.key)) {
-                const match = hotkeyItems.find((h) => h.key === event.key);
-                if (match?.product) {
+                const idMap = { '1': 30, '2': 3, '3': 2 };
+                const productId = idMap[event.key];
+                const product = hotkeyProducts[productId];
+
+                if (product) {
                     event.preventDefault();
-                    handleAdd(match.product);
+                    handleAdd(product);
                     addToast({
                         title: 'Quick Add',
-                        description: `${match.product.name} added to cart.`,
+                        description: `${product.name} added to cart.`,
                         variant: 'success'
                     });
                 }
@@ -443,10 +412,10 @@ export default function POSPage() {
         isScannerOpen, editItemKey, isCartDrawerOpen, isDemo, selectedCustomer,
         customerSearchTerm, openPaymentModal, closePaymentModal, openCustomerModal,
         closeCustomerModal, openCustomSale, closeCustomSale, closeScanner,
-        closeEditItem, closeCartDrawer, setSearchTerm, hotkeyItems, handleClearCart
+        closeEditItem, closeCartDrawer, setSearchTerm, hotkeyProducts, handleClearCart
     ]);
 
-    // Multi-Tenant Scoped Resilient Customer Search
+    // Resilient Customer Search (Triggers automatically as soon as user starts typing)
     useEffect(() => {
         if (!debouncedCustomerSearchTerm) {
             setCustomerSearchResults([]);
@@ -465,7 +434,6 @@ export default function POSPage() {
                 const { data, error } = await supabase
                     .from('customers')
                     .select('id, name, phone, address, credit_balance')
-                    .eq('store_id', targetStoreId)
                     .or(`name.ilike."*${sanitized}*",phone.ilike."*${sanitized}*",address.ilike."*${sanitized}*"`)
                     .order('name', { ascending: true })
                     .limit(CUSTOMER_SEARCH_LIMIT || 25);
@@ -475,7 +443,6 @@ export default function POSPage() {
                     const { data: fallbackData } = await supabase
                         .from('customers')
                         .select('id, name, phone, address, credit_balance')
-                        .eq('store_id', targetStoreId)
                         .ilike('name', `%${sanitized}%`)
                         .order('name', { ascending: true })
                         .limit(CUSTOMER_SEARCH_LIMIT || 25);
@@ -497,7 +464,7 @@ export default function POSPage() {
         return () => {
             isMounted = false;
         };
-    }, [debouncedCustomerSearchTerm, targetStoreId]);
+    }, [debouncedCustomerSearchTerm]);
 
     const handleIncreaseQuantity = (key) => {
         const item = currentSale[key];
@@ -614,7 +581,8 @@ export default function POSPage() {
         isScanSalesModalOpen;
 
     return (
-        <div className="pos-page flex flex-col md:flex-row gap-2.5 h-full max-h-full w-full overflow-hidden p-1.5 md:p-2.5 bg-transparent box-border">
+        <div className="pos-page flex flex-col md:flex-row gap-2.5 h-full max-h-full w-full overflow-hidden p-1.5 md:p-2.5 bg-slate-100 dark:bg-[#0b111e] box-border">
+            {/* Hide distracting horizontal scrollbar tracks while keeping smooth touch swipe */}
             <style jsx global>{`
                 .pos-page .category-scroll-container,
                 .pos-page .no-scrollbar {
@@ -627,28 +595,18 @@ export default function POSPage() {
                     width: 0 !important;
                     height: 0 !important;
                 }
-                .app:has(.pos-page) > main.main > .container {
-                    max-width: 100% !important;
-                }
             `}</style>
 
-            {/* --- LEFT PANEL: FROSTED GLASS CATALOG & ACTIONS --- */}
-            <div className="flex-1 flex flex-col min-w-0 glass-panel rounded-2xl overflow-hidden relative z-10 h-full max-h-full min-h-0">
+            {/* --- LEFT PANEL: CATALOG & ACTIONS --- */}
+            <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#111827] rounded-2xl shadow-2xs border border-slate-200 dark:border-slate-800 overflow-hidden relative z-10 h-full max-h-full min-h-0">
 
-                {/* Frosted Top Search & Scanner Action Row */}
+                {/* Clean Header Row: Search + Camera + Scan List */}
                 <div
                     id="tour-pos-search-bar"
-                    className="p-2.5 sm:p-3 border-b border-white/75 dark:border-white/10 flex items-center gap-2 bg-white/45 dark:bg-slate-900/45 backdrop-blur-xl shrink-0"
+                    className="p-2.5 sm:p-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 bg-white dark:bg-[#111827] shrink-0"
                 >
-                    <div
-                        title="POS Terminal"
-                        className="hidden sm:flex w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 dark:border-lime-400/25 text-emerald-800 dark:text-lime-400 items-center justify-center shrink-0 shadow-2xs"
-                    >
-                        <ShoppingCart className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    </div>
-
                     <div className="relative flex-1 flex items-center group min-w-0">
-                        <Search className="w-4 h-4 absolute left-3 text-slate-400 group-focus-within:text-emerald-600 dark:group-focus-within:text-lime-400 transition-colors pointer-events-none z-10" />
+                        <Search className="w-4 h-4 absolute left-3 text-slate-400 group-focus-within:text-emerald-500 transition-colors pointer-events-none z-10" />
                         <input
                             ref={productSearchInputRef}
                             type="text"
@@ -659,7 +617,7 @@ export default function POSPage() {
                                 paddingLeft: '2.25rem',
                                 paddingRight: searchTerm ? '4.25rem' : '2.75rem'
                             }}
-                            className="w-full h-9 sm:h-10 rounded-xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-md border border-white/85 dark:border-white/12 focus:bg-white/92 dark:focus:bg-slate-900/85 focus:border-[#8DB600] dark:focus:border-lime-400 focus:ring-2 focus:ring-lime-500/20 transition-all font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none shadow-2xs"
+                            className="w-full h-9 sm:h-10 rounded-xl bg-slate-50 dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none"
                         />
 
                         {searchTerm ? (
@@ -675,7 +633,7 @@ export default function POSPage() {
                                 <X className="w-3.5 h-3.5" />
                             </button>
                         ) : (
-                            <kbd className="hidden md:inline-flex items-center justify-center absolute right-9 px-1.5 py-0.5 text-[9.5px] font-mono font-bold text-slate-500 dark:text-slate-400 bg-white/75 dark:bg-slate-800/80 border border-white/90 dark:border-white/12 rounded pointer-events-none">
+                            <kbd className="hidden md:inline-flex items-center justify-center absolute right-9 px-1.5 py-0.5 text-[9.5px] font-mono font-bold text-slate-400 bg-slate-200/70 dark:bg-slate-800 border border-slate-300/70 dark:border-slate-700 rounded pointer-events-none">
                                 /
                             </kbd>
                         )}
@@ -683,43 +641,31 @@ export default function POSPage() {
                         <button
                             type="button"
                             onClick={handleCameraButtonClick}
-                            className="absolute right-1.5 p-1.5 text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-lime-400 hover:bg-white/70 dark:hover:bg-white/10 rounded-lg transition-colors outline-none z-10 cursor-pointer"
+                            className="absolute right-1.5 p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-slate-200/60 dark:hover:bg-slate-800 rounded-lg transition-colors outline-none z-10 cursor-pointer"
                             title="Open Camera Scanner"
                         >
                             <ScanLine className="w-4 h-4" />
                         </button>
                     </div>
 
-                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={handleOpenScanList}
-                            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-emerald-500/12 dark:bg-emerald-500/15 border-emerald-500/30 dark:border-emerald-400/25 text-emerald-800 dark:text-lime-300 hover:bg-emerald-500/20 font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-                            title="Scan Sales List"
-                        >
-                            <ScanLine className="w-3.5 h-3.5 shrink-0" />
-                            <span>Scan List</span>
-                        </Button>
-
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={handleCameraButtonClick}
-                            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-                            title="Scan Barcode"
-                        >
-                            <Barcode className="w-3.5 h-3.5 text-emerald-600 dark:text-lime-400 shrink-0" />
-                            <span>Scan Barcode</span>
-                        </Button>
-                    </div>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleOpenScanList}
+                        className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50 font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                        title="Scan Sales List"
+                    >
+                        <ScanLine className="w-3.5 h-3.5 shrink-0" />
+                        <span>Scan List</span>
+                    </Button>
                 </div>
 
-                {/* Frosted Category Pill Strip + Desktop Quick-Add Hotkeys */}
+                {/* Single Clean Category Filter Bar + Desktop-Only Hotkeys */}
                 <div
                     id="tour-pos-categories-hotkeys"
-                    className="px-2.5 sm:px-3 py-2 border-b border-white/70 dark:border-white/10 flex flex-col gap-2 shrink-0 bg-white/30 dark:bg-slate-900/30 backdrop-blur-md"
+                    className="px-2.5 sm:px-3 py-2 border-b border-slate-100 dark:border-slate-800/90 flex flex-col gap-2 shrink-0 bg-slate-50/50 dark:bg-[#111827]"
                 >
+                    {/* Category Pill Strip */}
                     <div className="category-scroll-container flex items-center gap-1.5 overflow-x-auto w-full">
                         {availableCategories.map((cat) => {
                             const isActive = categoryFilter === cat;
@@ -728,20 +674,10 @@ export default function POSPage() {
                                     key={cat}
                                     type="button"
                                     onClick={() => { setCategoryFilter(cat); setCurrentPage(1); }}
-                                    style={
-                                        isActive
-                                            ? {
-                                                background:
-                                                    'linear-gradient(135deg, rgba(132, 204, 22, 0.9) 0%, rgba(16, 185, 129, 0.84) 100%)',
-                                                boxShadow:
-                                                    '0 6px 14px -3px rgba(106, 191, 69, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
-                                            }
-                                            : undefined
-                                    }
                                     className={`flex-shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all select-none cursor-pointer ${
                                         isActive
-                                            ? 'text-white border border-white/40'
-                                            : 'bg-white/60 dark:bg-slate-800/60 backdrop-blur-md border border-white/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/85 dark:hover:bg-slate-800/90'
+                                            ? 'bg-[#8DB600] text-white shadow-2xs'
+                                            : 'bg-white dark:bg-[#1a2333] border border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                                     }`}
                                 >
                                     {cat}
@@ -750,68 +686,64 @@ export default function POSPage() {
                         })}
                     </div>
 
-                    {hotkeyItems.length > 0 && (
-                        <div className="hidden md:flex items-center gap-2 overflow-x-auto no-scrollbar pt-1.5 mt-0.5 border-t border-white/60 dark:border-white/10">
-                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 shrink-0">
-                                <Zap className="w-3 h-3 text-emerald-700 dark:text-lime-400" />
-                                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-lime-300">
-                                    QUICK
-                                </span>
-                            </div>
+                    {/* Desktop-Only Quick Add Hotkeys Bar */}
+                    <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 border-t border-slate-100 dark:border-slate-800/70">
+                        <div className="flex items-center gap-1 pr-1.5 text-slate-400 shrink-0">
+                            <img src="/seasidelogo_.png" alt="Seaside" className="w-3.5 h-3.5 object-contain" />
+                            <span className="text-[10px] font-bold uppercase tracking-wider">QUICK</span>
+                        </div>
 
-                            {hotkeyItems.map(({ key, product: prod }) => (
+                        {[
+                            { id: 30, key: '1' },
+                            { id: 3, key: '2' },
+                            { id: 2, key: '3' }
+                        ].map(({ id, key }) => {
+                            const prod = hotkeyProducts[id];
+                            if (!prod) return null;
+
+                            return (
                                 <button
-                                    key={`${prod.id}-${key}`}
+                                    key={id}
                                     type="button"
                                     onClick={() => {
                                         handleAdd(prod);
                                         addToast({ title: 'Quick Add', description: `${prod.name} added.`, variant: 'success' });
                                     }}
-                                    className="flex items-center gap-1.5 px-2.5 py-1 bg-white/65 dark:bg-slate-800/65 backdrop-blur-md border border-white/85 dark:border-white/12 hover:border-lime-500/60 dark:hover:border-lime-400/50 hover:bg-white/90 dark:hover:bg-slate-800/90 rounded-lg text-[11px] font-bold text-slate-800 dark:text-slate-100 shadow-2xs transition-all flex-shrink-0 active:scale-95 group cursor-pointer"
+                                    className="flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500/60 rounded-lg text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-all flex-shrink-0 active:scale-95 group cursor-pointer"
                                 >
-                                    <kbd className="flex min-w-[16px] h-4 items-center justify-center bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-white/15 rounded text-[9.5px] text-slate-700 dark:text-slate-200 font-mono font-extrabold">
+                                    <kbd className="flex min-w-[15px] h-4 items-center justify-center bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded text-[9px] text-slate-600 dark:text-slate-300 font-bold">
                                         {key}
                                     </kbd>
                                     <span className="truncate max-w-[130px]">{prod.name}</span>
-                                    <span className="text-emerald-700 dark:text-lime-400 font-black font-mono">
+                                    <span className="text-[#659000] dark:text-emerald-400 font-black font-mono">
                                         ₱{Number(prod.price).toFixed(2)}
                                     </span>
                                 </button>
-                            ))}
+                            );
+                        })}
 
-                            <div className="hidden xl:flex items-center gap-2.5 ml-auto text-[11px] text-slate-600 dark:text-slate-300 font-semibold shrink-0">
-                                <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-bold">
-                                    <Keyboard className="w-3.5 h-3.5 text-emerald-600 dark:text-lime-400" />
-                                    <span>Shortcuts:</span>
-                                </span>
-                                {[
-                                    { k: 'F1', label: 'Search' },
-                                    { k: 'F2', label: 'Cust' },
-                                    { k: 'F3', label: 'Custom', accent: true },
-                                    { k: 'F4', label: 'Pay' },
-                                ].map((sc) => (
-                                    <span key={sc.k} className="inline-flex items-center gap-1">
-                                        <kbd
-                                            className={`font-mono font-extrabold px-1.5 py-0.5 rounded text-[9.5px] shadow-2xs border ${
-                                                sc.accent
-                                                    ? 'text-emerald-800 dark:text-lime-300 bg-lime-500/15 border-lime-500/30'
-                                                    : 'text-slate-700 dark:text-slate-200 bg-white/70 dark:bg-slate-800/80 border-white/85 dark:border-white/12'
-                                            }`}
-                                        >
-                                            {sc.k}
-                                        </kbd>
-                                        <span>{sc.label}</span>
-                                    </span>
-                                ))}
-                            </div>
+                        <div className="hidden xl:flex items-center gap-2.5 ml-auto text-[10.5px] text-slate-400 font-medium shrink-0">
+                            <span className="flex items-center gap-1">
+                                <Keyboard className="w-3 h-3 text-slate-500" />
+                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F1</kbd> Search
+                            </span>
+                            <span className="flex items-center gap-1">
+                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F2</kbd> Cust
+                            </span>
+                            <span className="flex items-center gap-1">
+                                <kbd className="font-mono font-bold text-[#5f7d00] dark:text-emerald-400 bg-lime-100 dark:bg-emerald-950/60 px-1 rounded text-[9px]">F3</kbd> Custom
+                            </span>
+                            <span className="flex items-center gap-1">
+                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F4</kbd> Pay
+                            </span>
                         </div>
-                    )}
+                    </div>
                 </div>
 
                 {/* --- Scrollable 3D Product Grid Region --- */}
                 <div
                     id="tour-pos-product-grid"
-                    className="pos-product-scroll-area menu-scrollbar flex-1 p-2.5 sm:p-3.5 pb-36 md:pb-3.5 bg-transparent relative min-h-0 overflow-y-auto"
+                    className="pos-product-scroll-area flex-1 p-2.5 sm:p-3.5 pb-36 md:pb-3.5 bg-slate-50/50 dark:bg-[#0e1525] relative min-h-0 overflow-y-auto"
                 >
                     <POSProductGrid
                         isLoading={isLoadingProducts}
@@ -826,7 +758,7 @@ export default function POSPage() {
                 </div>
             </div>
 
-            {/* --- RIGHT PANEL: CURRENT ORDER (Desktop Split View) --- */}
+            {/* --- RIGHT PANEL: CURRENT ORDER (Desktop Split View with Direct Customer Search) --- */}
             <div
                 id="tour-pos-cart-panel"
                 className="hidden md:flex w-full md:w-[340px] lg:w-[385px] xl:w-[410px] flex-shrink-0 flex-col h-full max-h-full z-10 min-h-0"
@@ -977,7 +909,6 @@ export default function POSPage() {
                         itemCount={Object.keys(currentSale).length}
                         totalQty={totalQty}
                         subtotal={subtotal}
-                        selectedCustomer={selectedCustomer}
                         onOpenCart={openCartDrawer}
                         onDirectCheckout={openPaymentModal}
                         onClearCart={handleClearCart}
@@ -985,7 +916,7 @@ export default function POSPage() {
                 </div>
             )}
 
-            {/* Mobile Slide-Up Cart Drawer (Full Parity with PC Current Order) */}
+            {/* Mobile Slide-Up Cart Drawer */}
             <CartDrawer
                 isOpen={isCartDrawerOpen}
                 onClose={closeCartDrawer}
@@ -1002,20 +933,6 @@ export default function POSPage() {
                 handleSetQuantity={handleSetQuantity}
                 stockWarningKey={stockWarningKey}
                 isDemo={isDemo}
-                lastCustomer={lastCustomer}
-                selectedCustomer={selectedCustomer}
-                onSelectCustomer={handleSetSelectedCustomer}
-                customerSearchTerm={customerSearchTerm}
-                setCustomerSearchTerm={setCustomerSearchTerm}
-                debouncedCustomerSearchTerm={debouncedCustomerSearchTerm}
-                customerSearchResults={customerSearchResults}
-                isSearchingCustomers={isSearchingCustomers}
-                handleAddCustomer={handleAddCustomer}
-                createCustomerMutation={createCustomerMutation}
-                paymentMethod={paymentMethod}
-                setPaymentMethod={setPaymentMethod}
-                amountReceived={amountReceived}
-                setAmountReceived={setAmountReceived}
             />
 
             <POSProductTour isProductsLoading={isLoadingProducts} />

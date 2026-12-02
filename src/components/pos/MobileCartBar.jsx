@@ -1,69 +1,32 @@
 // src/components/pos/MobileCartBar.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import currency from 'currency.js';
-import { ShoppingBag, ArrowRight, Trash2, ChevronUp } from 'lucide-react';
+import { ShoppingBag, ArrowRight, Trash2 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
 export default function MobileCartBar({
                                           itemCount = 0,
                                           totalQty = 0,
                                           subtotal = 0,
-                                          selectedCustomer = null,
                                           onOpenCart,
                                           onDirectCheckout,
-                                          onClearCart,
+                                          onClearCart
                                       }) {
     const [confirmDelete, setConfirmDelete] = useState(false);
-    const confirmTimerRef = useRef(null);
-
     const clearSaleStore = useStore((state) => state.clearSale);
-    const currentCustomer = useStore((state) => state.currentCustomer);
-    const isDemo = useStore((state) => Boolean(state.user?.isDemo));
 
-    const activeCustomer = selectedCustomer || currentCustomer;
-    const hasItems = itemCount > 0 && totalQty > 0;
-
-    useEffect(() => {
-        if (!hasItems && confirmDelete) {
-            setConfirmDelete(false);
-        }
-    }, [hasItems, confirmDelete]);
-
-    useEffect(() => {
-        return () => {
-            if (confirmTimerRef.current) {
-                clearTimeout(confirmTimerRef.current);
-            }
-        };
-    }, []);
-
-    const triggerConfirmDelete = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setConfirmDelete(true);
-        if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
-        confirmTimerRef.current = setTimeout(() => {
-            setConfirmDelete(false);
-        }, 3500);
-    };
-
-    const cancelConfirmDelete = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
-        setConfirmDelete(false);
-    };
+    if (itemCount === 0) return null;
 
     const handleClear = (e) => {
         e.preventDefault();
         e.stopPropagation();
 
-        if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
-
+        // 1. Invoke passed prop if provided
         if (typeof onClearCart === 'function') {
             onClearCart();
         }
 
+        // 2. Direct store wipe guarantees cart resets immediately
         try {
             if (typeof clearSaleStore === 'function') {
                 clearSaleStore();
@@ -79,127 +42,83 @@ export default function MobileCartBar({
     };
 
     return (
-        <div
-            className="mobile-cart-bar pos-action fixed inset-x-2.5 z-[46] md:hidden pointer-events-auto select-none animate-in slide-in-from-bottom-2 duration-200"
-            style={{
-                bottom: 'calc(5.65rem + env(safe-area-inset-bottom, 0px))',
-            }}
-        >
-            <div className="mx-auto max-w-md rounded-2xl bg-white/78 dark:bg-slate-900/82 backdrop-blur-2xl border border-white/85 dark:border-white/14 shadow-[0_12px_32px_rgba(15,23,42,0.18)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.62)] p-2 px-3 flex items-center justify-between gap-2.5 transition-colors">
-                {/* Left Area: 2-Step Trash Confirmation + Current Order Trigger */}
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                    {hasItems && !isDemo && (
-                        confirmDelete ? (
-                            <div
-                                className="flex items-center gap-1 bg-rose-500/15 dark:bg-rose-950/80 border border-rose-500/50 rounded-xl p-1 z-50 shrink-0"
-                                onClick={(e) => e.stopPropagation()}
-                            >
-                                <button
-                                    type="button"
-                                    onClick={handleClear}
-                                    className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-black active:scale-90 transition-transform cursor-pointer"
-                                >
-                                    Clear?
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={cancelConfirmDelete}
-                                    aria-label="Cancel clear cart"
-                                    className="px-1.5 py-0.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-[10px] font-bold cursor-pointer"
-                                >
-                                    ✕
-                                </button>
-                            </div>
-                        ) : (
+        <div className="fixed bottom-3 inset-x-3 z-40 md:hidden animate-in slide-in-from-bottom-3 duration-200">
+            <div className="bg-slate-900/95 dark:bg-slate-900/95 backdrop-blur-md text-white rounded-2xl p-2 px-3 shadow-2xl border border-slate-800 flex items-center justify-between gap-2.5">
+
+                {/* Left Area: Trash Bin Icon + Cart Indicator */}
+                <div className="flex items-center gap-2 min-w-0">
+                    {/* Trash Button */}
+                    {confirmDelete ? (
+                        <div
+                            className="flex items-center gap-1 bg-rose-950/80 border border-rose-600/80 rounded-xl p-1 z-50"
+                            onClick={(e) => e.stopPropagation()}
+                        >
                             <button
                                 type="button"
-                                onClick={triggerConfirmDelete}
-                                className="w-9 h-9 rounded-xl bg-rose-500/12 dark:bg-rose-950/45 border border-rose-500/30 dark:border-rose-800/50 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 active:scale-90 transition-all cursor-pointer"
-                                title="Clear all items in cart"
+                                onClick={handleClear}
+                                className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-black active:scale-90 transition-transform cursor-pointer"
                             >
-                                <Trash2 className="w-4 h-4" />
+                                Clear?
                             </button>
-                        )
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setConfirmDelete(false);
+                                }}
+                                className="px-1 text-slate-400 text-[10px] font-bold"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setConfirmDelete(true);
+                                setTimeout(() => setConfirmDelete(false), 3500); // auto revert after 3.5s
+                            }}
+                            className="w-9 h-9 rounded-xl bg-rose-950/40 border border-rose-900/50 hover:bg-rose-900/50 text-rose-400 flex items-center justify-center shrink-0 active:scale-90 transition-transform cursor-pointer"
+                            title="Clear all items in cart"
+                        >
+                            <Trash2 className="w-4 h-4" />
+                        </button>
                     )}
 
-                    <button
-                        type="button"
+                    {/* Cart Trigger */}
+                    <div
+                        className="flex items-center gap-2 cursor-pointer select-none min-w-0"
                         onClick={onOpenCart}
-                        className="flex items-center gap-2.5 cursor-pointer select-none min-w-0 flex-1 text-left active:scale-[0.99] transition-transform"
                     >
-                        <div
-                            className={`relative w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
-                                hasItems
-                                    ? 'bg-lime-500/20 dark:bg-lime-400/15 text-emerald-800 dark:text-lime-400 border-lime-500/40'
-                                    : 'bg-white/65 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 border-white/85 dark:border-white/10'
-                            }`}
-                        >
+                        <div className="relative w-9 h-9 rounded-xl bg-slate-800 flex items-center justify-center text-lime-400 shrink-0 border border-slate-700">
                             <ShoppingBag className="w-4 h-4" />
-                            {hasItems && (
-                                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-br from-[#8DB600] to-emerald-500 text-white font-black text-[9.5px] flex items-center justify-center shadow-xs border border-white/50">
-                                    {totalQty > 99 ? '99+' : totalQty}
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="flex flex-col min-w-0 flex-1">
-                            <div className="flex items-center gap-1 min-w-0">
-                                <span className="text-xs font-black text-slate-900 dark:text-white truncate leading-tight">
-                                    {hasItems
-                                        ? `${itemCount} ${itemCount === 1 ? 'Item' : 'Items'} (${totalQty} pcs)`
-                                        : 'Current Order'}
-                                </span>
-                                <ChevronUp className="w-3.5 h-3.5 text-emerald-600 dark:text-lime-400 shrink-0" />
-                            </div>
-                            <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold truncate">
-                                {hasItems
-                                    ? activeCustomer?.name
-                                        ? `${activeCustomer.name} • Review order`
-                                        : 'Tap to review order ›'
-                                    : activeCustomer?.name
-                                        ? `Customer: ${activeCustomer.name}`
-                                        : 'Walk-in • Tap to open order'}
+                            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#8DB600] text-slate-900 font-black text-[9px] flex items-center justify-center shadow-xs">
+                                {totalQty}
                             </span>
                         </div>
-                    </button>
+
+                        <div className="flex flex-col min-w-0">
+                            <span className="text-xs font-bold text-white truncate leading-tight">
+                                {itemCount} {itemCount === 1 ? 'Item' : 'Items'} ({totalQty} pcs)
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-medium">
+                                Review cart &rsaquo;
+                            </span>
+                        </div>
+                    </div>
                 </div>
 
-                {/* Right Area: Crystal Pay CTA or Order Drawer Trigger */}
-                {hasItems ? (
-                    <button
-                        type="button"
-                        disabled={isDemo}
-                        onClick={onDirectCheckout}
-                        style={
-                            !isDemo
-                                ? {
-                                    background:
-                                        'linear-gradient(135deg, rgba(16, 185, 129, 0.94) 0%, rgba(132, 204, 22, 0.88) 100%)',
-                                    boxShadow:
-                                        '0 8px 20px -4px rgba(16, 185, 129, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.5)',
-                                }
-                                : undefined
-                        }
-                        className={`h-10 px-3.5 rounded-xl font-black text-xs sm:text-sm flex items-center gap-1.5 shrink-0 transition-all ${
-                            isDemo
-                                ? 'bg-slate-200 dark:bg-white/10 text-slate-400 cursor-not-allowed'
-                                : 'text-white border border-white/45 active:scale-95 cursor-pointer hover:brightness-105'
-                        }`}
-                    >
-                        <span className="font-mono">
-                            Pay {currency(subtotal, { symbol: '₱' }).format()}
-                        </span>
-                        <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
-                    </button>
-                ) : (
-                    <button
-                        type="button"
-                        onClick={onOpenCart}
-                        className="h-9 px-3 rounded-xl bg-white/65 dark:bg-white/[0.08] hover:bg-white/90 dark:hover:bg-white/15 border border-white/85 dark:border-white/12 text-xs font-extrabold text-emerald-800 dark:text-lime-300 shrink-0 active:scale-95 transition-all cursor-pointer"
-                    >
-                        Order
-                    </button>
-                )}
+                {/* Right Area: Pay Button */}
+                <button
+                    type="button"
+                    onClick={onDirectCheckout}
+                    className="h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shrink-0 shadow-md active:scale-95 transition-transform cursor-pointer"
+                >
+                    <span>Pay {currency(subtotal, { symbol: '₱' }).format()}</span>
+                    <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                </button>
             </div>
         </div>
     );
