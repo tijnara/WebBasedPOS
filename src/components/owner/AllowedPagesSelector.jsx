@@ -2,7 +2,7 @@
 import React, { useMemo } from 'react';
 import { Check, Lock } from 'lucide-react';
 import { STORE_PAGE_PRESETS } from '../../hooks/useStores';
-import { GROUPED_STORE_PAGES } from './ownerUtils';
+import { GROUPED_STORE_PAGES } from './ownerStoreUtils';
 
 export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
     const selectedSet = useMemo(() => {
@@ -57,7 +57,6 @@ export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
 
     return (
         <div className="space-y-4">
-            {/* Quick Plan Presets */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {Object.entries(STORE_PAGE_PRESETS).map(([key, preset]) => {
                     const isCurrent = activePresetKey === key;
@@ -92,7 +91,6 @@ export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
                 })}
             </div>
 
-            {/* Grouped Page Checkboxes */}
             <div className="space-y-3">
                 {GROUPED_STORE_PAGES.map(({ group, pages }) => {
                     const toggleable = pages.filter((p) => !p.required);

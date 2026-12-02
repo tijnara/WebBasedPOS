@@ -147,7 +147,6 @@ const HamburgerIcon = (props) => (
     </svg>
 );
 
-// Distinct, non-duplicate icons across all 23 modules for instant recognition in collapsed rail mode
 const navCategoriesSource = [
     {
         category: null,
@@ -881,7 +880,6 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
 
             if (visibleLinks.length === 0) return null;
 
-            // MINI-RAIL MODE (Collapsed Desktop Sidebar)
             if (isSidebar && collapsedMode) {
                 return (
                     <div key={category ?? '__root__'} className="px-2.5 mb-1.5">
@@ -924,7 +922,6 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                 );
             }
 
-            // EXPANDED SIDEBAR / MOBILE DRAWER MODE
             const isOpen = !category || openCategories.has(category);
             const hasAlerts =
                 (category === 'Administration & Content' && (pendingCount > 0 || unreadMessageCount > 0)) ||
@@ -1199,15 +1196,17 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                     {renderLinks(true, isCollapsed)}
                 </nav>
 
-                {/* Bottom Rail Toggle Button */}
                 {typeof onToggleCollapse === 'function' && (
-                    <div className="p-2.5 border-t border-white/65 dark:border-white/10 shrink-0 flex justify-center">
+                    <div className="p-2.5 border-t border-white/65 dark:border-white/10 bg-white/30 dark:bg-slate-900/30 shrink-0 flex justify-center">
                         <button
                             type="button"
                             onClick={onToggleCollapse}
                             title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
-                            className={`h-9 rounded-xl bg-white/45 dark:bg-white/[0.06] hover:bg-white/75 dark:hover:bg-white/15 border border-white/75 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                                isCollapsed ? 'w-11' : 'w-full px-3'
+                            aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                            className={`h-9 rounded-xl backdrop-blur-md border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs ${
+                                isCollapsed
+                                    ? 'w-11 bg-emerald-500/15 dark:bg-lime-400/15 hover:bg-emerald-500/25 dark:hover:bg-lime-400/25 text-emerald-900 dark:text-lime-300 border-emerald-500/35 dark:border-lime-400/35'
+                                    : 'w-full px-3 bg-white/60 dark:bg-white/[0.07] hover:bg-white/85 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 border-white/85 dark:border-white/12'
                             }`}
                         >
                             {isCollapsed ? (
@@ -1216,9 +1215,9 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                                 <>
                                     <PanelLeftClose className="w-4 h-4 text-emerald-700 dark:text-lime-400 shrink-0" />
                                     <span className="truncate">Collapse Menu</span>
-                                    <span className="ml-auto text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                                        ⌃B
-                                    </span>
+                                    <kbd className="ml-auto px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-white/10">
+                                        Ctrl+B
+                                    </kbd>
                                 </>
                             )}
                         </button>
@@ -1235,21 +1234,30 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
             >
                 <div className="flex items-center gap-3">
                     {typeof onToggleCollapse === 'function' && (
-                        <Button
+                        <button
                             type="button"
-                            variant="ghost"
-                            size="sm"
                             onClick={onToggleCollapse}
                             title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
                             aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-                            className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-lime-400 bg-white/55 dark:bg-slate-900/50 hover:bg-white/85 dark:hover:bg-slate-800/75 backdrop-blur-md shadow-xs border border-white/85 dark:border-white/12 rounded-xl cursor-pointer"
+                            aria-expanded={!isCollapsed}
+                            className={`group inline-flex items-center gap-2 h-9 px-3 rounded-xl backdrop-blur-md border text-xs font-bold transition-all duration-200 cursor-pointer select-none shadow-xs ${
+                                isCollapsed
+                                    ? 'bg-emerald-500/15 dark:bg-lime-400/15 hover:bg-emerald-500/25 dark:hover:bg-lime-400/25 text-emerald-900 dark:text-lime-300 border-emerald-500/35 dark:border-lime-400/35'
+                                    : 'bg-white/65 dark:bg-slate-900/60 hover:bg-white/90 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-lime-300 border-white/85 dark:border-white/15'
+                            }`}
                         >
                             {isCollapsed ? (
-                                <PanelLeftOpen className="w-4 h-4" />
+                                <PanelLeftOpen className="w-4 h-4 text-emerald-700 dark:text-lime-400 transition-transform duration-200 group-hover:scale-105 shrink-0" />
                             ) : (
-                                <PanelLeftClose className="w-4 h-4" />
+                                <PanelLeftClose className="w-4 h-4 text-emerald-700 dark:text-lime-400 transition-transform duration-200 group-hover:-translate-x-0.5 shrink-0" />
                             )}
-                        </Button>
+                            <span className="hidden lg:inline tracking-tight">
+                                {isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                            </span>
+                            <kbd className="hidden xl:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium rounded bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-white/10">
+                                Ctrl+B
+                            </kbd>
+                        </button>
                     )}
                 </div>
 

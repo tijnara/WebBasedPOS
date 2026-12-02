@@ -7,15 +7,15 @@ import AllowedPagesSelector from './AllowedPagesSelector';
 
 export default function EditStorePagesModal({
                                                 store,
-                                                allowedPages,
-                                                onChangePages,
-                                                onSave,
+                                                selectedPaths = [],
+                                                onChangePaths,
                                                 onClose,
+                                                onSave,
                                                 isSaving = false,
                                             }) {
     useEffect(() => {
         if (!store || typeof document === 'undefined') return;
-        const prev = document.body.style.overflow;
+        const prevOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
 
         const onKeyDown = (e) => {
@@ -24,7 +24,7 @@ export default function EditStorePagesModal({
         window.addEventListener('keydown', onKeyDown);
 
         return () => {
-            document.body.style.overflow = prev;
+            document.body.style.overflow = prevOverflow;
             window.removeEventListener('keydown', onKeyDown);
         };
     }, [store, onClose]);
@@ -50,12 +50,13 @@ export default function EditStorePagesModal({
                             <span>Page Access — {store.name}</span>
                         </h3>
                         <p className="text-xs text-slate-400 mt-0.5">
-                            Toggle which workspace and storefront pages (including /about) are visible and accessible for Store #{store.id}.
+                            Toggle which workspace pages are visible and accessible for Store #{store.id}.
                         </p>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
+                        aria-label="Close page access modal"
                         className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 cursor-pointer"
                     >
                         <X className="w-4 h-4" />
@@ -64,14 +65,14 @@ export default function EditStorePagesModal({
 
                 <div className="owner-modal-scroll p-5 sm:p-6 overflow-y-auto flex-1 min-h-0 bg-slate-900">
                     <AllowedPagesSelector
-                        selectedPaths={allowedPages}
-                        onChange={onChangePages}
+                        selectedPaths={selectedPaths}
+                        onChange={onChangePaths}
                     />
                 </div>
 
                 <div className="px-5 sm:px-6 py-4 border-t border-slate-800 bg-slate-950/90 flex items-center justify-between gap-3 shrink-0">
                     <span className="text-xs font-bold text-slate-300">
-                        {allowedPages.length} of {ALL_STORE_PAGE_PATHS.length} pages selected
+                        {selectedPaths.length} of {ALL_STORE_PAGE_PATHS.length} pages selected
                     </span>
                     <div className="flex items-center gap-2.5">
                         <button
