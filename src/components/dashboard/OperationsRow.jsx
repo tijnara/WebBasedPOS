@@ -7,6 +7,9 @@ import { format } from 'date-fns';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import { useDebts } from '../../hooks/useDebts';
+import { useSettings } from '../../hooks/useSettings';
+import { usePublicStore } from '../../hooks/usePublicStore';
+import { useStorePermissions } from '../../hooks/useStores';
 import { FILTER_CONFIG } from '../../config/constants';
 import { Filter, Truck, ChevronRight, Users, UserPlus, MapPin, Wrench, CheckCircle2, MinusCircle } from 'lucide-react';
 
@@ -22,6 +25,21 @@ export default function OperationsRow() {
     const queryClient = useQueryClient();
     const user = useStore((state) => state.user);
     const [deductionsByEmployee, setDeductionsByEmployee] = useState({});
+
+    const storeId = Number(user?.store_id) || 1;
+    const { data: businessSettings } = useSettings();
+    const { data: publicStore } = usePublicStore();
+    const { data: storePermissions } = useStorePermissions(storeId);
+
+    const activeStoreName = useMemo(() => {
+        const rawName =
+            businessSettings?.business_name ||
+            publicStore?.name ||
+            storePermissions?.name ||
+            'Store';
+        const cleaned = String(rawName).trim();
+        return cleaned || 'Store';
+    }, [businessSettings?.business_name, publicStore?.name, storePermissions?.name]);
 
     useEffect(() => {
         if (!user || user.isDemo) return;
@@ -514,7 +532,7 @@ export default function OperationsRow() {
                 </div>
             </div>
 
-            {/* 2. EMPLOYEE DEBT TO SEASIDE (WITH LIVE ₱500 PAYROLL DEDUCTION) */}
+            {/* 2. EMPLOYEE DEBT TO ACTIVE STORE (WITH LIVE ₱500 PAYROLL DEDUCTION) */}
             <div className="seaside-lift-card bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col justify-between">
                 <div>
                     <div className="flex items-center justify-between mb-2">
@@ -524,7 +542,10 @@ export default function OperationsRow() {
                             </div>
                             <div>
                                 <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-none">
-                                    Employee Debt to Seaside
+                                    Employee Debt to{' '}
+                                    <span className="px-1.5 py-0.5 rounded-md bg-sky-500/12 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300">
+                                        {activeStoreName}
+                                    </span>
                                 </h4>
                                 <span className="text-[10px] text-slate-400 font-medium">Cash Advances &amp; Payroll Balances</span>
                             </div>
