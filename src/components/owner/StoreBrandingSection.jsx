@@ -4,7 +4,7 @@ import { Upload, RotateCcw } from 'lucide-react';
 import { ACCENT_PRESETS } from './ownerStoreUtils';
 
 const inputClass =
-    'w-full h-10 px-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-400/15 transition-all';
+    'w-full h-10 px-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-slate-600 focus:ring-2 focus:ring-slate-700/30 transition-all';
 
 export default function StoreBrandingSection({
                                                  form,
@@ -21,7 +21,14 @@ export default function StoreBrandingSection({
     return (
         <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
             <div className="flex items-center gap-3 border-b border-slate-800/90 pb-4">
-                <span className="w-7 h-7 rounded-lg bg-lime-500/15 border border-lime-500/30 text-lime-400 font-black text-xs flex items-center justify-center shrink-0">
+                <span
+                    style={{
+                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
+                        color: 'var(--store-accent, #6abf45)',
+                    }}
+                    className="w-7 h-7 rounded-lg border font-black text-xs flex items-center justify-center shrink-0"
+                >
                     2
                 </span>
                 <div>
@@ -42,7 +49,10 @@ export default function StoreBrandingSection({
                     <div className="flex items-center gap-2.5">
                         <div className="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
                             {previewError ? (
-                                <span className="text-sm font-black text-lime-400">
+                                <span
+                                    style={{ color: 'var(--store-accent, #6abf45)' }}
+                                    className="text-sm font-black"
+                                >
                                     {(form.storeName?.[0] || 'G').toUpperCase()}
                                 </span>
                             ) : (
@@ -82,7 +92,8 @@ export default function StoreBrandingSection({
                         <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-lime-400 border border-slate-700 transition-colors shrink-0 cursor-pointer"
+                            style={{ color: 'var(--store-accent, #6abf45)' }}
+                            className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold border border-slate-700 transition-colors shrink-0 cursor-pointer"
                         >
                             <Upload className="w-3.5 h-3.5" />
                             <span>Upload</span>
@@ -103,7 +114,12 @@ export default function StoreBrandingSection({
                         )}
                     </div>
                     {uploadStatus && (
-                        <p className="text-[11px] font-medium text-lime-400">{uploadStatus}</p>
+                        <p
+                            style={{ color: 'var(--store-accent, #6abf45)' }}
+                            className="text-[11px] font-medium"
+                        >
+                            {uploadStatus}
+                        </p>
                     )}
                 </div>
 
@@ -230,7 +246,7 @@ export default function StoreBrandingSection({
                                 heroSubtitle: e.target.value,
                             }))
                         }
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-400/15 transition-all"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-slate-600 focus:ring-2 focus:ring-slate-700/30 transition-all"
                     />
                 </div>
             </div>

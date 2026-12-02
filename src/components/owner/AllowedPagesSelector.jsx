@@ -65,18 +65,32 @@ export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
                             key={key}
                             type="button"
                             onClick={() => applyPreset(preset.paths)}
+                            style={
+                                isCurrent
+                                    ? {
+                                        backgroundColor:
+                                            'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                        borderColor: 'var(--store-accent, #6abf45)',
+                                    }
+                                    : undefined
+                            }
                             className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
                                 isCurrent
-                                    ? 'bg-lime-500/15 border-lime-400/60 text-white shadow-sm'
+                                    ? 'text-white shadow-sm'
                                     : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
                             }`}
                         >
                             <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs font-black text-white">{preset.label}</span>
                                 <span
-                                    className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md ${
+                                    style={
                                         isCurrent
-                                            ? 'bg-lime-400 text-slate-950'
+                                            ? { backgroundColor: 'var(--store-accent, #6abf45)' }
+                                            : undefined
+                                    }
+                                    className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
+                                        isCurrent
+                                            ? 'text-slate-950'
                                             : 'bg-slate-800 text-slate-400'
                                     }`}
                                 >
@@ -110,7 +124,8 @@ export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
                                     <button
                                         type="button"
                                         onClick={() => handleToggleGroup(pages)}
-                                        className="text-[11px] font-bold text-lime-400 hover:text-lime-300 cursor-pointer"
+                                        style={{ color: 'var(--store-accent, #6abf45)' }}
+                                        className="text-[11px] font-bold hover:opacity-85 cursor-pointer"
                                     >
                                         {allChecked ? 'Deselect Group' : 'Select Group'}
                                     </button>
@@ -124,19 +139,45 @@ export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
                                         <label
                                             key={page.path}
                                             onClick={() => handleTogglePath(page.path, page.required)}
+                                            style={
+                                                page.required
+                                                    ? {
+                                                        backgroundColor:
+                                                            'rgba(var(--store-accent-rgb, 106, 191, 69), 0.12)',
+                                                        borderColor:
+                                                            'rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
+                                                        color: 'var(--store-accent, #6abf45)',
+                                                    }
+                                                    : checked
+                                                        ? {
+                                                            borderColor:
+                                                                'rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)',
+                                                        }
+                                                        : undefined
+                                            }
                                             className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs transition-all select-none ${
                                                 page.required
-                                                    ? 'bg-lime-500/10 border-lime-500/30 text-lime-300 cursor-not-allowed'
+                                                    ? 'cursor-not-allowed'
                                                     : checked
-                                                        ? 'bg-slate-900 border-lime-500/40 text-white cursor-pointer hover:border-lime-400'
+                                                        ? 'bg-slate-900 text-white cursor-pointer'
                                                         : 'bg-slate-950/60 border-slate-800/80 text-slate-400 cursor-pointer hover:border-slate-700 hover:text-slate-200'
                                             }`}
                                         >
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <span
+                                                    style={
+                                                        checked
+                                                            ? {
+                                                                backgroundColor:
+                                                                    'var(--store-accent, #6abf45)',
+                                                                borderColor:
+                                                                    'var(--store-accent, #6abf45)',
+                                                            }
+                                                            : undefined
+                                                    }
                                                     className={`w-4 h-4 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
                                                         checked
-                                                            ? 'bg-lime-500 border-lime-400 text-slate-950'
+                                                            ? 'text-slate-950'
                                                             : 'bg-slate-950 border-slate-700 text-transparent'
                                                     }`}
                                                 >
@@ -153,7 +194,12 @@ export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
                                             {page.required && (
                                                 <span
                                                     title="Required default workspace"
-                                                    className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-lime-500/20 text-lime-300 shrink-0"
+                                                    style={{
+                                                        backgroundColor:
+                                                            'rgba(var(--store-accent-rgb, 106, 191, 69), 0.2)',
+                                                        color: 'var(--store-accent, #6abf45)',
+                                                    }}
+                                                    className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase px-1.5 py-0.5 rounded shrink-0"
                                                 >
                                                     <Lock className="w-2.5 h-2.5" /> Core
                                                 </span>

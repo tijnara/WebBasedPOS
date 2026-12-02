@@ -10,6 +10,13 @@ import {
     ArrowLeft,
     Store,
     LayoutGrid,
+    Copy,
+    Check,
+    Sparkles,
+    Building2,
+    Clock,
+    Palette,
+    KeyRound,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import {
@@ -25,6 +32,7 @@ import {
 import {
     DAYS_OF_WEEK,
     INITIAL_FORM,
+    APPLE_GREEN_HEX,
     sanitizeSlug,
     generateStrongPassword,
     createDefaultSchedule,
@@ -40,6 +48,17 @@ import RegisteredStoresDirectory from '../../components/owner/RegisteredStoresDi
 import StoreFullDetailsModal from '../../components/owner/StoreFullDetailsModal';
 import EditStorePagesModal from '../../components/owner/EditStorePagesModal';
 
+const APPLE_GREEN_RGB = '106, 191, 69';
+
+function hexToRgb(hex, fallback = APPLE_GREEN_RGB) {
+    const clean = String(hex || '').trim();
+    if (!/^#[0-9A-Fa-f]{6}$/.test(clean)) return fallback;
+    const r = parseInt(clean.slice(1, 3), 16);
+    const g = parseInt(clean.slice(3, 5), 16);
+    const b = parseInt(clean.slice(5, 7), 16);
+    return `${r}, ${g}, ${b}`;
+}
+
 export function isSystemOwner(u) {
     if (!u || u.isDemo) return false;
     const isAdminFlag = Boolean(u.isadmin || u.isAdmin || u.is_admin || u.isSuperAdmin);
@@ -52,24 +71,40 @@ function OwnerConsoleHeader({ user, logoError, onLogoError, onLogout }) {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
                     {logoError ? (
-                        <div className="w-10 h-10 rounded-xl bg-lime-500 text-slate-950 font-black flex items-center justify-center text-base shrink-0">
+                        <div
+                            style={{ backgroundColor: 'var(--store-accent, #6abf45)' }}
+                            className="w-10 h-10 rounded-xl text-slate-950 font-black flex items-center justify-center text-base shrink-0 shadow-md"
+                        >
                             G
                         </div>
                     ) : (
-                        <img
-                            src="/logo-square.png"
-                            alt="GoodLedger"
-                            onError={onLogoError}
-                            className="w-10 h-10 rounded-xl object-contain bg-slate-900 border border-slate-800 p-1.5 shrink-0"
-                        />
+                        <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 p-1.5 flex items-center justify-center shrink-0">
+                            <img
+                                src="/logo-square.png"
+                                alt="GoodLedger"
+                                onError={onLogoError}
+                                className="w-full h-full object-contain"
+                            />
+                        </div>
                     )}
 
                     <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                             <h1 className="text-base sm:text-lg font-black tracking-tight text-white truncate">
-                                Good<span className="text-lime-400">Ledger</span> Owner Console
+                                Good
+                                <span style={{ color: 'var(--store-accent, #6abf45)' }}>
+                                    Ledger
+                                </span>{' '}
+                                Owner Console
                             </h1>
-                            <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-lime-500/15 text-lime-400 border border-lime-500/30">
+                            <span
+                                style={{
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
+                                    color: 'var(--store-accent, #6abf45)',
+                                }}
+                                className="hidden sm:inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border"
+                            >
                                 <ShieldCheck className="w-3 h-3" /> System Owner
                             </span>
                         </div>
@@ -107,46 +142,71 @@ function OwnerConsoleHeader({ user, logoError, onLogoError, onLogout }) {
 
 function TenantKpiStrip({ total, active, inactive }) {
     return (
-        <div className="grid grid-cols-3 gap-3 sm:gap-4">
-            <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 flex items-center justify-between shadow-lg hover:border-slate-700/80 transition-colors">
                 <div>
                     <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
                         Total Tenants
                     </span>
-                    <span className="text-xl sm:text-2xl font-black text-white mt-0.5 block">
+                    <span className="text-2xl font-black text-white mt-1 block tabular-nums">
                         {total}
                     </span>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block">
+                        Provisioned workspaces
+                    </span>
                 </div>
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-800 text-slate-300 flex items-center justify-center shrink-0">
-                    <Store className="w-4 h-4 sm:w-5 sm:h-5" />
+                <div className="w-10 h-10 rounded-xl bg-slate-800/90 text-slate-300 border border-slate-700/60 flex items-center justify-center shrink-0">
+                    <Store className="w-5 h-5" />
                 </div>
             </div>
 
-            <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between">
+            <div
+                style={{
+                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                    boxShadow: '0 10px 28px -14px rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
+                }}
+                className="bg-slate-900/90 border rounded-2xl p-4 flex items-center justify-between transition-colors"
+            >
                 <div>
                     <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
                         Active Stores
                     </span>
-                    <span className="text-xl sm:text-2xl font-black text-lime-400 mt-0.5 block">
+                    <span
+                        style={{ color: 'var(--store-accent, #6abf45)' }}
+                        className="text-2xl font-black mt-1 block tabular-nums"
+                    >
                         {active}
                     </span>
+                    <span className="text-[11px] text-slate-400 mt-0.5 block">
+                        Live storefronts &amp; POS
+                    </span>
                 </div>
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-lime-500/15 text-lime-400 border border-lime-500/20 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                <div
+                    style={{
+                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                        color: 'var(--store-accent, #6abf45)',
+                    }}
+                    className="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0"
+                >
+                    <CheckCircle2 className="w-5 h-5" />
                 </div>
             </div>
 
-            <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between">
+            <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 flex items-center justify-between shadow-lg hover:border-slate-700/80 transition-colors">
                 <div>
                     <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
                         Suspended
                     </span>
-                    <span className="text-xl sm:text-2xl font-black text-slate-300 mt-0.5 block">
+                    <span className="text-2xl font-black text-slate-300 mt-1 block tabular-nums">
                         {inactive}
                     </span>
+                    <span className="text-[11px] text-slate-500 mt-0.5 block">
+                        Temporarily paused
+                    </span>
                 </div>
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">
-                    <XCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+                <div className="w-10 h-10 rounded-xl bg-slate-800/90 text-slate-400 border border-slate-700/60 flex items-center justify-center shrink-0">
+                    <XCircle className="w-5 h-5" />
                 </div>
             </div>
         </div>
@@ -169,6 +229,7 @@ export default function SystemOwnerAddStorePage() {
     const [showPassword, setShowPassword] = useState(false);
     const [copiedPassword, setCopiedPassword] = useState(false);
     const [copiedStoreSlug, setCopiedStoreSlug] = useState(null);
+    const [copiedPreviewUrl, setCopiedPreviewUrl] = useState(false);
 
     const [storeSearch, setStoreSearch] = useState('');
     const [storeStatusFilter, setStoreStatusFilter] = useState('all');
@@ -204,6 +265,17 @@ export default function SystemOwnerAddStorePage() {
         setPreviewError(false);
     }, [form.logoUrl]);
 
+    const safeBrandColor = useMemo(() => {
+        return /^#[0-9A-Fa-f]{6}$/.test(form.brandColor) ? form.brandColor : APPLE_GREEN_HEX;
+    }, [form.brandColor]);
+
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        const root = document.documentElement;
+        root.style.setProperty('--store-accent', safeBrandColor);
+        root.style.setProperty('--store-accent-rgb', hexToRgb(safeBrandColor));
+    }, [safeBrandColor]);
+
     const selectedStore = useMemo(
         () => stores.find((s) => Number(s.id) === Number(selectedStoreId)) || null,
         [stores, selectedStoreId]
@@ -235,6 +307,19 @@ export default function SystemOwnerAddStorePage() {
             return matchesStatus && matchesQuery;
         });
     }, [stores, storeSearch, storeStatusFilter]);
+
+    const formCompletionPercent = useMemo(() => {
+        const checks = [
+            Boolean(form.storeName.trim()),
+            Boolean(form.slug.trim()),
+            Boolean(form.adminName.trim()),
+            Boolean(form.adminEmail.trim()),
+            Boolean(form.adminPassword),
+            Boolean(form.physicalAddress.trim()),
+        ];
+        const done = checks.filter(Boolean).length;
+        return Math.round((done / checks.length) * 100);
+    }, [form]);
 
     const updateSchedule = (updater) => {
         setSchedule((prev) => {
@@ -311,6 +396,15 @@ export default function SystemOwnerAddStorePage() {
         setTimeout(() => setCopiedPassword(false), 2000);
     };
 
+    const handleCopyPreviewUrl = () => {
+        if (typeof window === 'undefined') return;
+        const slugVal = sanitizeSlug(form.slug || 'your-store');
+        const fullUrl = `${window.location.origin}/?store=${encodeURIComponent(slugVal)}`;
+        navigator.clipboard.writeText(fullUrl);
+        setCopiedPreviewUrl(true);
+        setTimeout(() => setCopiedPreviewUrl(false), 2000);
+    };
+
     const handleCopyStoreUrl = (slug) => {
         if (!slug || typeof window === 'undefined') return;
         const url = `${window.location.origin}/?store=${encodeURIComponent(slug)}`;
@@ -329,6 +423,7 @@ export default function SystemOwnerAddStorePage() {
         setSchedule(resetSchedule);
         setForm({
             ...INITIAL_FORM,
+            brandColor: APPLE_GREEN_HEX,
             businessHours: formatScheduleToText(resetSchedule),
             allowedPages: [...ALL_STORE_PAGE_PATHS],
         });
@@ -408,7 +503,6 @@ export default function SystemOwnerAddStorePage() {
     }
 
     const activePreviewSrc = form.logoUrl?.trim() || '/logo-square.png';
-    const safeBrandColor = /^#[0-9A-Fa-f]{6}$/.test(form.brandColor) ? form.brandColor : '#6abf45';
     const previewStoreName = form.storeName.trim() || 'Your New Store';
     const previewHeroTitle = form.heroTitle.trim() || `${previewStoreName} Management System`;
     const previewTagline = form.heroTagline.trim() || 'Always Fresh, Cold & Pure';
@@ -417,7 +511,17 @@ export default function SystemOwnerAddStorePage() {
         'Commercial purified drinking water, container sanitization, and reliable doorstep delivery.';
 
     return (
-        <div className="owner-console-page min-h-screen bg-slate-950 text-slate-100">
+        <div className="owner-console-page min-h-screen bg-slate-950 text-slate-100 relative">
+            {/* Subtle Ambient Brand Glow */}
+            <div
+                aria-hidden="true"
+                style={{
+                    background:
+                        'radial-gradient(circle at 18% 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.14), transparent 45%)',
+                }}
+                className="pointer-events-none fixed inset-x-0 top-0 h-80 z-0"
+            />
+
             <style jsx global>{`
                 body:has(.owner-console-page),
                 .app:has(.owner-console-page) {
@@ -458,35 +562,90 @@ export default function SystemOwnerAddStorePage() {
                 onLogout={handleOwnerLogout}
             />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 pb-16">
+            <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 pb-16">
                 <TenantKpiStrip
                     total={storeMetrics.total}
                     active={storeMetrics.active}
                     inactive={storeMetrics.inactive}
                 />
 
-                {/* Quick Section Jump Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/75 border border-slate-800/80 rounded-2xl px-4 py-2.5">
+                {/* Modern Command & Step Jump Bar */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-900/85 border border-slate-800/90 rounded-2xl px-4 py-3 shadow-lg">
                     <div className="flex items-center gap-2 flex-wrap">
                         <a
                             href="#create-store-form"
-                            className="px-3 py-1.5 rounded-xl bg-lime-500/15 hover:bg-lime-500/25 text-lime-400 border border-lime-500/30 text-xs font-extrabold transition-colors"
+                            style={{ backgroundColor: 'var(--store-accent, #6abf45)' }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-slate-950 text-xs font-black transition-opacity hover:opacity-90"
                         >
-                            + Create New Store
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>+ Create New Store</span>
                         </a>
                         <a
                             href="#registered-stores-directory"
-                            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 text-xs font-bold transition-colors tabular-nums"
                         >
-                            Registered Stores ({storeMetrics.total})
+                            <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                            <span>Registered Stores ({storeMetrics.total})</span>
                         </a>
+
+                        <div className="hidden sm:flex items-center gap-1 pl-2 border-l border-slate-800 text-[11px] font-semibold text-slate-400">
+                            <a
+                                href="#create-store-form"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-800/80 hover:text-white transition-colors"
+                            >
+                                <KeyRound className="w-3 h-3" />
+                                <span>Identity</span>
+                            </a>
+                            <a
+                                href="#section-branding"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-800/80 hover:text-white transition-colors"
+                            >
+                                <Palette className="w-3 h-3" />
+                                <span>Branding</span>
+                            </a>
+                            <a
+                                href="#section-hours"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-800/80 hover:text-white transition-colors"
+                            >
+                                <Clock className="w-3 h-3" />
+                                <span>Hours</span>
+                            </a>
+                            <a
+                                href="#section-pages"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-800/80 hover:text-white transition-colors"
+                            >
+                                <LayoutGrid className="w-3 h-3" />
+                                <span>Pages</span>
+                            </a>
+                        </div>
                     </div>
-                    <span className="text-[11px] font-mono text-slate-400 truncate">
-                        Preview URL:{' '}
-                        <strong className="text-lime-300">
-                            /?store={form.slug || 'your-store'}
-                        </strong>
-                    </span>
+
+                    <div className="flex items-center justify-between lg:justify-end gap-2.5 min-w-0">
+                        <span className="text-[11px] font-mono text-slate-400 truncate">
+                            Preview URL:{' '}
+                            <strong style={{ color: 'var(--store-accent, #6abf45)' }}>
+                                /?store={form.slug || 'your-store'}
+                            </strong>
+                        </span>
+                        <button
+                            type="button"
+                            onClick={handleCopyPreviewUrl}
+                            title="Copy Storefront Preview URL"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-[11px] font-bold text-slate-300 hover:text-white border border-slate-800 cursor-pointer transition-colors shrink-0"
+                        >
+                            {copiedPreviewUrl ? (
+                                <>
+                                    <Check className="w-3 h-3" style={{ color: 'var(--store-accent, #6abf45)' }} />
+                                    <span>Copied</span>
+                                </>
+                            ) : (
+                                <>
+                                    <Copy className="w-3 h-3 text-slate-400" />
+                                    <span>Copy</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
                 </div>
 
                 <form
@@ -496,6 +655,35 @@ export default function SystemOwnerAddStorePage() {
                     className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start scroll-mt-20"
                 >
                     <div className="lg:col-span-8 space-y-6">
+                        {/* Setup Readiness Progress Bar */}
+                        <div className="bg-slate-900/85 border border-slate-800/90 rounded-2xl px-4 sm:px-5 py-3.5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-0.5">
+                                <div className="flex items-center gap-2">
+                                    <span className="text-xs font-extrabold text-white">
+                                        Store Onboarding Progress
+                                    </span>
+                                    <span
+                                        style={{ color: 'var(--store-accent, #6abf45)' }}
+                                        className="text-xs font-mono font-black tabular-nums"
+                                    >
+                                        {formCompletionPercent}%
+                                    </span>
+                                </div>
+                                <p className="text-[11px] text-slate-400">
+                                    Fill out identity, credentials, branding, hours, and page access before provisioning.
+                                </p>
+                            </div>
+                            <div className="w-full sm:w-44 h-2 rounded-full bg-slate-800 overflow-hidden shrink-0">
+                                <div
+                                    className="h-full rounded-full transition-all duration-300"
+                                    style={{
+                                        width: `${formCompletionPercent}%`,
+                                        backgroundColor: 'var(--store-accent, #6abf45)',
+                                    }}
+                                />
+                            </div>
+                        </div>
+
                         <StoreIdentitySection
                             form={form}
                             setForm={setForm}
@@ -510,31 +698,45 @@ export default function SystemOwnerAddStorePage() {
                             onCopyPassword={handleCopyPassword}
                         />
 
-                        <StoreBrandingSection
-                            form={form}
-                            setForm={setForm}
-                            fileInputRef={fileInputRef}
-                            activePreviewSrc={activePreviewSrc}
-                            safeBrandColor={safeBrandColor}
-                            previewError={previewError}
-                            setPreviewError={setPreviewError}
-                            uploadStatus={uploadStatus}
-                            setUploadStatus={setUploadStatus}
-                            onLogoFileChange={handleLogoFileChange}
-                        />
+                        <div id="section-branding" className="scroll-mt-20">
+                            <StoreBrandingSection
+                                form={form}
+                                setForm={setForm}
+                                fileInputRef={fileInputRef}
+                                activePreviewSrc={activePreviewSrc}
+                                safeBrandColor={safeBrandColor}
+                                previewError={previewError}
+                                setPreviewError={setPreviewError}
+                                uploadStatus={uploadStatus}
+                                setUploadStatus={setUploadStatus}
+                                onLogoFileChange={handleLogoFileChange}
+                            />
+                        </div>
 
-                        <OperatingHoursSection
-                            schedule={schedule}
-                            businessHoursText={form.businessHours}
-                            onDayFieldChange={handleDayFieldChange}
-                            onApplyMonToSat={handleApplyMonToSat}
-                            onCopyDayToAll={handleCopyDayToAll}
-                        />
+                        <div id="section-hours" className="scroll-mt-20">
+                            <OperatingHoursSection
+                                schedule={schedule}
+                                businessHoursText={form.businessHours}
+                                onDayFieldChange={handleDayFieldChange}
+                                onApplyMonToSat={handleApplyMonToSat}
+                                onCopyDayToAll={handleCopyDayToAll}
+                            />
+                        </div>
 
-                        <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl">
+                        <section
+                            id="section-pages"
+                            className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl scroll-mt-20"
+                        >
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/90 pb-4">
                                 <div className="flex items-center gap-3">
-                                    <span className="w-7 h-7 rounded-lg bg-lime-500/15 border border-lime-500/30 text-lime-400 font-black text-xs flex items-center justify-center shrink-0">
+                                    <span
+                                        style={{
+                                            backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                            borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
+                                            color: 'var(--store-accent, #6abf45)',
+                                        }}
+                                        className="w-7 h-7 rounded-lg border font-black text-xs flex items-center justify-center shrink-0"
+                                    >
                                         4
                                     </span>
                                     <div>
@@ -542,12 +744,19 @@ export default function SystemOwnerAddStorePage() {
                                             Allowed Pages &amp; Module Access
                                         </h2>
                                         <p className="text-xs text-slate-400 mt-0.5">
-                                            Choose which GoodLedger pages this store owner and their staff can see and open.
+                                            Choose which workspace pages this store owner and their staff can see and open.
                                         </p>
                                     </div>
                                 </div>
 
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-lime-500/15 border border-lime-500/30 text-lime-400 text-xs font-extrabold">
+                                <span
+                                    style={{
+                                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
+                                        color: 'var(--store-accent, #6abf45)',
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-extrabold tabular-nums"
+                                >
                                     <LayoutGrid className="w-3.5 h-3.5" />
                                     <span>
                                         {form.allowedPages.length} / {ALL_STORE_PAGE_PATHS.length} pages enabled

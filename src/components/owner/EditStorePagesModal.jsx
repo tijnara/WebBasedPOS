@@ -46,7 +46,10 @@ export default function EditStorePagesModal({
                 <div className="px-5 sm:px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-4 shrink-0 bg-slate-950/90">
                     <div>
                         <h3 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
-                            <SlidersHorizontal className="w-4 h-4 text-lime-400" />
+                            <SlidersHorizontal
+                                className="w-4 h-4"
+                                style={{ color: 'var(--store-accent, #6abf45)' }}
+                            />
                             <span>Page Access — {store.name}</span>
                         </h3>
                         <p className="text-xs text-slate-400 mt-0.5">
@@ -71,7 +74,7 @@ export default function EditStorePagesModal({
                 </div>
 
                 <div className="px-5 sm:px-6 py-4 border-t border-slate-800 bg-slate-950/90 flex items-center justify-between gap-3 shrink-0">
-                    <span className="text-xs font-bold text-slate-300">
+                    <span className="text-xs font-bold text-slate-300 tabular-nums">
                         {selectedPaths.length} of {ALL_STORE_PAGE_PATHS.length} pages selected
                     </span>
                     <div className="flex items-center gap-2.5">
@@ -86,7 +89,8 @@ export default function EditStorePagesModal({
                             type="button"
                             disabled={isSaving}
                             onClick={onSave}
-                            className="px-5 py-2 rounded-xl bg-lime-500 hover:bg-lime-400 disabled:opacity-50 text-xs font-black text-slate-950 cursor-pointer"
+                            style={{ backgroundColor: 'var(--store-accent, #6abf45)' }}
+                            className="px-5 py-2 rounded-xl hover:opacity-95 disabled:opacity-50 text-xs font-black text-slate-950 cursor-pointer"
                         >
                             {isSaving ? 'Saving...' : 'Save Page Access'}
                         </button>

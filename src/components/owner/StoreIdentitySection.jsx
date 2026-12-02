@@ -4,7 +4,7 @@ import { KeyRound, Copy, Check, Eye, EyeOff, Store, Shield } from 'lucide-react'
 import { sanitizeSlug } from './ownerStoreUtils';
 
 const inputClass =
-    'w-full h-10 px-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-400/15 transition-all';
+    'w-full h-10 px-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-slate-600 focus:ring-2 focus:ring-slate-700/30 transition-all';
 
 export default function StoreIdentitySection({
                                                  form,
@@ -23,7 +23,14 @@ export default function StoreIdentitySection({
         <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
             <div className="flex items-start justify-between gap-3 border-b border-slate-800/90 pb-4">
                 <div className="flex items-center gap-3">
-                    <span className="w-7 h-7 rounded-lg bg-lime-500/15 border border-lime-500/30 text-lime-400 font-black text-xs flex items-center justify-center shrink-0">
+                    <span
+                        style={{
+                            backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                            borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
+                            color: 'var(--store-accent, #6abf45)',
+                        }}
+                        className="w-7 h-7 rounded-lg border font-black text-xs flex items-center justify-center shrink-0"
+                    >
                         1
                     </span>
                     <div>
@@ -37,9 +44,11 @@ export default function StoreIdentitySection({
                 </div>
             </div>
 
-            {/* Group A: Store Workspace */}
             <div className="space-y-3">
-                <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-lime-400">
+                <div
+                    style={{ color: 'var(--store-accent, #6abf45)' }}
+                    className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider"
+                >
                     <Store className="w-3.5 h-3.5" />
                     <span>Store Workspace</span>
                 </div>
@@ -75,13 +84,14 @@ export default function StoreIdentitySection({
                                             slug: sanitizeSlug(prev.storeName),
                                         }));
                                     }}
-                                    className="text-[10px] font-bold text-lime-400 hover:underline cursor-pointer"
+                                    style={{ color: 'var(--store-accent, #6abf45)' }}
+                                    className="text-[10px] font-bold hover:underline cursor-pointer"
                                 >
                                     Auto-sync from name
                                 </button>
                             )}
                         </div>
-                        <div className="flex items-center h-10 rounded-xl bg-slate-950/80 border border-slate-800 focus-within:border-lime-400 focus-within:ring-2 focus:ring-lime-400/15 overflow-hidden transition-all">
+                        <div className="flex items-center h-10 rounded-xl bg-slate-950/80 border border-slate-800 focus-within:border-slate-600 focus-within:ring-2 focus-within:ring-slate-700/30 overflow-hidden transition-all">
                             <span className="pl-3 pr-1.5 text-xs font-mono text-slate-500 select-none shrink-0">
                                 /?store=
                             </span>
@@ -99,7 +109,6 @@ export default function StoreIdentitySection({
                 </div>
             </div>
 
-            {/* Group B: Primary Owner Login */}
             <div className="space-y-3 pt-2 border-t border-slate-800/70">
                 <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-sky-400">
                     <Shield className="w-3.5 h-3.5" />
@@ -159,7 +168,8 @@ export default function StoreIdentitySection({
                             <button
                                 type="button"
                                 onClick={onGeneratePassword}
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-lime-400 hover:text-lime-300 cursor-pointer"
+                                style={{ color: 'var(--store-accent, #6abf45)' }}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold hover:opacity-85 cursor-pointer"
                             >
                                 <KeyRound className="w-3 h-3" />
                                 <span>Generate Strong</span>
@@ -186,7 +196,10 @@ export default function StoreIdentitySection({
                                         className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
                                     >
                                         {copiedPassword ? (
-                                            <Check className="w-3.5 h-3.5 text-lime-400" />
+                                            <Check
+                                                className="w-3.5 h-3.5"
+                                                style={{ color: 'var(--store-accent, #6abf45)' }}
+                                            />
                                         ) : (
                                             <Copy className="w-3.5 h-3.5" />
                                         )}

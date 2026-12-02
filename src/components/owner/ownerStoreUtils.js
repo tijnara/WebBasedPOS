@@ -1,8 +1,10 @@
 // src/components/owner/ownerStoreUtils.js
 import { STORE_PAGE_CATALOG, ALL_STORE_PAGE_PATHS } from '../../hooks/useStores';
 
+export const APPLE_GREEN_HEX = '#6abf45';
+
 export const ACCENT_PRESETS = [
-    { label: 'Lime', hex: '#6abf45' },
+    { label: 'Apple Green', hex: APPLE_GREEN_HEX },
     { label: 'Emerald', hex: '#10b981' },
     { label: 'Teal', hex: '#0d9488' },
     { label: 'Sky', hex: '#0284c7' },
@@ -136,7 +138,7 @@ export const INITIAL_FORM = {
     adminPassword: '',
     phone: '',
     logoUrl: '',
-    brandColor: '#6abf45',
+    brandColor: APPLE_GREEN_HEX,
     businessHours: formatScheduleToText(createDefaultSchedule()),
     physicalAddress: '',
     heroTitle: '',
