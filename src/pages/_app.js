@@ -1,14 +1,18 @@
 // src/pages/_app.js
 import '../../styles/globals.css';
 import '../../styles/navbar.css';
+import '../../styles/glassmorphism.css';
 import 'react-day-picker/dist/style.css';
 import '../components/pages/POSPage.css';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStore } from '../store/useStore';
 import { useRouter } from 'next/router';
+import { supabase } from '../lib/supabaseClient';
+import { isRouteAllowedForStore, normalizeAllowedPages } from '../hooks/useStores';
 import Navbar from '../components/Navbar';
 import TabBar from '../components/TabBar';
+import GlassAmbientBackdrop from '../components/layout/GlassAmbientBackdrop';
 import OfflineScreen from '../components/OfflineScreen';
 import GlobalVehicleAlert from '../components/tracking/GlobalVehicleAlert';
 import ScheduledFloaterToast from '../components/ScheduledFloaterToast';
@@ -23,30 +27,33 @@ import { Analytics } from "@vercel/analytics/next";
 import CinematicTransition from '../components/transitions/CinematicTransition';
 
 const titleMap = {
-    '/': 'Seaside Purified Water Refilling Station | Labrador, Pangasinan',
-    '/about': 'About Us | Seaside WRS',
-    '/dashboard': 'Dashboard | Seaside WRS',
-    '/pos': 'POS | Seaside WRS',
-    '/inventory': 'Inventory | Seaside WRS',
-    '/report': 'Reports | Seaside WRS',
-    '/user-management': 'User Management | Seaside WRS',
-    '/product-management': 'Product Management | Seaside WRS',
-    '/customer-management': 'Customer Management | Seaside WRS',
-    '/gallery-management': 'Gallery Management | Seaside WRS',
-    '/article-management': 'Article Management | Seaside WRS',
-    '/settings': 'Settings | Seaside WRS',
-    '/history': 'History | Seaside WRS',
-    '/scanned-logs': 'Scanned Logs | Seaside WRS',
-    '/expenses': 'Expenses | Seaside WRS',
-    '/salary-monitoring': 'Salary Monitoring | Seaside WRS',
-    '/debt-management': 'Debt Management | Seaside WRS',
-    '/incentives': 'Incentives | Seaside WRS',
-    '/terms': 'Terms of Service | Seaside WRS',
-    '/privacy': 'Privacy Policy | Seaside WRS',
-    '/contact': 'Contact Us | Seaside WRS',
-    '/maintenance': 'Maintenance Tracking | Seaside WRS',
-    '/activity-logs': 'Activity Logs | Seaside WRS',
-    '/refill-game': 'Refill Simulator Data | Seaside WRS',
+    '/': 'GoodLedger | Store & Operations Platform',
+    '/about': 'About | GoodLedger',
+    '/owner/add-store': 'Owner Console | GoodLedger',
+    '/register-store': 'Register Store | GoodLedger',
+    '/admin/stores': 'Stores Management | GoodLedger',
+    '/dashboard': 'Dashboard | GoodLedger',
+    '/pos': 'POS | GoodLedger',
+    '/inventory': 'Inventory | GoodLedger',
+    '/report': 'Reports | GoodLedger',
+    '/user-management': 'User Management | GoodLedger',
+    '/product-management': 'Product Management | GoodLedger',
+    '/customer-management': 'Customer Management | GoodLedger',
+    '/gallery-management': 'Gallery Management | GoodLedger',
+    '/article-management': 'Article Management | GoodLedger',
+    '/settings': 'Settings | GoodLedger',
+    '/history': 'History | GoodLedger',
+    '/scanned-logs': 'Scanned Logs | GoodLedger',
+    '/expenses': 'Expenses | GoodLedger',
+    '/salary-monitoring': 'Salary Monitoring | GoodLedger',
+    '/debt-management': 'Debt Management | GoodLedger',
+    '/incentives': 'Incentives | GoodLedger',
+    '/terms': 'Terms of Service | GoodLedger',
+    '/privacy': 'Privacy Policy | GoodLedger',
+    '/contact': 'Contact Us | GoodLedger',
+    '/maintenance': 'Maintenance Tracking | GoodLedger',
+    '/activity-logs': 'Activity Logs | GoodLedger',
+    '/refill-game': 'Refill Simulator Data | GoodLedger',
 };
 
 const NON_TRANSACTION_QUERY_KEYS = new Set([
@@ -62,13 +69,45 @@ const NON_TRANSACTION_QUERY_KEYS = new Set([
 
 const RELOAD_GUARD_KEY = 'seaside_last_auto_reload_ts';
 const LAST_ACTIVE_STORAGE_KEY = 'seaside_last_active_at';
-const IDLE_THRESHOLD_MS = 30 * 60 * 1000; // 30 minutes closed/idle threshold
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'goodledger_sidebar_collapsed';
+const IDLE_THRESHOLD_MS = 30 * 60 * 1000;
 
 const isPublicRoute = (pathname) =>
-    ['/', '/about', '/terms', '/privacy', '/contact', '/404'].includes(pathname) ||
+    ['/', '/about', '/register-store', '/terms', '/privacy', '/contact', '/404'].includes(pathname) ||
     pathname.startsWith('/resources');
 
-// --- WATER RIPPLE CSS LOADER ---
+const isStandaloneConsoleRoute = (pathname) =>
+    ['/owner/add-store', '/register-store'].includes(pathname);
+
+function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = false }) {
+    const leftOffsetClass = offsetSidebar
+        ? sidebarCollapsed
+            ? 'left-0 md:left-20'
+            : 'left-0 md:left-64'
+        : 'left-0';
+
+    return (
+        <footer
+            className={`fixed bottom-0 right-0 z-30 border-t border-white/75 dark:border-white/10 bg-white/65 dark:bg-slate-900/65 backdrop-blur-xl text-slate-600 dark:text-slate-400 transition-[left,background-color,border-color] duration-300 ease-out ${leftOffsetClass} ${
+                compact ? 'py-1.5 px-3 sm:px-5 text-[11px]' : 'py-2 px-4 sm:px-6 text-xs'
+            }`}
+        >
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+                <div className="inline-flex items-center gap-2 min-w-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-lime-400 shrink-0" />
+                    <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                        Good<span className="text-emerald-700 dark:text-lime-400 font-extrabold">Ledger</span>
+                    </span>
+                </div>
+
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+                    by: <span className="font-bold text-slate-700 dark:text-slate-200">tijnara</span>
+                </div>
+            </div>
+        </footer>
+    );
+}
+
 const WaterRippleLoader = ({ text = "Loading..." }) => {
     return (
         <div className="flex flex-col items-center justify-center gap-5">
@@ -92,11 +131,11 @@ const WaterRippleLoader = ({ text = "Loading..." }) => {
                     style={{ animation: 'water-ripple 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) infinite 0.4s' }}
                 />
                 <img
-                    src="/seaside.png"
-                    alt="Seaside Logo"
+                    src="/logo-square.png"
+                    alt="GoodLedger Logo"
                     width={36}
                     height={36}
-                    className="w-9 h-9 object-contain z-10"
+                    className="w-9 h-9 object-contain z-10 rounded-lg"
                     style={{ animation: 'float-bounce 2s ease-in-out infinite' }}
                 />
             </div>
@@ -111,6 +150,140 @@ const WaterRippleLoader = ({ text = "Loading..." }) => {
 
 function RealtimeSyncManager() {
     useRealtimeSync();
+    return null;
+}
+
+function StoreRouteAccessGuard() {
+    const router = useRouter();
+    const user = useStore((s) => s.user);
+    const sessionLoaded = useStore((s) => s.sessionLoaded);
+    const addToast = useStore((s) => s.addToast);
+
+    const cleanPath = (router.pathname || '').split('?')[0].toLowerCase();
+    const isAboutRoute = cleanPath === '/about';
+    const slugParam =
+        typeof router.query?.store === 'string' ? router.query.store.trim().toLowerCase() : '';
+    const userStoreId = Number(user?.store_id) || 0;
+    const isSysOwner = Boolean(
+        user &&
+        !user.isDemo &&
+        userStoreId === 1 &&
+        (user.isadmin || user.isAdmin || user.is_admin || user.isSuperAdmin)
+    );
+
+    const currentGuardKey = `${cleanPath}|${slugParam}|${userStoreId}|${isSysOwner ? 1 : 0}`;
+    const [verifiedKey, setVerifiedKey] = useState(null);
+
+    useEffect(() => {
+        if (!router.isReady || !sessionLoaded) return;
+
+        if (!isAboutRoute) {
+            setVerifiedKey(currentGuardKey);
+            return;
+        }
+
+        if (!slugParam) {
+            if (isSysOwner) {
+                setVerifiedKey(currentGuardKey);
+                return;
+            }
+
+            if (!user || user.isDemo || userStoreId <= 1) {
+                router.replace(user ? '/pos' : '/');
+                return;
+            }
+
+            let cancelled = false;
+            (async () => {
+                const { data } = await supabase
+                    .from('stores')
+                    .select('id, slug, is_active, allowed_pages')
+                    .eq('id', userStoreId)
+                    .maybeSingle();
+
+                if (cancelled) return;
+
+                const allowed = normalizeAllowedPages(data?.allowed_pages);
+                const canUseAbout =
+                    Boolean(data?.slug) &&
+                    data?.is_active !== false &&
+                    isRouteAllowedForStore('/about', allowed, userStoreId);
+
+                if (canUseAbout) {
+                    router.replace(`/about?store=${encodeURIComponent(data.slug)}`);
+                } else {
+                    addToast?.({
+                        title: 'Access Restricted',
+                        description: 'The About page is not enabled for your store.',
+                        variant: 'warning',
+                    });
+                    router.replace('/pos');
+                }
+            })();
+
+            return () => {
+                cancelled = true;
+            };
+        }
+
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('stores')
+                .select('id, slug, is_active, allowed_pages')
+                .eq('slug', slugParam)
+                .maybeSingle();
+
+            if (cancelled) return;
+
+            if (!data || data.is_active === false || (Number(data.id) === 1 && !isSysOwner)) {
+                router.replace(user ? '/pos' : '/');
+                return;
+            }
+
+            if (user && !isSysOwner && userStoreId > 1 && Number(data.id) !== userStoreId) {
+                router.replace('/pos');
+                return;
+            }
+
+            const allowed = normalizeAllowedPages(data.allowed_pages);
+            if (!isRouteAllowedForStore('/about', allowed, data.id)) {
+                addToast?.({
+                    title: 'Page Disabled',
+                    description: 'The About page is not enabled for this store.',
+                    variant: 'warning',
+                });
+                router.replace(user ? '/pos' : `/?store=${encodeURIComponent(slugParam)}`);
+                return;
+            }
+
+            setVerifiedKey(currentGuardKey);
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        router.isReady,
+        sessionLoaded,
+        isAboutRoute,
+        currentGuardKey,
+        slugParam,
+        userStoreId,
+        isSysOwner,
+        user,
+        addToast,
+        router,
+    ]);
+
+    if (isAboutRoute && verifiedKey !== currentGuardKey) {
+        return (
+            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-xl">
+                <WaterRippleLoader text="Checking Storefront..." />
+            </div>
+        );
+    }
+
     return null;
 }
 
@@ -163,15 +336,15 @@ class AppErrorBoundary extends React.Component {
     render() {
         if (this.state.hasError) {
             return (
-                <div className="min-h-screen w-full flex items-center justify-center p-5 bg-slate-100 dark:bg-slate-950 text-center">
-                    <div className="max-w-sm w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xl space-y-4">
-                        <div className="w-14 h-14 rounded-2xl bg-lime-50 dark:bg-lime-950/60 border border-lime-200 dark:border-lime-800/60 flex items-center justify-center mx-auto">
+                <div className="min-h-screen w-full flex items-center justify-center p-5 bg-gradient-to-br from-[#eef7e6] via-[#f0fdfa] to-[#e0f2fe] dark:from-[#040914] dark:via-[#071120] dark:to-[#050d1a] text-center">
+                    <div className="max-w-sm w-full glass-panel rounded-3xl p-6 space-y-4">
+                        <div className="w-14 h-14 rounded-2xl bg-lime-50/80 dark:bg-lime-950/60 border border-lime-200 dark:border-lime-800/60 flex items-center justify-center mx-auto">
                             <img
-                                src="/seaside.png"
-                                alt="Seaside WRS"
+                                src="/logo-square.png"
+                                alt="GoodLedger"
                                 width={36}
                                 height={36}
-                                className="w-9 h-9 object-contain"
+                                className="w-9 h-9 object-contain rounded-lg"
                             />
                         </div>
                         <div className="space-y-1.5">
@@ -311,7 +484,7 @@ function AuthGate({ children }) {
 
     if (!sessionLoaded || isExpiringSession) {
         return (
-            <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
+            <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-[#eef7e6] via-[#f0fdfa] to-[#e0f2fe] dark:from-[#040914] dark:via-[#071120] dark:to-[#050d1a]">
                 <WaterRippleLoader text={isExpiringSession ? 'Session Expiring...' : 'Loading Workspace...'} />
             </div>
         );
@@ -322,7 +495,7 @@ function AuthGate({ children }) {
     }
 
     return (
-        <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
+        <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-[#eef7e6] via-[#f0fdfa] to-[#e0f2fe] dark:from-[#040914] dark:via-[#071120] dark:to-[#050d1a]">
             <WaterRippleLoader text="Returning to login..." />
         </div>
     );
@@ -344,6 +517,7 @@ export default function App({ Component, pageProps }) {
     const [isReconnected, setIsReconnected] = useState(false);
     const [isCheckingConnection, setIsCheckingConnection] = useState(false);
     const [webglSupported, setWebglSupported] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
     const initialCheckDoneRef = useRef(false);
     const lastWriteThrottleRef = useRef(0);
@@ -351,7 +525,46 @@ export default function App({ Component, pageProps }) {
     const isOfflineRef = useRef(false);
     const reconnectTimerRef = useRef(null);
 
-    // Synchronously mark cinematic splash active on '/' before child effects mount
+    // Load persisted desktop sidebar collapsed state
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            const saved = localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY);
+            if (saved === 'true') setSidebarCollapsed(true);
+        } catch {
+            // Ignore storage errors
+        }
+    }, []);
+
+    const toggleSidebarCollapsed = useCallback(() => {
+        setSidebarCollapsed((prev) => {
+            const next = !prev;
+            try {
+                localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
+            } catch {
+                // Ignore storage errors
+            }
+            return next;
+        });
+    }, []);
+
+    // Keyboard shortcut: Ctrl+B / Cmd+B to toggle desktop sidebar
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const onKeyDown = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+                const tag = document.activeElement?.tagName;
+                if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) {
+                    return;
+                }
+                e.preventDefault();
+                toggleSidebarCollapsed();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [toggleSidebarCollapsed]);
+
     if (typeof window !== 'undefined') {
         const cleanPath = (router.pathname || '').split('?')[0].split('#')[0].toLowerCase();
         if (!initialCheckDoneRef.current && (cleanPath === '/' || cleanPath === '/about') && !isOffline) {
@@ -738,26 +951,31 @@ export default function App({ Component, pageProps }) {
     }, [router.pathname]);
 
     const publicPage = isPublicRoute(router.pathname);
-    const hideNav = publicPage || !user;
-    const enableStaffRealtime = Boolean(user) && !publicPage;
+    const standaloneConsole = isStandaloneConsoleRoute(router.pathname);
+    const hideNav = publicPage || standaloneConsole || !user;
+    const enableStaffRealtime = Boolean(user) && !publicPage && !standaloneConsole;
+
+    const desktopPaddingClass = !hideNav
+        ? `${sidebarCollapsed ? 'md:pl-20' : 'md:pl-64'} glass-workspace`
+        : '';
 
     return (
         <QueryClientProvider client={queryClient}>
+            <StoreRouteAccessGuard />
             {enableStaffRealtime && <RealtimeSyncManager />}
             <HydrationBoundary state={pageProps.dehydratedState}>
                 <Head>
-                    <title>{titleMap[router.pathname] || 'Seaside WRS'}</title>
-                    <meta property="og:title" content="Seaside WRS" />
-                    <meta property="og:description" content="Seaside Purified Water Refilling Station in Labrador, Pangasinan" />
-                    <meta property="og:image" content="https://seasidepos.vercel.app/seasideHD_.png" />
-                    <meta property="og:url" content="https://seasidepos.vercel.app/" />
+                    <title>{titleMap[router.pathname] || 'GoodLedger | Store & Operations Platform'}</title>
+                    <meta property="og:title" content="GoodLedger" />
+                    <meta property="og:description" content="Multi-tenant store management and operations platform" />
+                    <meta property="og:image" content="https://goodledger.vercel.app/logo-square.png" />
+                    <meta property="og:url" content="https://goodledger.vercel.app/" />
                     <meta property="og:type" content="website" />
-                    <meta property="fb:app_id" content="27475487768800861" />
-                    <link rel="icon" href="/seaside.png" />
+                    <link rel="icon" href="/logo-square.png" />
                     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
-                    <meta name="theme-color" content="#8DB600" />
+                    <meta name="theme-color" content="#6abf45" />
                     <link rel="manifest" href="/manifest.json" />
-                    <link rel="apple-touch-icon" href="/seasidelogo_.png" />
+                    <link rel="apple-touch-icon" href="/logo-square.png" />
                 </Head>
 
                 {isOffline && (
@@ -778,48 +996,71 @@ export default function App({ Component, pageProps }) {
                 )}
 
                 {isRouteLoading && !isTransitionActive && !isOffline && (
-                    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-white/70 dark:bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+                    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-white/55 dark:bg-slate-950/55 backdrop-blur-md animate-in fade-in duration-200">
                         <WaterRippleLoader text="Loading..." />
                     </div>
                 )}
 
                 <AppErrorBoundary>
                     <AuthGate>
-                        <div className={`app responsive-page ${!hideNav ? 'md:pl-64' : ''}`}>
-                            {user?.isDemo && !publicPage && (
-                                <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800/60 shadow-sm">
+                        {!hideNav && <GlassAmbientBackdrop />}
+                        <div
+                            className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 transition-[padding] duration-300 ease-out ${desktopPaddingClass}`}
+                        >
+                            {user?.isDemo && !publicPage && !standaloneConsole && (
+                                <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50/80 dark:bg-amber-950/65 backdrop-blur-xl border-b border-amber-200/80 dark:border-amber-800/60 shadow-sm">
                                     <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-2 text-amber-800 dark:text-amber-200">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                                         <span className="text-xs font-bold">Demo Mode — All data is read-only. Adding, editing, and deleting are disabled.</span>
                                     </div>
                                 </div>
                             )}
-                            {!hideNav && <Navbar />}
+                            {!hideNav && (
+                                <Navbar
+                                    isCollapsed={sidebarCollapsed}
+                                    onToggleCollapse={toggleSidebarCollapsed}
+                                />
+                            )}
                             {!hideNav && <TabBar />}
 
-                            {publicPage ? (
-                                <Component {...pageProps} />
+                            {publicPage || standaloneConsole ? (
+                                <div className="pb-6">
+                                    <Component {...pageProps} />
+                                </div>
                             ) : (
-                                <main className="main pb-32 md:pb-6">
+                                <main className="main pb-28 md:pb-12">
                                     <div className="container">
                                         <Component {...pageProps} />
                                     </div>
                                 </main>
                             )}
 
+                            <AppFooter
+                                compact={router.pathname === '/pos'}
+                                offsetSidebar={!hideNav}
+                                sidebarCollapsed={sidebarCollapsed}
+                            />
+
                             {toasts.length > 0 && (
-                                <div className="toasts fixed bottom-24 md:bottom-4 right-4 z-50 flex flex-col items-end gap-3" aria-live="polite">
+                                <div className="toasts fixed bottom-24 md:bottom-12 right-4 z-50 flex flex-col items-end gap-3" aria-live="polite">
                                     {toasts.map(t => (
-                                        <div key={t.id} className={`toast bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4 rounded-lg shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
-                                            t.variant === 'destructive' ? 'border-l-4 border-red-500' :
-                                                t.variant === 'success' ? 'border-l-4 border-[#8DB600]' :
-                                                    t.variant === 'warning' ? 'border-l-4 border-amber-500' : 'border-l-4 border-blue-500'
-                                        }`}>
+                                        <div
+                                            key={t.id}
+                                            className={`toast bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-white/80 dark:border-white/10 p-4 rounded-2xl shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
+                                                t.variant === 'destructive'
+                                                    ? 'border-l-4 border-l-red-500'
+                                                    : t.variant === 'success'
+                                                        ? 'border-l-4 border-l-[#8DB600]'
+                                                        : t.variant === 'warning'
+                                                            ? 'border-l-4 border-l-amber-500'
+                                                            : 'border-l-4 border-l-blue-500'
+                                            }`}
+                                        >
                                             <div className="flex-1">
-                                                <div className="toast__title font-semibold text-gray-800 dark:text-gray-100">{t.title}</div>
-                                                {t.description && <div className="toast__desc text-sm text-gray-600 dark:text-gray-300 mt-1">{t.description}</div>}
+                                                <div className="toast__title font-semibold text-slate-900 dark:text-slate-100">{t.title}</div>
+                                                {t.description && <div className="toast__desc text-sm text-slate-600 dark:text-slate-300 mt-1">{t.description}</div>}
                                             </div>
-                                            <Button type="button" variant="ghost" size="sm" className="p-1 -mr-2 -mt-2 h-auto text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full" onClick={() => dismissToast(t.id)} aria-label="Dismiss toast">
+                                            <Button type="button" variant="ghost" size="sm" className="p-1 -mr-2 -mt-2 h-auto text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800 rounded-full" onClick={() => dismissToast(t.id)} aria-label="Dismiss toast">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                                                     <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
                                                 </svg>
