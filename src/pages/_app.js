@@ -1,6 +1,7 @@
 // src/pages/_app.js
 import '../../styles/globals.css';
 import '../../styles/navbar.css';
+import '../../styles/glassmorphism.css';
 import 'react-day-picker/dist/style.css';
 import '../components/pages/POSPage.css';
 
@@ -11,6 +12,7 @@ import { supabase } from '../lib/supabaseClient';
 import { isRouteAllowedForStore, normalizeAllowedPages } from '../hooks/useStores';
 import Navbar from '../components/Navbar';
 import TabBar from '../components/TabBar';
+import GlassAmbientBackdrop from '../components/layout/GlassAmbientBackdrop';
 import OfflineScreen from '../components/OfflineScreen';
 import GlobalVehicleAlert from '../components/tracking/GlobalVehicleAlert';
 import ScheduledFloaterToast from '../components/ScheduledFloaterToast';
@@ -67,6 +69,7 @@ const NON_TRANSACTION_QUERY_KEYS = new Set([
 
 const RELOAD_GUARD_KEY = 'seaside_last_auto_reload_ts';
 const LAST_ACTIVE_STORAGE_KEY = 'seaside_last_active_at';
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'goodledger_sidebar_collapsed';
 const IDLE_THRESHOLD_MS = 30 * 60 * 1000;
 
 const isPublicRoute = (pathname) =>
@@ -76,12 +79,18 @@ const isPublicRoute = (pathname) =>
 const isStandaloneConsoleRoute = (pathname) =>
     ['/owner/add-store', '/register-store'].includes(pathname);
 
-function AppFooter({ compact = false, offsetSidebar = false }) {
+function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = false }) {
+    const leftOffsetClass = offsetSidebar
+        ? sidebarCollapsed
+            ? 'left-0 md:left-20'
+            : 'left-0 md:left-64'
+        : 'left-0';
+
     return (
         <footer
-            className={`fixed bottom-0 right-0 z-30 border-t border-slate-200/80 dark:border-slate-800/90 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md text-slate-600 dark:text-slate-400 transition-colors ${
-                offsetSidebar ? 'left-0 md:left-64' : 'left-0'
-            } ${compact ? 'py-1.5 px-3 sm:px-5 text-[11px]' : 'py-2 px-4 sm:px-6 text-xs'}`}
+            className={`fixed bottom-0 right-0 z-30 border-t border-white/75 dark:border-white/10 bg-white/65 dark:bg-slate-900/65 backdrop-blur-xl text-slate-600 dark:text-slate-400 transition-[left,background-color,border-color] duration-300 ease-out ${leftOffsetClass} ${
+                compact ? 'py-1.5 px-3 sm:px-5 text-[11px]' : 'py-2 px-4 sm:px-6 text-xs'
+            }`}
         >
             <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
                 <div className="inline-flex items-center gap-2 min-w-0">
@@ -144,55 +153,46 @@ function RealtimeSyncManager() {
     return null;
 }
 
-/**
- * Enforces /about page permission for both logged-in store owners/staff AND public ?store=<slug> visitors,
- * since Navbar.jsx is hidden on public routes.
- */
 function StoreRouteAccessGuard() {
     const router = useRouter();
     const user = useStore((s) => s.user);
     const sessionLoaded = useStore((s) => s.sessionLoaded);
     const addToast = useStore((s) => s.addToast);
 
-    const isAboutRoute = (router.pathname || '').split('?')[0].toLowerCase() === '/about';
-    const [verifyingAbout, setVerifyingAbout] = useState(isAboutRoute);
+    const cleanPath = (router.pathname || '').split('?')[0].toLowerCase();
+    const isAboutRoute = cleanPath === '/about';
+    const slugParam =
+        typeof router.query?.store === 'string' ? router.query.store.trim().toLowerCase() : '';
+    const userStoreId = Number(user?.store_id) || 0;
+    const isSysOwner = Boolean(
+        user &&
+        !user.isDemo &&
+        userStoreId === 1 &&
+        (user.isadmin || user.isAdmin || user.is_admin || user.isSuperAdmin)
+    );
+
+    const currentGuardKey = `${cleanPath}|${slugParam}|${userStoreId}|${isSysOwner ? 1 : 0}`;
+    const [verifiedKey, setVerifiedKey] = useState(null);
 
     useEffect(() => {
         if (!router.isReady || !sessionLoaded) return;
 
-        const cleanPath = (router.pathname || '').split('?')[0].toLowerCase();
-        if (cleanPath !== '/about') {
-            setVerifyingAbout(false);
+        if (!isAboutRoute) {
+            setVerifiedKey(currentGuardKey);
             return;
         }
 
-        setVerifyingAbout(true);
-
-        const slugParam =
-            typeof router.query?.store === 'string' ? router.query.store.trim().toLowerCase() : '';
-        const userStoreId = Number(user?.store_id) || 0;
-        const isSysOwner = Boolean(
-            user &&
-            !user.isDemo &&
-            userStoreId === 1 &&
-            (user.isadmin || user.isAdmin || user.is_admin || user.isSuperAdmin)
-        );
-
-        // CASE 1: Bare http://localhost:3000/about (no ?store= slug)
         if (!slugParam) {
-            // System Owner (#1) can view root /about
             if (isSysOwner) {
-                setVerifyingAbout(false);
+                setVerifiedKey(currentGuardKey);
                 return;
             }
 
-            // Logged-out visitor or Demo user -> block GoodLedger Main /about immediately
             if (!user || user.isDemo || userStoreId <= 1) {
                 router.replace(user ? '/pos' : '/');
                 return;
             }
 
-            // Logged-in Tenant Store Owner/Staff -> look up their own store
             let cancelled = false;
             (async () => {
                 const { data } = await supabase
@@ -210,7 +210,6 @@ function StoreRouteAccessGuard() {
                     isRouteAllowedForStore('/about', allowed, userStoreId);
 
                 if (canUseAbout) {
-                    // Route them to THEIR store's About page, never GoodLedger Main
                     router.replace(`/about?store=${encodeURIComponent(data.slug)}`);
                 } else {
                     addToast?.({
@@ -227,7 +226,6 @@ function StoreRouteAccessGuard() {
             };
         }
 
-        // CASE 2: Tenant /about?store=<slug>
         let cancelled = false;
         (async () => {
             const { data } = await supabase
@@ -238,13 +236,11 @@ function StoreRouteAccessGuard() {
 
             if (cancelled) return;
 
-            // Block if store doesn't exist, is Store #1 without System Owner auth, or is inactive
             if (!data || data.is_active === false || (Number(data.id) === 1 && !isSysOwner)) {
                 router.replace(user ? '/pos' : '/');
                 return;
             }
 
-            // If a logged-in tenant owner tries to view ANOTHER store's /about, bounce to their own or /pos
             if (user && !isSysOwner && userStoreId > 1 && Number(data.id) !== userStoreId) {
                 router.replace('/pos');
                 return;
@@ -261,18 +257,28 @@ function StoreRouteAccessGuard() {
                 return;
             }
 
-            setVerifyingAbout(false);
+            setVerifiedKey(currentGuardKey);
         })();
 
         return () => {
             cancelled = true;
         };
-    }, [router.isReady, sessionLoaded, router.pathname, router.query?.store, user, addToast, router]);
+    }, [
+        router.isReady,
+        sessionLoaded,
+        isAboutRoute,
+        currentGuardKey,
+        slugParam,
+        userStoreId,
+        isSysOwner,
+        user,
+        addToast,
+        router,
+    ]);
 
-    // Prevent flashing GoodLedger Main while redirecting
-    if (isAboutRoute && verifyingAbout) {
+    if (isAboutRoute && verifiedKey !== currentGuardKey) {
         return (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-xl">
                 <WaterRippleLoader text="Checking Storefront..." />
             </div>
         );
@@ -330,9 +336,9 @@ class AppErrorBoundary extends React.Component {
     render() {
         if (this.state.hasError) {
             return (
-                <div className="min-h-screen w-full flex items-center justify-center p-5 bg-slate-100 dark:bg-slate-950 text-center">
-                    <div className="max-w-sm w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xl space-y-4">
-                        <div className="w-14 h-14 rounded-2xl bg-lime-50 dark:bg-lime-950/60 border border-lime-200 dark:border-lime-800/60 flex items-center justify-center mx-auto">
+                <div className="min-h-screen w-full flex items-center justify-center p-5 bg-gradient-to-br from-[#eef7e6] via-[#f0fdfa] to-[#e0f2fe] dark:from-[#040914] dark:via-[#071120] dark:to-[#050d1a] text-center">
+                    <div className="max-w-sm w-full glass-panel rounded-3xl p-6 space-y-4">
+                        <div className="w-14 h-14 rounded-2xl bg-lime-50/80 dark:bg-lime-950/60 border border-lime-200 dark:border-lime-800/60 flex items-center justify-center mx-auto">
                             <img
                                 src="/logo-square.png"
                                 alt="GoodLedger"
@@ -478,7 +484,7 @@ function AuthGate({ children }) {
 
     if (!sessionLoaded || isExpiringSession) {
         return (
-            <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
+            <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-[#eef7e6] via-[#f0fdfa] to-[#e0f2fe] dark:from-[#040914] dark:via-[#071120] dark:to-[#050d1a]">
                 <WaterRippleLoader text={isExpiringSession ? 'Session Expiring...' : 'Loading Workspace...'} />
             </div>
         );
@@ -489,7 +495,7 @@ function AuthGate({ children }) {
     }
 
     return (
-        <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
+        <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-[#eef7e6] via-[#f0fdfa] to-[#e0f2fe] dark:from-[#040914] dark:via-[#071120] dark:to-[#050d1a]">
             <WaterRippleLoader text="Returning to login..." />
         </div>
     );
@@ -511,12 +517,53 @@ export default function App({ Component, pageProps }) {
     const [isReconnected, setIsReconnected] = useState(false);
     const [isCheckingConnection, setIsCheckingConnection] = useState(false);
     const [webglSupported, setWebglSupported] = useState(false);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
     const initialCheckDoneRef = useRef(false);
     const lastWriteThrottleRef = useRef(0);
     const probeInFlightRef = useRef(false);
     const isOfflineRef = useRef(false);
     const reconnectTimerRef = useRef(null);
+
+    // Load persisted desktop sidebar collapsed state
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            const saved = localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY);
+            if (saved === 'true') setSidebarCollapsed(true);
+        } catch {
+            // Ignore storage errors
+        }
+    }, []);
+
+    const toggleSidebarCollapsed = useCallback(() => {
+        setSidebarCollapsed((prev) => {
+            const next = !prev;
+            try {
+                localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
+            } catch {
+                // Ignore storage errors
+            }
+            return next;
+        });
+    }, []);
+
+    // Keyboard shortcut: Ctrl+B / Cmd+B to toggle desktop sidebar
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const onKeyDown = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+                const tag = document.activeElement?.tagName;
+                if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) {
+                    return;
+                }
+                e.preventDefault();
+                toggleSidebarCollapsed();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [toggleSidebarCollapsed]);
 
     if (typeof window !== 'undefined') {
         const cleanPath = (router.pathname || '').split('?')[0].split('#')[0].toLowerCase();
@@ -908,6 +955,10 @@ export default function App({ Component, pageProps }) {
     const hideNav = publicPage || standaloneConsole || !user;
     const enableStaffRealtime = Boolean(user) && !publicPage && !standaloneConsole;
 
+    const desktopPaddingClass = !hideNav
+        ? `${sidebarCollapsed ? 'md:pl-20' : 'md:pl-64'} glass-workspace`
+        : '';
+
     return (
         <QueryClientProvider client={queryClient}>
             <StoreRouteAccessGuard />
@@ -945,23 +996,31 @@ export default function App({ Component, pageProps }) {
                 )}
 
                 {isRouteLoading && !isTransitionActive && !isOffline && (
-                    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-white/70 dark:bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+                    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-white/55 dark:bg-slate-950/55 backdrop-blur-md animate-in fade-in duration-200">
                         <WaterRippleLoader text="Loading..." />
                     </div>
                 )}
 
                 <AppErrorBoundary>
                     <AuthGate>
-                        <div className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 ${!hideNav ? 'md:pl-64' : ''}`}>
+                        {!hideNav && <GlassAmbientBackdrop />}
+                        <div
+                            className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 transition-[padding] duration-300 ease-out ${desktopPaddingClass}`}
+                        >
                             {user?.isDemo && !publicPage && !standaloneConsole && (
-                                <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800/60 shadow-sm">
+                                <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50/80 dark:bg-amber-950/65 backdrop-blur-xl border-b border-amber-200/80 dark:border-amber-800/60 shadow-sm">
                                     <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-2 text-amber-800 dark:text-amber-200">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                                         <span className="text-xs font-bold">Demo Mode — All data is read-only. Adding, editing, and deleting are disabled.</span>
                                     </div>
                                 </div>
                             )}
-                            {!hideNav && <Navbar />}
+                            {!hideNav && (
+                                <Navbar
+                                    isCollapsed={sidebarCollapsed}
+                                    onToggleCollapse={toggleSidebarCollapsed}
+                                />
+                            )}
                             {!hideNav && <TabBar />}
 
                             {publicPage || standaloneConsole ? (
@@ -976,21 +1035,32 @@ export default function App({ Component, pageProps }) {
                                 </main>
                             )}
 
-                            <AppFooter compact={router.pathname === '/pos'} offsetSidebar={!hideNav} />
+                            <AppFooter
+                                compact={router.pathname === '/pos'}
+                                offsetSidebar={!hideNav}
+                                sidebarCollapsed={sidebarCollapsed}
+                            />
 
                             {toasts.length > 0 && (
                                 <div className="toasts fixed bottom-24 md:bottom-12 right-4 z-50 flex flex-col items-end gap-3" aria-live="polite">
                                     {toasts.map(t => (
-                                        <div key={t.id} className={`toast bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4 rounded-lg shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
-                                            t.variant === 'destructive' ? 'border-l-4 border-red-500' :
-                                                t.variant === 'success' ? 'border-l-4 border-[#8DB600]' :
-                                                    t.variant === 'warning' ? 'border-l-4 border-amber-500' : 'border-l-4 border-blue-500'
-                                        }`}>
+                                        <div
+                                            key={t.id}
+                                            className={`toast bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-white/80 dark:border-white/10 p-4 rounded-2xl shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
+                                                t.variant === 'destructive'
+                                                    ? 'border-l-4 border-l-red-500'
+                                                    : t.variant === 'success'
+                                                        ? 'border-l-4 border-l-[#8DB600]'
+                                                        : t.variant === 'warning'
+                                                            ? 'border-l-4 border-l-amber-500'
+                                                            : 'border-l-4 border-l-blue-500'
+                                            }`}
+                                        >
                                             <div className="flex-1">
-                                                <div className="toast__title font-semibold text-gray-800 dark:text-gray-100">{t.title}</div>
-                                                {t.description && <div className="toast__desc text-sm text-gray-600 dark:text-gray-300 mt-1">{t.description}</div>}
+                                                <div className="toast__title font-semibold text-slate-900 dark:text-slate-100">{t.title}</div>
+                                                {t.description && <div className="toast__desc text-sm text-slate-600 dark:text-slate-300 mt-1">{t.description}</div>}
                                             </div>
-                                            <Button type="button" variant="ghost" size="sm" className="p-1 -mr-2 -mt-2 h-auto text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full" onClick={() => dismissToast(t.id)} aria-label="Dismiss toast">
+                                            <Button type="button" variant="ghost" size="sm" className="p-1 -mr-2 -mt-2 h-auto text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800 rounded-full" onClick={() => dismissToast(t.id)} aria-label="Dismiss toast">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                                                     <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
                                                 </svg>

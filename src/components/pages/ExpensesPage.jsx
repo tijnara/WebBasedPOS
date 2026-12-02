@@ -68,6 +68,7 @@ export default function ExpensesPage() {
     const user = useStore((s) => s.user);
     const addToast = useStore((s) => s.addToast);
     const isDemo = Boolean(user?.isDemo);
+    const targetStoreId = Number(user?.store_id) || 1;
 
     const { todayStr, initialDateFrom, initialDateTo } = useMemo(() => {
         const bounds = getManilaWeekBounds(new Date());
@@ -82,8 +83,7 @@ export default function ExpensesPage() {
     const initialFilterCategory = 'All';
     const initialFilterEmployee = 'all';
 
-    // Mobile Navigation Sub-Tab State ('operations' | 'analytics')
-    const [mobileTab, setMobileTab] = useState('operations');
+    const [mobileTab, setMobileTab] = useState('operations'); // 'operations' | 'analytics'
 
     const [dateFrom, setDateFrom] = useState(initialDateFrom);
     const [dateTo, setDateTo] = useState(initialDateTo);
@@ -94,11 +94,8 @@ export default function ExpensesPage() {
     const [groupBy, setGroupBy] = useState('date');
     const debouncedSearch = useDebounce(searchTerm, 400);
 
-    // Bulk selection state for mass expense deletions
     const [selectedExpenseIds, setSelectedExpenseIds] = useState([]);
     const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-
-    // Trigger counter to re-run recurring auto-sync once after deletions
     const [syncTick, setSyncTick] = useState(0);
 
     const [page, setPage] = useState(1);
@@ -136,7 +133,6 @@ export default function ExpensesPage() {
     const { data: summary } = useExpenseSummary(fetchStart, fetchEnd, selectedMonth);
     const { data: rawCategories = [] } = useExpenseCategories();
 
-    // Exclude 'Maintenance' from category dropdowns, filters, and recurring auto-sync
     const filteredCategoryList = useMemo(
         () => (rawCategories || []).filter((c) => !isExcludedMaintenanceCategory(c?.name)),
         [rawCategories]
@@ -179,7 +175,6 @@ export default function ExpensesPage() {
         return { validExpenses: valid, localTotalSum: sum, localTotalCount: valid.length };
     }, [expenses, dateFrom, dateTo]);
 
-    // Prune selected IDs only when a previously selected ID is no longer visible
     useEffect(() => {
         setSelectedExpenseIds((prev) => {
             if (!prev.length) return prev;
@@ -193,7 +188,6 @@ export default function ExpensesPage() {
     const weekNetSales = weekGrossSales - localTotalSum;
     const weekNetMargin = weekGrossSales > 0 ? ((weekNetSales / weekGrossSales) * 100).toFixed(1) : '0.0';
 
-    // Monthly & Weekly Comparisons
     const { monthlyComparisonData, momNetGrowth } = useMonthlyComparison(selectedMonth);
     const { data: previousWeekData } = useWeeklyComparison(dateFrom, dateTo);
 
@@ -214,10 +208,10 @@ export default function ExpensesPage() {
         [mutateCreateExpenseAsync]
     );
 
-    // Only auto-sync non-Maintenance recurring categories in Manila time
     useAutoSyncExpenses({
         categories,
         user,
+        storeId: targetStoreId,
         isFetching,
         createExpense: stableCreateExpense,
         queryClient,
@@ -225,7 +219,6 @@ export default function ExpensesPage() {
         syncTick
     });
 
-    // Grouping computation for the ExpenseList
     const groupedExpenses = useMemo(() => {
         if (groupBy === 'none') return { 'All Expenses': validExpenses };
         const sortedExpenses = [...validExpenses].sort((a, b) => new Date(b.expense_date) - new Date(a.expense_date));
@@ -575,8 +568,8 @@ export default function ExpensesPage() {
     };
 
     return (
-        <div className="expenses-page w-full min-h-screen bg-background px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 lg:p-8 md:pb-8 dark:[color-scheme:dark]">
-            <Head><title>Expenses &amp; Financial Performance | Seaside POS</title></Head>
+        <div className="expenses-page w-full min-h-screen bg-transparent px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 lg:p-8 md:pb-8 dark:[color-scheme:dark]">
+            <Head><title>Expenses &amp; Financial Performance | GoodLedger</title></Head>
 
             <style jsx global>{`
                 @media (max-width: 767px) {
@@ -610,7 +603,7 @@ export default function ExpensesPage() {
                 {/* Mobile Sub-Tab Navigation Bar */}
                 <div
                     id="tour-exp-mobile-tabs"
-                    className="flex lg:hidden bg-surface p-1 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs"
+                    className="flex lg:hidden bg-white/55 dark:bg-slate-900/55 backdrop-blur-md p-1 rounded-xl sm:rounded-2xl border border-white/80 dark:border-white/12 shadow-xs"
                 >
                     <button
                         type="button"
@@ -618,7 +611,7 @@ export default function ExpensesPage() {
                         className={`flex-1 py-2 px-2 text-xs font-bold rounded-lg sm:rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                             mobileTab === 'operations'
                                 ? 'bg-[#8DB600] text-white shadow-xs'
-                                : 'text-text-muted hover:text-text'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                         }`}
                     >
                         <Receipt className="w-3.5 h-3.5 shrink-0" />
@@ -627,7 +620,7 @@ export default function ExpensesPage() {
                             <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
                                 mobileTab === 'operations'
                                     ? 'bg-black/20 text-white'
-                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                    : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                             }`}>
                                 {localTotalCount}
                             </span>
@@ -638,8 +631,8 @@ export default function ExpensesPage() {
                         onClick={() => setMobileTab('analytics')}
                         className={`flex-1 py-2 px-2 text-xs font-bold rounded-lg sm:rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                             mobileTab === 'analytics'
-                                ? 'bg-slate-900 dark:bg-slate-700 text-white shadow-xs'
-                                : 'text-text-muted hover:text-text'
+                                ? 'bg-emerald-700 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                         }`}
                     >
                         <BarChart3 className="w-3.5 h-3.5 shrink-0" />
@@ -670,57 +663,61 @@ export default function ExpensesPage() {
 
                 {/* 2. EXPENSE LOGGING & TRANSACTION MANAGEMENT */}
                 <div className={mobileTab === 'operations' ? 'block' : 'hidden lg:block'}>
-                    <div className="w-full bg-transparent sm:bg-surface sm:shadow-xl flex flex-col lg:flex-row sm:rounded-2xl sm:border sm:border-slate-200/80 dark:sm:border-slate-800 overflow-hidden space-y-2 sm:space-y-0">
-                        <div className="w-full lg:w-7/12 flex flex-col sm:bg-surface">
+                    <div className="w-full glass-panel flex flex-col lg:flex-row rounded-2xl overflow-hidden space-y-2 sm:space-y-0">
+                        <div className="w-full lg:w-7/12 flex flex-col bg-transparent">
                             <div
                                 id="tour-exp-summary"
-                                className="bg-surface text-text p-3 sm:p-6 lg:p-8 rounded-xl sm:rounded-none sm:rounded-br-[3rem] shadow-xs sm:shadow-sm z-10 border border-slate-200/80 dark:border-slate-800 sm:border-0 sm:border-b"
+                                className="bg-white/45 dark:bg-slate-900/45 backdrop-blur-xl text-slate-900 dark:text-slate-100 p-3 sm:p-6 lg:p-8 rounded-xl sm:rounded-none sm:rounded-br-[3rem] shadow-xs z-10 border border-white/75 dark:border-white/10 sm:border-0 sm:border-b"
                             >
                                 <div className="flex justify-between items-start gap-2 mb-2.5 sm:mb-4">
-                                    <div className="min-w-0">
-                                        <h1 className="text-lg sm:text-2xl font-bold flex items-center gap-2 text-text">
-                                            <Receipt className="text-emerald-600 w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
-                                            <span>Expense Operations</span>
-                                        </h1>
-                                        <p className="text-xs text-text-muted mt-0.5">
-                                            Record payouts, daily operations, and recurring utilities
-                                        </p>
+                                    <div className="flex items-start gap-2.5 min-w-0">
+                                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-lime-400 flex items-center justify-center shrink-0 mt-0.5">
+                                            <Receipt className="w-4 h-4 sm:w-5 sm:h-5" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h1 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white">
+                                                Expense Operations
+                                            </h1>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                                Record payouts, daily operations, and recurring utilities
+                                            </p>
+                                        </div>
                                     </div>
                                     <div className="text-right shrink-0">
-                                        <p className="text-text-muted text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
+                                        <p className="text-slate-500 dark:text-slate-400 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
                                             {dateFrom === initialDateFrom ? 'Week Gross' : 'Period Gross'}
                                         </p>
-                                        <p className="text-sm sm:text-lg font-bold text-emerald-600 font-mono">
+                                        <p className="text-sm sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 font-mono">
                                             {formatPeso(salesSummary?.totalRevenue || 0)}
                                         </p>
-                                        <p className="text-text-muted text-[9px] sm:text-[10px] font-bold uppercase tracking-wider mt-1">
+                                        <p className="text-slate-500 dark:text-slate-400 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider mt-1">
                                             {dateFrom === initialDateFrom ? 'Week Net' : 'Period Net'}
                                         </p>
-                                        <p className="text-base sm:text-xl font-black font-mono" style={{ color: weekNetSales >= 0 ? '#10b981' : '#dc2626' }}>
+                                        <p className="text-base sm:text-xl font-black font-mono" style={{ color: weekNetSales >= 0 ? '#10b981' : '#ef4444' }}>
                                             {weekNetSales >= 0 ? '+' : ''}{formatPeso(weekNetSales)}
                                         </p>
                                     </div>
                                 </div>
 
-                                <p className="text-text-muted text-[10px] sm:text-xs font-semibold uppercase tracking-wider">Selected Period Expenses</p>
-                                <h2 className="text-2xl sm:text-4xl font-extrabold font-mono mb-2.5 sm:mb-4 text-red-600">{formatPeso(localTotalSum || 0)}</h2>
+                                <p className="text-slate-500 dark:text-slate-400 text-[10px] sm:text-xs font-semibold uppercase tracking-wider">Selected Period Expenses</p>
+                                <h2 className="text-2xl sm:text-4xl font-extrabold font-mono mb-2.5 sm:mb-4 text-rose-600 dark:text-rose-400">{formatPeso(localTotalSum || 0)}</h2>
 
-                                <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 sm:gap-8 border-t border-slate-100 dark:border-slate-800 pt-2.5 sm:pt-3 items-start sm:items-end">
+                                <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 sm:gap-8 border-t border-slate-200/60 dark:border-white/10 pt-2.5 sm:pt-3 items-start sm:items-end">
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                            <p className="text-[10px] sm:text-xs uppercase font-semibold text-text-muted">Monthly Filter</p>
+                                            <p className="text-[10px] sm:text-xs uppercase font-semibold text-slate-500 dark:text-slate-400">Monthly Filter</p>
                                             <input
                                                 type="month"
                                                 value={selectedMonth}
                                                 onChange={(e) => setSelectedMonth(e.target.value)}
-                                                className="text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-slate-900 dark:text-slate-100 cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:[color-scheme:dark]"
+                                                className="text-xs font-semibold rounded-lg px-2.5 py-1 text-slate-900 dark:text-slate-100 cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:[color-scheme:dark]"
                                             />
                                         </div>
-                                        <p className="text-sm sm:text-base font-bold font-mono text-text">{formatPeso(summary?.monthlyTotal || 0)}</p>
+                                        <p className="text-sm sm:text-base font-bold font-mono text-slate-900 dark:text-white">{formatPeso(summary?.monthlyTotal || 0)}</p>
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="text-[10px] sm:text-xs uppercase font-semibold text-text-muted mb-1 pb-0.5 sm:pb-1">All-Time Expenses</p>
-                                        <p className="text-sm sm:text-base font-bold font-mono text-text">{formatPeso(summary?.grandTotal || 0)}</p>
+                                        <p className="text-[10px] sm:text-xs uppercase font-semibold text-slate-500 dark:text-slate-400 mb-1 pb-0.5 sm:pb-1">All-Time Expenses</p>
+                                        <p className="text-sm sm:text-base font-bold font-mono text-slate-900 dark:text-white">{formatPeso(summary?.grandTotal || 0)}</p>
                                     </div>
                                 </div>
                             </div>
@@ -728,7 +725,7 @@ export default function ExpensesPage() {
                             <div className="px-0 pt-2 sm:p-6 space-y-2 sm:space-y-6">
                                 <div
                                     id="tour-exp-form"
-                                    className="bg-surface rounded-xl sm:rounded-none p-3 sm:p-0 border border-slate-200/80 dark:border-slate-800 sm:border-0 shadow-xs sm:shadow-none"
+                                    className="bg-white/45 dark:bg-slate-900/40 backdrop-blur-md rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-white/75 dark:border-white/10 shadow-xs"
                                 >
                                     <ExpenseForm
                                         amount={amount}
@@ -754,7 +751,7 @@ export default function ExpensesPage() {
 
                                 <div
                                     id="tour-exp-filters"
-                                    className="bg-surface rounded-xl sm:rounded-none p-3 sm:p-0 border border-slate-200/80 dark:border-slate-800 sm:border-0 shadow-xs sm:shadow-none"
+                                    className="bg-white/45 dark:bg-slate-900/40 backdrop-blur-md rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-white/75 dark:border-white/10 shadow-xs"
                                 >
                                     <ExpenseFilters
                                         searchTerm={searchTerm}
@@ -778,7 +775,7 @@ export default function ExpensesPage() {
 
                         <div
                             id="tour-exp-list"
-                            className="w-full lg:w-5/12 bg-surface flex flex-col p-3 sm:p-6 rounded-xl sm:rounded-none border border-slate-200/80 dark:border-slate-800 sm:border-0 lg:border-l h-full"
+                            className="w-full lg:w-5/12 bg-white/35 dark:bg-slate-900/35 backdrop-blur-md flex flex-col p-3 sm:p-6 rounded-xl sm:rounded-none border border-white/75 dark:border-white/10 sm:border-0 lg:border-l h-full"
                         >
                             <ExpenseList
                                 groupedExpenses={groupedExpenses}

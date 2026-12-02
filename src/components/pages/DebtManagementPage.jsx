@@ -82,6 +82,7 @@ export default function DebtManagementPage() {
     const user = useStore(s => s.user);
     const addToast = useStore(s => s.addToast);
     const isDemo = Boolean(user?.isDemo);
+    const targetStoreId = Number(user?.store_id) || 1;
     const queryClient = useQueryClient?.() || null;
 
     const [mounted, setMounted] = useState(false);
@@ -89,7 +90,6 @@ export default function DebtManagementPage() {
         setMounted(true);
     }, []);
 
-    // Resolve Admin privilege across custom auth user shapes
     const isAdmin = useMemo(() => {
         if (!user) return false;
         const roleStr = String(user?.role?.name || user?.role || '').trim().toLowerCase();
@@ -102,24 +102,37 @@ export default function DebtManagementPage() {
         );
     }, [user]);
 
-    // View & Filter States
     const [activeTab, setActiveTab] = useState('company'); // 'company' | 'employee'
     const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'cleared' | 'all'
 
-    // Queries
     const { data: debts = [], isLoading, refetch } = useDebts();
     const { data: employees = [] } = useEmployees();
 
-    // Fetch itemized debt additions history from public.debt_additions
     const { data: debtAdditions = [], refetch: refetchAdditions } = useQuery({
-        queryKey: ['debt-additions', isDemo],
+        queryKey: ['debt-additions', targetStoreId, isDemo],
+        enabled: Boolean(user),
         queryFn: async () => {
             if (isDemo) return [];
-            const { data, error } = await supabase
+            let query = supabase
                 .from('debt_additions')
                 .select('id, debt_id, date_incurred, amount_added, reason, created_by, created_at, creator:created_by(name)')
                 .order('date_incurred', { ascending: false })
                 .order('id', { ascending: false });
+
+            if (targetStoreId !== 1) {
+                query = query.eq('store_id', targetStoreId);
+            }
+
+            const { data, error } = await query;
+            if (error && String(error.message || '').includes('store_id')) {
+                const { data: fallbackData, error: fallbackErr } = await supabase
+                    .from('debt_additions')
+                    .select('id, debt_id, date_incurred, amount_added, reason, created_by, created_at, creator:created_by(name)')
+                    .order('date_incurred', { ascending: false })
+                    .order('id', { ascending: false });
+                if (fallbackErr) return [];
+                return fallbackData || [];
+            }
 
             if (error) {
                 console.warn('debt_additions lookup skipped:', error.message);
@@ -129,12 +142,10 @@ export default function DebtManagementPage() {
         }
     });
 
-    // Mutations
     const createDebtMutation = useCreateDebt();
     const createPaymentMutation = useCreateDebtPayment();
     const createExpenseMutation = useCreateExpense();
 
-    // Modals & Action States
     const [paymentModalTarget, setPaymentModalTarget] = useState(null);
     const [editingDebt, setEditingDebt] = useState(null);
     const [historyModalDebtId, setHistoryModalDebtId] = useState(null);
@@ -142,7 +153,6 @@ export default function DebtManagementPage() {
     const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
     const [isConsolidatingDebt, setIsConsolidatingDebt] = useState(false);
 
-    // Admin Ledger Modal CRUD States
     const [ledgerAddMode, setLedgerAddMode] = useState(null); // 'DEBT_ADDED' | 'PAYMENT' | null
     const [ledgerNewDate, setLedgerNewDate] = useState(getManilaDateStr);
     const [ledgerNewAmount, setLedgerNewAmount] = useState('');
@@ -150,7 +160,6 @@ export default function DebtManagementPage() {
     const [editingLedgerEvent, setEditingLedgerEvent] = useState(null);
     const [isLedgerMutating, setIsLedgerMutating] = useState(false);
 
-    // Map employee names by id from public.employees
     const employeeById = useMemo(() => {
         const map = {};
         (employees || []).forEach(emp => {
@@ -161,7 +170,6 @@ export default function DebtManagementPage() {
         return map;
     }, [employees]);
 
-    // Group additions by debt_id
     const additionsByDebtId = useMemo(() => {
         const map = {};
         (debtAdditions || []).forEach(item => {
@@ -172,7 +180,6 @@ export default function DebtManagementPage() {
         return map;
     }, [debtAdditions]);
 
-    // Process & Group Debts + Build Chronological Ledger History
     const { companyDebts, employeeDebts } = useMemo(() => {
         const processed = debts.map(debt => {
             const rawPayments = debt.debt_payments || [];
@@ -195,7 +202,6 @@ export default function DebtManagementPage() {
                 matchedEmp?.name ||
                 null;
 
-            // Additions recorded for this debt account
             const rawAdditions = additionsByDebtId[String(debt.id)] || [];
             const effectiveAdditions = rawAdditions.length > 0
                 ? rawAdditions
@@ -218,7 +224,6 @@ export default function DebtManagementPage() {
                 return diff !== 0 ? diff : Number(b.id || 0) - Number(a.id || 0);
             });
 
-            // Unified chronological ledger (oldest -> newest to calculate running balance, then reverse for UI)
             const rawEvents = [
                 ...effectiveAdditions.map(a => ({
                     uid: `add-${a.id}-${a.date_incurred}`,
@@ -289,7 +294,6 @@ export default function DebtManagementPage() {
         ) || null;
     }, [historyModalDebtId, employeeDebts, companyDebts]);
 
-    // Metric Calculations
     const computeMetrics = (list) => {
         let original = currency(0), paid = currency(0), remaining = currency(0);
         list.forEach(d => {
@@ -318,7 +322,6 @@ export default function DebtManagementPage() {
         return source;
     }, [activeTab, companyDebts, employeeDebts, statusFilter]);
 
-    // Refresh helper across all debt queries
     const invalidateAllDebtQueries = async () => {
         await Promise.all([
             refetch?.(),
@@ -330,7 +333,6 @@ export default function DebtManagementPage() {
         ]);
     };
 
-    // Recalculate and sync public.debts.total_debt_amount from public.debt_additions rows
     const syncParentDebtTotalFromAdditions = async (debtId) => {
         const numericDebtId = parseInt(debtId, 10);
         const { data: rows, error } = await supabase
@@ -366,7 +368,6 @@ export default function DebtManagementPage() {
         return newTotal;
     };
 
-    // Locate an employee's existing active (unpaid) debt record via employee_id (primary) or name fallback
     const findExistingActiveEmployeeDebt = (payload) => {
         if (payload?.type !== 'employee') return null;
 
@@ -418,7 +419,6 @@ export default function DebtManagementPage() {
         }) || null;
     };
 
-    // Insert itemized debt event into public.debt_additions
     const recordDebtAdditionRow = async ({
                                              debtRecordForBaseline = null,
                                              debtId,
@@ -457,9 +457,6 @@ export default function DebtManagementPage() {
         if (error) throw error;
     };
 
-    // =========================================================================
-    // MAIN DEBT ACCOUNT CRUD HANDLERS
-    // =========================================================================
     const handleCreateDebt = async (payload) => {
         if (isDemo) {
             return addToast({
@@ -489,7 +486,6 @@ export default function DebtManagementPage() {
             const effectiveDateStr = String(payload.debt_date || getManilaDateStr()).slice(0, 10);
             const existingActiveDebt = findExistingActiveEmployeeDebt(payload);
 
-            // CASE A: Employee already has an active unpaid debt -> Stack onto balance & save itemized history
             if (existingActiveDebt) {
                 setIsConsolidatingDebt(true);
 
@@ -558,7 +554,6 @@ export default function DebtManagementPage() {
                 return;
             }
 
-            // CASE B: No active debt -> Create new public.debts row & record initial history item
             const createdDebt = await createDebtMutation.mutateAsync(payload);
 
             let newDebtId = createdDebt?.id ?? (Array.isArray(createdDebt) ? createdDebt[0]?.id : null);
@@ -566,6 +561,7 @@ export default function DebtManagementPage() {
                 let lookupQuery = supabase
                     .from('debts')
                     .select('id')
+                    .eq('store_id', targetStoreId)
                     .eq('type', payload.type || 'company')
                     .order('id', { ascending: false })
                     .limit(1);
@@ -753,9 +749,6 @@ export default function DebtManagementPage() {
         }
     };
 
-    // =========================================================================
-    // ADMIN LEDGER ITEM CRUD HANDLERS (Create / Edit / Delete inside History Modal)
-    // =========================================================================
     const handleAdminCreateLedgerEntry = async (e) => {
         e.preventDefault();
         if (!historyModalTarget || !ledgerAddMode || isDemo || !isAdmin) return;
@@ -801,7 +794,7 @@ export default function DebtManagementPage() {
                     user,
                     action: 'UPDATE',
                     entity_type: 'DEBT',
-                    description: `Admin recorded ₱${numericAmt.toFixed(2)} payment in ledger for "${historyModalTarget.resolvedEmployeeName || historyModalTarget.description}" (#${historyModalTarget.id})`
+                    description: `Admin recorded ₱${numericAmount.toFixed(2)} payment in ledger for "${historyModalTarget.resolvedEmployeeName || historyModalTarget.description}" (#${historyModalTarget.id})`
                 });
 
                 addToast({
@@ -970,7 +963,7 @@ export default function DebtManagementPage() {
     return (
         <div className="debt-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-5 sm:pt-5 sm:pb-32 md:p-6 space-y-2.5 sm:space-y-6 overflow-x-hidden transition-colors dark:[color-scheme:dark]">
             <Head>
-                <title>Debt Management | Seaside WRS</title>
+                <title>Debt Management | GoodLedger</title>
             </Head>
 
             <style jsx global>{`
@@ -1015,38 +1008,39 @@ export default function DebtManagementPage() {
 
             {/* Header & Segmented Domain Switcher */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
-                <div>
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 dark:border-lime-400/25 backdrop-blur-md text-emerald-800 dark:text-lime-400 flex items-center justify-center shrink-0 shadow-xs">
                         {activeTab === 'company' ? (
-                            <>
-                                <Landmark className="text-[#8DB600] dark:text-lime-400 w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
-                                <span>Company Debt Management</span>
-                            </>
+                            <Landmark className="w-5 h-5" />
                         ) : (
-                            <>
-                                <Users className="text-indigo-600 dark:text-indigo-400 w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
-                                <span>Employee Debt Management</span>
-                            </>
+                            <Users className="w-5 h-5" />
                         )}
-                    </h1>
-                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                        {activeTab === 'company'
-                            ? 'Log capital liabilities and track real-time amortization balances.'
-                            : 'New advances stack onto existing balances while preserving a full editable Admin debt & payment history.'}
-                    </p>
+                    </div>
+                    <div>
+                        <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+                            {activeTab === 'company'
+                                ? 'Company Debt Management'
+                                : 'Employee Debt Management'}
+                        </h1>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                            {activeTab === 'company'
+                                ? 'Log capital liabilities and track real-time amortization balances.'
+                                : 'New advances stack onto existing balances while preserving a full editable Admin debt & payment history.'}
+                        </p>
+                    </div>
                 </div>
 
                 {/* Segmented Top Switcher */}
                 <div
                     id="tour-debt-switcher"
-                    className="flex bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl sm:rounded-2xl w-full sm:w-auto border border-slate-200/80 dark:border-slate-700/80 shadow-2xs"
+                    className="flex bg-white/55 dark:bg-slate-900/55 backdrop-blur-md p-1 rounded-xl sm:rounded-2xl w-full sm:w-auto border border-white/80 dark:border-white/12 shadow-xs"
                 >
                     <button
                         type="button"
                         onClick={() => { setActiveTab('company'); setStatusFilter('active'); }}
                         className={`flex-1 sm:flex-initial px-3.5 sm:px-4 py-2 text-xs font-bold rounded-lg sm:rounded-xl transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer select-none ${
                             activeTab === 'company'
-                                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs'
                                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                         }`}
                     >
@@ -1058,7 +1052,7 @@ export default function DebtManagementPage() {
                         onClick={() => { setActiveTab('employee'); setStatusFilter('active'); }}
                         className={`flex-1 sm:flex-initial px-3.5 sm:px-4 py-2 text-xs font-bold rounded-lg sm:rounded-xl transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer select-none ${
                             activeTab === 'employee'
-                                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-2xs'
                                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                         }`}
                     >
@@ -1075,7 +1069,6 @@ export default function DebtManagementPage() {
 
             {/* Main Section */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-6 items-start">
-                {/* Left Column: Form (Enabled for Admin) */}
                 {isAdmin && (
                     <div id="tour-debt-form" className="lg:col-span-4 space-y-2.5 sm:space-y-4">
                         {activeTab === 'company' ? (
@@ -1096,25 +1089,23 @@ export default function DebtManagementPage() {
                     </div>
                 )}
 
-                {/* Right Column: Registry Table, Quick Ledger Strip & Filters */}
                 <div className={`${isAdmin ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-2.5 sm:space-y-4`}>
                     <div
                         id="tour-debt-filters"
-                        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs transition-colors"
+                        className="glass-panel flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl transition-colors"
                     >
                         <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
                             {activeTab === 'company' ? 'Company Liability Registry' : 'Employee Liability Registry'}
                         </div>
 
-                        {/* Filter Pills */}
                         <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto no-scrollbar py-0.5">
                             <button
                                 type="button"
                                 onClick={() => setStatusFilter('active')}
                                 className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer select-none shrink-0 ${
                                     statusFilter === 'active'
-                                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-transparent dark:border-slate-700/60 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                        ? 'bg-emerald-700 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                                        : 'bg-white/60 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/10 hover:bg-white/85 dark:hover:bg-slate-700'
                                 }`}
                             >
                                 <span>Active</span>
@@ -1131,8 +1122,8 @@ export default function DebtManagementPage() {
                                 onClick={() => setStatusFilter('cleared')}
                                 className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer select-none shrink-0 ${
                                     statusFilter === 'cleared'
-                                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-transparent dark:border-slate-700/60 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                        ? 'bg-emerald-700 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                                        : 'bg-white/60 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/10 hover:bg-white/85 dark:hover:bg-slate-700'
                                 }`}
                             >
                                 <span>Cleared</span>
@@ -1149,8 +1140,8 @@ export default function DebtManagementPage() {
                                 onClick={() => setStatusFilter('all')}
                                 className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer select-none shrink-0 ${
                                     statusFilter === 'all'
-                                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
-                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-transparent dark:border-slate-700/60 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                        ? 'bg-emerald-700 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
+                                        : 'bg-white/60 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/10 hover:bg-white/85 dark:hover:bg-slate-700'
                                 }`}
                             >
                                 All ({currentMetrics.totalCount})
@@ -1158,11 +1149,10 @@ export default function DebtManagementPage() {
                         </div>
                     </div>
 
-                    {/* Quick Debt Ledger Access Strip */}
                     {displayedDebts.length > 0 && (
                         <div
                             id="tour-debt-ledgers"
-                            className="p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-indigo-50/50 dark:bg-slate-900/90 border border-indigo-200/60 dark:border-slate-800 flex flex-wrap items-center gap-1.5"
+                            className="glass-panel p-2.5 sm:p-3 rounded-xl sm:rounded-2xl flex flex-wrap items-center gap-1.5"
                         >
                             <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300 mr-1">
                                 <History className="w-3.5 h-3.5 shrink-0" />
@@ -1182,10 +1172,10 @@ export default function DebtManagementPage() {
                                             setLedgerAddMode(null);
                                             setEditingLedgerEvent(null);
                                         }}
-                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500 shadow-2xs transition-colors cursor-pointer"
+                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/65 dark:bg-slate-800/75 text-slate-800 dark:text-slate-200 border border-white/85 dark:border-white/12 hover:border-indigo-400 dark:hover:border-indigo-500 shadow-2xs transition-colors cursor-pointer"
                                     >
                                         <span className="truncate max-w-[140px]">{label}</span>
-                                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300">
+                                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
                                             {d.additionsCount} {d.additionsCount === 1 ? 'loan' : 'loans'}
                                         </span>
                                     </button>
@@ -1196,7 +1186,7 @@ export default function DebtManagementPage() {
 
                     <Card
                         id="tour-debt-registry"
-                        className="border border-slate-200/90 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl overflow-hidden transition-colors"
+                        className="rounded-xl sm:rounded-2xl overflow-hidden transition-colors"
                     >
                         <CardContent className="p-0">
                             <DebtRegistryTable
@@ -1218,7 +1208,6 @@ export default function DebtManagementPage() {
                 </div>
             </div>
 
-            {/* Modals */}
             <DebtPaymentModal
                 targetDebt={paymentModalTarget}
                 isOpen={!!paymentModalTarget}
@@ -1235,20 +1224,19 @@ export default function DebtManagementPage() {
                 isUpdating={isUpdatingDebt}
             />
 
-            {/* Portaled Debt & Payment History Modal (Immune to parent flex/margin clipping) */}
+            {/* Portaled Frosted Glass Debt & Payment History Modal */}
             {mounted &&
                 historyModalTarget &&
                 createPortal(
                     <div
-                        className="fixed inset-0 z-[9999] bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+                        className="fixed inset-0 z-[9999] bg-slate-950/55 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
                         onClick={closeHistoryModal}
                     >
                         <div
                             onClick={e => e.stopPropagation()}
-                            className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+                            className="glass-modal w-full max-w-xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
                         >
-                            {/* Modal Header */}
-                            <div className="shrink-0 p-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+                            <div className="shrink-0 p-4 bg-white/45 dark:bg-slate-900/55 backdrop-blur-xl border-b border-white/75 dark:border-white/10 flex items-start justify-between gap-3">
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap">
                                         <History className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -1256,7 +1244,7 @@ export default function DebtManagementPage() {
                                             {historyModalTarget.resolvedEmployeeName || historyModalTarget.description}
                                         </h3>
                                         {isAdmin && (
-                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800">
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
                                                 <ShieldCheck className="w-3 h-3" />
                                                 <span>Admin Editable</span>
                                             </span>
@@ -1278,7 +1266,7 @@ export default function DebtManagementPage() {
                                                     setEditingDebt(target);
                                                 }}
                                                 title="Edit parent account terms"
-                                                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
+                                                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10 cursor-pointer"
                                             >
                                                 <Pencil className="w-3.5 h-3.5" />
                                             </button>
@@ -1290,7 +1278,7 @@ export default function DebtManagementPage() {
                                                     handleDeleteDebt(target);
                                                 }}
                                                 title="Delete entire debt account"
-                                                className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-100/70 dark:hover:bg-rose-950/50 cursor-pointer"
+                                                className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 cursor-pointer"
                                             >
                                                 <Trash2 className="w-3.5 h-3.5" />
                                             </button>
@@ -1299,7 +1287,7 @@ export default function DebtManagementPage() {
                                     <button
                                         type="button"
                                         onClick={closeHistoryModal}
-                                        className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
+                                        className="p-1.5 rounded-lg text-slate-500 hover:bg-white/60 dark:hover:bg-white/10 cursor-pointer"
                                         aria-label="Close history modal"
                                     >
                                         <X className="w-4 h-4" />
@@ -1307,21 +1295,20 @@ export default function DebtManagementPage() {
                                 </div>
                             </div>
 
-                            {/* Summary Strip */}
-                            <div className="shrink-0 grid grid-cols-3 gap-2 p-3.5 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 text-center tabular-nums">
-                                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70">
+                            <div className="shrink-0 grid grid-cols-3 gap-2 p-3.5 border-b border-white/60 dark:border-white/10 bg-transparent text-center tabular-nums">
+                                <div className="p-2 rounded-xl bg-white/55 dark:bg-white/[0.04] border border-white/75 dark:border-white/[0.08]">
                                     <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Incurred</span>
                                     <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                                         {currency(historyModalTarget.total_debt_amount).format({ symbol: '₱' })}
                                     </span>
                                 </div>
-                                <div className="p-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30">
+                                <div className="p-2 rounded-xl bg-emerald-500/12 border border-emerald-500/25">
                                     <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 block">Total Paid</span>
                                     <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400">
                                         {currency(historyModalTarget.totalPaid).format({ symbol: '₱' })}
                                     </span>
                                 </div>
-                                <div className="p-2 rounded-xl bg-rose-50/70 dark:bg-rose-950/30">
+                                <div className="p-2 rounded-xl bg-rose-500/12 border border-rose-500/25">
                                     <span className="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400 block">Remaining</span>
                                     <span className="text-xs sm:text-sm font-black text-rose-600 dark:text-rose-400">
                                         {currency(historyModalTarget.remainingDebt).format({ symbol: '₱' })}
@@ -1329,9 +1316,8 @@ export default function DebtManagementPage() {
                                 </div>
                             </div>
 
-                            {/* Admin Quick Create Toolbar (+ Add Debt / + Add Payment) */}
                             {isAdmin && !isDemo && (
-                                <div className="shrink-0 px-4 py-2.5 bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 space-y-2.5">
+                                <div className="shrink-0 px-4 py-2.5 bg-white/35 dark:bg-slate-900/40 border-b border-white/60 dark:border-white/10 space-y-2.5">
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
                                             Admin Ledger Actions:
@@ -1349,7 +1335,7 @@ export default function DebtManagementPage() {
                                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-colors cursor-pointer ${
                                                     ledgerAddMode === 'DEBT_ADDED'
                                                         ? 'bg-rose-600 text-white border-rose-600'
-                                                        : 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                                                        : 'bg-white/65 dark:bg-slate-900/75 text-rose-600 dark:text-rose-400 border-rose-500/30 hover:bg-rose-500/15'
                                                 }`}
                                             >
                                                 <Plus className="w-3 h-3" />
@@ -1367,7 +1353,7 @@ export default function DebtManagementPage() {
                                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-colors cursor-pointer ${
                                                     ledgerAddMode === 'PAYMENT'
                                                         ? 'bg-emerald-600 text-white border-emerald-600'
-                                                        : 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                                                        : 'bg-white/65 dark:bg-slate-900/75 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/15'
                                                 }`}
                                             >
                                                 <Plus className="w-3 h-3" />
@@ -1376,11 +1362,10 @@ export default function DebtManagementPage() {
                                         </div>
                                     </div>
 
-                                    {/* Inline Create Form */}
                                     {ledgerAddMode && (
                                         <form
                                             onSubmit={handleAdminCreateLedgerEntry}
-                                            className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5"
+                                            className="p-3 rounded-xl bg-white/75 dark:bg-slate-900/80 border border-white/85 dark:border-white/12 space-y-2.5"
                                         >
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                                 <div>
@@ -1392,7 +1377,7 @@ export default function DebtManagementPage() {
                                                         required
                                                         value={ledgerNewDate}
                                                         onChange={e => setLedgerNewDate(e.target.value)}
-                                                        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white"
+                                                        className="w-full h-8 px-2.5 rounded-lg text-xs font-semibold text-slate-900 dark:text-white"
                                                     />
                                                 </div>
                                                 <div>
@@ -1407,7 +1392,7 @@ export default function DebtManagementPage() {
                                                         placeholder="0.00"
                                                         value={ledgerNewAmount}
                                                         onChange={e => setLedgerNewAmount(e.target.value)}
-                                                        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white"
+                                                        className="w-full h-8 px-2.5 rounded-lg text-xs font-bold text-slate-900 dark:text-white"
                                                     />
                                                 </div>
                                             </div>
@@ -1422,7 +1407,7 @@ export default function DebtManagementPage() {
                                                         placeholder="e.g., Emergency Bale, Additional Cash Advance"
                                                         value={ledgerNewReason}
                                                         onChange={e => setLedgerNewReason(e.target.value)}
-                                                        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+                                                        className="w-full h-8 px-2.5 rounded-lg text-xs text-slate-900 dark:text-white"
                                                     />
                                                 </div>
                                             )}
@@ -1431,7 +1416,7 @@ export default function DebtManagementPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => setLedgerAddMode(null)}
-                                                    className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                                    className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-500 hover:bg-white/60 dark:hover:bg-white/10 cursor-pointer"
                                                 >
                                                     Cancel
                                                 </button>
@@ -1456,8 +1441,7 @@ export default function DebtManagementPage() {
                                 </div>
                             )}
 
-                            {/* Section Subheader */}
-                            <div className="shrink-0 px-4 pt-3 pb-1 flex items-center justify-between bg-white dark:bg-slate-900">
+                            <div className="shrink-0 px-4 pt-3 pb-1 flex items-center justify-between bg-transparent">
                                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                                     Borrowing &amp; Repayment History
                                 </span>
@@ -1467,8 +1451,7 @@ export default function DebtManagementPage() {
                                 </span>
                             </div>
 
-                            {/* Chronological Events List with Explicit Min/Max Height */}
-                            <div className="px-4 pb-4 pt-1.5 min-h-[220px] max-h-[45vh] overflow-y-auto space-y-2.5 bg-white dark:bg-slate-900">
+                            <div className="px-4 pb-4 pt-1.5 min-h-[220px] max-h-[45vh] overflow-y-auto modal-scrollbar space-y-2.5 bg-transparent">
                                 {(historyModalTarget.ledgerHistory || []).length === 0 ? (
                                     <div className="py-12 text-center text-xs font-semibold text-slate-400">
                                         No debt or payment history entries recorded yet.
@@ -1482,7 +1465,7 @@ export default function DebtManagementPage() {
                                             return (
                                                 <div
                                                     key={ev.uid}
-                                                    className="p-3 rounded-xl border-2 border-indigo-500/60 bg-indigo-50/30 dark:bg-slate-800/90 space-y-2.5 tabular-nums"
+                                                    className="p-3 rounded-xl border-2 border-indigo-500/60 bg-white/70 dark:bg-slate-800/80 space-y-2.5 tabular-nums"
                                                 >
                                                     <div className="flex items-center justify-between">
                                                         <span className="text-[10px] font-black uppercase text-indigo-700 dark:text-indigo-300">
@@ -1504,7 +1487,7 @@ export default function DebtManagementPage() {
                                                                         eventDate: e.target.value
                                                                     }))
                                                                 }
-                                                                className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white"
+                                                                className="w-full h-8 px-2 rounded-lg text-xs font-semibold text-slate-900 dark:text-white"
                                                             />
                                                         </div>
                                                         <div>
@@ -1522,7 +1505,7 @@ export default function DebtManagementPage() {
                                                                         amount: e.target.value
                                                                     }))
                                                                 }
-                                                                className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-white"
+                                                                className="w-full h-8 px-2 rounded-lg text-xs font-bold text-slate-900 dark:text-white"
                                                             />
                                                         </div>
                                                     </div>
@@ -1541,7 +1524,7 @@ export default function DebtManagementPage() {
                                                                         note: e.target.value
                                                                     }))
                                                                 }
-                                                                className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                                                                className="w-full h-8 px-2 rounded-lg text-xs text-slate-900 dark:text-white"
                                                             />
                                                         </div>
                                                     )}
@@ -1551,7 +1534,7 @@ export default function DebtManagementPage() {
                                                             type="button"
                                                             onClick={() => setEditingLedgerEvent(null)}
                                                             disabled={isLedgerMutating}
-                                                            className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 cursor-pointer"
+                                                            className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10 cursor-pointer"
                                                         >
                                                             Cancel
                                                         </button>
@@ -1572,18 +1555,18 @@ export default function DebtManagementPage() {
                                         return (
                                             <div
                                                 key={ev.uid}
-                                                className={`p-3 rounded-xl border flex items-center justify-between gap-3 tabular-nums ${
+                                                className={`p-3 rounded-xl border backdrop-blur-md flex items-center justify-between gap-3 tabular-nums ${
                                                     isAdded
-                                                        ? 'bg-rose-50/45 dark:bg-rose-950/20 border-rose-200/80 dark:border-rose-900/50'
-                                                        : 'bg-emerald-50/45 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/50'
+                                                        ? 'bg-rose-500/10 border-rose-500/25'
+                                                        : 'bg-emerald-500/10 border-emerald-500/25'
                                                 }`}
                                             >
                                                 <div className="flex items-start gap-2.5 min-w-0">
                                                     <div
                                                         className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
                                                             isAdded
-                                                                ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'
-                                                                : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
+                                                                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                                                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                                                         }`}
                                                     >
                                                         {isAdded ? (
@@ -1597,8 +1580,8 @@ export default function DebtManagementPage() {
                                                             <span
                                                                 className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
                                                                     isAdded
-                                                                        ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
-                                                                        : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+                                                                        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                                                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                                                 }`}
                                                             >
                                                                 {isAdded ? 'Debt Incurred' : 'Payment / Deduction'}
@@ -1636,9 +1619,8 @@ export default function DebtManagementPage() {
                                                         </span>
                                                     </div>
 
-                                                    {/* Admin Row Edit & Delete Controls */}
                                                     {isAdmin && !isDemo && (
-                                                        <div className="flex flex-col sm:flex-row items-center gap-1 pl-1.5 border-l border-slate-200/70 dark:border-slate-700/70">
+                                                        <div className="flex flex-col sm:flex-row items-center gap-1 pl-1.5 border-l border-slate-200/70 dark:border-white/10">
                                                             <button
                                                                 type="button"
                                                                 disabled={isLedgerMutating}
@@ -1655,7 +1637,7 @@ export default function DebtManagementPage() {
                                                                     });
                                                                 }}
                                                                 title="Edit this entry"
-                                                                className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                                                className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
                                                             >
                                                                 <Pencil className="w-3.5 h-3.5" />
                                                             </button>
@@ -1664,7 +1646,7 @@ export default function DebtManagementPage() {
                                                                 disabled={isLedgerMutating}
                                                                 onClick={() => handleAdminDeleteLedgerEvent(ev)}
                                                                 title="Delete this entry"
-                                                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
                                                             >
                                                                 <Trash2 className="w-3.5 h-3.5" />
                                                             </button>

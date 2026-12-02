@@ -18,7 +18,24 @@ import {
     Images,
     Gamepad2,
     Building2,
-    Globe
+    Globe,
+    PanelLeftClose,
+    PanelLeftOpen,
+    LayoutDashboard,
+    ShoppingCart,
+    FileClock,
+    Users,
+    Wrench,
+    Tags,
+    Boxes,
+    GalleryHorizontalEnd,
+    Wallet,
+    BarChart3,
+    UserCog,
+    UserCheck,
+    FileText,
+    SlidersHorizontal,
+    Mail
 } from 'lucide-react';
 
 import { supabase } from '../lib/supabaseClient';
@@ -29,17 +46,6 @@ import { useSettings } from '../hooks/useSettings';
 import { usePublicStore } from '../hooks/usePublicStore';
 import { useStorePermissions, isRouteAllowedForStore } from '../hooks/useStores';
 import { Button } from './ui';
-import {
-    CartIcon,
-    PackageIcon,
-    UserIcon,
-    ChartIcon,
-    UsersIcon,
-    GalleryIcon,
-    SettingsIcon,
-    DocumentReportIcon,
-    MailIcon
-} from './Icons';
 
 import LiveClock from './navbar/LiveClock';
 import ActiveShiftIndicator from './navbar/ActiveShiftIndicator';
@@ -141,39 +147,40 @@ const HamburgerIcon = (props) => (
     </svg>
 );
 
+// Distinct, non-duplicate icons across all 23 modules for instant recognition in collapsed rail mode
 const navCategoriesSource = [
     {
         category: null,
         links: [
-            { name: 'Dashboard', path: '/dashboard', icon: <ChartIcon className="h-5 w-5 menu-icon" /> },
+            { name: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard className="h-5 w-5 menu-icon" /> },
         ]
     },
     {
         category: 'Sales & Operations',
         links: [
-            { name: 'POS', path: '/pos', icon: <CartIcon className="h-5 w-5 menu-icon" /> },
-            { name: 'Sale History', path: '/history', icon: <ChartIcon className="h-5 w-5 menu-icon" /> },
+            { name: 'POS', path: '/pos', icon: <ShoppingCart className="h-5 w-5 menu-icon" /> },
+            { name: 'Sale History', path: '/history', icon: <FileClock className="h-5 w-5 menu-icon" /> },
             { name: 'Scanned Logs', path: '/scanned-logs', icon: <Images className="h-5 w-5 menu-icon" /> },
-            { name: 'Customer', path: '/customer-management', icon: <UserIcon className="h-5 w-5 menu-icon" /> },
-            { name: 'Maintenance', path: '/maintenance', icon: <SettingsIcon className="h-5 w-5 menu-icon" /> },
+            { name: 'Customer', path: '/customer-management', icon: <Users className="h-5 w-5 menu-icon" /> },
+            { name: 'Maintenance', path: '/maintenance', icon: <Wrench className="h-5 w-5 menu-icon" /> },
         ]
     },
     {
         category: 'Catalog & Inventory',
         links: [
-            { name: 'Products', path: '/product-management', icon: <PackageIcon className="h-5 w-5 menu-icon" /> },
-            { name: 'Inventory', path: '/inventory', icon: <PackageIcon className="h-5 w-5 menu-icon" /> },
-            { name: 'Gallery', path: '/gallery-management', icon: <GalleryIcon className="h-5 w-5 menu-icon" />, adminOnly: true, hideInDemo: true },
+            { name: 'Products', path: '/product-management', icon: <Tags className="h-5 w-5 menu-icon" /> },
+            { name: 'Inventory', path: '/inventory', icon: <Boxes className="h-5 w-5 menu-icon" /> },
+            { name: 'Gallery', path: '/gallery-management', icon: <GalleryHorizontalEnd className="h-5 w-5 menu-icon" />, adminOnly: true, hideInDemo: true },
         ]
     },
     {
         category: 'Finance & Analytics',
         links: [
-            { name: 'Expenses', path: '/expenses', icon: <Receipt className="h-6 w-6" /> },
-            { name: 'Salary', path: '/salary-monitoring', icon: <UserIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Debt Management', path: '/debt-management', icon: <Landmark className="h-6 w-6" />, adminOnly: true },
-            { name: 'Report', path: '/report', icon: <ChartIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Mock Sales', path: '/mock-sales-report', icon: <TestTube className="h-6 w-6" />, adminOnly: true },
+            { name: 'Expenses', path: '/expenses', icon: <Receipt className="h-5 w-5 menu-icon" /> },
+            { name: 'Salary', path: '/salary-monitoring', icon: <Wallet className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Debt Management', path: '/debt-management', icon: <Landmark className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Report', path: '/report', icon: <BarChart3 className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Mock Sales', path: '/mock-sales-report', icon: <TestTube className="h-5 w-5 menu-icon" />, adminOnly: true },
             { name: 'Refill Simulator', path: '/refill-game', icon: <Gamepad2 className="h-5 w-5 menu-icon" /> },
         ]
     },
@@ -182,12 +189,12 @@ const navCategoriesSource = [
         links: [
             { name: 'Stores', path: '/admin/stores', icon: <Building2 className="h-5 w-5 menu-icon" />, adminOnly: true, superAdminOnly: true },
             { name: 'About Storefront', path: '/about', icon: <Globe className="h-5 w-5 menu-icon" /> },
-            { name: 'Users', path: '/user-management', icon: <UsersIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Staff Approvals', path: '/admin/user-approvals', icon: <UsersIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Articles', path: '/article-management', icon: <DocumentReportIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Users', path: '/user-management', icon: <UserCog className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Staff Approvals', path: '/admin/user-approvals', icon: <UserCheck className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Articles', path: '/article-management', icon: <FileText className="h-5 w-5 menu-icon" />, adminOnly: true },
             { name: 'Activity Logs', path: '/activity-logs', icon: <History className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Page Settings', path: '/settings', icon: <SettingsIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
-            { name: 'Messages', path: '/Messages', icon: <MailIcon className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Page Settings', path: '/settings', icon: <SlidersHorizontal className="h-5 w-5 menu-icon" />, adminOnly: true },
+            { name: 'Messages', path: '/Messages', icon: <Mail className="h-5 w-5 menu-icon" />, adminOnly: true },
         ]
     },
 ];
@@ -214,17 +221,23 @@ const DESKTOP_LOGO_STYLE = {
     transition: 'none'
 };
 
-export default function Navbar() {
+export default function Navbar({ isCollapsed = false, onToggleCollapse }) {
     const router = useRouter();
 
     if (STANDALONE_ROUTES.has(router.pathname)) {
         return null;
     }
 
-    return <NavbarContent router={router} />;
+    return (
+        <NavbarContent
+            router={router}
+            isCollapsed={isCollapsed}
+            onToggleCollapse={onToggleCollapse}
+        />
+    );
 }
 
-function NavbarContent({ router }) {
+function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
     const queryClient = useQueryClient();
 
     const user = useStore(s => s.user);
@@ -257,7 +270,6 @@ function NavbarContent({ router }) {
     const { data: storePermissions } = useStorePermissions(targetStoreId);
     const allowedPages = storePermissions?.allowed_pages ?? null;
 
-    // Enforce direct URL route access for restricted stores
     useEffect(() => {
         if (!clientUser || targetStoreId === 1 || !Array.isArray(allowedPages)) return;
 
@@ -796,117 +808,200 @@ function NavbarContent({ router }) {
         }
     };
 
-    const renderLinks = (isSidebar) => navCategories.map(({ category, links }) => {
-        const visibleLinks = links.filter((l) => {
-            if (l.adminOnly && !isAdmin) return false;
-            if (l.superAdminOnly && !isSystemOwnerAccount) return false;
-            if (!isRouteAllowedForStore(l.path, allowedPages, targetStoreId)) return false;
-            if (l.path === '/about') {
-                if (targetStoreId === 1 && !isSystemOwnerAccount) return false;
-                if (targetStoreId !== 1 && !tenantSlug) return false;
-            }
-            return true;
-        });
+    const getCategoryGlassStyle = (isOpenCat) => {
+        if (darkMode) {
+            return {
+                background: isOpenCat
+                    ? 'linear-gradient(135deg, rgba(132, 204, 22, 0.24) 0%, rgba(16, 185, 129, 0.14) 100%)'
+                    : 'linear-gradient(135deg, rgba(30, 41, 59, 0.52) 0%, rgba(15, 23, 42, 0.36) 100%)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)',
+                border: isOpenCat
+                    ? '1px solid rgba(163, 230, 53, 0.38)'
+                    : '1px solid rgba(255, 255, 255, 0.1)',
+                boxShadow: '0 4px 14px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12)',
+            };
+        }
 
-        if (visibleLinks.length === 0) return null;
-        const isOpen = !category || openCategories.has(category);
-        const hasAlerts =
-            (category === 'Administration & Content' && (pendingCount > 0 || unreadMessageCount > 0)) ||
-            (category === 'Sales & Operations' && maintenanceTotalCount > 0) ||
-            (category === 'Catalog & Inventory' && lowStockProducts.length > 0);
+        return {
+            background: isOpenCat
+                ? 'linear-gradient(135deg, rgba(132, 204, 22, 0.28) 0%, rgba(16, 185, 129, 0.16) 100%)'
+                : 'linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(240, 253, 244, 0.42) 100%)',
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)',
+            border: isOpenCat
+                ? '1px solid rgba(106, 191, 69, 0.45)'
+                : '1px solid rgba(255, 255, 255, 0.85)',
+            boxShadow:
+                '0 4px 14px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
+        };
+    };
 
-        return (
-            <div key={category ?? '__root__'} className="mb-2">
-                {category && (
-                    <button
-                        type="button"
-                        className={`${isSidebar ? 'w-[calc(100%-1.5rem)] mx-3' : 'w-full'} flex items-center justify-between px-3.5 py-2.5 font-bold text-[11px] uppercase tracking-wider text-white rounded-xl shadow-xs transition-all duration-150 active:scale-[0.98] cursor-pointer`}
-                        style={{ background: 'linear-gradient(90deg, #6abf45 0%, #4e9e2d 100%)' }}
-                        onClick={() => toggleCategory(category)}
-                    >
-                        <div className="flex items-center gap-2 min-w-0">
-                            <span className="drop-shadow-xs truncate">{category}</span>
-                            {hasAlerts && !isOpen && (
-                                <span className="relative flex h-2 w-2">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
-                                </span>
-                            )}
+    const activeLinkCrystalStyle = {
+        background:
+            'linear-gradient(135deg, rgba(132, 204, 22, 0.86) 0%, rgba(16, 185, 129, 0.8) 100%)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        border: '1px solid rgba(255, 255, 255, 0.5)',
+        boxShadow:
+            '0 8px 20px -4px rgba(106, 191, 69, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.55)',
+    };
+
+    const getLinkBadgeInfo = (path) => {
+        if (path === '/maintenance' && maintenanceTotalCount > 0) {
+            return { count: maintenanceTotalCount, colorClass: 'bg-cyan-500 text-white' };
+        }
+        if (path === '/inventory' && lowStockProducts.length > 0) {
+            return { count: lowStockProducts.length, colorClass: 'bg-amber-500 text-white' };
+        }
+        if (path === '/dashboard' && unreadNotesCount > 0) {
+            return { count: unreadNotesCount, colorClass: 'bg-amber-400 text-amber-950' };
+        }
+        if (path === '/admin/user-approvals' && pendingCount > 0) {
+            return { count: pendingCount, colorClass: 'bg-rose-500 text-white' };
+        }
+        if (path.toLowerCase() === '/messages' && unreadMessageCount > 0) {
+            return { count: unreadMessageCount, colorClass: 'bg-blue-500 text-white' };
+        }
+        return null;
+    };
+
+    const renderLinks = (isSidebar, collapsedMode = false) =>
+        navCategories.map(({ category, links }, catIdx) => {
+            const visibleLinks = links.filter((l) => {
+                if (l.adminOnly && !isAdmin) return false;
+                if (l.superAdminOnly && !isSystemOwnerAccount) return false;
+                if (!isRouteAllowedForStore(l.path, allowedPages, targetStoreId)) return false;
+                if (l.path === '/about') {
+                    if (targetStoreId === 1 && !isSystemOwnerAccount) return false;
+                    if (targetStoreId !== 1 && !tenantSlug) return false;
+                }
+                return true;
+            });
+
+            if (visibleLinks.length === 0) return null;
+
+            // MINI-RAIL MODE (Collapsed Desktop Sidebar)
+            if (isSidebar && collapsedMode) {
+                return (
+                    <div key={category ?? '__root__'} className="px-2.5 mb-1.5">
+                        {catIdx > 0 && (
+                            <div className="my-2 mx-2 border-t border-slate-300/50 dark:border-white/10" />
+                        )}
+                        <div className="flex flex-col items-center gap-1">
+                            {visibleLinks.map((link) => {
+                                const isActive = router.pathname === link.path;
+                                const isMessages = link.path.toLowerCase() === '/messages';
+                                const badge = getLinkBadgeInfo(link.path);
+
+                                return (
+                                    <button
+                                        key={link.name}
+                                        type="button"
+                                        title={category ? `${link.name} (${category})` : link.name}
+                                        aria-label={link.name}
+                                        style={isActive ? activeLinkCrystalStyle : {}}
+                                        onClick={() => handleNavigate(link.path, category, isMessages)}
+                                        className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-150 cursor-pointer active:scale-95 ${
+                                            isActive
+                                                ? 'text-white'
+                                                : 'text-emerald-800/85 dark:text-lime-400/85 hover:bg-white/60 dark:hover:bg-white/10 hover:text-emerald-950 dark:hover:text-lime-300'
+                                        }`}
+                                    >
+                                        {link.icon}
+                                        {badge && (
+                                            <span
+                                                className={`absolute -top-1 -right-1 ${badge.colorClass} text-[9px] font-black px-1 min-w-[16px] h-4 rounded-full flex items-center justify-center shadow-xs ring-2 ring-white/80 dark:ring-slate-900/80`}
+                                            >
+                                                {badge.count > 99 ? '99+' : badge.count}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
                         </div>
-                        <ChevronDown className={`h-4 w-4 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180' : ''}`} />
-                    </button>
-                )}
-                {isOpen && (
-                    <div className={isSidebar ? "pl-3 ml-5 mt-1 space-y-0.5" : "pl-1.5 mt-1 space-y-1"}>
-                        {visibleLinks.map(link => {
-                            const isActive = router.pathname === link.path;
-                            const isApprovals = link.path === '/admin/user-approvals';
-                            const isMessages = link.path.toLowerCase() === '/messages';
-                            const isDashboard = link.path === '/dashboard';
-                            const isMaintenance = link.path === '/maintenance';
-                            const isInventory = link.path === '/inventory';
-
-                            return (
-                                <Button
-                                    key={link.name}
-                                    type="button"
-                                    variant="ghost"
-                                    className={`nav-item w-full justify-start px-3.5 py-2.5 transition-all rounded-xl cursor-pointer ${
-                                        isActive
-                                            ? 'text-white font-black shadow-md'
-                                            : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold'
-                                    }`}
-                                    style={isActive ? { background: 'linear-gradient(90deg, rgba(106,191,69,0.95) 0%, rgba(78,158,45,0.9) 100%)' } : {}}
-                                    onClick={() => handleNavigate(link.path, category, isMessages)}
-                                >
-                                    <div className="flex items-center justify-between w-full min-w-0">
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <span className={isActive ? 'text-white' : 'text-slate-600 dark:text-slate-400'}>
-                                                {link.icon}
-                                            </span>
-                                            <span className={`text-xs truncate ${isActive ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
-                                                {link.name}
-                                            </span>
-                                        </div>
-
-                                        {isMaintenance && maintenanceTotalCount > 0 && (
-                                            <span className="bg-cyan-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
-                                                {maintenanceTotalCount}
-                                            </span>
-                                        )}
-
-                                        {isInventory && lowStockProducts.length > 0 && (
-                                            <span className="bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
-                                                {lowStockProducts.length}
-                                            </span>
-                                        )}
-
-                                        {isDashboard && unreadNotesCount > 0 && (
-                                            <span className="bg-amber-400 text-amber-950 text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
-                                                {unreadNotesCount}
-                                            </span>
-                                        )}
-
-                                        {isApprovals && pendingCount > 0 && (
-                                            <span className="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
-                                                {pendingCount}
-                                            </span>
-                                        )}
-
-                                        {isMessages && unreadMessageCount > 0 && (
-                                            <span className="bg-blue-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
-                                                {unreadMessageCount}
-                                            </span>
-                                        )}
-                                    </div>
-                                </Button>
-                            );
-                        })}
                     </div>
-                )}
-            </div>
-        );
-    });
+                );
+            }
+
+            // EXPANDED SIDEBAR / MOBILE DRAWER MODE
+            const isOpen = !category || openCategories.has(category);
+            const hasAlerts =
+                (category === 'Administration & Content' && (pendingCount > 0 || unreadMessageCount > 0)) ||
+                (category === 'Sales & Operations' && maintenanceTotalCount > 0) ||
+                (category === 'Catalog & Inventory' && lowStockProducts.length > 0);
+
+            return (
+                <div key={category ?? '__root__'} className="mb-2">
+                    {category && (
+                        <button
+                            type="button"
+                            className={`${
+                                isSidebar ? 'w-[calc(100%-1.5rem)] mx-3' : 'w-full'
+                            } flex items-center justify-between px-3.5 py-2.5 font-extrabold text-[11px] uppercase tracking-wider rounded-xl transition-all duration-150 active:scale-[0.98] cursor-pointer ${
+                                isOpen
+                                    ? 'text-emerald-950 dark:text-lime-300'
+                                    : 'text-slate-700 dark:text-slate-200 hover:text-emerald-900 dark:hover:text-lime-300'
+                            }`}
+                            style={getCategoryGlassStyle(isOpen)}
+                            onClick={() => toggleCategory(category)}
+                        >
+                            <div className="flex items-center gap-2 min-w-0">
+                                <span className="truncate">{category}</span>
+                                {hasAlerts && !isOpen && (
+                                    <span className="relative flex h-2 w-2">
+                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                                    </span>
+                                )}
+                            </div>
+                            <ChevronDown className={`h-4 w-4 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180 text-emerald-700 dark:text-lime-400' : 'text-slate-400'}`} />
+                        </button>
+                    )}
+                    {isOpen && (
+                        <div className={isSidebar ? "pl-3 ml-5 mt-1 space-y-0.5 border-l border-emerald-500/20 dark:border-lime-400/20 mr-2" : "pl-2 mt-1 space-y-1 border-l border-emerald-500/20 dark:border-lime-400/20 ml-2"}>
+                            {visibleLinks.map(link => {
+                                const isActive = router.pathname === link.path;
+                                const isMessages = link.path.toLowerCase() === '/messages';
+                                const badge = getLinkBadgeInfo(link.path);
+
+                                return (
+                                    <Button
+                                        key={link.name}
+                                        type="button"
+                                        variant="ghost"
+                                        className={`nav-item w-full justify-start px-3.5 py-2.5 transition-all rounded-xl cursor-pointer ${
+                                            isActive
+                                                ? 'text-white font-black'
+                                                : 'text-slate-700 dark:text-slate-200 hover:bg-white/55 dark:hover:bg-white/[0.08] font-semibold'
+                                        }`}
+                                        style={isActive ? activeLinkCrystalStyle : {}}
+                                        onClick={() => handleNavigate(link.path, category, isMessages)}
+                                    >
+                                        <div className="flex items-center justify-between w-full min-w-0">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <span className={isActive ? 'text-white' : 'text-emerald-700/80 dark:text-lime-400/80'}>
+                                                    {link.icon}
+                                                </span>
+                                                <span className={`text-xs truncate ${isActive ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
+                                                    {link.name}
+                                                </span>
+                                            </div>
+
+                                            {badge && (
+                                                <span className={`${badge.colorClass} backdrop-blur-xs text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs`}>
+                                                    {badge.count}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </Button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            );
+        });
 
     const renderBrandLogo = (size) => {
         const isMobile = size === 'mobile';
@@ -917,7 +1012,7 @@ function NavbarContent({ router }) {
             return (
                 <div
                     style={style}
-                    className="rounded-lg bg-green-600 text-white font-black flex items-center justify-center text-sm shrink-0 shadow-2xs"
+                    className="rounded-lg bg-emerald-600/85 backdrop-blur-md text-white font-black flex items-center justify-center text-sm shrink-0 shadow-2xs border border-white/40"
                 >
                     {brandName[0]?.toUpperCase() || 'G'}
                 </div>
@@ -942,8 +1037,7 @@ function NavbarContent({ router }) {
             {/* MOBILE HEADER BAR */}
             <div
                 id="tour-dash-mobile-topbar"
-                style={{ transition: 'background-color 0.2s ease' }}
-                className="navbar md:hidden flex items-center justify-between gap-2 px-3 py-2 h-14 min-h-[56px] max-h-14 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 z-30 sticky top-0 shadow-2xs overflow-visible"
+                className="navbar md:hidden flex items-center justify-between gap-2 px-3 py-2 h-14 min-h-[56px] max-h-14 z-30 sticky top-0 overflow-visible"
             >
                 <div className="flex items-center gap-2 min-w-0 shrink-0">
                     <Button
@@ -952,7 +1046,7 @@ function NavbarContent({ router }) {
                         size="sm"
                         onClick={() => setIsMenuOpen(true)}
                         aria-label="Open Navigation Drawer"
-                        className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl shrink-0"
+                        className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 bg-white/45 dark:bg-white/[0.06] hover:bg-white/75 dark:hover:bg-white/15 border border-white/75 dark:border-white/10 rounded-xl shrink-0"
                     >
                         <HamburgerIcon className="h-5 w-5" />
                     </Button>
@@ -991,36 +1085,36 @@ function NavbarContent({ router }) {
                         isMobile={true}
                     />
 
-                    <div className="border-l border-slate-200 dark:border-slate-700/80 pl-1.5 sm:pl-2 shrink-0">
+                    <div className="border-l border-white/60 dark:border-white/10 pl-1.5 sm:pl-2 shrink-0">
                         <LiveClock />
                     </div>
                 </div>
             </div>
 
-            {/* MOBILE SLIDE-OVER DRAWER */}
+            {/* MOBILE SLIDE-OVER GLASS DRAWER */}
             {isMenuOpen && (
                 <div
-                    className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[60] transition-opacity duration-200 md:hidden"
+                    className="fixed inset-0 bg-slate-950/35 backdrop-blur-md z-[60] transition-opacity duration-200 md:hidden"
                     onClick={() => setIsMenuOpen(false)}
                 />
             )}
 
             <aside
                 id="main-menu-mobile"
-                className={`fixed top-0 bottom-0 left-0 w-[84%] max-w-xs bg-white dark:bg-slate-900 z-[60] shadow-2xl flex flex-col transform transition-transform duration-200 ease-out md:hidden ${
+                className={`fixed top-0 bottom-0 left-0 w-[84%] max-w-xs z-[60] flex flex-col transform transition-transform duration-200 ease-out md:hidden ${
                     isMenuOpen ? 'translate-x-0' : '-translate-x-full'
                 }`}
             >
-                <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+                <div className="p-4 bg-white/35 dark:bg-slate-900/35 border-b border-white/65 dark:border-white/10 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-full bg-lime-100 dark:bg-lime-900/40 text-[#5f7d00] dark:text-lime-400 font-black flex items-center justify-center text-sm border border-lime-300 dark:border-lime-700/80 shrink-0 shadow-2xs">
+                        <div className="w-10 h-10 rounded-full bg-lime-400/25 dark:bg-lime-500/20 backdrop-blur-md text-emerald-900 dark:text-lime-300 font-black flex items-center justify-center text-sm border border-white/80 dark:border-lime-400/30 shrink-0 shadow-xs">
                             {clientUser?.name?.[0]?.toUpperCase() || brandName[0]?.toUpperCase() || 'G'}
                         </div>
                         <div className="min-w-0">
                             <p className="text-sm font-bold text-slate-900 dark:text-white truncate leading-tight">
                                 {clientUser?.name || 'Staff User'}
                             </p>
-                            <span className="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-lime-100 dark:bg-lime-900/40 text-[#5f7d00] dark:text-lime-300 border border-lime-200 dark:border-lime-800">
+                            <span className="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/65 dark:bg-white/10 text-emerald-800 dark:text-lime-300 border border-white/80 dark:border-white/15">
                                 {isAdmin ? 'Administrator' : 'Staff'}
                             </span>
                         </div>
@@ -1029,7 +1123,7 @@ function NavbarContent({ router }) {
                     <button
                         type="button"
                         onClick={() => setIsMenuOpen(false)}
-                        className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
+                        className="p-1.5 rounded-xl bg-white/50 dark:bg-white/10 text-slate-600 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/20 border border-white/75 dark:border-white/10 transition-colors cursor-pointer"
                         aria-label="Close Drawer"
                     >
                         <X className="w-5 h-5" />
@@ -1037,16 +1131,16 @@ function NavbarContent({ router }) {
                 </div>
 
                 <nav className="flex-1 overflow-y-auto p-3 space-y-1 menu-scrollbar">
-                    {renderLinks(false)}
+                    {renderLinks(false, false)}
                 </nav>
 
-                <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-between shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+                <div className="p-3 border-t border-white/65 dark:border-white/10 bg-white/35 dark:bg-slate-900/35 flex items-center justify-between shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
                     <button
                         type="button"
                         onClick={toggleDarkMode}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors"
+                        className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white/55 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/20 border border-white/80 dark:border-white/12 shadow-2xs transition-all cursor-pointer"
                     >
-                        {darkMode ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-slate-600" />}
+                        {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
                         <span>{darkMode ? 'Light' : 'Dark'}</span>
                     </button>
 
@@ -1056,7 +1150,7 @@ function NavbarContent({ router }) {
                             setIsMenuOpen(false);
                             prepareZReading();
                         }}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 border border-rose-400/35 transition-all cursor-pointer"
                     >
                         <LogOut className="w-4 h-4" />
                         <span>Sign Out</span>
@@ -1064,103 +1158,166 @@ function NavbarContent({ router }) {
                 </div>
             </aside>
 
-            {/* DESKTOP SIDEBAR */}
+            {/* COLLAPSIBLE DESKTOP SIDEBAR (w-64 Expanded <-> w-20 Icon Rail) */}
             <aside
                 id="tour-dash-sidebar"
-                className="hidden md:flex flex-col w-64 fixed inset-y-0 left-0 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 z-40 shadow-xs"
+                className={`hidden md:flex flex-col fixed inset-y-0 left-0 z-40 transition-[width] duration-300 ease-out ${
+                    isCollapsed ? 'w-20' : 'w-64'
+                }`}
             >
                 <div
-                    className="min-h-16 py-2 flex items-center px-4 border-b border-slate-200/80 dark:border-slate-800 shrink-0 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                     onClick={handleBrandClick}
+                    title={isCollapsed ? brandName : undefined}
+                    className={`min-h-16 py-2 flex items-center border-b border-white/65 dark:border-white/10 shrink-0 cursor-pointer hover:bg-white/40 dark:hover:bg-white/[0.05] transition-all ${
+                        isCollapsed ? 'justify-center px-2' : 'px-4'
+                    }`}
                 >
-                    {renderBrandLogo('desktop')}
-                    <AutoFitBrandText
-                        text={brandName}
-                        maxFontSize={18}
-                        minFontSize={12}
-                        maxLines={2}
-                        className="font-black text-slate-900 dark:text-white ml-2.5 tracking-tight"
-                    >
-                        {isDefaultBrand ? (
-                            <>
-                                Good<span className="text-green-600 dark:text-lime-400">Ledger</span>
-                            </>
-                        ) : (
-                            <span className="text-green-800 dark:text-lime-400">{brandName}</span>
-                        )}
-                    </AutoFitBrandText>
-                </div>
-                <nav className="flex-1 overflow-y-auto py-4 menu-scrollbar flex flex-col gap-1">{renderLinks(true)}</nav>
-            </aside>
+                    <div className="p-1 rounded-xl bg-white/65 dark:bg-white/10 border border-white/85 dark:border-white/15 shadow-2xs shrink-0">
+                        {renderBrandLogo('desktop')}
+                    </div>
 
-            {/* DESKTOP TOP HEADER */}
-            <header
-                id="tour-dash-topbar"
-                className="hidden md:flex h-16 fixed top-0 left-64 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 z-30 items-center justify-end px-6 gap-5 shadow-xs transition-colors"
-            >
-                {clientUser && (
-                    <div className="flex items-center">
-                        <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                    {!isCollapsed && (
+                        <AutoFitBrandText
+                            text={brandName}
+                            maxFontSize={18}
+                            minFontSize={12}
+                            maxLines={2}
+                            className="font-black text-slate-900 dark:text-white ml-2.5 tracking-tight"
+                        >
+                            {isDefaultBrand ? (
+                                <>
+                                    Good<span className="text-emerald-600 dark:text-lime-400">Ledger</span>
+                                </>
+                            ) : (
+                                <span className="text-emerald-900 dark:text-lime-400">{brandName}</span>
+                            )}
+                        </AutoFitBrandText>
+                    )}
+                </div>
+
+                <nav className="flex-1 overflow-y-auto py-3 menu-scrollbar flex flex-col gap-0.5">
+                    {renderLinks(true, isCollapsed)}
+                </nav>
+
+                {/* Bottom Rail Toggle Button */}
+                {typeof onToggleCollapse === 'function' && (
+                    <div className="p-2.5 border-t border-white/65 dark:border-white/10 shrink-0 flex justify-center">
+                        <button
+                            type="button"
+                            onClick={onToggleCollapse}
+                            title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
+                            className={`h-9 rounded-xl bg-white/45 dark:bg-white/[0.06] hover:bg-white/75 dark:hover:bg-white/15 border border-white/75 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                                isCollapsed ? 'w-11' : 'w-full px-3'
+                            }`}
+                        >
+                            {isCollapsed ? (
+                                <PanelLeftOpen className="w-4 h-4 text-emerald-700 dark:text-lime-400" />
+                            ) : (
+                                <>
+                                    <PanelLeftClose className="w-4 h-4 text-emerald-700 dark:text-lime-400 shrink-0" />
+                                    <span className="truncate">Collapse Menu</span>
+                                    <span className="ml-auto text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                                        ⌃B
+                                    </span>
+                                </>
+                            )}
+                        </button>
                     </div>
                 )}
+            </aside>
 
-                <div className="flex items-center gap-3 border-l border-slate-200 dark:border-slate-800 pl-5 h-8">
-                    <LiveClock />
+            {/* DESKTOP TOP HEADER (Synchronized Left Offset) */}
+            <header
+                id="tour-dash-topbar"
+                className={`hidden md:flex h-16 fixed top-0 right-0 z-30 items-center justify-between px-6 gap-4 transition-[left,background-color] duration-300 ease-out ${
+                    isCollapsed ? 'left-20' : 'left-64'
+                }`}
+            >
+                <div className="flex items-center gap-3">
+                    {typeof onToggleCollapse === 'function' && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={onToggleCollapse}
+                            title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
+                            aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                            className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-lime-400 bg-white/55 dark:bg-slate-900/50 hover:bg-white/85 dark:hover:bg-slate-800/75 backdrop-blur-md shadow-xs border border-white/85 dark:border-white/12 rounded-xl cursor-pointer"
+                        >
+                            {isCollapsed ? (
+                                <PanelLeftOpen className="w-4 h-4" />
+                            ) : (
+                                <PanelLeftClose className="w-4 h-4" />
+                            )}
+                        </Button>
+                    )}
                 </div>
 
-                <div className="flex items-center gap-3 border-l border-slate-200 dark:border-slate-800 pl-5 h-8">
-                    <NotificationBell
-                        isAdmin={isAdmin}
-                        waterTestAlert={waterTestAlert}
-                        filterAlerts={filterAlerts}
-                        vehicleAlerts={vehicleAlerts}
-                        lowStockProducts={lowStockProducts}
-                        activeScheduledNotice={activeScheduledNotice}
-                        pendingUsers={pendingUsers}
-                        pendingCount={pendingCount}
-                        unreadMessages={unreadMessages}
-                        unreadMessageCount={unreadMessageCount}
-                        unreadNotes={unreadNotes}
-                        unreadNotesCount={unreadNotesCount}
-                        totalNotifications={totalNotifications}
-                        onMarkMessagesSeen={markMessagesAsSeen}
-                    />
-                </div>
-
-                <div className="flex items-center gap-3 border-l border-slate-200 dark:border-slate-800 pl-5 h-8">
-                    <div className="flex items-center gap-2.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 shadow-2xs">
-                        <div className="w-6 h-6 rounded-full bg-lime-500 text-white font-black text-xs flex items-center justify-center shrink-0">
-                            {clientUser?.name?.[0]?.toUpperCase() || <User className="w-3.5 h-3.5" />}
+                <div className="flex items-center justify-end gap-5 ml-auto">
+                    {clientUser && (
+                        <div className="flex items-center">
+                            <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
                         </div>
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[130px]">
-                            {clientUser?.name || 'Staff User'}
-                        </span>
-                        <span className="text-[10px] font-black uppercase tracking-wider text-green-700 dark:text-lime-400 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded-full border border-slate-200/60 dark:border-slate-700/60">
-                            {isAdmin ? 'Admin' : 'Staff'}
-                        </span>
+                    )}
+
+                    <div className="flex items-center gap-3 border-l border-white/65 dark:border-white/10 pl-5 h-8">
+                        <LiveClock />
                     </div>
 
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={toggleDarkMode}
-                        className="p-1.5 h-8 w-8 text-slate-600 dark:text-slate-300 hover:text-green-700 dark:hover:text-lime-400 bg-white dark:bg-slate-800 shadow-2xs border border-slate-200 dark:border-slate-700 rounded-xl"
-                        title="Toggle Theme"
-                    >
-                        {darkMode ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-slate-600" />}
-                    </Button>
+                    <div className="flex items-center gap-3 border-l border-white/65 dark:border-white/10 pl-5 h-8">
+                        <NotificationBell
+                            isAdmin={isAdmin}
+                            waterTestAlert={waterTestAlert}
+                            filterAlerts={filterAlerts}
+                            vehicleAlerts={vehicleAlerts}
+                            lowStockProducts={lowStockProducts}
+                            activeScheduledNotice={activeScheduledNotice}
+                            pendingUsers={pendingUsers}
+                            pendingCount={pendingCount}
+                            unreadMessages={unreadMessages}
+                            unreadMessageCount={unreadMessageCount}
+                            unreadNotes={unreadNotes}
+                            unreadNotesCount={unreadNotesCount}
+                            totalNotifications={totalNotifications}
+                            onMarkMessagesSeen={markMessagesAsSeen}
+                        />
+                    </div>
 
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={prepareZReading}
-                        className="p-1.5 h-8 w-8 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 bg-white dark:bg-slate-800 shadow-2xs border border-slate-200 dark:border-slate-700 rounded-xl"
-                        title="Z-Reading / End Shift"
-                    >
-                        <LogOut className="w-4 h-4" />
-                    </Button>
+                    <div className="flex items-center gap-2.5 border-l border-white/65 dark:border-white/10 pl-5 h-8">
+                        <div className="flex items-center gap-2.5 px-3 py-1 rounded-full bg-white/55 dark:bg-slate-900/50 backdrop-blur-md border border-white/85 dark:border-white/12 shadow-xs">
+                            <div className="w-6 h-6 rounded-full bg-gradient-to-br from-lime-500 to-emerald-500 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                                {clientUser?.name?.[0]?.toUpperCase() || <User className="w-3.5 h-3.5" />}
+                            </div>
+                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[130px]">
+                                {clientUser?.name || 'Staff User'}
+                            </span>
+                            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-lime-300 bg-emerald-500/15 dark:bg-lime-400/15 px-2 py-0.5 rounded-full border border-emerald-500/25 dark:border-lime-400/25">
+                                {isAdmin ? 'Admin' : 'Staff'}
+                            </span>
+                        </div>
+
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={toggleDarkMode}
+                            className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-lime-400 bg-white/55 dark:bg-slate-900/50 hover:bg-white/85 dark:hover:bg-slate-800/75 backdrop-blur-md shadow-xs border border-white/85 dark:border-white/12 rounded-xl cursor-pointer"
+                            title="Toggle Theme"
+                        >
+                            {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+                        </Button>
+
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={prepareZReading}
+                            className="p-1.5 h-8 w-8 text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 backdrop-blur-md shadow-xs border border-rose-400/35 dark:border-rose-400/25 rounded-xl cursor-pointer"
+                            title="Z-Reading / End Shift"
+                        >
+                            <LogOut className="w-4 h-4" />
+                        </Button>
+                    </div>
                 </div>
             </header>
 

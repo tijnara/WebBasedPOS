@@ -5,11 +5,13 @@ import { useStore } from '../store/useStore';
 import { useSettings } from '../hooks/useSettings';
 import { useStorePermissions, isRouteAllowedForStore } from '../hooks/useStores';
 import {
-    CartIcon,
-    ChartIcon,
-    DocumentReportIcon
-} from './Icons';
-import { Receipt, History, Menu } from 'lucide-react';
+    ShoppingCart,
+    LayoutDashboard,
+    Receipt,
+    BarChart3,
+    FileClock,
+    Menu
+} from 'lucide-react';
 
 const PREV_TAB_STORAGE_KEY = 'goodledger_mobile_tab_prev_idx';
 
@@ -68,7 +70,7 @@ export default function TabBar() {
                 id: 'pos',
                 name: 'POS',
                 path: '/pos',
-                icon: CartIcon,
+                icon: ShoppingCart,
             },
         ];
 
@@ -77,7 +79,7 @@ export default function TabBar() {
                 id: 'dashboard',
                 name: 'Dashboard',
                 path: '/dashboard',
-                icon: ChartIcon,
+                icon: LayoutDashboard,
             });
         }
 
@@ -95,14 +97,14 @@ export default function TabBar() {
                 id: 'report',
                 name: 'Report',
                 path: '/report',
-                icon: DocumentReportIcon,
+                icon: BarChart3,
             });
         } else if (canAccess('/history')) {
             list.push({
                 id: 'history',
                 name: 'History',
                 path: '/history',
-                icon: History,
+                icon: FileClock,
             });
         }
 
@@ -286,11 +288,17 @@ export default function TabBar() {
             aria-label="Mobile Bottom Navigation"
         >
             <div
-                className="pointer-events-auto relative mx-auto max-w-md rounded-[26px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/95 px-2.5 pt-2 pb-3.5 overflow-hidden transition-colors duration-200"
+                className="pointer-events-auto relative mx-auto max-w-md rounded-[26px] backdrop-blur-2xl px-2.5 pt-2 pb-3.5 overflow-hidden transition-all duration-200"
                 style={{
+                    background: darkMode
+                        ? 'linear-gradient(155deg, rgba(15, 23, 42, 0.68) 0%, rgba(7, 13, 25, 0.54) 100%)'
+                        : 'linear-gradient(155deg, rgba(255, 255, 255, 0.62) 0%, rgba(240, 253, 244, 0.44) 100%)',
+                    border: darkMode
+                        ? '1px solid rgba(255, 255, 255, 0.14)'
+                        : '1px solid rgba(255, 255, 255, 0.86)',
                     boxShadow: darkMode
-                        ? '0 14px 34px -6px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
-                        : '0 12px 28px -6px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95)'
+                        ? '0 16px 38px -6px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12)'
+                        : '0 14px 32px -6px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
                 }}
             >
                 <div
@@ -300,12 +308,11 @@ export default function TabBar() {
                     style={{
                         left: `${((activeIndex + 0.5) / tabCount) * 100}%`,
                         background: darkMode
-                            ? 'radial-gradient(ellipse at 50% 95%, rgba(163, 230, 53, 0.28) 0%, rgba(141, 182, 0, 0.09) 48%, transparent 75%)'
-                            : 'radial-gradient(ellipse at 50% 95%, rgba(141, 182, 0, 0.24) 0%, rgba(141, 182, 0, 0.07) 48%, transparent 75%)'
+                            ? 'radial-gradient(ellipse at 50% 95%, rgba(163, 230, 53, 0.34) 0%, rgba(16, 185, 129, 0.12) 48%, transparent 75%)'
+                            : 'radial-gradient(ellipse at 50% 95%, rgba(132, 204, 22, 0.32) 0%, rgba(16, 185, 129, 0.1) 48%, transparent 75%)',
                     }}
                 />
 
-                {/* Dynamic Navigation Columns */}
                 <div
                     className="relative z-10 grid items-center"
                     style={{ gridTemplateColumns: `repeat(${tabCount}, minmax(0, 1fr))` }}
@@ -321,13 +328,17 @@ export default function TabBar() {
                                 onClick={() => handleTabNavigate(item)}
                                 aria-current={isActive ? 'page' : undefined}
                                 aria-label={item.id === 'more' ? 'More Navigation Options' : item.name}
-                                className="flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-150 group select-none cursor-pointer active:scale-95 outline-none"
+                                className={`flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-150 group select-none cursor-pointer active:scale-95 outline-none ${
+                                    isActive
+                                        ? 'bg-white/40 dark:bg-white/[0.06] shadow-2xs'
+                                        : 'hover:bg-white/25 dark:hover:bg-white/[0.03]'
+                                }`}
                             >
                                 <div
                                     className={`relative flex items-center justify-center transition-all duration-200 ${
                                         isActive
-                                            ? '-translate-y-0.5 text-[#5f7d00] dark:text-lime-400'
-                                            : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
+                                            ? '-translate-y-0.5 text-emerald-700 dark:text-lime-400'
+                                            : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200'
                                     }`}
                                 >
                                     <IconComponent
@@ -340,7 +351,7 @@ export default function TabBar() {
                                     className={`mt-1 text-[10px] leading-none tracking-tight text-center truncate max-w-full transition-colors duration-200 ${
                                         isActive
                                             ? 'font-extrabold text-slate-900 dark:text-white'
-                                            : 'font-semibold text-slate-500 dark:text-slate-400'
+                                            : 'font-semibold text-slate-600 dark:text-slate-400'
                                     }`}
                                 >
                                     {item.name}
@@ -350,14 +361,13 @@ export default function TabBar() {
                     })}
                 </div>
 
-                {/* Recessed Track & Rolling 3D Glass Sphere */}
                 <div className="relative z-10 mt-2.5 px-2">
                     <div
-                        className="relative w-full h-[8px] rounded-full bg-slate-200/95 dark:bg-slate-950/95 border border-slate-300/70 dark:border-white/[0.08]"
+                        className="relative w-full h-[8px] rounded-full bg-white/50 dark:bg-slate-950/65 border border-white/75 dark:border-white/[0.1]"
                         style={{
                             boxShadow: darkMode
-                                ? 'inset 0 2px 4px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.07)'
-                                : 'inset 0 1.5px 3.5px rgba(15, 23, 42, 0.2), 0 1px 0 rgba(255, 255, 255, 0.95)'
+                                ? 'inset 0 2px 4px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.08)'
+                                : 'inset 0 1.5px 3.5px rgba(15, 23, 42, 0.14), 0 1px 0 rgba(255, 255, 255, 0.95)',
                         }}
                     >
                         <div
@@ -368,16 +378,16 @@ export default function TabBar() {
                                 left: `${((activeIndex + 0.5) / tabCount) * 100}%`,
                                 transform: 'translate(-50%, -50%)',
                                 boxShadow: darkMode
-                                    ? '0 5px 12px rgba(0, 0, 0, 0.9), 0 0 14px rgba(141, 182, 0, 0.45)'
-                                    : '0 4px 10px rgba(15, 23, 42, 0.32), 0 0 12px rgba(141, 182, 0, 0.35)'
+                                    ? '0 5px 12px rgba(0, 0, 0, 0.9), 0 0 14px rgba(132, 204, 22, 0.48)'
+                                    : '0 4px 10px rgba(15, 23, 42, 0.25), 0 0 12px rgba(16, 185, 129, 0.35)',
                             }}
                         >
                             <div
-                                className="absolute inset-0 w-full h-full rounded-full overflow-hidden flex items-center justify-center border border-white/60 dark:border-lime-400/45"
+                                className="absolute inset-0 w-full h-full rounded-full overflow-hidden flex items-center justify-center border border-white/80 dark:border-lime-400/50"
                                 style={{
                                     background: darkMode
-                                        ? 'radial-gradient(circle at 35% 28%, #1e293b 0%, #0f172a 65%, #020617 100%)'
-                                        : 'radial-gradient(circle at 35% 28%, #ffffff 0%, #f7fee7 62%, #d9f99d 100%)'
+                                        ? 'radial-gradient(circle at 35% 28%, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.92) 65%, rgba(2, 6, 23, 0.96) 100%)'
+                                        : 'radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.95) 0%, rgba(236, 253, 245, 0.88) 62%, rgba(217, 249, 157, 0.85) 100%)',
                                 }}
                             >
                                 <div
@@ -392,7 +402,7 @@ export default function TabBar() {
                                             e.currentTarget.onerror = null;
                                             e.currentTarget.src = '/logo-square.png';
                                         }}
-                                        className="w-[22px] h-[22px] object-contain select-none rounded-full drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.35)]"
+                                        className="w-[22px] h-[22px] object-contain select-none rounded-full drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.3)]"
                                     />
                                 </div>
                             </div>
@@ -402,9 +412,9 @@ export default function TabBar() {
                                 style={{
                                     boxShadow: darkMode
                                         ? 'inset 0 2px 3.5px rgba(255, 255, 255, 0.55), inset 0 -3.5px 6px rgba(0, 0, 0, 0.9), inset 0 0 5px rgba(163, 230, 53, 0.35)'
-                                        : 'inset 0 2px 4px rgba(255, 255, 255, 0.98), inset 0 -3.5px 6px rgba(15, 23, 42, 0.38), inset 0 0 4px rgba(95, 125, 0, 0.28)',
+                                        : 'inset 0 2px 4px rgba(255, 255, 255, 0.98), inset 0 -3.5px 6px rgba(15, 23, 42, 0.3), inset 0 0 4px rgba(16, 185, 129, 0.25)',
                                     background:
-                                        'radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.14) 28%, transparent 55%)'
+                                        'radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.16) 28%, transparent 55%)',
                                 }}
                             />
                         </div>
