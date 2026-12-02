@@ -1,11 +1,11 @@
 // src/pages/mock-sales-report.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import Head from 'next/head';
+import Navbar from '../components/Navbar';
+import TabBar from '../components/TabBar';
 import { format, subWeeks } from 'date-fns';
-import { Shuffle, FileSpreadsheet } from 'lucide-react';
 import { useSales } from '../hooks/useSales';
 import { useProducts } from '../hooks/useProducts';
-import { useStore } from '../store/useStore';
 
 const TARGET_TOTAL = 3845;
 
@@ -36,11 +36,9 @@ function createSeededRandom(seed) {
 }
 
 export default function MockSalesReportPage() {
-    const user = useStore((s) => s.user);
-    const targetStoreId = Number(user?.store_id) || 1;
-
     const [transactions, setTransactions] = useState([]);
     const [seed, setSeed] = useState(null);
+    const [isHovered, setIsHovered] = useState(false);
 
     const { monday: currentMonday } = useMemo(() => getWeekBounds(), []);
 
@@ -56,16 +54,12 @@ export default function MockSalesReportPage() {
     }, []);
 
     const { data: prevSalesData, isLoading: isLoadingPrevSales } = useSales({
-        storeId: targetStoreId,
         startDate: prevMonday,
         endDate: prevSunday,
         fetchAll: true
     });
 
-    const { data: productsData, isLoading: isLoadingProducts } = useProducts({
-        storeId: targetStoreId,
-        fetchAll: true
-    });
+    const { data: productsData, isLoading: isLoadingProducts } = useProducts({ fetchAll: true });
 
     useEffect(() => {
         if (seed === null || isLoadingPrevSales || isLoadingProducts) return;
@@ -76,9 +70,7 @@ export default function MockSalesReportPage() {
         const customerSet = new Set();
         realSales.forEach(sale => {
             if (sale.customer_id && sale.customers) {
-                const customerName = sale.customers.first_name
-                    ? `${sale.customers.first_name} ${sale.customers.last_name}`.trim()
-                    : 'Walk-in';
+                const customerName = sale.customers.first_name ? `${sale.customers.first_name} ${sale.customers.last_name}`.trim() : 'Walk-in';
                 if (customerName !== 'N/A') customerSet.add(customerName);
             } else if (sale.customerName && sale.customerName !== 'N/A') {
                 customerSet.add(sale.customerName);
@@ -90,7 +82,7 @@ export default function MockSalesReportPage() {
         let remaining = TARGET_TOTAL;
         const generated = [];
 
-        const random = createSeededRandom(seed);
+        let random = createSeededRandom(seed);
 
         const itemForLingayen = allProducts.find(p => p.id === 2);
         const itemForLabrador = allProducts.find(p => p.id === 3);
@@ -99,7 +91,9 @@ export default function MockSalesReportPage() {
             const transactionTotal = Math.floor(random() * (500 - 200 + 1)) + 200;
 
             if (remaining - transactionTotal < 0 && remaining > 200) {
-                if (remaining > 500) {
+                if (remaining <= 500) {
+                    // Use all remaining
+                } else {
                     continue;
                 }
             }
@@ -122,7 +116,7 @@ export default function MockSalesReportPage() {
                 item = allProducts[Math.floor(random() * allProducts.length)];
             }
 
-            if (!item || !Number(item.price)) continue;
+            if (!item) continue;
 
             const qty = Math.max(1, Math.round(finalTransactionTotal / item.price));
             const total = item.price * qty;
@@ -143,6 +137,7 @@ export default function MockSalesReportPage() {
 
         generated.sort((a, b) => a.date - b.date);
         setTransactions(generated);
+
     }, [prevSalesData, productsData, isLoadingPrevSales, isLoadingProducts, currentMonday, seed]);
 
     const actualTotal = transactions.reduce((sum, tx) => sum + tx.total, 0);
@@ -151,109 +146,109 @@ export default function MockSalesReportPage() {
         setSeed(Date.now());
     };
 
+    const buttonStyle = {
+        backgroundColor: isHovered ? '#7F00FF' : '#8DB600',
+        padding: '0.5rem 0.75rem',
+        fontSize: '0.875rem',
+        lineHeight: '1.25rem',
+        fontWeight: '500',
+        color: 'white',
+        borderRadius: '0.375rem',
+        outline: 'none',
+        transition: 'background-color 0.2s ease-in-out',
+    };
+
     return (
-        <div className="mock-sales-page w-full max-w-5xl mx-auto px-2 py-3 sm:p-6 space-y-4 sm:space-y-6 transition-colors">
+        <div className="min-h-screen bg-gray-50 pb-20 md:pb-0 pt-16 md:pt-0 md:pl-64">
             <Head>
-                <title>Mock Sales Report | GoodLedger</title>
+                <title>Mock Sales Report | Seaside WRS</title>
             </Head>
+            <Navbar />
 
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 dark:border-lime-400/25 backdrop-blur-md text-emerald-800 dark:text-lime-400 flex items-center justify-center shrink-0 shadow-xs">
-                        <FileSpreadsheet className="w-5 h-5" />
-                    </div>
+            <main className="p-1 sm:p-2 md:p-8 max-w-4xl mx-auto">
+                <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                            Mock Weekly Sales Report
-                        </h1>
-                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                            Using actual items and customers from the <span className="font-semibold text-slate-700 dark:text-slate-200">previous week</span> to generate a total close to ₱3,845.
-                        </p>
+                        <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Mock Weekly Sales Report</h1>
+                        <p className="text-sm text-gray-500">Using actual items and customers from the <span className="font-semibold">previous week</span> to generate a total close to ₱3,845.</p>
+                    </div>
+                    <div className="flex items-center gap-2 sm:gap-4">
+                        <div className="bg-green-100 text-green-800 px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg font-bold text-lg border border-green-200">
+                            Total: ₱{actualTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </div>
+                        <button
+                            onClick={handleReshuffle}
+                            style={buttonStyle}
+                            onMouseEnter={() => setIsHovered(true)}
+                            onMouseLeave={() => setIsHovered(false)}
+                        >
+                            Re-shuffle
+                        </button>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                    <div className="bg-lime-500/15 dark:bg-lime-400/15 backdrop-blur-md text-emerald-800 dark:text-lime-300 px-3.5 py-2 rounded-xl font-black font-mono text-sm sm:text-base border border-lime-500/30 shadow-2xs">
-                        Total: ₱{actualTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                <div className="bg-white rounded-lg sm:rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                            <tr className="bg-gray-50 border-b border-gray-100 text-gray-600 text-sm">
+                                <th className="py-2 px-1 sm:px-2 font-semibold">Date</th>
+                                <th className="py-2 px-1 sm:px-2 font-semibold">Customer</th>
+                                <th className="py-2 px-1 sm:px-2 font-semibold">Address</th>
+                                <th className="py-2 px-1 sm:px-2 font-semibold">Item</th>
+                                <th className="py-2 px-1 sm:px-2 font-semibold text-right whitespace-nowrap">Cost/Item</th>
+                                <th className="py-2 px-1 sm:px-2 font-semibold text-center whitespace-nowrap">Qty</th>
+                                <th className="py-2 px-1 sm:px-2 font-semibold text-right whitespace-nowrap">Total</th>
+                            </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-50 text-sm">
+                            {isLoadingPrevSales || isLoadingProducts || seed === null ? (
+                                <tr>
+                                    <td colSpan="7" className="p-8 text-center text-gray-500">
+                                        Loading data...
+                                    </td>
+                                </tr>
+                            ) : transactions.map((tx) => (
+                                <tr key={tx.id} className="hover:bg-gray-50/50 transition-colors">
+                                    <td className="py-2 px-1 sm:px-2 text-gray-800">
+                                        <div>
+                                            {format(tx.date, 'MM/dd/yy')}
+                                            <span className="block text-gray-500">{format(tx.date, 'hh:mm a')}</span>
+                                        </div>
+                                    </td>
+                                    <td className="py-2 px-1 sm:px-2 font-medium text-gray-800">
+                                        {tx.customer}
+                                    </td>
+                                    <td className="py-2 px-1 sm:px-2 text-gray-600">
+                                        {tx.address}
+                                    </td>
+                                    <td className="py-2 px-1 sm:px-2 text-gray-600">
+                                        {tx.item}
+                                    </td>
+                                    <td className="py-2 px-1 sm:px-2 text-right text-gray-600 whitespace-nowrap">
+                                        ₱{tx.costPerItem.toFixed(2)}
+                                    </td>
+                                    <td className="py-2 px-1 sm:px-2 text-center font-medium text-gray-700 whitespace-nowrap">
+                                        {tx.quantity}
+                                    </td>
+                                    <td className="py-2 px-1 sm:px-2 text-right font-bold text-gray-800 whitespace-nowrap">
+                                        ₱{tx.total.toFixed(2)}
+                                    </td>
+                                </tr>
+                            ))}
+                            </tbody>
+                            <tfoot>
+                            <tr className="bg-gray-50 font-bold border-t border-gray-200 text-sm">
+                                <td colSpan="6" className="py-2 px-1 sm:px-2 text-right text-gray-700">Grand Total:</td>
+                                <td className="py-2 px-1 sm:px-2 text-right text-green-700 text-base">
+                                    ₱{actualTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                </td>
+                            </tr>
+                            </tfoot>
+                        </table>
                     </div>
-                    <button
-                        type="button"
-                        onClick={handleReshuffle}
-                        style={{
-                            background:
-                                'linear-gradient(135deg, rgba(141, 182, 0, 0.92) 0%, rgba(16, 185, 129, 0.86) 100%)',
-                            boxShadow:
-                                '0 8px 20px -4px rgba(132, 204, 22, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.5)',
-                        }}
-                        className="h-10 px-4 rounded-xl text-xs sm:text-sm font-black text-white border border-white/45 hover:brightness-105 active:scale-95 transition-all inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                        <Shuffle className="w-3.5 h-3.5" />
-                        <span>Re-shuffle</span>
-                    </button>
                 </div>
-            </div>
-
-            <div className="glass-panel rounded-2xl overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                        <tr className="bg-white/45 dark:bg-slate-800/50 border-b border-white/75 dark:border-white/10 text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider">
-                            <th className="py-3 px-2.5 sm:px-3 font-bold">Date</th>
-                            <th className="py-3 px-2.5 sm:px-3 font-bold">Customer</th>
-                            <th className="py-3 px-2.5 sm:px-3 font-bold">Address</th>
-                            <th className="py-3 px-2.5 sm:px-3 font-bold">Item</th>
-                            <th className="py-3 px-2.5 sm:px-3 font-bold text-right whitespace-nowrap">Cost/Item</th>
-                            <th className="py-3 px-2.5 sm:px-3 font-bold text-center whitespace-nowrap">Qty</th>
-                            <th className="py-3 px-2.5 sm:px-3 font-bold text-right whitespace-nowrap">Total</th>
-                        </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200/60 dark:divide-white/[0.07] text-xs sm:text-sm">
-                        {isLoadingPrevSales || isLoadingProducts || seed === null ? (
-                            <tr>
-                                <td colSpan="7" className="p-10 text-center text-slate-500 dark:text-slate-400 font-medium">
-                                    Loading data...
-                                </td>
-                            </tr>
-                        ) : transactions.map((tx) => (
-                            <tr key={tx.id} className="hover:bg-white/50 dark:hover:bg-white/[0.04] transition-colors">
-                                <td className="py-2.5 px-2.5 sm:px-3 text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                                    <div>
-                                        {format(tx.date, 'MM/dd/yy')}
-                                        <span className="block text-[11px] text-slate-500 dark:text-slate-400 font-mono">{format(tx.date, 'hh:mm a')}</span>
-                                    </div>
-                                </td>
-                                <td className="py-2.5 px-2.5 sm:px-3 font-bold text-slate-900 dark:text-white">
-                                    {tx.customer}
-                                </td>
-                                <td className="py-2.5 px-2.5 sm:px-3 text-slate-600 dark:text-slate-300">
-                                    {tx.address}
-                                </td>
-                                <td className="py-2.5 px-2.5 sm:px-3 text-slate-600 dark:text-slate-300">
-                                    {tx.item}
-                                </td>
-                                <td className="py-2.5 px-2.5 sm:px-3 text-right font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                                    ₱{tx.costPerItem.toFixed(2)}
-                                </td>
-                                <td className="py-2.5 px-2.5 sm:px-3 text-center font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                                    {tx.quantity}
-                                </td>
-                                <td className="py-2.5 px-2.5 sm:px-3 text-right font-mono font-black text-slate-900 dark:text-white whitespace-nowrap">
-                                    ₱{tx.total.toFixed(2)}
-                                </td>
-                            </tr>
-                        ))}
-                        </tbody>
-                        <tfoot>
-                        <tr className="bg-white/45 dark:bg-slate-800/50 font-bold border-t border-white/75 dark:border-white/10 text-xs sm:text-sm">
-                            <td colSpan="6" className="py-3 px-2.5 sm:px-3 text-right text-slate-700 dark:text-slate-200">Grand Total:</td>
-                            <td className="py-3 px-2.5 sm:px-3 text-right font-mono font-black text-emerald-700 dark:text-lime-400 text-sm sm:text-base whitespace-nowrap">
-                                ₱{actualTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                            </td>
-                        </tr>
-                        </tfoot>
-                    </table>
-                </div>
-            </div>
+            </main>
+            <TabBar />
         </div>
     );
 }
