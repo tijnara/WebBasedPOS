@@ -211,7 +211,7 @@ export default function DashboardPage() {
             ]);
             if (!error) {
                 queryClient.invalidateQueries({ queryKey: ['dashboard-today-orders-count'] });
-                queryClient.invalidateQueries({ queryKey: ['top-customers-all-time'] });
+                queryClient.invalidateQueries({ queryKey: ['top-customers'] });
             }
         } catch (err) {
             console.error('Quick sale insert skipped/failed:', err);
@@ -259,18 +259,18 @@ export default function DashboardPage() {
             <style jsx global>{`
                 .seaside-lift-card {
                     transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-                                box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
-                                border-color 220ms ease;
+                    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                    border-color 220ms ease;
                 }
                 .seaside-lift-card:hover {
                     transform: translateY(-3px);
                     box-shadow: 0 16px 32px -10px rgba(2, 132, 199, 0.16),
-                                0 8px 14px -6px rgba(16, 185, 129, 0.14);
+                    0 8px 14px -6px rgba(16, 185, 129, 0.14);
                 }
                 .seaside-hover-pill {
                     transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-                                box-shadow 180ms ease,
-                                background-color 180ms ease;
+                    box-shadow 180ms ease,
+                    background-color 180ms ease;
                 }
                 .seaside-hover-pill:hover {
                     transform: translateY(-1.5px) scale(1.025);
@@ -447,7 +447,7 @@ export default function DashboardPage() {
                         </div>
                     )}
 
-                    {/* ROW 3 & 4: ANALYTICS CHARTS, PRODUCT BREAKDOWN & TOP CUSTOMERS */}
+                    {/* ROW 3 & 4: ANALYTICS CHARTS, PRODUCT BREAKDOWN & ACTIVE CUSTOMERS */}
                     {showKpisAndAnalytics && (
                         <div id="tour-dash-analytics" className="flex flex-col gap-2.5 sm:gap-6">
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-6 mt-0.5 sm:mt-1">
@@ -467,7 +467,7 @@ export default function DashboardPage() {
                                     <ProductSalesDonutCard />
                                 </div>
                                 <div className="seaside-lift-card rounded-2xl">
-                                    <TopCustomersCard />
+                                    <TopCustomersCard mode="last-1-month" />
                                 </div>
                             </div>
                         </div>
