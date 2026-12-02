@@ -26,6 +26,23 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import CinematicTransition from '../components/transitions/CinematicTransition';
 
+const APPLE_GREEN_HEX = '#6abf45';
+const APPLE_GREEN_RGB = '106, 191, 69';
+
+function normalizeHexColor(raw, fallback = APPLE_GREEN_HEX) {
+    const val = String(raw || '').trim();
+    return /^#[0-9A-Fa-f]{6}$/.test(val) ? val : fallback;
+}
+
+function hexToRgbTuple(hex, fallback = APPLE_GREEN_RGB) {
+    const clean = normalizeHexColor(hex, '');
+    if (!clean) return fallback;
+    const r = parseInt(clean.slice(1, 3), 16);
+    const g = parseInt(clean.slice(3, 5), 16);
+    const b = parseInt(clean.slice(5, 7), 16);
+    return `${r}, ${g}, ${b}`;
+}
+
 const titleMap = {
     '/': 'GoodLedger | Store & Operations Platform',
     '/about': 'About | GoodLedger',
@@ -94,9 +111,12 @@ function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = 
         >
             <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
                 <div className="inline-flex items-center gap-2 min-w-0">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-lime-400 shrink-0" />
+                    <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: 'var(--store-accent, #6abf45)' }}
+                    />
                     <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
-                        Good<span className="text-emerald-700 dark:text-lime-400 font-extrabold">Ledger</span>
+                        Good<span className="font-extrabold" style={{ color: APPLE_GREEN_HEX }}>Ledger</span>
                     </span>
                 </div>
 
@@ -127,8 +147,11 @@ const WaterRippleLoader = ({ text = "Loading..." }) => {
                     style={{ animation: 'water-ripple 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) infinite' }}
                 />
                 <div
-                    className="absolute inset-0 rounded-full border-[#8DB600] opacity-0"
-                    style={{ animation: 'water-ripple 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) infinite 0.4s' }}
+                    className="absolute inset-0 rounded-full opacity-0"
+                    style={{
+                        borderColor: 'var(--store-accent, #6abf45)',
+                        animation: 'water-ripple 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) infinite 0.4s',
+                    }}
                 />
                 <img
                     src="/logo-square.png"
@@ -365,7 +388,8 @@ class AppErrorBoundary extends React.Component {
                                 }
                                 this.setState({ hasError: false });
                             }}
-                            className="w-full h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm cursor-pointer active:scale-95 transition-all"
+                            className="w-full h-10 px-4 rounded-xl text-white font-bold text-xs shadow-sm cursor-pointer active:scale-95 transition-all"
+                            style={{ backgroundColor: 'var(--store-accent, #6abf45)' }}
                         >
                             Continue
                         </button>
@@ -501,6 +525,54 @@ function AuthGate({ children }) {
     );
 }
 
+function StoreBackgroundThemeSync({ user, storeId, onResolvedColor }) {
+    const [resolvedColor, setResolvedColor] = useState(APPLE_GREEN_HEX);
+
+    useEffect(() => {
+        const numericStoreId = Number(storeId || user?.store_id) || 1;
+        // System Owner (Store #1) or unauthenticated/demo always defaults to apple green (#6abf45)
+        if (!user || user.isDemo || numericStoreId === 1) {
+            setResolvedColor(APPLE_GREEN_HEX);
+            return;
+        }
+
+        const userColor = normalizeHexColor(user?.color, '');
+        if (userColor) {
+            setResolvedColor(userColor);
+        }
+
+        let cancelled = false;
+        (async () => {
+            const { data: ownerRow } = await supabase
+                .from('users')
+                .select('color')
+                .eq('store_id', numericStoreId)
+                .order('id', { ascending: true })
+                .limit(1)
+                .maybeSingle();
+
+            if (cancelled) return;
+
+            const ownerHex = normalizeHexColor(ownerRow?.color, '');
+            setResolvedColor(ownerHex || userColor || APPLE_GREEN_HEX);
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [user, storeId]);
+
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        const rgbTuple = hexToRgbTuple(resolvedColor, APPLE_GREEN_RGB);
+        document.documentElement.style.setProperty('--store-accent', resolvedColor);
+        document.documentElement.style.setProperty('--store-accent-rgb', rgbTuple);
+        onResolvedColor?.(resolvedColor, rgbTuple);
+    }, [resolvedColor, onResolvedColor]);
+
+    return null;
+}
+
 export default function App({ Component, pageProps }) {
     usePwaAutoUpdate();
 
@@ -518,6 +590,8 @@ export default function App({ Component, pageProps }) {
     const [isCheckingConnection, setIsCheckingConnection] = useState(false);
     const [webglSupported, setWebglSupported] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [ownerBgColor, setOwnerBgColor] = useState(APPLE_GREEN_HEX);
+    const [ownerBgRgb, setOwnerBgRgb] = useState(APPLE_GREEN_RGB);
 
     const initialCheckDoneRef = useRef(false);
     const lastWriteThrottleRef = useRef(0);
@@ -525,7 +599,13 @@ export default function App({ Component, pageProps }) {
     const isOfflineRef = useRef(false);
     const reconnectTimerRef = useRef(null);
 
-    // Load persisted desktop sidebar collapsed state
+    const activeStoreId = Number(user?.store_id) || 1;
+
+    const handleResolvedTheme = useCallback((hex, rgb) => {
+        setOwnerBgColor(hex);
+        setOwnerBgRgb(rgb);
+    }, []);
+
     useEffect(() => {
         if (typeof window === 'undefined') return;
         try {
@@ -548,7 +628,6 @@ export default function App({ Component, pageProps }) {
         });
     }, []);
 
-    // Keyboard shortcut: Ctrl+B / Cmd+B to toggle desktop sidebar
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const onKeyDown = (e) => {
@@ -959,8 +1038,21 @@ export default function App({ Component, pageProps }) {
         ? `${sidebarCollapsed ? 'md:pl-20' : 'md:pl-64'} glass-workspace`
         : '';
 
+    const dynamicWorkspaceBgStyle = !hideNav
+        ? {
+            backgroundImage: darkMode
+                ? `radial-gradient(circle at 14% 12%, rgba(${ownerBgRgb}, 0.24) 0%, transparent 46%), radial-gradient(circle at 86% 84%, rgba(${ownerBgRgb}, 0.16) 0%, transparent 50%), linear-gradient(135deg, #040914 0%, #071120 55%, #050d1a 100%)`
+                : `radial-gradient(circle at 14% 12%, rgba(${ownerBgRgb}, 0.24) 0%, transparent 46%), radial-gradient(circle at 86% 84%, rgba(${ownerBgRgb}, 0.16) 0%, transparent 50%), linear-gradient(135deg, #f5f9f2 0%, #f4faf8 55%, #eef6fc 100%)`,
+        }
+        : undefined;
+
     return (
         <QueryClientProvider client={queryClient}>
+            <StoreBackgroundThemeSync
+                user={user}
+                storeId={activeStoreId}
+                onResolvedColor={handleResolvedTheme}
+            />
             <StoreRouteAccessGuard />
             {enableStaffRealtime && <RealtimeSyncManager />}
             <HydrationBoundary state={pageProps.dehydratedState}>
@@ -973,7 +1065,7 @@ export default function App({ Component, pageProps }) {
                     <meta property="og:type" content="website" />
                     <link rel="icon" href="/logo-square.png" />
                     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
-                    <meta name="theme-color" content="#6abf45" />
+                    <meta name="theme-color" content={APPLE_GREEN_HEX} />
                     <link rel="manifest" href="/manifest.json" />
                     <link rel="apple-touch-icon" href="/logo-square.png" />
                 </Head>
@@ -1005,7 +1097,8 @@ export default function App({ Component, pageProps }) {
                     <AuthGate>
                         {!hideNav && <GlassAmbientBackdrop />}
                         <div
-                            className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 transition-[padding] duration-300 ease-out ${desktopPaddingClass}`}
+                            style={dynamicWorkspaceBgStyle}
+                            className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 transition-[padding,background-image] duration-300 ease-out ${desktopPaddingClass}`}
                         >
                             {user?.isDemo && !publicPage && !standaloneConsole && (
                                 <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50/80 dark:bg-amber-950/65 backdrop-blur-xl border-b border-amber-200/80 dark:border-amber-800/60 shadow-sm">
@@ -1019,6 +1112,7 @@ export default function App({ Component, pageProps }) {
                                 <Navbar
                                     isCollapsed={sidebarCollapsed}
                                     onToggleCollapse={toggleSidebarCollapsed}
+                                    brandColor={ownerBgColor}
                                 />
                             )}
                             {!hideNav && <TabBar />}
@@ -1050,7 +1144,7 @@ export default function App({ Component, pageProps }) {
                                                 t.variant === 'destructive'
                                                     ? 'border-l-4 border-l-red-500'
                                                     : t.variant === 'success'
-                                                        ? 'border-l-4 border-l-[#8DB600]'
+                                                        ? 'border-l-4 border-l-[#6abf45]'
                                                         : t.variant === 'warning'
                                                             ? 'border-l-4 border-l-amber-500'
                                                             : 'border-l-4 border-l-blue-500'

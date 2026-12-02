@@ -13,6 +13,7 @@ import {
     Menu
 } from 'lucide-react';
 
+const GOODLEDGER_BRAND_COLOR = '#6abf45';
 const PREV_TAB_STORAGE_KEY = 'goodledger_mobile_tab_prev_idx';
 
 export default function TabBar() {
@@ -292,7 +293,7 @@ export default function TabBar() {
                 style={{
                     background: darkMode
                         ? 'linear-gradient(155deg, rgba(15, 23, 42, 0.68) 0%, rgba(7, 13, 25, 0.54) 100%)'
-                        : 'linear-gradient(155deg, rgba(255, 255, 255, 0.62) 0%, rgba(240, 253, 244, 0.44) 100%)',
+                        : 'linear-gradient(155deg, rgba(255, 255, 255, 0.62) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.12) 100%)',
                     border: darkMode
                         ? '1px solid rgba(255, 255, 255, 0.14)'
                         : '1px solid rgba(255, 255, 255, 0.86)',
@@ -308,8 +309,8 @@ export default function TabBar() {
                     style={{
                         left: `${((activeIndex + 0.5) / tabCount) * 100}%`,
                         background: darkMode
-                            ? 'radial-gradient(ellipse at 50% 95%, rgba(163, 230, 53, 0.34) 0%, rgba(16, 185, 129, 0.12) 48%, transparent 75%)'
-                            : 'radial-gradient(ellipse at 50% 95%, rgba(132, 204, 22, 0.32) 0%, rgba(16, 185, 129, 0.1) 48%, transparent 75%)',
+                            ? 'radial-gradient(ellipse at 50% 95%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.36) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.12) 48%, transparent 75%)'
+                            : 'radial-gradient(ellipse at 50% 95%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.34) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.1) 48%, transparent 75%)',
                     }}
                 />
 
@@ -337,9 +338,10 @@ export default function TabBar() {
                                 <div
                                     className={`relative flex items-center justify-center transition-all duration-200 ${
                                         isActive
-                                            ? '-translate-y-0.5 text-emerald-700 dark:text-lime-400'
+                                            ? '-translate-y-0.5'
                                             : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200'
                                     }`}
+                                    style={isActive ? { color: 'var(--store-accent, #6abf45)' } : undefined}
                                 >
                                     <IconComponent
                                         className={`w-[19px] h-[19px] transition-all duration-200 ${
@@ -378,16 +380,16 @@ export default function TabBar() {
                                 left: `${((activeIndex + 0.5) / tabCount) * 100}%`,
                                 transform: 'translate(-50%, -50%)',
                                 boxShadow: darkMode
-                                    ? '0 5px 12px rgba(0, 0, 0, 0.9), 0 0 14px rgba(132, 204, 22, 0.48)'
-                                    : '0 4px 10px rgba(15, 23, 42, 0.25), 0 0 12px rgba(16, 185, 129, 0.35)',
+                                    ? '0 5px 12px rgba(0, 0, 0, 0.9), 0 0 14px rgba(var(--store-accent-rgb, 106, 191, 69), 0.48)'
+                                    : '0 4px 10px rgba(15, 23, 42, 0.25), 0 0 12px rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
                             }}
                         >
                             <div
-                                className="absolute inset-0 w-full h-full rounded-full overflow-hidden flex items-center justify-center border border-white/80 dark:border-lime-400/50"
+                                className="absolute inset-0 w-full h-full rounded-full overflow-hidden flex items-center justify-center border border-white/80 dark:border-white/25"
                                 style={{
                                     background: darkMode
                                         ? 'radial-gradient(circle at 35% 28%, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.92) 65%, rgba(2, 6, 23, 0.96) 100%)'
-                                        : 'radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.95) 0%, rgba(236, 253, 245, 0.88) 62%, rgba(217, 249, 157, 0.85) 100%)',
+                                        : `radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.95) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.16) 62%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.28) 100%)`,
                                 }}
                             >
                                 <div
@@ -402,6 +404,7 @@ export default function TabBar() {
                                             e.currentTarget.onerror = null;
                                             e.currentTarget.src = '/logo-square.png';
                                         }}
+                                        style={{ borderColor: GOODLEDGER_BRAND_COLOR }}
                                         className="w-[22px] h-[22px] object-contain select-none rounded-full drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.3)]"
                                     />
                                 </div>
@@ -411,8 +414,8 @@ export default function TabBar() {
                                 className="absolute inset-0 w-full h-full rounded-full pointer-events-none"
                                 style={{
                                     boxShadow: darkMode
-                                        ? 'inset 0 2px 3.5px rgba(255, 255, 255, 0.55), inset 0 -3.5px 6px rgba(0, 0, 0, 0.9), inset 0 0 5px rgba(163, 230, 53, 0.35)'
-                                        : 'inset 0 2px 4px rgba(255, 255, 255, 0.98), inset 0 -3.5px 6px rgba(15, 23, 42, 0.3), inset 0 0 4px rgba(16, 185, 129, 0.25)',
+                                        ? 'inset 0 2px 3.5px rgba(255, 255, 255, 0.55), inset 0 -3.5px 6px rgba(0, 0, 0, 0.9), inset 0 0 5px rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)'
+                                        : 'inset 0 2px 4px rgba(255, 255, 255, 0.98), inset 0 -3.5px 6px rgba(15, 23, 42, 0.3), inset 0 0 4px rgba(var(--store-accent-rgb, 106, 191, 69), 0.25)',
                                     background:
                                         'radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.16) 28%, transparent 55%)',
                                 }}

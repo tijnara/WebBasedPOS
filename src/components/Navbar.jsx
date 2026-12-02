@@ -53,10 +53,26 @@ import NotificationBell from './navbar/NotificationBell';
 import StartShiftModal from './navbar/StartShiftModal';
 import EndShiftModal from './navbar/EndShiftModal';
 
+const APPLE_GREEN_HEX = '#6abf45';
+
 const STANDALONE_ROUTES = new Set([
     '/owner/add-store',
     '/register-store',
 ]);
+
+function normalizeHexColor(raw, fallback = APPLE_GREEN_HEX) {
+    const clean = String(raw || '').trim();
+    return /^#[0-9A-Fa-f]{6}$/.test(clean) ? clean : fallback;
+}
+
+function hexToRgbTuple(hex, fallback = '106, 191, 69') {
+    const clean = normalizeHexColor(hex, '');
+    if (!clean) return fallback;
+    const r = parseInt(clean.slice(1, 3), 16);
+    const g = parseInt(clean.slice(3, 5), 16);
+    const b = parseInt(clean.slice(5, 7), 16);
+    return `${r}, ${g}, ${b}`;
+}
 
 const useIsomorphicLayoutEffect =
     typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -220,7 +236,7 @@ const DESKTOP_LOGO_STYLE = {
     transition: 'none'
 };
 
-export default function Navbar({ isCollapsed = false, onToggleCollapse }) {
+export default function Navbar({ isCollapsed = false, onToggleCollapse, brandColor = APPLE_GREEN_HEX }) {
     const router = useRouter();
 
     if (STANDALONE_ROUTES.has(router.pathname)) {
@@ -232,11 +248,12 @@ export default function Navbar({ isCollapsed = false, onToggleCollapse }) {
             router={router}
             isCollapsed={isCollapsed}
             onToggleCollapse={onToggleCollapse}
+            brandColor={brandColor}
         />
     );
 }
 
-function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
+function NavbarContent({ router, isCollapsed = false, onToggleCollapse, brandColor = APPLE_GREEN_HEX }) {
     const queryClient = useQueryClient();
 
     const user = useStore(s => s.user);
@@ -411,6 +428,11 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
     const { data: businessSettings } = useSettings();
     const { data: publicStore } = usePublicStore();
     const { data: notes = [] } = useNotes();
+
+    const ownerBgColor = targetStoreId === 1
+        ? APPLE_GREEN_HEX
+        : normalizeHexColor(brandColor, APPLE_GREEN_HEX);
+    const ownerBgRgb = useMemo(() => hexToRgbTuple(ownerBgColor, '106, 191, 69'), [ownerBgColor]);
 
     const tenantSlug = useMemo(
         () => storePermissions?.slug || publicStore?.slug || null,
@@ -811,12 +833,12 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
         if (darkMode) {
             return {
                 background: isOpenCat
-                    ? 'linear-gradient(135deg, rgba(132, 204, 22, 0.24) 0%, rgba(16, 185, 129, 0.14) 100%)'
+                    ? `linear-gradient(135deg, rgba(${ownerBgRgb}, 0.28) 0%, rgba(${ownerBgRgb}, 0.14) 100%)`
                     : 'linear-gradient(135deg, rgba(30, 41, 59, 0.52) 0%, rgba(15, 23, 42, 0.36) 100%)',
                 backdropFilter: 'blur(14px)',
                 WebkitBackdropFilter: 'blur(14px)',
                 border: isOpenCat
-                    ? '1px solid rgba(163, 230, 53, 0.38)'
+                    ? `1px solid rgba(${ownerBgRgb}, 0.45)`
                     : '1px solid rgba(255, 255, 255, 0.1)',
                 boxShadow: '0 4px 14px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12)',
             };
@@ -824,12 +846,12 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
 
         return {
             background: isOpenCat
-                ? 'linear-gradient(135deg, rgba(132, 204, 22, 0.28) 0%, rgba(16, 185, 129, 0.16) 100%)'
+                ? `linear-gradient(135deg, rgba(${ownerBgRgb}, 0.28) 0%, rgba(${ownerBgRgb}, 0.14) 100%)`
                 : 'linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(240, 253, 244, 0.42) 100%)',
             backdropFilter: 'blur(14px)',
             WebkitBackdropFilter: 'blur(14px)',
             border: isOpenCat
-                ? '1px solid rgba(106, 191, 69, 0.45)'
+                ? `1px solid rgba(${ownerBgRgb}, 0.48)`
                 : '1px solid rgba(255, 255, 255, 0.85)',
             boxShadow:
                 '0 4px 14px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
@@ -837,13 +859,11 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
     };
 
     const activeLinkCrystalStyle = {
-        background:
-            'linear-gradient(135deg, rgba(132, 204, 22, 0.86) 0%, rgba(16, 185, 129, 0.8) 100%)',
+        background: `linear-gradient(135deg, rgba(${ownerBgRgb}, 0.94) 0%, rgba(${ownerBgRgb}, 0.78) 100%)`,
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
-        border: '1px solid rgba(255, 255, 255, 0.5)',
-        boxShadow:
-            '0 8px 20px -4px rgba(106, 191, 69, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.55)',
+        border: '1px solid rgba(255, 255, 255, 0.45)',
+        boxShadow: `0 8px 20px -4px rgba(${ownerBgRgb}, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.5)`,
     };
 
     const getLinkBadgeInfo = (path) => {
@@ -898,12 +918,12 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                                         type="button"
                                         title={category ? `${link.name} (${category})` : link.name}
                                         aria-label={link.name}
-                                        style={isActive ? activeLinkCrystalStyle : {}}
+                                        style={isActive ? activeLinkCrystalStyle : { color: ownerBgColor }}
                                         onClick={() => handleNavigate(link.path, category, isMessages)}
                                         className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all duration-150 cursor-pointer active:scale-95 ${
                                             isActive
                                                 ? 'text-white'
-                                                : 'text-emerald-800/85 dark:text-lime-400/85 hover:bg-white/60 dark:hover:bg-white/10 hover:text-emerald-950 dark:hover:text-lime-300'
+                                                : 'hover:bg-white/60 dark:hover:bg-white/10'
                                         }`}
                                     >
                                         {link.icon}
@@ -935,16 +955,17 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                             type="button"
                             className={`${
                                 isSidebar ? 'w-[calc(100%-1.5rem)] mx-3' : 'w-full'
-                            } flex items-center justify-between px-3.5 py-2.5 font-extrabold text-[11px] uppercase tracking-wider rounded-xl transition-all duration-150 active:scale-[0.98] cursor-pointer ${
-                                isOpen
-                                    ? 'text-emerald-950 dark:text-lime-300'
-                                    : 'text-slate-700 dark:text-slate-200 hover:text-emerald-900 dark:hover:text-lime-300'
-                            }`}
+                            } flex items-center justify-between px-3.5 py-2.5 font-extrabold text-[11px] uppercase tracking-wider rounded-xl transition-all duration-150 active:scale-[0.98] cursor-pointer text-slate-800 dark:text-slate-100`}
                             style={getCategoryGlassStyle(isOpen)}
                             onClick={() => toggleCategory(category)}
                         >
                             <div className="flex items-center gap-2 min-w-0">
-                                <span className="truncate">{category}</span>
+                                <span
+                                    className="truncate"
+                                    style={isOpen ? { color: ownerBgColor } : undefined}
+                                >
+                                    {category}
+                                </span>
                                 {hasAlerts && !isOpen && (
                                     <span className="relative flex h-2 w-2">
                                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
@@ -952,11 +973,17 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                                     </span>
                                 )}
                             </div>
-                            <ChevronDown className={`h-4 w-4 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180 text-emerald-700 dark:text-lime-400' : 'text-slate-400'}`} />
+                            <ChevronDown
+                                className={`h-4 w-4 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180' : 'text-slate-400'}`}
+                                style={isOpen ? { color: ownerBgColor } : undefined}
+                            />
                         </button>
                     )}
                     {isOpen && (
-                        <div className={isSidebar ? "pl-3 ml-5 mt-1 space-y-0.5 border-l border-emerald-500/20 dark:border-lime-400/20 mr-2" : "pl-2 mt-1 space-y-1 border-l border-emerald-500/20 dark:border-lime-400/20 ml-2"}>
+                        <div
+                            className={isSidebar ? "pl-3 ml-5 mt-1 space-y-0.5 border-l mr-2" : "pl-2 mt-1 space-y-1 border-l ml-2"}
+                            style={{ borderColor: `rgba(${ownerBgRgb}, 0.25)` }}
+                        >
                             {visibleLinks.map(link => {
                                 const isActive = router.pathname === link.path;
                                 const isMessages = link.path.toLowerCase() === '/messages';
@@ -977,7 +1004,10 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                                     >
                                         <div className="flex items-center justify-between w-full min-w-0">
                                             <div className="flex items-center gap-3 min-w-0">
-                                                <span className={isActive ? 'text-white' : 'text-emerald-700/80 dark:text-lime-400/80'}>
+                                                <span
+                                                    className={isActive ? 'text-white' : ''}
+                                                    style={!isActive ? { color: ownerBgColor } : undefined}
+                                                >
                                                     {link.icon}
                                                 </span>
                                                 <span className={`text-xs truncate ${isActive ? 'text-white' : 'text-slate-800 dark:text-slate-100'}`}>
@@ -1008,8 +1038,8 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
         if (logoError) {
             return (
                 <div
-                    style={style}
-                    className="rounded-lg bg-emerald-600/85 backdrop-blur-md text-white font-black flex items-center justify-center text-sm shrink-0 shadow-2xs border border-white/40"
+                    style={{ ...style, backgroundColor: APPLE_GREEN_HEX }}
+                    className="rounded-lg text-white font-black flex items-center justify-center text-sm shrink-0 shadow-2xs border border-white/40"
                 >
                     {brandName[0]?.toUpperCase() || 'G'}
                 </div>
@@ -1104,14 +1134,24 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
             >
                 <div className="p-4 bg-white/35 dark:bg-slate-900/35 border-b border-white/65 dark:border-white/10 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-full bg-lime-400/25 dark:bg-lime-500/20 backdrop-blur-md text-emerald-900 dark:text-lime-300 font-black flex items-center justify-center text-sm border border-white/80 dark:border-lime-400/30 shrink-0 shadow-xs">
+                        <div
+                            style={{
+                                backgroundColor: `rgba(${ownerBgRgb}, 0.2)`,
+                                borderColor: `rgba(${ownerBgRgb}, 0.45)`,
+                                color: ownerBgColor,
+                            }}
+                            className="w-10 h-10 rounded-full backdrop-blur-md font-black flex items-center justify-center text-sm border shrink-0 shadow-xs"
+                        >
                             {clientUser?.name?.[0]?.toUpperCase() || brandName[0]?.toUpperCase() || 'G'}
                         </div>
                         <div className="min-w-0">
                             <p className="text-sm font-bold text-slate-900 dark:text-white truncate leading-tight">
                                 {clientUser?.name || 'Staff User'}
                             </p>
-                            <span className="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/65 dark:bg-white/10 text-emerald-800 dark:text-lime-300 border border-white/80 dark:border-white/15">
+                            <span
+                                style={{ color: ownerBgColor }}
+                                className="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/65 dark:bg-white/10 border border-white/80 dark:border-white/15"
+                            >
                                 {isAdmin ? 'Administrator' : 'Staff'}
                             </span>
                         </div>
@@ -1183,10 +1223,10 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                         >
                             {isDefaultBrand ? (
                                 <>
-                                    Good<span className="text-emerald-600 dark:text-lime-400">Ledger</span>
+                                    Good<span style={{ color: APPLE_GREEN_HEX }}>Ledger</span>
                                 </>
                             ) : (
-                                <span className="text-emerald-900 dark:text-lime-400">{brandName}</span>
+                                <span style={{ color: ownerBgColor }}>{brandName}</span>
                             )}
                         </AutoFitBrandText>
                     )}
@@ -1203,17 +1243,26 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                             onClick={onToggleCollapse}
                             title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
                             aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                            style={
+                                isCollapsed
+                                    ? {
+                                        backgroundColor: `rgba(${ownerBgRgb}, 0.16)`,
+                                        borderColor: `rgba(${ownerBgRgb}, 0.45)`,
+                                        color: ownerBgColor,
+                                    }
+                                    : undefined
+                            }
                             className={`h-9 rounded-xl backdrop-blur-md border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs ${
                                 isCollapsed
-                                    ? 'w-11 bg-emerald-500/15 dark:bg-lime-400/15 hover:bg-emerald-500/25 dark:hover:bg-lime-400/25 text-emerald-900 dark:text-lime-300 border-emerald-500/35 dark:border-lime-400/35'
+                                    ? 'w-11'
                                     : 'w-full px-3 bg-white/60 dark:bg-white/[0.07] hover:bg-white/85 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 border-white/85 dark:border-white/12'
                             }`}
                         >
                             {isCollapsed ? (
-                                <PanelLeftOpen className="w-4 h-4 text-emerald-700 dark:text-lime-400" />
+                                <PanelLeftOpen className="w-4 h-4" style={{ color: ownerBgColor }} />
                             ) : (
                                 <>
-                                    <PanelLeftClose className="w-4 h-4 text-emerald-700 dark:text-lime-400 shrink-0" />
+                                    <PanelLeftClose className="w-4 h-4 shrink-0" style={{ color: ownerBgColor }} />
                                     <span className="truncate">Collapse Menu</span>
                                     <kbd className="ml-auto px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-white/10">
                                         Ctrl+B
@@ -1240,16 +1289,27 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                             title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
                             aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
                             aria-expanded={!isCollapsed}
-                            className={`group inline-flex items-center gap-2 h-9 px-3 rounded-xl backdrop-blur-md border text-xs font-bold transition-all duration-200 cursor-pointer select-none shadow-xs ${
+                            style={
                                 isCollapsed
-                                    ? 'bg-emerald-500/15 dark:bg-lime-400/15 hover:bg-emerald-500/25 dark:hover:bg-lime-400/25 text-emerald-900 dark:text-lime-300 border-emerald-500/35 dark:border-lime-400/35'
-                                    : 'bg-white/65 dark:bg-slate-900/60 hover:bg-white/90 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-lime-300 border-white/85 dark:border-white/15'
-                            }`}
+                                    ? {
+                                        backgroundColor: `rgba(${ownerBgRgb}, 0.16)`,
+                                        borderColor: `rgba(${ownerBgRgb}, 0.45)`,
+                                        color: ownerBgColor,
+                                    }
+                                    : undefined
+                            }
+                            className="group inline-flex items-center gap-2 h-9 px-3 rounded-xl bg-white/65 dark:bg-slate-900/60 hover:bg-white/90 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 backdrop-blur-md border border-white/85 dark:border-white/15 text-xs font-bold transition-all duration-200 cursor-pointer select-none shadow-xs"
                         >
                             {isCollapsed ? (
-                                <PanelLeftOpen className="w-4 h-4 text-emerald-700 dark:text-lime-400 transition-transform duration-200 group-hover:scale-105 shrink-0" />
+                                <PanelLeftOpen
+                                    className="w-4 h-4 transition-transform duration-200 group-hover:scale-105 shrink-0"
+                                    style={{ color: ownerBgColor }}
+                                />
                             ) : (
-                                <PanelLeftClose className="w-4 h-4 text-emerald-700 dark:text-lime-400 transition-transform duration-200 group-hover:-translate-x-0.5 shrink-0" />
+                                <PanelLeftClose
+                                    className="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-0.5 shrink-0"
+                                    style={{ color: ownerBgColor }}
+                                />
                             )}
                             <span className="hidden lg:inline tracking-tight">
                                 {isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
@@ -1293,13 +1353,23 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
 
                     <div className="flex items-center gap-2.5 border-l border-white/65 dark:border-white/10 pl-5 h-8">
                         <div className="flex items-center gap-2.5 px-3 py-1 rounded-full bg-white/55 dark:bg-slate-900/50 backdrop-blur-md border border-white/85 dark:border-white/12 shadow-xs">
-                            <div className="w-6 h-6 rounded-full bg-gradient-to-br from-lime-500 to-emerald-500 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                            <div
+                                style={{ backgroundColor: ownerBgColor }}
+                                className="w-6 h-6 rounded-full text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs"
+                            >
                                 {clientUser?.name?.[0]?.toUpperCase() || <User className="w-3.5 h-3.5" />}
                             </div>
                             <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[130px]">
                                 {clientUser?.name || 'Staff User'}
                             </span>
-                            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-lime-300 bg-emerald-500/15 dark:bg-lime-400/15 px-2 py-0.5 rounded-full border border-emerald-500/25 dark:border-lime-400/25">
+                            <span
+                                style={{
+                                    color: ownerBgColor,
+                                    backgroundColor: `rgba(${ownerBgRgb}, 0.14)`,
+                                    borderColor: `rgba(${ownerBgRgb}, 0.3)`,
+                                }}
+                                className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border"
+                            >
                                 {isAdmin ? 'Admin' : 'Staff'}
                             </span>
                         </div>
@@ -1309,7 +1379,7 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse }) {
                             variant="ghost"
                             size="sm"
                             onClick={toggleDarkMode}
-                            className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-lime-400 bg-white/55 dark:bg-slate-900/50 hover:bg-white/85 dark:hover:bg-slate-800/75 backdrop-blur-md shadow-xs border border-white/85 dark:border-white/12 rounded-xl cursor-pointer"
+                            className="p-1.5 h-8 w-8 text-slate-700 dark:text-slate-200 bg-white/55 dark:bg-slate-900/50 hover:bg-white/85 dark:hover:bg-slate-800/75 backdrop-blur-md shadow-xs border border-white/85 dark:border-white/12 rounded-xl cursor-pointer"
                             title="Toggle Theme"
                         >
                             {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
