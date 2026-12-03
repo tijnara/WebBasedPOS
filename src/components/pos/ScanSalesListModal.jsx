@@ -1,5 +1,6 @@
 // src/components/pos/ScanSalesListModal.jsx
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -8,14 +9,51 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+import { useSettings } from '../../hooks/useSettings';
 import { useSaveCustomerEntry } from '../../hooks/useCustomerMutations';
 import { useScannedLogs } from '../../hooks/useScannedLogs';
 import { logActivity } from '../../hooks/useActivityLogs';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { format } from 'date-fns';
 import currency from 'currency.js';
 import ScanSalesListTour from './ScanSalesListTour';
 
 const SAMPLE_SHEET_PATH = '/scanListsample.jpg';
+const DEFAULT_ACCENT_COLOR = '#8DB600';
+
+function isHexColor(val) {
+    return typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim());
+}
+
+function resolveStoreTheme(settings, user) {
+    const s = settings || {};
+    const u = user || {};
+
+    const rawAccent =
+        s.accent_color ||
+        s.primary_color ||
+        s.theme_color ||
+        s.brand_color ||
+        u.accent_color ||
+        u.primary_color ||
+        DEFAULT_ACCENT_COLOR;
+
+    return {
+        businessName:
+            s.business_name ||
+            s.store_name ||
+            s.name ||
+            u.business_name ||
+            u.store_name ||
+            'Seaside Water Refilling Station',
+        logoUrl:
+            s.logo_url ||
+            s.logo ||
+            u.logo_url ||
+            '/logo-square.png',
+        accentColor: isHexColor(rawAccent) ? rawAccent.trim() : DEFAULT_ACCENT_COLOR
+    };
+}
 
 const compressImage = (file, maxDimension = 1200, quality = 0.8) => {
     return new Promise((resolve, reject) => {
@@ -161,8 +199,15 @@ const matchCustomerAccount = (rawName, customerList = []) => {
 export default function ScanSalesListModal({ isOpen, onClose, products = [], onSuccess }) {
     const queryClient = useQueryClient();
     const { user, addToast } = useStore();
+    const { data: settings } = useSettings();
     const saveCustomerEntry = useSaveCustomerEntry();
+    const activeStoreId = user?.store_id ?? null;
 
+    const storeTheme = useMemo(() => resolveStoreTheme(settings, user), [settings, user]);
+    const accent = storeTheme.accentColor;
+    const isDefaultLime = accent.toLowerCase() === DEFAULT_ACCENT_COLOR.toLowerCase();
+
+    const [mounted, setMounted] = useState(false);
     const [modalTab, setModalTab] = useState('scan'); // 'scan' | 'history'
     const [previewLog, setPreviewLog] = useState(null);
     const [imagePreview, setImagePreview] = useState(null);
@@ -183,13 +228,23 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     const { data: savedLogs = [], isLoading: isLoadingLogs } = useScannedLogs();
 
     useEffect(() => {
+        setMounted(true);
+    }, []);
+
+    useEffect(() => {
         if (!isOpen) return;
         const fetchCustomers = async () => {
             try {
-                const { data, error } = await supabase
+                let query = supabase
                     .from('customers')
                     .select('id, name, credit_balance, phone, address')
                     .order('name');
+
+                if (activeStoreId) {
+                    query = query.eq('store_id', activeStoreId);
+                }
+
+                const { data, error } = await query;
                 if (!error && data) {
                     setCustomers(data);
                 }
@@ -198,9 +253,16 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             }
         };
         fetchCustomers();
-    }, [isOpen]);
+    }, [isOpen, activeStoreId]);
 
-    if (!isOpen) return null;
+    const fallbackProduct = useMemo(() => {
+        if (!Array.isArray(products) || products.length === 0) {
+            return { id: 1, name: 'Water Refill', price: 20 };
+        }
+        return products.find(p => p.name?.toLowerCase().includes('refill')) || products[0];
+    }, [products]);
+
+    if (!isOpen || !mounted || typeof document === 'undefined') return null;
 
     const grandTotal = parsedItems.reduce((sum, item) => sum + (Number(item.total_amount) || 0), 0);
     const totalCreditAmount = parsedItems
@@ -257,6 +319,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 body: JSON.stringify({
                     imageBase64: base64String,
                     mimeType: 'image/jpeg',
+                    storeId: activeStoreId,
                     products: products.map(p => ({
                         id: p.id,
                         name: p.name,
@@ -271,11 +334,34 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             const rawData = result.data || [];
 
             const enrichedData = rawData.map(item => {
-                const matched = matchCustomerAccount(item.customer_name, customers);
+                const matchedCust = matchCustomerAccount(item.customer_name, customers);
+                const matchedProd =
+                    products.find(p => String(p.id) === String(item.product_id)) ||
+                    products.find(p =>
+                        item.product_name &&
+                        p.name?.toLowerCase().includes(String(item.product_name).toLowerCase())
+                    ) ||
+                    fallbackProduct;
+
+                const qty = Math.max(1, Number(item.quantity) || 1);
+                const unitPrice =
+                    Number(item.unit_price) > 0
+                        ? Number(item.unit_price)
+                        : Number(matchedProd?.price) || 0;
+                const totalAmount =
+                    Number(item.total_amount) > 0
+                        ? Number(item.total_amount)
+                        : currency(unitPrice).multiply(qty).value;
+
                 return {
                     ...item,
-                    customer_id: matched?.id || null,
-                    matched_account_name: matched?.name || null
+                    product_id: matchedProd?.id ?? item.product_id ?? '',
+                    product_name: matchedProd?.name ?? item.product_name ?? 'Water Refill',
+                    quantity: qty,
+                    unit_price: unitPrice,
+                    total_amount: totalAmount,
+                    customer_id: matchedCust?.id || null,
+                    matched_account_name: matchedCust?.name || null
                 };
             });
 
@@ -287,7 +373,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 entity_type: 'SCAN_LIST',
                 description: enrichedData.length > 0
                     ? `Scanned delivery list image on POS (${enrichedData.length} rows detected for ${deliveryDate})`
-                    : `Scanned delivery list image on POS (no readable sales rows detected)`
+                    : 'Scanned delivery list image on POS (no readable sales rows detected)'
             });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
 
@@ -314,7 +400,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             if (field === 'quantity' || field === 'unit_price') {
                 const qty = Number(field === 'quantity' ? value : updated[index].quantity) || 0;
                 const price = Number(field === 'unit_price' ? value : updated[index].unit_price) || 0;
-                updated[index].total_amount = qty * price;
+                updated[index].total_amount = currency(price).multiply(qty).value;
             }
 
             if (field === 'customer_id') {
@@ -323,7 +409,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 updated[index].customer_id = custId;
                 updated[index].matched_account_name = cust ? cust.name : null;
 
-                if (cust && (!updated[index].customer_name || updated[index].customer_name.toLowerCase() === 'walk-in' || updated[index].customer_name.toLowerCase() === 'new')) {
+                if (
+                    cust &&
+                    (!updated[index].customer_name ||
+                        updated[index].customer_name.toLowerCase() === 'walk-in' ||
+                        updated[index].customer_name.toLowerCase() === 'new')
+                ) {
                     updated[index].customer_name = cust.name;
                 }
             }
@@ -337,8 +428,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     };
 
     const handleAddNewItem = () => {
-        const defaultProduct = products.find(p => p.name?.toLowerCase().includes('refill')) || products[0] || { id: 1, name: 'Water Refill', price: 20 };
-        const price = Number(defaultProduct.price) || 20;
+        const price = Number(fallbackProduct.price) || 20;
 
         setParsedItems(prev => [
             ...prev,
@@ -346,8 +436,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 customer_name: '',
                 customer_id: null,
                 matched_account_name: null,
-                product_id: defaultProduct.id,
-                product_name: defaultProduct.name,
+                product_id: fallbackProduct.id,
+                product_name: fallbackProduct.name,
                 quantity: 1,
                 unit_price: price,
                 total_amount: price,
@@ -363,7 +453,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
         try {
             const blob = dataUrlToBlob(imagePreview);
-            const filePath = `${targetDate}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+            const prefix = activeStoreId ? `store-${activeStoreId}/${targetDate}` : targetDate;
+            const filePath = `${prefix}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
             const { error: uploadErr } = await supabase.storage
                 .from('scanned-sheets')
                 .upload(filePath, blob, { contentType: 'image/jpeg', upsert: false });
@@ -389,18 +480,24 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             payment_method: item.payment_method || 'Cash'
         }));
 
+        const logPayload = {
+            image_url: finalImageUrl,
+            delivery_date: targetDate,
+            items_count: parsedItems.length,
+            total_amount: grandTotal,
+            items_snapshot: snapshot,
+            scanned_by: user?.id || null,
+            scanned_by_name: user?.name || 'Staff',
+            created_at: manilaIso
+        };
+
+        if (activeStoreId) {
+            logPayload.store_id = activeStoreId;
+        }
+
         const { error: logErr } = await supabase
             .from('scanned_sales_logs')
-            .insert([{
-                image_url: finalImageUrl,
-                delivery_date: targetDate,
-                items_count: parsedItems.length,
-                total_amount: grandTotal,
-                items_snapshot: snapshot,
-                scanned_by: user?.id || null,
-                scanned_by_name: user?.name || 'Staff',
-                created_at: manilaIso
-            }]);
+            .insert([logPayload]);
 
         if (logErr) {
             console.warn('Could not save scanned sheet archive:', logErr.message);
@@ -423,7 +520,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             const targetDate = deliveryDate || format(now, 'yyyy-MM-dd');
             const manilaIso = `${targetDate}T${timeOfDay}+08:00`;
 
-            const defaultCatalogProduct = products.find(p => p.name?.toLowerCase().includes('refill')) || products[0];
+            const defaultCatalogProduct = fallbackProduct;
 
             const customerCreditIncrements = {};
             const stockDeductions = {};
@@ -432,7 +529,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             for (const item of parsedItems) {
                 const qty = Number(item.quantity) || 1;
                 const unitPrice = Number(item.unit_price) || 0;
-                const total = Number(item.total_amount) || (qty * unitPrice);
+                const total = Number(item.total_amount) || currency(unitPrice).multiply(qty).value;
                 const customerName = (item.customer_name || 'Walk-in').trim();
                 const isCredit = item.payment_method === 'Credit';
 
@@ -479,6 +576,9 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 if (finalCustomerId) {
                     salePayload.customerid = finalCustomerId;
                 }
+                if (activeStoreId) {
+                    salePayload.store_id = activeStoreId;
+                }
 
                 let { data: saleData, error: saleErr } = await supabase
                     .from('sales')
@@ -499,18 +599,23 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 const finalProductName = item.product_name || defaultCatalogProduct?.name || 'Water Refill';
 
                 if (finalProductId) {
+                    const saleItemRow = {
+                        sale_id: saleData.id,
+                        product_id: finalProductId,
+                        product_name: finalProductName,
+                        quantity: qty,
+                        price_at_sale: unitPrice,
+                        subtotal: total,
+                        cost_at_sale: 0,
+                        discount_amount: 0
+                    };
+                    if (activeStoreId) {
+                        saleItemRow.store_id = activeStoreId;
+                    }
+
                     const { error: itemErr } = await supabase
                         .from('sale_items')
-                        .insert([{
-                            sale_id: saleData.id,
-                            product_id: finalProductId,
-                            product_name: finalProductName,
-                            quantity: qty,
-                            price_at_sale: unitPrice,
-                            subtotal: total,
-                            cost_at_sale: 0,
-                            discount_amount: 0
-                        }]);
+                        .insert([saleItemRow]);
 
                     if (itemErr) throw saleErr;
                     stockDeductions[finalProductId] = (stockDeductions[finalProductId] || 0) + qty;
@@ -521,7 +626,6 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 }
             }
 
-            // Update credit balances
             for (const [custIdStr, addedCredit] of Object.entries(customerCreditIncrements)) {
                 const custId = Number(custIdStr);
                 const currentCustomer = customers.find(c => c.id === custId);
@@ -534,7 +638,6 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     .eq('id', custId);
             }
 
-            // Sync stock deductions
             for (const [prodIdStr, deductQty] of Object.entries(stockDeductions)) {
                 const prodId = Number(prodIdStr);
                 try {
@@ -565,10 +668,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 }
             }
 
-            // Save the scanned sheet image + extracted snapshot
             await persistScannedImage(targetDate, manilaIso);
 
-            // Log Activity with full user & module metadata
             const addedCustomersCount = Object.keys(newlyCreatedCustomers).length;
             const creditCount = parsedItems.filter(i => i.payment_method === 'Credit').length;
             const cashCount = parsedItems.length - creditCount;
@@ -600,67 +701,102 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     };
 
     const renderBrandBadge = (sizeClass = 'w-10 h-10') => {
+        const logoSrc = storeTheme.logoUrl || '/logo-square.png';
         if (brandLogoError) {
             return (
-                <div className={`${sizeClass} rounded-xl bg-emerald-700 text-white font-black flex items-center justify-center text-sm shrink-0`}>
-                    G
+                <div
+                    style={{ backgroundColor: accent }}
+                    className={`${sizeClass} rounded-xl text-white font-black flex items-center justify-center text-sm shrink-0`}
+                >
+                    {(storeTheme.businessName || 'S').charAt(0).toUpperCase()}
                 </div>
             );
         }
         return (
             <img
-                src="/logo-square.png"
-                alt="GoodLedger Logo"
-                onError={() => setBrandLogoError(true)}
+                src={logoSrc}
+                alt={`${storeTheme.businessName} Logo`}
+                onError={() => {
+                    if (typeof window !== 'undefined' && logoSrc !== '/logo-square.png') {
+                        setBrandLogoError(true);
+                    } else {
+                        setBrandLogoError(true);
+                    }
+                }}
                 className="w-full h-full object-contain rounded-lg"
             />
         );
     };
 
-    return (
-        <div className="fixed inset-0 bg-black/60 z-[120] flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800 transition-colors">
+    const primaryButtonStyle = isDefaultLime
+        ? undefined
+        : { backgroundColor: accent, borderColor: accent };
 
-                {/* Header */}
-                <div className="bg-emerald-600 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-sm overflow-hidden shrink-0">
+    const accentTextStyle = isDefaultLime
+        ? undefined
+        : { color: accent };
+
+    return createPortal(
+        <div
+            className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-[9999] flex items-center justify-center p-2.5 sm:p-4 md:pl-[4.75rem] md:pr-4 overflow-y-auto"
+            onClick={() => {
+                if (!isSaving) onClose();
+            }}
+        >
+            <div
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white dark:bg-[#111827] rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-6xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800 transition-colors flex flex-col max-h-[92dvh]"
+            >
+                {/* Header matched to POS dark surface & store accent */}
+                <div className="bg-slate-50 dark:bg-[#162033] text-slate-900 dark:text-slate-100 px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 bg-white dark:bg-[#1a2333] rounded-xl flex items-center justify-center p-1.5 shadow-2xs border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0">
                             {renderBrandBadge('w-10 h-10')}
                         </div>
-                        <div>
-                            <h2 className="text-base font-bold leading-tight tracking-tight">Scan Sales Sheet / Log</h2>
-                            <p className="text-[11px] text-emerald-100 font-medium">AI extracts orders &amp; saves sheet photos automatically</p>
+                        <div className="min-w-0">
+                            <h2 className="text-sm sm:text-base font-bold leading-tight tracking-tight truncate">
+                                Scan Sales Sheet / Log
+                            </h2>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                                {storeTheme.businessName} • AI extracts orders &amp; saves sheet photos automatically
+                            </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5 self-end sm:self-auto ml-auto">
+                    <div className="flex items-center gap-2.5 ml-auto shrink-0">
                         {modalTab === 'scan' && (
                             <div
                                 id="tour-scan-delivery-date"
-                                className="flex items-center gap-2 bg-emerald-700/90 hover:bg-emerald-700 border border-emerald-500/60 rounded-xl px-2.5 py-1 text-xs shadow-inner transition-colors"
+                                className="flex items-center gap-2 bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs transition-colors"
                             >
-                                <Calendar className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
+                                <Calendar
+                                    style={accentTextStyle}
+                                    className={`w-3.5 h-3.5 shrink-0 ${isDefaultLime ? 'text-[#8DB600] dark:text-lime-400' : ''}`}
+                                />
                                 <div className="flex flex-col">
-                                    <label className="text-[9px] uppercase tracking-wider font-bold text-emerald-200 leading-none">
-                                        Delivery Date
+                                    <label htmlFor="scan-delivery-date" className="text-[9px] uppercase tracking-wider font-bold text-slate-400 leading-none">
+                                        Date
                                     </label>
                                     <input
+                                        id="scan-delivery-date"
                                         type="date"
                                         value={deliveryDate}
                                         onChange={(e) => setDeliveryDate(e.target.value)}
-                                        className="bg-transparent text-white font-bold text-xs outline-none cursor-pointer [color-scheme:dark] py-0.5"
+                                        className="bg-transparent text-slate-900 dark:text-slate-100 font-bold text-xs outline-none cursor-pointer dark:[color-scheme:dark] pt-0.5"
                                     />
                                 </div>
                             </div>
                         )}
 
                         <button
+                            type="button"
                             onClick={onClose}
                             disabled={isSaving}
-                            className="text-white/80 hover:text-white text-lg font-bold p-1 leading-none transition-colors cursor-pointer"
+                            aria-label="Close modal"
+                            className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-[#1a2333] hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                             title="Close modal"
                         >
-                            ✕
+                            <X className="w-4 h-4" />
                         </button>
                     </div>
                 </div>
@@ -668,31 +804,33 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 {/* Modal Sub-Navigation Tabs */}
                 <div
                     id="tour-scan-sub-tabs"
-                    className="px-5 pt-3 pb-2 bg-slate-50 dark:bg-slate-850 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2"
+                    className="px-4 sm:px-6 py-2.5 bg-slate-50/70 dark:bg-[#0e1525] border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0"
                 >
-                    <div className="flex bg-slate-200/70 dark:bg-slate-800 p-1 rounded-xl">
+                    <div className="flex bg-slate-200/70 dark:bg-[#1a2333] p-1 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
                         <button
                             type="button"
                             onClick={() => setModalTab('scan')}
+                            style={modalTab === 'scan' ? primaryButtonStyle : undefined}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                                 modalTab === 'scan'
-                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                    ? `${isDefaultLime ? 'bg-[#8DB600]' : ''} text-white shadow-2xs`
+                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
-                            <Camera className="w-3.5 h-3.5 text-emerald-600" />
+                            <Camera className={`w-3.5 h-3.5 ${modalTab === 'scan' ? 'text-white' : 'text-slate-400'}`} />
                             <span>Scan New Sheet</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => setModalTab('history')}
+                            style={modalTab === 'history' ? primaryButtonStyle : undefined}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                                 modalTab === 'history'
-                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                    ? `${isDefaultLime ? 'bg-[#8DB600]' : ''} text-white shadow-2xs`
+                                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
-                            <Images className="w-3.5 h-3.5 text-emerald-600" />
+                            <Images className={`w-3.5 h-3.5 ${modalTab === 'history' ? 'text-white' : 'text-slate-400'}`} />
                             <span>Saved Scan Images ({savedLogs.length})</span>
                         </button>
                     </div>
@@ -700,19 +838,22 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     <Link
                         href="/scanned-logs"
                         onClick={onClose}
-                        className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                        style={accentTextStyle}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
+                            isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''
+                        }`}
                     >
                         <span>Open Full Archive Page</span>
-                        <ExternalLink className="w-3 h-3" />
+                        <ExternalLink className="w-3.5 h-3.5" />
                     </Link>
                 </div>
 
                 {/* TAB 1: SCAN NEW SHEET */}
                 {modalTab === 'scan' && (
                     <>
-                        <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+                        <div className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto bg-white dark:bg-[#111827]">
                             {errorMessage && (
-                                <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-xl text-xs text-red-700 dark:text-red-400 flex items-center gap-2">
+                                <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-700 dark:text-rose-400 flex items-center gap-2">
                                     <span>⚠️</span>
                                     <span className="font-medium">{errorMessage}</span>
                                 </div>
@@ -721,7 +862,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                             {!imagePreview && (
                                 <div
                                     id="tour-scan-capture-zone"
-                                    className="border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 rounded-2xl p-6 sm:p-8 text-center transition-colors bg-slate-50/50 dark:bg-slate-800/50"
+                                    className="border-2 border-dashed border-slate-200 dark:border-slate-700/80 rounded-2xl p-6 sm:p-8 text-center transition-colors bg-slate-50/70 dark:bg-[#0e1525]"
                                 >
                                     <input
                                         ref={cameraInputRef}
@@ -739,11 +880,11 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                         onChange={handleFileChange}
                                     />
 
-                                    <div className="w-16 h-16 bg-white dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-sm border border-slate-100 dark:border-slate-700 p-2 overflow-hidden">
+                                    <div className="w-16 h-16 bg-white dark:bg-[#1a2333] rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-2xs border border-slate-200 dark:border-slate-700 p-2 overflow-hidden">
                                         {renderBrandBadge('w-12 h-12')}
                                     </div>
                                     <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm mb-1">Scan or Upload Delivery Log</h3>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 max-w-sm mx-auto">
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 max-w-md mx-auto">
                                         Point your camera at a notebook list or upload a photo to auto-record orders, sync inventory, and archive the sheet image.
                                     </p>
 
@@ -751,26 +892,33 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                         <button
                                             type="button"
                                             onClick={() => cameraInputRef.current?.click()}
-                                            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+                                            style={primaryButtonStyle}
+                                            className={`px-4 py-2.5 ${isDefaultLime ? 'bg-[#8DB600] hover:bg-[#7ca000]' : 'hover:brightness-105'} text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-2xs transition-all active:scale-95 cursor-pointer`}
                                         >
                                             <Camera className="w-4 h-4" /> Take Photo
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => uploadInputRef.current?.click()}
-                                            className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+                                            className="px-4 py-2.5 bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-2xs transition-all active:scale-95 cursor-pointer"
                                         >
-                                            <FileImage className="w-4 h-4 text-emerald-600 dark:text-emerald-500" /> Upload Image
+                                            <FileImage
+                                                style={accentTextStyle}
+                                                className={`w-4 h-4 ${isDefaultLime ? 'text-[#8DB600] dark:text-lime-400' : ''}`}
+                                            />{' '}
+                                            Upload Image
                                         </button>
                                     </div>
 
-                                    {/* Sample Photo Reference Before Scanning */}
-                                    <div className="mt-5 pt-4 border-t border-slate-200/80 dark:border-slate-700/80 max-w-lg mx-auto">
+                                    <div className="mt-5 pt-4 border-t border-slate-200/80 dark:border-slate-800 max-w-2xl mx-auto">
                                         <div className="flex items-center justify-center gap-3 flex-wrap">
                                             <button
                                                 type="button"
                                                 onClick={() => setShowSamplePreview((prev) => !prev)}
-                                                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                                                style={accentTextStyle}
+                                                className={`inline-flex items-center gap-1.5 text-xs font-bold hover:underline cursor-pointer ${
+                                                    isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''
+                                                }`}
                                             >
                                                 <Eye className="w-3.5 h-3.5" />
                                                 <span>{showSamplePreview ? 'Hide Sample Photo' : 'View Accepted Sample Photo'}</span>
@@ -778,15 +926,18 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                             <button
                                                 type="button"
                                                 onClick={handleTestWithSample}
-                                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
+                                                className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white dark:bg-[#1a2333] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                                             >
-                                                <FileText className="w-3.5 h-3.5" />
+                                                <FileText
+                                                    style={accentTextStyle}
+                                                    className={`w-3.5 h-3.5 ${isDefaultLime ? 'text-[#8DB600] dark:text-lime-400' : ''}`}
+                                                />
                                                 <span>Try Sample Sheet</span>
                                             </button>
                                         </div>
 
                                         {showSamplePreview && (
-                                            <div className="mt-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 text-left shadow-sm">
+                                            <div className="mt-3 bg-white dark:bg-[#162033] border border-slate-200 dark:border-slate-700/80 rounded-xl p-3.5 text-left shadow-2xs">
                                                 <div className="flex flex-col sm:flex-row gap-3.5 items-start">
                                                     <button
                                                         type="button"
@@ -807,7 +958,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                             <p className="font-black text-slate-800 dark:text-slate-100">
                                                                 Scan Guide: What Makes a Good Photo
                                                             </p>
-                                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
+                                                            <span
+                                                                style={accentTextStyle}
+                                                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700 ${
+                                                                    isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''
+                                                                }`}
+                                                            >
                                                                 1 Row = 1 Order
                                                             </span>
                                                         </div>
@@ -830,7 +986,10 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                             <button
                                                                 type="button"
                                                                 onClick={handleTestWithSample}
-                                                                className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                                                                style={accentTextStyle}
+                                                                className={`text-[11px] font-bold hover:underline cursor-pointer ${
+                                                                    isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''
+                                                                }`}
                                                             >
                                                                 Scan Sample Now →
                                                             </button>
@@ -844,7 +1003,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                             )}
 
                             {imagePreview && (
-                                <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                                <div className="flex items-center justify-between bg-slate-50 dark:bg-[#162033] border border-slate-200 dark:border-slate-700/80 rounded-xl p-3">
                                     <div className="flex items-center gap-3">
                                         <img src={imagePreview} alt="Log preview" className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700" />
                                         <div>
@@ -864,7 +1023,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                             setParsedItems([]);
                                             setErrorMessage('');
                                         }}
-                                        className="text-xs text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 font-bold px-2 py-1 transition-colors cursor-pointer"
+                                        className="text-xs text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 font-bold px-2.5 py-1 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                     >
                                         Retake
                                     </button>
@@ -872,11 +1031,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                             )}
 
                             {isAnalyzing && (
-                                <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
-                                    <Loader2 className="w-8 h-8 text-emerald-600 dark:text-emerald-500 animate-spin" />
-                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">AI is parsing the delivery log...</p>
-                                    <p className="text-xs text-slate-400 dark:text-slate-500">Transcribing names, matching products &amp; checking registered customers</p>
-                                </div>
+                                <InlineWaterLoader text="AI is parsing the delivery log..." variant="neon-ring" />
                             )}
 
                             {!isAnalyzing && parsedItems.length > 0 && (
@@ -889,30 +1044,41 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                     Utang: <strong>{currency(totalCreditAmount, { symbol: '₱' }).format()}</strong>
                                                 </span>
                                             )}
-                                            <span>Total: <strong className="text-emerald-700 dark:text-emerald-400 font-bold text-sm">{currency(grandTotal, { symbol: '₱' }).format()}</strong></span>
+                                            <span>
+                                                Total:{' '}
+                                                <strong
+                                                    style={accentTextStyle}
+                                                    className={`font-bold text-sm ${isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''}`}
+                                                >
+                                                    {currency(grandTotal, { symbol: '₱' }).format()}
+                                                </strong>
+                                            </span>
                                         </div>
                                     </div>
 
-                                    <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900">
+                                    <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-[#162033]">
                                         {parsedItems.map((item, idx) => {
                                             const isCredit = item.payment_method === 'Credit';
                                             const isUnlinkedNewCustomer = !item.customer_id && item.customer_name && item.customer_name.toLowerCase() !== 'walk-in' && item.customer_name !== '';
 
                                             return (
                                                 <div key={idx} className="p-3 flex flex-wrap sm:flex-nowrap items-center gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
-                                                    <div className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] font-bold flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700 shadow-2xs">
+                                                    <div className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-[#1a2333] text-slate-500 dark:text-slate-400 text-[11px] font-bold flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700 shadow-2xs">
                                                         {idx + 1}
                                                     </div>
 
-                                                    <div className="flex-1 min-w-[150px]">
+                                                    <div className="flex-1 min-w-[170px]">
                                                         <div className="flex items-center justify-between mb-0.5">
                                                             <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider">Customer</label>
                                                             {item.customer_id ? (
-                                                                <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-0.5">
+                                                                <span
+                                                                    style={accentTextStyle}
+                                                                    className={`text-[9px] font-bold flex items-center gap-0.5 ${isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''}`}
+                                                                >
                                                                     <UserCheck className="w-3 h-3" /> Linked
                                                                 </span>
                                                             ) : isUnlinkedNewCustomer ? (
-                                                                <span className="text-[9px] text-blue-500 dark:text-blue-400 font-bold flex items-center gap-0.5">
+                                                                <span className="text-[9px] text-sky-500 dark:text-sky-400 font-bold flex items-center gap-0.5">
                                                                     <UserPlus className="w-3 h-3" /> Auto-Add
                                                                 </span>
                                                             ) : null}
@@ -922,19 +1088,19 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                             value={item.customer_name}
                                                             onChange={(e) => updateItem(idx, 'customer_name', e.target.value)}
                                                             placeholder="Name on paper"
-                                                            className="w-full text-xs font-bold text-slate-800 dark:text-slate-100 bg-transparent border-b border-slate-200 dark:border-slate-700 focus:border-emerald-500 dark:focus:border-emerald-500 outline-none pb-0.5 placeholder:font-normal"
+                                                            className="w-full text-xs font-bold text-slate-800 dark:text-slate-100 bg-transparent border-b border-slate-200 dark:border-slate-700 focus:border-slate-500 outline-none pb-0.5 placeholder:font-normal"
                                                         />
                                                         <select
                                                             value={item.customer_id || ''}
                                                             onChange={(e) => updateItem(idx, 'customer_id', e.target.value)}
-                                                            className="w-full text-[10px] mt-1 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5 outline-none focus:border-emerald-500 dark:focus:border-emerald-500 truncate cursor-pointer"
+                                                            className="w-full text-[10px] mt-1 text-slate-500 dark:text-slate-300 bg-slate-50 dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 rounded px-1.5 py-0.5 outline-none truncate cursor-pointer"
                                                         >
-                                                            <option value="" className="bg-white dark:bg-slate-900 font-bold text-slate-800 dark:text-white">
-                                                                {isUnlinkedNewCustomer ? "✨ [+ Create New Customer]" : "-- Unlinked / Walk-in --"}
+                                                            <option value="" className="bg-white dark:bg-[#111827] font-bold text-slate-800 dark:text-white">
+                                                                {isUnlinkedNewCustomer ? '✨ [+ Create New Customer]' : '-- Unlinked / Walk-in --'}
                                                             </option>
                                                             <optgroup label="🔗 Merge / Link to Existing:">
                                                                 {customers.map(c => (
-                                                                    <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900">
+                                                                    <option key={c.id} value={c.id} className="bg-white dark:bg-[#111827]">
                                                                         {c.name} {Number(c.credit_balance) > 0 ? `(Debt: ₱${c.credit_balance})` : ''}
                                                                     </option>
                                                                 ))}
@@ -942,12 +1108,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                         </select>
                                                     </div>
 
-                                                    <div className="w-36 min-w-[120px]">
+                                                    <div className="w-44 min-w-[140px]">
                                                         <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Product</label>
                                                         <select
                                                             value={item.product_id || ''}
                                                             onChange={(e) => {
-                                                                const pid = parseInt(e.target.value);
+                                                                const pid = parseInt(e.target.value, 10);
                                                                 const prod = products.find(p => p.id === pid);
                                                                 if (prod) {
                                                                     updateItem(idx, 'product_id', prod.id);
@@ -955,43 +1121,47 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                                     updateItem(idx, 'unit_price', Number(prod.price) || 0);
                                                                 }
                                                             }}
-                                                            className="w-full text-xs font-semibold text-slate-700 dark:text-slate-200 bg-transparent border-b border-slate-200 dark:border-slate-700 focus:border-emerald-500 dark:focus:border-emerald-500 outline-none pb-0.5 truncate cursor-pointer"
+                                                            className="w-full text-xs font-semibold text-slate-700 dark:text-slate-200 bg-transparent border-b border-slate-200 dark:border-slate-700 outline-none pb-0.5 truncate cursor-pointer"
                                                         >
                                                             {products.map(p => (
-                                                                <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900">{p.name}</option>
+                                                                <option key={p.id} value={p.id} className="bg-white dark:bg-[#111827]">{p.name}</option>
                                                             ))}
                                                         </select>
                                                     </div>
 
-                                                    <div className="w-14 text-center">
+                                                    <div className="w-16 text-center">
                                                         <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Qty</label>
                                                         <input
                                                             type="number"
                                                             min="1"
                                                             value={item.quantity}
                                                             onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
-                                                            className="w-full text-xs font-black text-slate-800 dark:text-slate-100 text-center bg-slate-50 dark:bg-slate-800 rounded py-1 border border-slate-200 dark:border-slate-700 outline-none focus:border-emerald-500 dark:focus:border-emerald-500"
+                                                            className="w-full text-xs font-black text-slate-800 dark:text-slate-100 text-center bg-slate-50 dark:bg-[#1a2333] rounded py-1 border border-slate-200 dark:border-slate-700/80 outline-none"
                                                         />
                                                     </div>
 
-                                                    <div className="w-20 text-center">
+                                                    <div className="w-24 text-center">
                                                         <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Payment</label>
                                                         <button
                                                             type="button"
                                                             onClick={() => updateItem(idx, 'payment_method', isCredit ? 'Cash' : 'Credit')}
+                                                            style={!isCredit ? accentTextStyle : undefined}
                                                             className={`w-full text-[10px] font-bold py-1 px-1.5 rounded-lg border transition-all cursor-pointer ${
                                                                 isCredit
                                                                     ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-800/60 hover:bg-amber-200 dark:hover:bg-amber-950'
-                                                                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
+                                                                    : `bg-slate-50 dark:bg-[#1a2333] border-slate-200 dark:border-slate-700/80 ${isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''}`
                                                             }`}
                                                         >
                                                             {isCredit ? 'Utang' : 'Cash (pd)'}
                                                         </button>
                                                     </div>
 
-                                                    <div className="w-16 text-right pr-1">
+                                                    <div className="w-20 text-right pr-1">
                                                         <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Total</label>
-                                                        <span className={`text-xs font-black font-mono ${isCredit ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                                                        <span
+                                                            style={!isCredit ? accentTextStyle : undefined}
+                                                            className={`text-xs font-black font-mono ${isCredit ? 'text-amber-700 dark:text-amber-400' : isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''}`}
+                                                        >
                                                             ₱{Number(item.total_amount || 0).toFixed(0)}
                                                         </span>
                                                     </div>
@@ -1013,7 +1183,10 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                         <button
                                             type="button"
                                             onClick={handleAddNewItem}
-                                            className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/60 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
+                                            style={accentTextStyle}
+                                            className={`text-xs font-bold bg-white dark:bg-[#1a2333] hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700/80 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer ${
+                                                isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''
+                                            }`}
                                         >
                                             <Plus className="w-3.5 h-3.5" /> Add Customer Row
                                         </button>
@@ -1024,13 +1197,13 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
                         <div
                             id="tour-scan-save-bar"
-                            className="p-4 bg-slate-50 dark:bg-slate-900/95 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 transition-colors"
+                            className="p-4 bg-slate-50 dark:bg-[#162033] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 transition-colors"
                         >
                             <button
                                 type="button"
                                 onClick={onClose}
                                 disabled={isSaving}
-                                className="px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                className="px-4 py-2 bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                             >
                                 Cancel
                             </button>
@@ -1039,7 +1212,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                 type="button"
                                 onClick={handleConfirmAndRecord}
                                 disabled={isSaving || isAnalyzing || parsedItems.length === 0}
-                                className="flex-1 max-w-xs px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
+                                style={primaryButtonStyle}
+                                className={`flex-1 max-w-xs px-4 py-2.5 ${isDefaultLime ? 'bg-[#8DB600] hover:bg-[#7ca000]' : 'hover:brightness-105'} disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-2xs flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer`}
                             >
                                 {isSaving ? (
                                     <>
@@ -1057,27 +1231,25 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
                 {/* TAB 2: SAVED SCAN IMAGES */}
                 {modalTab === 'history' && (
-                    <div className="p-5 max-h-[72vh] overflow-y-auto space-y-4">
+                    <div className="p-5 flex-1 min-h-0 overflow-y-auto space-y-4 bg-white dark:bg-[#111827]">
                         {isLoadingLogs ? (
-                            <div className="py-12 text-center text-xs font-semibold text-slate-400">
-                                Loading saved scan images...
-                            </div>
+                            <InlineWaterLoader text="Loading saved scan images..." variant="neon-ring" />
                         ) : savedLogs.length === 0 ? (
-                            <div className="py-12 text-center bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+                            <div className="py-12 text-center bg-slate-50 dark:bg-[#0e1525] rounded-2xl border border-slate-200/80 dark:border-slate-800">
                                 <Images className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                                 <p className="text-sm font-bold text-slate-700 dark:text-slate-200">No saved scan sheets yet</p>
                                 <p className="text-xs text-slate-400 mt-1">Photos used in Scan Sales Sheet will automatically appear here.</p>
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                                 {savedLogs.map((log) => (
                                     <div
                                         key={log.id}
-                                        className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-slate-800/50 shadow-2xs flex flex-col"
+                                        className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-slate-50/70 dark:bg-[#162033] shadow-2xs flex flex-col"
                                     >
                                         <div
                                             onClick={() => setPreviewLog(log)}
-                                            className="relative h-40 bg-slate-100 dark:bg-slate-900 overflow-hidden group cursor-pointer"
+                                            className="relative h-40 bg-slate-100 dark:bg-[#0e1525] overflow-hidden group cursor-pointer"
                                         >
                                             <img
                                                 src={log.image_url}
@@ -1089,7 +1261,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                     <Eye className="w-3.5 h-3.5" /> View Full Sheet
                                                 </span>
                                             </div>
-                                            <span className="absolute top-2.5 left-2.5 bg-slate-900/80 text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
+                                            <span className="absolute top-2.5 left-2.5 bg-slate-900/85 text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
                                                 {log.delivery_date ? format(new Date(`${log.delivery_date}T00:00:00+08:00`), 'MMM d, yyyy') : '—'}
                                             </span>
                                         </div>
@@ -1106,7 +1278,10 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                             <button
                                                 type="button"
                                                 onClick={() => setPreviewLog(log)}
-                                                className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 font-bold text-[11px] hover:bg-emerald-100 cursor-pointer"
+                                                style={accentTextStyle}
+                                                className={`px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 font-bold text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${
+                                                    isDefaultLime ? 'text-[#659000] dark:text-lime-400' : ''
+                                                }`}
                                             >
                                                 Inspect
                                             </button>
@@ -1121,14 +1296,14 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 {/* Lightbox Modal for Sample Delivery Sheet */}
                 {sampleLightboxOpen && (
                     <div
-                        className="fixed inset-0 bg-black/80 z-[140] flex items-center justify-center p-4"
+                        className="fixed inset-0 bg-black/80 z-[10000] flex items-center justify-center p-4"
                         onClick={() => setSampleLightboxOpen(false)}
                     >
                         <div
-                            className="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-700"
+                            className="bg-white dark:bg-[#111827] rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#162033] flex items-center justify-between">
                                 <div>
                                     <h4 className="text-sm font-black text-slate-900 dark:text-white">
                                         Sample Accepted Delivery Sheet
@@ -1162,7 +1337,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                     <button
                                         type="button"
                                         onClick={handleTestWithSample}
-                                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                                        style={primaryButtonStyle}
+                                        className={`px-3.5 py-1.5 rounded-xl ${isDefaultLime ? 'bg-[#8DB600] hover:bg-[#7ca000]' : 'hover:brightness-105'} text-white text-xs font-bold cursor-pointer`}
                                     >
                                         Scan Sample Now
                                     </button>
@@ -1174,12 +1350,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
                 {/* Lightbox Modal for Full-Screen Image Inspection */}
                 {previewLog && (
-                    <div className="fixed inset-0 bg-black/80 z-[140] flex items-center justify-center p-4" onClick={() => setPreviewLog(null)}>
+                    <div className="fixed inset-0 bg-black/80 z-[10000] flex items-center justify-center p-4" onClick={() => setPreviewLog(null)}>
                         <div
-                            className="bg-white dark:bg-slate-900 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-700"
+                            className="bg-white dark:bg-[#111827] rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#162033] flex items-center justify-between">
                                 <div>
                                     <h4 className="text-sm font-black text-slate-900 dark:text-white">
                                         Delivery Log — {previewLog.delivery_date}
@@ -1205,7 +1381,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                 {Array.isArray(previewLog.items_snapshot) && previewLog.items_snapshot.length > 0 && (
                                     <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                                         <table className="w-full text-xs">
-                                            <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 font-bold">
+                                            <thead className="bg-slate-50 dark:bg-[#162033] text-slate-500 font-bold">
                                             <tr>
                                                 <th className="px-3 py-2 text-left">Customer</th>
                                                 <th className="px-3 py-2 text-left">Product</th>
@@ -1240,6 +1416,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     isBusy={isAnalyzing || isSaving}
                 />
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }

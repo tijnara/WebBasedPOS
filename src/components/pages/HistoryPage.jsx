@@ -2,6 +2,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useSales, useSettleSale, useDeleteSale, useUpdateSale } from '../../hooks/useSales';
 import { useProducts } from '../../hooks/useProducts';
+import { useSettings } from '../../hooks/useSettings';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useStore } from '../../store/useStore';
 import {
@@ -9,6 +10,7 @@ import {
     TableHead, TableCell, Input, Select, Dialog, DialogContent,
     DialogTitle, DialogCloseButton, Label
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import Pagination from '../Pagination';
 import HistoryProductTour from '../history/HistoryProductTour';
 
@@ -32,6 +34,39 @@ const formatDate = (dateString) => {
         return 'Invalid Date';
     }
 };
+
+function resolveReceiptStoreBranding(settings, user) {
+    const s = settings || {};
+    const u = user || {};
+
+    return {
+        businessName:
+            s.business_name ||
+            s.store_name ||
+            s.name ||
+            u.business_name ||
+            u.store_name ||
+            'Seaside Water Refilling Station',
+        location:
+            s.physical_address ||
+            s.address ||
+            s.location ||
+            s.store_address ||
+            u.address ||
+            'Laois, Labrador Pangasinan',
+        contactNumber:
+            s.contact_number ||
+            s.phone ||
+            s.tel ||
+            u.phone ||
+            '09686786072',
+        logoUrl:
+            s.logo_url ||
+            s.logo ||
+            u.logo_url ||
+            '/seaside.png'
+    };
+}
 
 const StatusBadge = ({ status }) => {
     let className = 'text-[10px] sm:text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full inline-flex items-center ';
@@ -251,9 +286,11 @@ const DeleteSaleDialog = ({ sale, isOpen, onClose }) => {
     );
 };
 
-// Sale Receipt Details Modal
-const SaleDetailsModal = ({ sale, isOpen, onClose }) => {
+// Sale Receipt Details Modal (Tenant-Aware Store Branding)
+const SaleDetailsModal = ({ sale, isOpen, onClose, settings, user }) => {
     if (!sale) return null;
+
+    const branding = resolveReceiptStoreBranding(settings, user);
 
     const handlePrintReceipt = () => {
         alert("Printing receipt... (This would connect to a thermal printer)");
@@ -274,13 +311,23 @@ const SaleDetailsModal = ({ sale, isOpen, onClose }) => {
 
                 <div className="overflow-y-auto bg-white p-5 sm:p-6" style={{ maxHeight: '70vh' }}>
                     <div className="flex flex-col items-center text-center space-y-2 pb-4 border-b-2 border-dashed border-gray-300">
-                        <div className="relative h-14 w-14 mb-1 grayscale opacity-90">
-                            <img src="/seaside.png" alt="Seaside Logo" className="object-contain w-full h-full" />
+                        <div className="relative h-14 w-14 mb-1 grayscale opacity-90 flex items-center justify-center">
+                            <img
+                                src={branding.logoUrl}
+                                alt={`${branding.businessName} Logo`}
+                                className="object-contain w-full h-full"
+                                onError={(e) => {
+                                    if (typeof window !== 'undefined' && e.currentTarget.src !== `${window.location.origin}/seaside.png`) {
+                                        e.currentTarget.onerror = null;
+                                        e.currentTarget.src = '/seaside.png';
+                                    }
+                                }}
+                            />
                         </div>
                         <div>
-                            <h3 className="font-bold text-lg text-gray-700 tracking-tight uppercase">Seaside Water Refilling Station</h3>
-                            <p className="text-xs text-gray-400 mt-1">Laois, Labrador Pangasinan</p>
-                            <p className="text-xs text-gray-400">Tel: 09686786072</p>
+                            <h3 className="font-bold text-lg text-gray-700 tracking-tight uppercase">{branding.businessName}</h3>
+                            {branding.location && <p className="text-xs text-gray-400 mt-1">{branding.location}</p>}
+                            {branding.contactNumber && <p className="text-xs text-gray-400">Tel: {branding.contactNumber}</p>}
                         </div>
                     </div>
 
@@ -355,6 +402,7 @@ const SaleDetailsModal = ({ sale, isOpen, onClose }) => {
 export default function HistoryPage() {
     const { user } = useStore();
     const isDemo = user?.isDemo;
+    const { data: settings } = useSettings();
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -393,12 +441,10 @@ export default function HistoryPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 20;
 
-    // Reset pagination when search or dates change
     useEffect(() => {
         setCurrentPage(1);
     }, [debouncedSearchTerm, fromDate, toDate]);
 
-    // Explicit Asia/Manila (+08:00) date boundaries
     const interval = useMemo(() => {
         const start = fromDate ? new Date(`${fromDate}T00:00:00+08:00`) : null;
         const end = toDate ? new Date(`${toDate}T23:59:59.999+08:00`) : null;
@@ -472,7 +518,6 @@ export default function HistoryPage() {
 
     return (
         <div className="history-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-6 space-y-2.5 sm:space-y-6 transition-colors">
-            {/* Match POS, Expenses, Dashboard & Report edge-to-edge .container fit on mobile (< 640px) */}
             <style jsx global>{`
                 @media (max-width: 639px) {
                     .app:has(.history-page) .container {
@@ -498,7 +543,6 @@ export default function HistoryPage() {
                     </div>
                 </div>
 
-                {/* Compact Filter Bar */}
                 <div
                     id="tour-history-filters"
                     className="mb-2.5 sm:mb-4 bg-white dark:bg-slate-900 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2 sm:space-y-3"
@@ -583,7 +627,11 @@ export default function HistoryPage() {
                                     </TableHeader>
                                     <TableBody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
                                         {isLoading ? (
-                                            <TableRow><TableCell colSpan={9} className="text-center py-8 text-slate-400">Loading sales...</TableCell></TableRow>
+                                            <TableRow>
+                                                <TableCell colSpan={9} className="py-8">
+                                                    <InlineWaterLoader text="Loading sales..." variant="neon-ring" />
+                                                </TableCell>
+                                            </TableRow>
                                         ) : sortedSales.length === 0 ? (
                                             <TableRow><TableCell colSpan={9} className="text-center py-8 text-slate-400">No sales found.</TableCell></TableRow>
                                         ) : (
@@ -706,7 +754,7 @@ export default function HistoryPage() {
                     <Card className="border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden bg-white dark:bg-slate-900">
                         <CardContent className="p-0">
                             {isLoading ? (
-                                <div className="text-center text-slate-400 p-6 text-xs">Loading sales...</div>
+                                <InlineWaterLoader text="Loading sales..." variant="neon-ring" />
                             ) : sortedSales.length === 0 ? (
                                 <div className="text-center text-slate-400 p-6 text-xs">No sales found.</div>
                             ) : (
@@ -802,7 +850,7 @@ export default function HistoryPage() {
                 </div>
 
                 {/* Modals */}
-                <SaleDetailsModal sale={selectedSale} isOpen={isModalOpen} onClose={closeModal} />
+                <SaleDetailsModal sale={selectedSale} isOpen={isModalOpen} onClose={closeModal} settings={settings} user={user} />
                 <EditSaleModal sale={editingSale} isOpen={!!editingSale} onClose={() => setEditingSale(null)} />
                 <DeleteSaleDialog sale={deletingSale} isOpen={!!deletingSale} onClose={() => setDeletingSale(null)} />
             </div>
