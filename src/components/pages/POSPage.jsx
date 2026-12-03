@@ -8,6 +8,7 @@ import { useCreateCustomer } from '../../hooks/useCustomerMutations';
 import { useProductByBarcode } from '../../hooks/useProductByBarcode';
 import { logActivity } from '../../hooks/useActivityLogs';
 import { Button } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { usePOSModals } from '../../hooks/usePOSModals';
 import { usePOSCheckout, getLocalDateString, getLocalTimeString } from '../../hooks/usePOSCheckout';
 import { DEBOUNCE_DELAY_MS, DEFAULT_ITEMS_PER_PAGE, CUSTOMER_SEARCH_LIMIT } from '../../config/constants';
@@ -35,7 +36,6 @@ import { supabase } from '../../lib/supabaseClient';
 export default function POSPage() {
     const queryClient = useQueryClient();
 
-    // Lock page scrolling while on POS
     useEffect(() => {
         const originalBodyOverflow = document.body.style.overflow;
         const originalHtmlOverflow = document.documentElement.style.overflow;
@@ -212,7 +212,6 @@ export default function POSPage() {
         setSearchTerm,
     });
 
-    // Keep amountReceived synced with subtotal unless user picked a higher quick-tender bill
     useEffect(() => {
         const cur = parseFloat(amountReceived);
         if (subtotal <= 0 || isNaN(cur) || cur < subtotal) {
@@ -276,7 +275,6 @@ export default function POSPage() {
         isCartDrawerOpen, closeCartDrawer, openPaymentModalHandler
     ]);
 
-    // Hotkey Products loaded dynamically from DB
     const [hotkeyProducts, setHotkeyProducts] = useState({});
 
     useEffect(() => {
@@ -415,7 +413,6 @@ export default function POSPage() {
         closeEditItem, closeCartDrawer, setSearchTerm, hotkeyProducts, handleClearCart
     ]);
 
-    // Resilient Customer Search (Triggers automatically as soon as user starts typing)
     useEffect(() => {
         if (!debouncedCustomerSearchTerm) {
             setCustomerSearchResults([]);
@@ -582,7 +579,6 @@ export default function POSPage() {
 
     return (
         <div className="pos-page flex flex-col md:flex-row gap-2.5 h-full max-h-full w-full overflow-hidden p-1.5 md:p-2.5 bg-slate-100 dark:bg-[#0b111e] box-border">
-            {/* Hide distracting horizontal scrollbar tracks while keeping smooth touch swipe */}
             <style jsx global>{`
                 .pos-page .category-scroll-container,
                 .pos-page .no-scrollbar {
@@ -597,10 +593,7 @@ export default function POSPage() {
                 }
             `}</style>
 
-            {/* --- LEFT PANEL: CATALOG & ACTIONS --- */}
             <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#111827] rounded-2xl shadow-2xs border border-slate-200 dark:border-slate-800 overflow-hidden relative z-10 h-full max-h-full min-h-0">
-
-                {/* Clean Header Row: Search + Camera + Scan List */}
                 <div
                     id="tour-pos-search-bar"
                     className="p-2.5 sm:p-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 bg-white dark:bg-[#111827] shrink-0"
@@ -660,12 +653,10 @@ export default function POSPage() {
                     </Button>
                 </div>
 
-                {/* Single Clean Category Filter Bar + Desktop-Only Hotkeys */}
                 <div
                     id="tour-pos-categories-hotkeys"
                     className="px-2.5 sm:px-3 py-2 border-b border-slate-100 dark:border-slate-800/90 flex flex-col gap-2 shrink-0 bg-slate-50/50 dark:bg-[#111827]"
                 >
-                    {/* Category Pill Strip */}
                     <div className="category-scroll-container flex items-center gap-1.5 overflow-x-auto w-full">
                         {availableCategories.map((cat) => {
                             const isActive = categoryFilter === cat;
@@ -686,7 +677,6 @@ export default function POSPage() {
                         })}
                     </div>
 
-                    {/* Desktop-Only Quick Add Hotkeys Bar */}
                     <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 border-t border-slate-100 dark:border-slate-800/70">
                         <div className="flex items-center gap-1 pr-1.5 text-slate-400 shrink-0">
                             <img src="/seasidelogo_.png" alt="Seaside" className="w-3.5 h-3.5 object-contain" />
@@ -740,25 +730,27 @@ export default function POSPage() {
                     </div>
                 </div>
 
-                {/* --- Scrollable 3D Product Grid Region --- */}
                 <div
                     id="tour-pos-product-grid"
                     className="pos-product-scroll-area flex-1 p-2.5 sm:p-3.5 pb-36 md:pb-3.5 bg-slate-50/50 dark:bg-[#0e1525] relative min-h-0 overflow-y-auto"
                 >
-                    <POSProductGrid
-                        isLoading={isLoadingProducts}
-                        products={products}
-                        handleAdd={handleAdd}
-                        openCustomSale={openCustomSale}
-                        currentPage={currentPage}
-                        totalPages={totalPages}
-                        setCurrentPage={setCurrentPage}
-                        currentSale={currentSale}
-                    />
+                    {isLoadingProducts ? (
+                        <InlineWaterLoader text="Loading products..." variant="neon-ring" />
+                    ) : (
+                        <POSProductGrid
+                            isLoading={false}
+                            products={products}
+                            handleAdd={handleAdd}
+                            openCustomSale={openCustomSale}
+                            currentPage={currentPage}
+                            totalPages={totalPages}
+                            setCurrentPage={setCurrentPage}
+                            currentSale={currentSale}
+                        />
+                    )}
                 </div>
             </div>
 
-            {/* --- RIGHT PANEL: CURRENT ORDER (Desktop Split View with Direct Customer Search) --- */}
             <div
                 id="tour-pos-cart-panel"
                 className="hidden md:flex w-full md:w-[340px] lg:w-[385px] xl:w-[410px] flex-shrink-0 flex-col h-full max-h-full z-10 min-h-0"
@@ -794,7 +786,6 @@ export default function POSPage() {
                 />
             </div>
 
-            {/* Mobile-Only Customer Selection Modal */}
             <div className="md:hidden">
                 <CustomerSelectionModal
                     isOpen={isCustomerModalOpen}
@@ -902,7 +893,6 @@ export default function POSPage() {
                 }}
             />
 
-            {/* Mobile Cart Floating Action Bar */}
             {!isAnyModalOpen && (
                 <div id="tour-pos-mobile-cart">
                     <MobileCartBar
@@ -916,7 +906,6 @@ export default function POSPage() {
                 </div>
             )}
 
-            {/* Mobile Slide-Up Cart Drawer */}
             <CartDrawer
                 isOpen={isCartDrawerOpen}
                 onClose={closeCartDrawer}

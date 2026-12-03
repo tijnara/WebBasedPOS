@@ -22,6 +22,7 @@ import {
     Button, Input, Select, Dialog, DialogContent,
     DialogTitle, DialogCloseButton, Label
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { useWeeklyGrowth } from '../../hooks/useWeeklyGrowth';
 import { useMonthlyGrowth } from '../../hooks/useMonthlyGrowth';
 import currency from 'currency.js';
@@ -39,7 +40,6 @@ import {
     UserX
 } from 'lucide-react';
 
-// Extracted Modular Tabs & Product Tour
 import SalesTab from '../reports/SalesTab';
 import FrequentOrdersTab from '../reports/FrequentOrdersTab';
 import LapsedCustomersTab from '../reports/LapsedCustomersTab';
@@ -83,7 +83,6 @@ function throttle(callback, delay = 200) {
     return throttled;
 }
 
-// Modern Compact KPI Card for 2x2 Mobile / 4-Col Desktop Grid
 const ExecutiveKpiCard = ({
                               title,
                               value,
@@ -116,10 +115,7 @@ const ExecutiveKpiCard = ({
             </div>
 
             {isLoading ? (
-                <div className="space-y-2 py-1 animate-pulse">
-                    <div className="h-6 bg-slate-100 dark:bg-slate-800 rounded-lg w-3/4" />
-                    <div className="h-3 bg-slate-100 dark:bg-slate-800 rounded w-1/2" />
-                </div>
+                <InlineWaterLoader text="" variant="neon-ring" className="py-3 min-h-0" />
             ) : (
                 <>
                     <div className="space-y-1 min-w-0">
@@ -163,7 +159,6 @@ const ExecutiveKpiCard = ({
     );
 };
 
-// Admin Edit Modal for Reports
 const EditSaleModal = ({ sale, isOpen, onClose }) => {
     const updateSaleMutation = useUpdateSale();
 
@@ -295,7 +290,6 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
     );
 };
 
-// Single & Bulk Delete Confirmation Modal
 const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, isDeleting }) => {
     const [reason, setReason] = useState('');
 
@@ -444,7 +438,6 @@ const ReportPage = () => {
 
     const FREQUENT_PAGE_SIZE = 10;
 
-    // Multi-Select & Modals State
     const [selectedSaleIds, setSelectedSaleIds] = useState([]);
     const [salesToDelete, setSalesToDelete] = useState([]);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -475,12 +468,10 @@ const ReportPage = () => {
         };
     }, []);
 
-    // Clear selection when filters or active tab change
     useEffect(() => {
         setSelectedSaleIds([]);
     }, [fromDate, toDate, selectedProductId, debouncedCustomerSearch, activeTab]);
 
-    // Explicit Asia/Manila (+08:00) date boundaries
     const interval = useMemo(() => {
         const start = fromDate ? new Date(`${fromDate}T00:00:00+08:00`) : null;
         const end = toDate ? new Date(`${toDate}T23:59:59.999+08:00`) : null;
@@ -531,7 +522,6 @@ const ReportPage = () => {
             const paddedMonth = String(month).padStart(2, '0');
             const paddedLastDay = String(lastDay).padStart(2, '0');
 
-            // Explicit Asia/Manila (+08:00) boundaries
             const startDate = new Date(`${year}-${paddedMonth}-01T00:00:00+08:00`).toISOString();
             const endDate = new Date(`${year}-${paddedMonth}-${paddedLastDay}T23:59:59.999+08:00`).toISOString();
 
@@ -598,7 +588,6 @@ const ReportPage = () => {
         staleTime: 1000 * 60 * 5,
     });
 
-    // Bulk & Single Delete Mutation (Restocks inventory + reverses Charge/Utang + deletes sale_items & sales)
     const bulkDeleteMutation = useMutation({
         mutationFn: async ({ targetSales, reason }) => {
             if (!targetSales || targetSales.length === 0) return 0;
@@ -606,7 +595,6 @@ const ReportPage = () => {
             const saleIds = targetSales.map((s) => s.id);
             const totalDeletedAmount = targetSales.reduce((sum, s) => sum + (Number(s.totalAmount || s.totalamount) || 0), 0);
 
-            // 1. Fetch all sale_items for these sales to restock inventory accurately
             const { data: itemsToRestock } = await supabase
                 .from('sale_items')
                 .select('sale_id, product_id, quantity')
@@ -642,7 +630,6 @@ const ReportPage = () => {
                 }
             }
 
-            // 2. Reverse Charge / Utang balances
             const chargeSales = targetSales.filter(
                 (s) => s.paymentMethod === 'Charge' || s.paymentMethod === 'Credit' || s.paymentmethod === 'Charge' || s.paymentmethod === 'Credit'
             );
@@ -680,7 +667,6 @@ const ReportPage = () => {
                 }
             }
 
-            // 3. Delete child sale_items first, then parent sales
             const { error: itemsErr } = await supabase
                 .from('sale_items')
                 .delete()
@@ -695,7 +681,6 @@ const ReportPage = () => {
 
             if (salesErr) throw salesErr;
 
-            // 4. Audit Log
             const reasonSuffix = reason ? ` — Reason: ${reason}` : '';
             logActivity({
                 user,
@@ -801,7 +786,6 @@ const ReportPage = () => {
         return `${startStr} — ${endStr}`;
     }, [interval]);
 
-    // Multi-Select Handlers
     const handleToggleSelectSale = (saleId) => {
         setSelectedSaleIds((prev) =>
             prev.includes(saleId) ? prev.filter((id) => id !== saleId) : [...prev, saleId]
@@ -938,7 +922,6 @@ const ReportPage = () => {
 
     return (
         <div className="report-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 md:pb-8 space-y-3 sm:space-y-5 transition-colors">
-            {/* Ensure full mobile bottom dock clearance (< 768px) & edge-to-edge fit (< 640px) */}
             <style jsx global>{`
                 @media (max-width: 767px) {
                     .app:has(.report-page) .main,
@@ -966,7 +949,6 @@ const ReportPage = () => {
                 }
             `}</style>
 
-            {/* Executive Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-0.5 sm:px-0">
                 <div className="flex items-start sm:items-center gap-3">
                     <div className="w-10 h-10 rounded-2xl bg-[#8DB600]/15 border border-[#8DB600]/30 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0">
@@ -991,7 +973,6 @@ const ReportPage = () => {
                 </div>
             </div>
 
-            {/* Compact 2x2 Mobile / 4-Column Desktop KPI Grid */}
             <div id="tour-report-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                 <ExecutiveKpiCard
                     title="Monthly Sales"
@@ -1042,7 +1023,6 @@ const ReportPage = () => {
                 />
             </div>
 
-            {/* Segmented Report Domain Switcher */}
             <div
                 id="tour-report-tabs"
                 className="flex bg-white dark:bg-slate-900 p-1 rounded-2xl w-full sm:w-max border border-slate-200 dark:border-slate-800 shadow-2xs"
@@ -1096,7 +1076,6 @@ const ReportPage = () => {
                 </button>
             </div>
 
-            {/* Active Tab View */}
             <div id="tour-report-content">
                 {activeTab === 'frequent' && (
                     <FrequentOrdersTab

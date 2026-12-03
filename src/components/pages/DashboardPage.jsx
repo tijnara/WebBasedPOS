@@ -17,13 +17,11 @@ import {
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 
-// Custom Hooks
 import { useSalesSummary } from '../../hooks/useSalesSummary';
 import { useDailySales } from '../../hooks/useDailySales';
 import { useWeeklyGrowth } from '../../hooks/useWeeklyGrowth';
 import { useMonthlyGrowth } from '../../hooks/useMonthlyGrowth';
 
-// Modular Subcomponents
 import KpiMatrix from '../dashboard/KpiMatrix';
 import OperationsRow from '../dashboard/OperationsRow';
 import SalesPerformanceCard from '../dashboard/SalesPerformanceCard';
@@ -32,7 +30,6 @@ import ProductSalesDonutCard from '../dashboard/ProductSalesDonutCard';
 import TopCustomersCard from '../dashboard/TopCustomersCard';
 import DashboardProductTour from '../dashboard/DashboardProductTour';
 
-// Refill Product IDs: 2 (Refill 30), 3 (Refill 25), 30 (Refill-Walk-in 20)
 const REFILL_PRODUCT_IDS = [2, 3, 30];
 
 const formatPeso = (val) =>
@@ -43,11 +40,10 @@ export default function DashboardPage() {
     const user = useStore((state) => state.user);
     const cashDrawerBalance = useStore((state) => state.cashDrawer ?? state.drawerBalance ?? null);
 
-    const [focusSection, setFocusSection] = useState('all'); // 'all' | 'analytics' | 'operations'
+    const [focusSection, setFocusSection] = useState('all');
     const [quickSaleDelta, setQuickSaleDelta] = useState(0);
     const [quickOrdersDelta, setQuickOrdersDelta] = useState(0);
 
-    // Primary revenue & period queries
     const { data: summaryData, isLoading: isSummaryLoading } = useSalesSummary();
     const baseOverallSalesTotal = Number(summaryData?.totalRevenue) || 0;
     const overallSalesTotal = baseOverallSalesTotal + quickSaleDelta;
@@ -71,7 +67,6 @@ export default function DashboardPage() {
             ? parseFloat((((todaySales - yesterdaySales) / yesterdaySales) * 100).toFixed(2))
             : null;
 
-    // Live query for today's completed orders (Asia/Manila UTC+8)
     const { data: liveTodayOrders, isLoading: isOrdersLoading } = useQuery({
         queryKey: ['dashboard-today-orders-count', user?.isDemo],
         queryFn: async () => {
@@ -114,10 +109,6 @@ export default function DashboardPage() {
         0;
     const todayOrdersCount = Number(baseTodayOrdersCount) + quickOrdersDelta;
 
-    // =========================================================================
-    // DYNAMIC LIFETIME CONTAINERS QUERY BY PRODUCT IDs [2, 3, 30]
-    // Fetches all matching rows across PostgREST 1000-row page batches
-    // =========================================================================
     const { data: refillStats, isLoading: isRefillStatsLoading } = useQuery({
         queryKey: ['dashboard-lifetime-refills-by-product-id', user?.isDemo],
         queryFn: async () => {
@@ -255,7 +246,6 @@ export default function DashboardPage() {
                 <title>Dashboard | Seaside POS</title>
             </Head>
 
-            {/* Mouse-Hover Motion & Mobile Layout Styles (respects prefers-reduced-motion) */}
             <style jsx global>{`
                 .seaside-lift-card {
                     transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -347,7 +337,6 @@ export default function DashboardPage() {
 
             <main className="w-full max-w-7xl mx-auto px-1.5 sm:px-6 mt-1.5 sm:mt-6">
                 <div className="flex flex-col gap-2.5 sm:gap-6">
-                    {/* WORKSPACE COMMAND BAR */}
                     <section
                         aria-label="Workspace Command Bar"
                         className="seaside-lift-card rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-2.5 sm:p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3"
@@ -415,7 +404,6 @@ export default function DashboardPage() {
                         </div>
                     </section>
 
-                    {/* ROW 1: 4-CARD EXECUTIVE KPI MATRIX */}
                     {showKpisAndAnalytics && (
                         <div id="tour-dash-kpis" className="seaside-lift-card rounded-2xl">
                             <KpiMatrix
@@ -440,14 +428,12 @@ export default function DashboardPage() {
                         </div>
                     )}
 
-                    {/* ROW 2: OPERATIONS (FILTER/FLEET LIFESPANS, EMPLOYEE DEBTS, CUSTOMER CRM) */}
                     {showStationOps && (
                         <div id="tour-dash-operations" className="seaside-lift-card rounded-2xl">
                             <OperationsRow />
                         </div>
                     )}
 
-                    {/* ROW 3 & 4: ANALYTICS CHARTS, PRODUCT BREAKDOWN & ACTIVE CUSTOMERS */}
                     {showKpisAndAnalytics && (
                         <div id="tour-dash-analytics" className="flex flex-col gap-2.5 sm:gap-6">
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-6 mt-0.5 sm:mt-1">

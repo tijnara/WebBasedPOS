@@ -12,7 +12,6 @@ import { Users, Calculator, History, ShieldAlert } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { useQueryClient } from '@tanstack/react-query';
 
-// Extracted Modular Components
 import AutoPayrollCard from '../salary/AutoPayrollCard';
 import ManualSalaryCard from '../salary/ManualSalaryCard';
 import SalaryHistoryCard from '../salary/SalaryHistoryCard';
@@ -22,7 +21,6 @@ import EmployeeManagementModalTour from '../salary/EmployeeManagementModalTour';
 
 const TIME_ZONE = 'Asia/Manila';
 
-// --- Date Math Helpers ---
 const getInitialPeriod = () => {
     const today = toDate(new Date(), { timeZone: TIME_ZONE });
     const year = today.getFullYear();
@@ -117,33 +115,24 @@ export default function SalaryMonitoringPage() {
         return false;
     }, [user]);
 
-    // Mobile Navigation Sub-Tab ('payroll' | 'history')
     const [mobileTab, setMobileTab] = useState('payroll');
 
     const [period, setPeriod] = useState(getInitialPeriod());
     const [filterEmployee, setFilterEmployee] = useState('all');
 
-    // State for custom date range
     const [customStartDate, setCustomStartDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
     const [customEndDate, setCustomEndDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
     const [isCustomRangeActive, setIsCustomRangeActive] = useState(false);
 
-    // ============================================================
-    // STATE 1: AUTOMATED PAYROLL SECTION
-    // ============================================================
     const [payrollEmpId, setPayrollEmpId] = useState('');
     const [payrollDate, setPayrollDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
 
-    // ============================================================
-    // STATE 2: MANUAL SALARY SECTION
-    // ============================================================
     const [employeeName, setEmployeeName] = useState('');
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('Salary Payout');
     const [payoutDate, setPayoutDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
     const [excessMultiplier, setExcessMultiplier] = useState('1');
 
-    // Employee Modal State
     const [isManageModalOpen, setIsManageModalOpen] = useState(false);
     const [editingEmpId, setEditingEmpId] = useState(null);
     const [empFormName, setEmpFormName] = useState('');
@@ -155,9 +144,18 @@ export default function SalaryMonitoringPage() {
     const { data: employees = [], isLoading: isEmpLoading } = useEmployees();
     const { data: debts = [] } = useDebts();
 
+    const memoizedPayoutStart = useMemo(
+        () => (payoutDate ? startOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null),
+        [payoutDate]
+    );
+    const memoizedPayoutEnd = useMemo(
+        () => (payoutDate ? endOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null),
+        [payoutDate]
+    );
+
     const { data: dailySummary } = useSalesSummary({
-        startDate: useMemo(() => payoutDate ? startOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null, [payoutDate]),
-        endDate: useMemo(() => payoutDate ? endOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null, [payoutDate])
+        startDate: memoizedPayoutStart,
+        endDate: memoizedPayoutEnd
     });
     const dailyGallons = dailySummary?.totalGallons || 0;
     const createSalary = useCreateSalary();
@@ -167,7 +165,6 @@ export default function SalaryMonitoringPage() {
     const selectedPayrollEmp = employees?.find(e => String(e.id) === String(payrollEmpId));
     const payrollEmpName = selectedPayrollEmp?.name || '';
 
-    // Gross Salary based on positive salary entries
     const payrollGross = useMemo(() => {
         if (!payrollEmpName || !salaryRecords) return 0;
         return salaryRecords
@@ -175,7 +172,6 @@ export default function SalaryMonitoringPage() {
             .reduce((sum, r) => sum + Number(r.amount), 0);
     }, [payrollEmpName, salaryRecords]);
 
-    // Active deduction mapping
     const activeDeductions = useMemo(() => {
         if (!payrollEmpId || !payrollDate) return [];
 
@@ -504,7 +500,6 @@ export default function SalaryMonitoringPage() {
                 }
             `}</style>
 
-            {/* Header with Compact Manage Employees Action */}
             <div className="flex justify-between items-start sm:items-center gap-2.5 px-0.5 sm:px-0">
                 <div className="min-w-0">
                     <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -526,7 +521,6 @@ export default function SalaryMonitoringPage() {
                 </Button>
             </div>
 
-            {/* Mobile Sub-Tab Navigation Bar */}
             <div
                 id="tour-sal-mobile-tabs"
                 className="flex xl:hidden bg-white dark:bg-slate-800 p-1 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xs"
@@ -557,7 +551,6 @@ export default function SalaryMonitoringPage() {
                 </button>
             </div>
 
-            {/* Section 1: Process & Log (Auto-Payroll & Manual Cards) */}
             <div className={mobileTab === 'payroll' ? 'grid grid-cols-1 xl:grid-cols-2 gap-2.5 sm:gap-6 items-start' : 'hidden xl:grid xl:grid-cols-2 gap-2.5 sm:gap-6 items-start'}>
                 <div id="tour-sal-auto-payroll" className="min-w-0">
                     <AutoPayrollCard
@@ -595,7 +588,6 @@ export default function SalaryMonitoringPage() {
                 </div>
             </div>
 
-            {/* Section 2: Salary History & Records */}
             <div id="tour-sal-history" className={mobileTab === 'history' ? 'block' : 'hidden xl:block'}>
                 <SalaryHistoryCard
                     period={period}

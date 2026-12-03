@@ -6,6 +6,7 @@ import currency from 'currency.js';
 import { useScannedLogs, useDeleteScannedLog } from '../../hooks/useScannedLogs';
 import { useStore } from '../../store/useStore';
 import { Button, Input } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import {
     Images, Search, Calendar, CalendarRange, Eye, Trash2, ArrowLeft,
     Receipt, User, Package, Maximize2, Minimize2, X, RotateCcw,
@@ -558,8 +559,8 @@ export default function ScannedLogsPage() {
             </div>
 
             {isLoading ? (
-                <div className="text-center py-16 text-xs sm:text-sm font-semibold text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
-                    Loading scanned delivery sheets...
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                    <InlineWaterLoader text="Loading scanned delivery sheets..." variant="neon-ring" />
                 </div>
             ) : logs.length === 0 ? (
                 <div className="text-center py-12 sm:py-16 bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">

@@ -3,6 +3,7 @@ import React, { useCallback, useMemo } from 'react';
 import currency from 'currency.js';
 import { format, parseISO } from 'date-fns';
 import { Receipt, Edit, Trash2, XCircle, Clock, Layers, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 export default function ExpenseList({
                                         groupedExpenses,
@@ -68,7 +69,6 @@ export default function ExpenseList({
         [onToggleSelectExpense, selectedSet]
     );
 
-    // Helper to extract exact input time (hours, minutes, seconds)
     const getInputTimeDetails = (exp) => {
         const raw = exp.created_at || exp.expense_date;
         if (!raw) return null;
@@ -129,7 +129,6 @@ export default function ExpenseList({
                 </div>
             </div>
 
-            {/* Bulk Selection & Live Checked Sum Toolbar */}
             {!isLoading && Array.isArray(validExpenses) && validExpenses.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 mb-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs">
                     <div className="flex items-center gap-3 flex-wrap">
@@ -189,7 +188,7 @@ export default function ExpenseList({
 
             <div className="flex-1 space-y-2 mb-6">
                 {isLoading ? (
-                    <p className="text-center py-8 text-text-muted text-xs">Loading records...</p>
+                    <InlineWaterLoader text="Loading records..." variant="neon-ring" />
                 ) : (
                     Object.entries(groupedExpenses).map(([groupTitle, groupExpenses]) => {
                         const groupIds = (groupExpenses || []).map((e) => e.id);
@@ -235,10 +234,8 @@ export default function ExpenseList({
                                     const isVoided = exp.amount === 0 || exp.amount === "0.00";
                                     const isChecked = selectedSet.has(exp.id);
 
-                                    // Exact input time details
                                     const inputTime = getInputTimeDetails(exp);
 
-                                    // Identify recording employee and custom color
                                     const staffName =
                                         exp.staffName ||
                                         exp.staff_name ||
@@ -286,7 +283,6 @@ export default function ExpenseList({
                                                             {exp.employee_name ? `${exp.employee_name} - ` : ''}{exp.description}
                                                         </span>
 
-                                                        {/* Metadata Row: Category, Date, Exact Input Time, and Employee Tag */}
                                                         <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-medium text-text-muted mt-1">
                                                             <span className="font-bold text-slate-700 dark:text-slate-300">
                                                                 {exp.category}
@@ -296,7 +292,6 @@ export default function ExpenseList({
                                                                 {formatSafeDate(exp.expense_date)}
                                                             </span>
 
-                                                            {/* Exact Input Time Badge */}
                                                             {inputTime && (
                                                                 <span
                                                                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 select-none shrink-0"
@@ -307,7 +302,6 @@ export default function ExpenseList({
                                                                 </span>
                                                             )}
 
-                                                            {/* Employee Who Inputted Badge */}
                                                             {staffName && (
                                                                 <span
                                                                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold select-none shrink-0"
@@ -346,7 +340,6 @@ export default function ExpenseList({
                                                         );
                                                     })()}
 
-                                                    {/* Mobile Touch Targets for Edit and Delete */}
                                                     <div className="flex items-center gap-1.5 mt-1">
                                                         {!isVoided && (
                                                             <button
@@ -402,7 +395,6 @@ export default function ExpenseList({
                 )}
             </div>
 
-            {/* Pagination Controls */}
             <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-4 mt-auto pb-28 md:pb-6">
                 <button
                     type="button"

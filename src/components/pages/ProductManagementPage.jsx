@@ -8,6 +8,7 @@ import {
     TableHead, TableCell, ScrollArea, Input, Label, Dialog, DialogContent,
     DialogTitle, DialogCloseButton, Select
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import Pagination from '../Pagination';
 
 import { useProducts } from '../../hooks/useProducts';
@@ -287,7 +288,6 @@ export default function ProductManagementPage() {
         }
     };
 
-    // Called on Button Click, NOT Form Submit
     const handleSaveClick = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
@@ -469,7 +469,6 @@ export default function ProductManagementPage() {
                 }
             `}</style>
 
-            {/* Header & Primary Actions */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
                     <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Product Management</h1>
@@ -502,7 +501,6 @@ export default function ProductManagementPage() {
                 </div>
             </div>
 
-            {/* KPI Summary Cards */}
             <div id="tour-prod-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0">
                     <div className="min-w-0">
@@ -545,7 +543,6 @@ export default function ProductManagementPage() {
                 </div>
             </div>
 
-            {/* Filter Bar */}
             <div
                 id="tour-prod-filters"
                 className="flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs"
@@ -589,7 +586,6 @@ export default function ProductManagementPage() {
                 </div>
             </div>
 
-            {/* Desktop Table View */}
             <div id="tour-prod-desktop-table">
                 <Card className="hidden md:block border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 overflow-hidden rounded-2xl">
                     <CardContent className="p-0">
@@ -608,7 +604,11 @@ export default function ProductManagementPage() {
                                 </TableHeader>
                                 <TableBody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm">
                                     {isLoading ? (
-                                        <TableRow><TableCell colSpan={7} className="text-center py-12 text-slate-400">Loading catalog...</TableCell></TableRow>
+                                        <TableRow>
+                                            <TableCell colSpan={7} className="py-8">
+                                                <InlineWaterLoader text="Loading catalog..." variant="neon-ring" />
+                                            </TableCell>
+                                        </TableRow>
                                     ) : products.length === 0 ? (
                                         <TableRow><TableCell colSpan={7} className="text-center py-12 text-slate-400">No products matching criteria.</TableCell></TableRow>
                                     ) : (
@@ -741,11 +741,10 @@ export default function ProductManagementPage() {
                 </Card>
             </div>
 
-            {/* Mobile Card View */}
             <div id="tour-prod-mobile-list" className="block md:hidden space-y-2">
                 {isLoading ? (
-                    <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        Loading products...
+                    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <InlineWaterLoader text="Loading products..." variant="neon-ring" />
                     </div>
                 ) : products.length === 0 ? (
                     <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -828,11 +827,9 @@ export default function ProductManagementPage() {
                 </div>
             </div>
 
-            {/* ADD / EDIT PRODUCT MODAL (Wrapped in DIV, never a FORM) */}
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
                 <DialogContent className="p-0 sm:max-w-[760px] w-[96vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <div onKeyDown={preventEnterReload}>
-                        {/* Header */}
                         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/95 flex items-center justify-between">
                             <div>
                                 <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight">
@@ -845,9 +842,7 @@ export default function ProductManagementPage() {
                             <DialogCloseButton type="button" onClick={closeModal} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-full cursor-pointer" />
                         </div>
 
-                        {/* Modal Body */}
                         <div className="p-4 sm:p-6 max-h-[76vh] overflow-y-auto space-y-5 sm:space-y-6 bg-white dark:bg-slate-900">
-                            {/* Section 1: Uniform 3D Preset / Uploaded Photo Selector */}
                             <div id="tour-prod-modal-visual">
                                 <ProductImageSelector
                                     value={previewImageUrl}
@@ -857,7 +852,6 @@ export default function ProductManagementPage() {
                                 />
                             </div>
 
-                            {/* Section 1B & 2: Product Name, Category, Barcode & Pricing */}
                             <div id="tour-prod-modal-info-pricing" className="space-y-5 sm:space-y-6">
                                 <div className="space-y-4">
                                     <div>
@@ -984,7 +978,6 @@ export default function ProductManagementPage() {
 
                             <hr className="border-slate-100 dark:border-slate-800" />
 
-                            {/* Section 3 & 4: Stock Mode & Bulk Pack */}
                             <div id="tour-prod-modal-stock-bulk" className="space-y-5 sm:space-y-6">
                                 <div className="space-y-4">
                                     <div className="flex items-center justify-between">
@@ -1065,7 +1058,6 @@ export default function ProductManagementPage() {
                             </div>
                         </div>
 
-                        {/* Footer */}
                         <div
                             id="tour-prod-modal-footer"
                             className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/95 flex items-center justify-end gap-2.5"

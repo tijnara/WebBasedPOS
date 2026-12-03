@@ -9,6 +9,7 @@ import {
     Button, Card, CardContent, Input, Label, Dialog, DialogContent,
     DialogHeader, DialogTitle, DialogFooter, DialogCloseButton
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 import Pagination from '../Pagination';
 import currency from 'currency.js';
@@ -124,7 +125,6 @@ export default function CustomerManagementPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [balanceFilter, setBalanceFilter] = useState('all');
 
-    // Default sort alphabetical by name (ascending)
     const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
     const itemsPerPage = 10;
 
@@ -142,7 +142,6 @@ export default function CustomerManagementPage() {
 
     const { data: rawStats } = useCustomerStats();
 
-    // Query for all registered customers (used in Add to Existing lookup)
     const { data: allCustomersList = [] } = useQuery({
         queryKey: ['customers-all-lookup'],
         queryFn: async () => {
@@ -163,7 +162,6 @@ export default function CustomerManagementPage() {
     const customers = customersData.customers || [];
     const totalPages = customersData.totalPages || 1;
 
-    // Resilient KPIs with direct calculation fallbacks
     const metrics = useMemo(() => {
         const totalCount = rawStats?.totalCustomers ?? customersData?.totalCount ?? customers.length ?? 0;
         const totalDebt = Number(rawStats?.totalDebt ?? rawStats?.totalUtang ?? 0);
@@ -187,7 +185,6 @@ export default function CustomerManagementPage() {
     const [editing, setEditing] = useState(null);
     const [repayCustomer, setRepayCustomer] = useState(null);
 
-    // Form & Mode states
     const [entryMode, setEntryMode] = useState('new');
     const [selectedExistingId, setSelectedExistingId] = useState('');
     const [linkSales, setLinkSales] = useState(true);
@@ -409,7 +406,6 @@ export default function CustomerManagementPage() {
                 }
             `}</style>
 
-            {/* Header & Primary Actions */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
                     <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
@@ -444,7 +440,6 @@ export default function CustomerManagementPage() {
                 </div>
             </div>
 
-            {/* KPI Summary Cards */}
             <div id="tour-customer-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0">
                     <div className="min-w-0">
@@ -505,7 +500,6 @@ export default function CustomerManagementPage() {
                 </div>
             </div>
 
-            {/* Search & Filter Bar */}
             <div
                 id="tour-customer-filters"
                 className="flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs"
@@ -580,7 +574,6 @@ export default function CustomerManagementPage() {
                 </div>
             </div>
 
-            {/* Mobile Sort Dropdown Selector */}
             <div className="flex md:hidden items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs shadow-2xs">
                 <span className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">Sort by:</span>
                 <div className="flex items-center gap-1.5">
@@ -608,7 +601,6 @@ export default function CustomerManagementPage() {
                 </div>
             </div>
 
-            {/* Desktop Table View - Global Cross-Page ASC/DESC Sorting */}
             <div id="tour-customer-desktop-table">
                 <Card className="hidden md:block border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
                     <CardContent className="p-0 overflow-x-hidden">
@@ -701,8 +693,8 @@ export default function CustomerManagementPage() {
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan={8} className="text-center py-12 text-slate-400">
-                                            Loading customer records...
+                                        <td colSpan={8} className="py-10">
+                                            <InlineWaterLoader text="Loading customer records..." variant="neon-ring" />
                                         </td>
                                     </tr>
                                 ) : customers.length === 0 ? (
@@ -871,11 +863,10 @@ export default function CustomerManagementPage() {
                 </Card>
             </div>
 
-            {/* Mobile Card List View */}
             <div id="tour-customer-mobile-list" className="block md:hidden space-y-2">
                 {isLoading ? (
-                    <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        Loading customer accounts...
+                    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <InlineWaterLoader text="Loading customer accounts..." variant="neon-ring" />
                     </div>
                 ) : customers.length === 0 ? (
                     <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -925,7 +916,6 @@ export default function CustomerManagementPage() {
                                     )}
                                 </div>
 
-                                {/* Last Order Date Pill */}
                                 <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800">
                                     <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-semibold shrink-0">
                                         <Clock className="w-3.5 h-3.5 text-[#8DB600]" />
@@ -1028,7 +1018,6 @@ export default function CustomerManagementPage() {
                 </div>
             </div>
 
-            {/* ADD / MERGE CUSTOMER MODAL (No <form> element — zero native reload) */}
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
                 <DialogContent className="p-0 sm:max-w-[520px] w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-850 flex items-center justify-between">
@@ -1211,7 +1200,6 @@ export default function CustomerManagementPage() {
                 isEditing={Boolean(editing)}
             />
 
-            {/* Repayment Modal */}
             {repayCustomer && (
                 <RepaymentModal
                     isOpen={!!repayCustomer}

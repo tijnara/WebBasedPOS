@@ -71,7 +71,11 @@ const isPublicRoute = (pathname) =>
 // --- WATER RIPPLE CSS LOADER ---
 const WaterRippleLoader = ({ text = "Loading..." }) => {
     return (
-        <div className="flex flex-col items-center justify-center gap-5">
+        <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-col items-center justify-center gap-5"
+        >
             <style>{`
                 @keyframes water-ripple {
                     0% { transform: scale(0.1); opacity: 1; border-width: 4px; }
@@ -81,27 +85,36 @@ const WaterRippleLoader = ({ text = "Loading..." }) => {
                     0%, 100% { transform: translateY(0); }
                     50% { transform: translateY(-4px); }
                 }
+                .seaside-ripple-ring {
+                    animation: water-ripple 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) infinite;
+                }
+                .seaside-ripple-ring--delayed {
+                    animation: water-ripple 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) infinite 0.4s;
+                }
+                .seaside-logo-float {
+                    animation: float-bounce 2s ease-in-out infinite;
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .seaside-ripple-ring,
+                    .seaside-ripple-ring--delayed,
+                    .seaside-logo-float {
+                        animation: none !important;
+                    }
+                }
             `}</style>
             <div className="relative w-20 h-20 flex items-center justify-center">
-                <div
-                    className="absolute inset-0 rounded-full border-sky-400 opacity-0"
-                    style={{ animation: 'water-ripple 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) infinite' }}
-                />
-                <div
-                    className="absolute inset-0 rounded-full border-[#8DB600] opacity-0"
-                    style={{ animation: 'water-ripple 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) infinite 0.4s' }}
-                />
+                <div className="seaside-ripple-ring absolute inset-0 rounded-full border-sky-400 opacity-0" />
+                <div className="seaside-ripple-ring--delayed absolute inset-0 rounded-full border-[#8DB600] opacity-0" />
                 <img
                     src="/seaside.png"
                     alt="Seaside Logo"
                     width={36}
                     height={36}
-                    className="w-9 h-9 object-contain z-10"
-                    style={{ animation: 'float-bounce 2s ease-in-out infinite' }}
+                    className="seaside-logo-float w-9 h-9 object-contain z-10"
                 />
             </div>
             {text && (
-                <div className="text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 animate-pulse">
+                <div className="text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">
                     {text}
                 </div>
             )}
@@ -351,7 +364,6 @@ export default function App({ Component, pageProps }) {
     const isOfflineRef = useRef(false);
     const reconnectTimerRef = useRef(null);
 
-    // Synchronously mark cinematic splash active on '/' before child effects mount
     if (typeof window !== 'undefined') {
         const cleanPath = (router.pathname || '').split('?')[0].split('#')[0].toLowerCase();
         if (!initialCheckDoneRef.current && (cleanPath === '/' || cleanPath === '/about') && !isOffline) {
@@ -666,11 +678,16 @@ export default function App({ Component, pageProps }) {
 
         const handleRouteChangeStart = (url) => {
             if (navigator.onLine === false) {
+                setIsRouteLoading(false);
                 enterOfflineState();
                 return;
             }
             const targetPath = url.split('?')[0].split('#')[0].toLowerCase();
             const currentPath = router.asPath.split('?')[0].split('#')[0].toLowerCase();
+
+            if (targetPath === currentPath) {
+                return;
+            }
 
             if (!useStore.getState().user && !isPublicRoute(targetPath)) {
                 setIsRouteLoading(false);
@@ -680,13 +697,13 @@ export default function App({ Component, pageProps }) {
                 return;
             }
 
-            if (hasWebGL && (targetPath === '/' || targetPath === '/about') && targetPath !== currentPath) {
+            if (hasWebGL && (targetPath === '/' || targetPath === '/about')) {
                 setIsRouteLoading(true);
                 setIsTransitionActive(true);
                 if (typeof window !== 'undefined') {
                     window.__SEASIDE_CINEMATIC_ACTIVE__ = true;
                 }
-            } else if (targetPath !== currentPath) {
+            } else {
                 setIsRouteLoading(true);
             }
         };

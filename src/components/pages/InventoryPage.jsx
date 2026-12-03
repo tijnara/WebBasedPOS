@@ -8,6 +8,7 @@ import {
     Button, Input, Card, CardContent, Select, Label,
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { useStore } from '../../store/useStore';
 import { PackageIcon } from '../Icons';
 import Pagination from '../Pagination';
@@ -26,7 +27,6 @@ const isValidCatalogItem = (product) => {
     return Boolean(cleanName) && cleanName !== 'unknown' && !cleanName.includes('removed');
 };
 
-// --- Sub-Component: Break Bulk Grid ---
 function BreakBulk({ products, onSuccess, isDemo }) {
     const childProducts = products.filter(p => p.parent_product_id && p.conversion_rate > 1);
     const { user, addToast } = useStore();
@@ -119,7 +119,6 @@ function BreakBulk({ products, onSuccess, isDemo }) {
                                         <span className="font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">{child.stock}</span>
                                     </div>
 
-                                    {/* Parent Source Card */}
                                     <div className="bg-slate-50 dark:bg-slate-800/80 rounded-xl p-2.5 sm:p-3 border border-slate-200/70 dark:border-slate-700/80 mb-3 sm:mb-4">
                                         <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-1">
                                             Source Wholesale Pack
@@ -156,7 +155,6 @@ function BreakBulk({ products, onSuccess, isDemo }) {
     );
 }
 
-// --- Main Page Component ---
 export default function InventoryPage() {
     const router = useRouter();
     const queryClient = useQueryClient();
@@ -166,12 +164,11 @@ export default function InventoryPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
-    const [viewMode, setViewMode] = useState('inventory'); // 'inventory' | 'convert'
-    const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'low' | 'out'
+    const [viewMode, setViewMode] = useState('inventory');
+    const [statusFilter, setStatusFilter] = useState('all');
     const itemsPerPage = 10;
     const searchInputRef = useRef(null);
 
-    // Modals
     const [restockModal, setRestockModal] = useState({ isOpen: false, product: null, qty: '', expiry: '' });
     const [adjustModal, setAdjustModal] = useState({ isOpen: false, product: null, qty: '', reason: 'damaged' });
 
@@ -184,7 +181,6 @@ export default function InventoryPage() {
         }
     };
 
-    // Handle deep linked restock from router
     useEffect(() => {
         const fetchProductForRestock = async () => {
             if (!restockProductId) return;
@@ -211,7 +207,6 @@ export default function InventoryPage() {
         }
     }, [router.isReady, restockProductId, router]);
 
-    // Search debounce
     useEffect(() => {
         const handler = setTimeout(() => {
             setDebouncedSearchTerm(searchTerm);
@@ -220,7 +215,6 @@ export default function InventoryPage() {
         return () => clearTimeout(handler);
     }, [searchTerm]);
 
-    // Keyboard shortcut (/) to focus search
     useEffect(() => {
         const handleKeyDown = (e) => {
             const activeTag = document.activeElement?.tagName;
@@ -244,7 +238,6 @@ export default function InventoryPage() {
     const rawProducts = (productsData?.products || []).filter(isValidCatalogItem);
     const totalPages = productsData?.totalPages || 1;
 
-    // Filter by low/out stock (excluding unlimited refill services)
     const filteredProducts = rawProducts.filter(p => {
         const isService = isServiceProduct(p);
         if (statusFilter === 'low') return !isService && p.stock <= (p.minStock || 10) && p.stock > 0;
@@ -252,13 +245,11 @@ export default function InventoryPage() {
         return true;
     });
 
-    // KPI Metrics calculation
     const totalSKUs = rawProducts.length;
     const outOfStockCount = rawProducts.filter(p => !isServiceProduct(p) && p.stock === 0).length;
     const lowStockCount = rawProducts.filter(p => !isServiceProduct(p) && p.stock <= (p.minStock || 10) && p.stock > 0).length;
     const healthyStockCount = rawProducts.filter(p => isServiceProduct(p) || p.stock > (p.minStock || 10)).length;
 
-    // Restock submit
     const handleConfirmRestock = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (isDemo) return addToast({ title: 'Demo Mode', description: 'Adding stock is disabled in demo mode.', variant: 'warning' });
@@ -301,7 +292,6 @@ export default function InventoryPage() {
         }
     };
 
-    // Adjustment submit
     const handleConfirmAdjustment = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (isDemo) return addToast({ title: 'Demo Mode', description: 'Adjusting stock is disabled in demo mode.', variant: 'warning' });
@@ -350,7 +340,6 @@ export default function InventoryPage() {
 
     return (
         <div className="inventory-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-5 sm:pt-5 sm:pb-32 md:p-6 space-y-2.5 sm:space-y-6 transition-colors">
-            {/* Ensure full mobile bottom dock clearance (< 768px) and edge-to-edge fit (< 640px) */}
             <style jsx global>{`
                 @media (max-width: 767px) {
                     .app:has(.inventory-page) .main,
@@ -381,7 +370,6 @@ export default function InventoryPage() {
                 }
             `}</style>
 
-            {/* Header & Main Toggle */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
                     <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Inventory Management</h1>
@@ -418,7 +406,6 @@ export default function InventoryPage() {
                 </div>
             </div>
 
-            {/* KPI Summary Cards */}
             {viewMode === 'inventory' && (
                 <div id="tour-inv-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                     <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0 transition-colors">
@@ -463,17 +450,14 @@ export default function InventoryPage() {
                 </div>
             )}
 
-            {/* Break Bulk View */}
             {viewMode === 'convert' && (
                 <div id="tour-inv-break-bulk">
                     <BreakBulk products={rawProducts} onSuccess={refetch} isDemo={isDemo} />
                 </div>
             )}
 
-            {/* Standard Inventory View */}
             {viewMode === 'inventory' && (
                 <div className="space-y-2.5 sm:space-y-4">
-                    {/* Controls Row: Search + Quick Filter Pills */}
                     <div
                         id="tour-inv-filters"
                         className="bg-white dark:bg-slate-900 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3"
@@ -504,7 +488,6 @@ export default function InventoryPage() {
                             )}
                         </div>
 
-                        {/* Status Filter Pills */}
                         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                             {[
                                 { id: 'all', label: 'All Items' },
@@ -527,11 +510,10 @@ export default function InventoryPage() {
                         </div>
                     </div>
 
-                    {/* Mobile Stock Cards (Prevents horizontal table cutoff on < 768px) */}
                     <div id="tour-inv-mobile-list" className="block md:hidden space-y-2">
                         {isLoading ? (
-                            <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                                Loading station inventory...
+                            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                                <InlineWaterLoader text="Loading station inventory..." variant="neon-ring" />
                             </div>
                         ) : filteredProducts.length === 0 ? (
                             <div className="text-center text-slate-400 p-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
@@ -649,7 +631,6 @@ export default function InventoryPage() {
                         </div>
                     </div>
 
-                    {/* Desktop Table Card */}
                     <div
                         id="tour-inv-desktop-table"
                         className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors"
@@ -668,8 +649,8 @@ export default function InventoryPage() {
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan="5" className="px-5 py-12 text-center text-slate-400 dark:text-slate-500">
-                                            Loading station inventory...
+                                        <td colSpan="5" className="py-10">
+                                            <InlineWaterLoader text="Loading station inventory..." variant="neon-ring" />
                                         </td>
                                     </tr>
                                 ) : filteredProducts.length === 0 ? (
@@ -777,7 +758,6 @@ export default function InventoryPage() {
                 </div>
             )}
 
-            {/* RESTOCK DIALOG MODAL */}
             <Dialog
                 open={restockModal.isOpen}
                 onOpenChange={(open) => !open && setRestockModal(prev => ({ ...prev, isOpen: false }))}
@@ -811,7 +791,6 @@ export default function InventoryPage() {
                                 autoFocus
                                 className="h-10 mt-1 font-mono font-bold text-base bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900"
                             />
-                            {/* Quick Increment Chips */}
                             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-2">
                                 {[5, 10, 25, 50, 100].map(val => (
                                     <button
@@ -857,7 +836,6 @@ export default function InventoryPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* ADJUSTMENT DIALOG MODAL */}
             <Dialog
                 open={adjustModal.isOpen}
                 onOpenChange={(open) => !open && setAdjustModal(prev => ({ ...prev, isOpen: false }))}
