@@ -17,11 +17,13 @@ import {
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 
+// Custom Hooks
 import { useSalesSummary } from '../../hooks/useSalesSummary';
 import { useDailySales } from '../../hooks/useDailySales';
 import { useWeeklyGrowth } from '../../hooks/useWeeklyGrowth';
 import { useMonthlyGrowth } from '../../hooks/useMonthlyGrowth';
 
+// Modular Subcomponents
 import KpiMatrix from '../dashboard/KpiMatrix';
 import OperationsRow from '../dashboard/OperationsRow';
 import SalesPerformanceCard from '../dashboard/SalesPerformanceCard';
@@ -39,8 +41,9 @@ export default function DashboardPage() {
     const queryClient = useQueryClient();
     const user = useStore((state) => state.user);
     const cashDrawerBalance = useStore((state) => state.cashDrawer ?? state.drawerBalance ?? null);
+    const targetStoreId = Number(user?.store_id) || 1;
 
-    const [focusSection, setFocusSection] = useState('all');
+    const [focusSection, setFocusSection] = useState('all'); // 'all' | 'analytics' | 'operations'
     const [quickSaleDelta, setQuickSaleDelta] = useState(0);
     const [quickOrdersDelta, setQuickOrdersDelta] = useState(0);
 
@@ -67,8 +70,10 @@ export default function DashboardPage() {
             ? parseFloat((((todaySales - yesterdaySales) / yesterdaySales) * 100).toFixed(2))
             : null;
 
+    // Store-scoped live query for today's completed orders (Asia/Manila UTC+8)
     const { data: liveTodayOrders, isLoading: isOrdersLoading } = useQuery({
-        queryKey: ['dashboard-today-orders-count', user?.isDemo],
+        queryKey: ['dashboard-today-orders-count', targetStoreId, user?.isDemo],
+        enabled: Boolean(user),
         queryFn: async () => {
             if (user?.isDemo) return 18;
             try {
@@ -81,6 +86,7 @@ export default function DashboardPage() {
                 const { count, error } = await supabase
                     .from('sales')
                     .select('*', { count: 'exact', head: true })
+                    .eq('store_id', targetStoreId)
                     .gte('saletimestamp', startOfTodayIso)
                     .lte('saletimestamp', endOfTodayIso)
                     .neq('status', 'Voided');
@@ -89,6 +95,7 @@ export default function DashboardPage() {
                     const { count: fallbackCount } = await supabase
                         .from('sales')
                         .select('*', { count: 'exact', head: true })
+                        .eq('store_id', targetStoreId)
                         .gte('saletimestamp', startOfTodayIso)
                         .lte('saletimestamp', endOfTodayIso);
                     return fallbackCount || 0;
@@ -109,8 +116,10 @@ export default function DashboardPage() {
         0;
     const todayOrdersCount = Number(baseTodayOrdersCount) + quickOrdersDelta;
 
+    // Store-scoped lifetime refill containers query
     const { data: refillStats, isLoading: isRefillStatsLoading } = useQuery({
-        queryKey: ['dashboard-lifetime-refills-by-product-id', user?.isDemo],
+        queryKey: ['dashboard-lifetime-refills-by-product-id', targetStoreId, user?.isDemo],
+        enabled: Boolean(user),
         queryFn: async () => {
             if (user?.isDemo) {
                 return {
@@ -127,11 +136,39 @@ export default function DashboardPage() {
                 const breakdown = { 2: 0, 3: 0, 30: 0 };
 
                 while (hasMore) {
-                    const { data, error } = await supabase
+                    let query = supabase
                         .from('sale_items')
                         .select('product_id, quantity')
-                        .in('product_id', REFILL_PRODUCT_IDS)
-                        .range(from, from + PAGE_SIZE - 1);
+                        .in('product_id', REFILL_PRODUCT_IDS);
+
+                    if (targetStoreId !== 1) {
+                        query = query.eq('store_id', targetStoreId);
+                    }
+
+                    const { data, error } = await query.range(from, from + PAGE_SIZE - 1);
+
+                    if (error && String(error.message || '').includes('store_id')) {
+                        const { data: legacyData, error: legacyErr } = await supabase
+                            .from('sale_items')
+                            .select('product_id, quantity')
+                            .in('product_id', REFILL_PRODUCT_IDS)
+                            .range(from, from + PAGE_SIZE - 1);
+                        if (legacyErr) throw legacyErr;
+                        if (legacyData && legacyData.length > 0) {
+                            legacyData.forEach((item) => {
+                                const qty = Number(item.quantity) || 0;
+                                total += qty;
+                                if (breakdown[item.product_id] !== undefined) {
+                                    breakdown[item.product_id] += qty;
+                                }
+                            });
+                            hasMore = legacyData.length >= PAGE_SIZE;
+                            from += PAGE_SIZE;
+                        } else {
+                            hasMore = false;
+                        }
+                        continue;
+                    }
 
                     if (error) throw error;
 
@@ -158,7 +195,7 @@ export default function DashboardPage() {
             } catch (err) {
                 console.error('Error calculating refill containers by ID:', err);
                 return {
-                    totalContainers: 24092,
+                    totalContainers: 0,
                     breakdown: { 2: 0, 3: 0, 30: 0 }
                 };
             }
@@ -194,6 +231,7 @@ export default function DashboardPage() {
         try {
             const { error } = await supabase.from('sales').insert([
                 {
+                    store_id: targetStoreId,
                     customername: 'Quick Walk-in Refill',
                     totalamount: numericAmount,
                     status: 'Completed',
@@ -202,12 +240,12 @@ export default function DashboardPage() {
             ]);
             if (!error) {
                 queryClient.invalidateQueries({ queryKey: ['dashboard-today-orders-count'] });
-                queryClient.invalidateQueries({ queryKey: ['top-customers'] });
+                queryClient.invalidateQueries({ queryKey: ['top-customers-all-time'] });
             }
         } catch (err) {
             console.error('Quick sale insert skipped/failed:', err);
         }
-    }, [user, queryClient]);
+    }, [user, targetStoreId, queryClient]);
 
     const handleExportSummary = () => {
         const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
@@ -221,7 +259,7 @@ export default function DashboardPage() {
             ['This Month Revenue', formatPeso(monthlyGrowthData?.thisMonthSales ?? 0)],
             ['This Week Revenue', formatPeso(weeklyGrowthData?.thisWeekSales ?? 0)],
             ['Lifetime Sales', formatPeso(overallSalesTotal)],
-            ['Lifetime Refill Containers', String(refillStats?.totalContainers ?? 24092)]
+            ['Lifetime Refill Containers', String(refillStats?.totalContainers ?? 0)]
         ];
         const csvContent = rows
             .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
@@ -230,7 +268,7 @@ export default function DashboardPage() {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `seaside-pos-dashboard-${manilaDate}.csv`;
+        link.download = `goodledger-dashboard-${manilaDate}.csv`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -243,7 +281,7 @@ export default function DashboardPage() {
     return (
         <div className="dashboard-page flex-1 w-full min-h-screen bg-transparent font-sans pb-32 md:pb-12 transition-colors duration-300 tabular-nums">
             <Head>
-                <title>Dashboard | Seaside POS</title>
+                <title>Dashboard | GoodLedger</title>
             </Head>
 
             <style jsx global>{`
@@ -337,9 +375,10 @@ export default function DashboardPage() {
 
             <main className="w-full max-w-7xl mx-auto px-1.5 sm:px-6 mt-1.5 sm:mt-6">
                 <div className="flex flex-col gap-2.5 sm:gap-6">
+                    {/* WORKSPACE COMMAND BAR */}
                     <section
                         aria-label="Workspace Command Bar"
-                        className="seaside-lift-card rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-2.5 sm:p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3"
+                        className="seaside-lift-card glass-panel rounded-2xl p-2.5 sm:p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3"
                     >
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="seaside-hover-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 cursor-default">
@@ -353,7 +392,7 @@ export default function DashboardPage() {
                             </span>
 
                             <div
-                                className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80"
+                                className="inline-flex items-center p-0.5 rounded-xl bg-white/50 dark:bg-slate-800/60 border border-white/80 dark:border-white/10"
                                 role="group"
                                 aria-label="Section focus filters"
                             >
@@ -387,7 +426,7 @@ export default function DashboardPage() {
                             <button
                                 type="button"
                                 onClick={handleExportSummary}
-                                className="seaside-hover-pill flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                                className="seaside-hover-pill flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-white/80 dark:border-white/12 bg-white/60 hover:bg-white/85 dark:bg-slate-800/60 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer shadow-2xs"
                             >
                                 <Download className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
                                 <span>Export Summary</span>
@@ -395,7 +434,13 @@ export default function DashboardPage() {
 
                             <Link
                                 href="/pos"
-                                className="seaside-hover-pill flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-600 hover:brightness-105 text-white text-xs font-extrabold shadow-sm"
+                                style={{
+                                    background:
+                                        'linear-gradient(135deg, rgba(16, 185, 129, 0.92) 0%, rgba(132, 204, 22, 0.86) 100%)',
+                                    boxShadow:
+                                        '0 8px 20px -4px rgba(16, 185, 129, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+                                }}
+                                className="seaside-hover-pill flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/40 hover:brightness-105 text-white text-xs font-extrabold"
                             >
                                 <Plus className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
                                 <span>New POS Order</span>
@@ -404,6 +449,7 @@ export default function DashboardPage() {
                         </div>
                     </section>
 
+                    {/* ROW 1: 4-CARD EXECUTIVE KPI MATRIX */}
                     {showKpisAndAnalytics && (
                         <div id="tour-dash-kpis" className="seaside-lift-card rounded-2xl">
                             <KpiMatrix
@@ -418,7 +464,7 @@ export default function DashboardPage() {
                                 weeklyGrowthData={weeklyGrowthData}
                                 isWeeklyGrowthLoading={isWeeklyGrowthLoading}
                                 overallSalesTotal={overallSalesTotal}
-                                lifetimeContainers={refillStats?.totalContainers ?? 24092}
+                                lifetimeContainers={refillStats?.totalContainers ?? 0}
                                 isLifetimeContainersLoading={isRefillStatsLoading}
                                 firstTransactionDate={firstTransactionDate}
                                 isSummaryLoading={isSummaryLoading}
@@ -428,12 +474,14 @@ export default function DashboardPage() {
                         </div>
                     )}
 
+                    {/* ROW 2: OPERATIONS */}
                     {showStationOps && (
                         <div id="tour-dash-operations" className="seaside-lift-card rounded-2xl">
                             <OperationsRow />
                         </div>
                     )}
 
+                    {/* ROW 3 & 4: ANALYTICS CHARTS, PRODUCT BREAKDOWN & TOP CUSTOMERS */}
                     {showKpisAndAnalytics && (
                         <div id="tour-dash-analytics" className="flex flex-col gap-2.5 sm:gap-6">
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-6 mt-0.5 sm:mt-1">
@@ -453,7 +501,7 @@ export default function DashboardPage() {
                                     <ProductSalesDonutCard />
                                 </div>
                                 <div className="seaside-lift-card rounded-2xl">
-                                    <TopCustomersCard mode="last-1-month" />
+                                    <TopCustomersCard />
                                 </div>
                             </div>
                         </div>

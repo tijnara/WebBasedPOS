@@ -13,7 +13,6 @@ import {
     Button, Card, CardContent, Input, Label, Dialog, DialogContent,
     DialogTitle, DialogCloseButton, Textarea, Select
 } from '../ui';
-import InlineWaterLoader from '../ui/InlineWaterLoader';
 import Pagination from '../Pagination';
 import ArticleManagementTour from '../articles/ArticleManagementTour';
 
@@ -113,6 +112,7 @@ export default function ArticleManagementPage() {
     const deleteArticle = useDeleteArticle();
     const uploadImage = useUploadArticleImage();
 
+    // Filters & Pagination State
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [currentPage, setCurrentPage] = useState(1);
@@ -120,6 +120,7 @@ export default function ArticleManagementPage() {
     const [copiedSlug, setCopiedSlug] = useState(null);
     const searchInputRef = useRef(null);
 
+    // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [title, setTitle] = useState('');
@@ -165,6 +166,7 @@ export default function ArticleManagementPage() {
         setCurrentPage(1);
     }, [statusFilter, searchTerm]);
 
+    // Keyboard Shortcuts
     useEffect(() => {
         const handleKeyDown = (e) => {
             const activeTag = document.activeElement?.tagName;
@@ -379,6 +381,7 @@ export default function ArticleManagementPage() {
                 }
             `}</style>
 
+            {/* Header & Primary Action */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
                     <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
@@ -404,6 +407,7 @@ export default function ArticleManagementPage() {
                 </div>
             </div>
 
+            {/* KPI Summary Cards */}
             <div id="tour-article-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0 transition-colors">
                     <div className="min-w-0">
@@ -448,6 +452,7 @@ export default function ArticleManagementPage() {
                 </div>
             </div>
 
+            {/* Filter Bar */}
             <div
                 id="tour-article-filters"
                 className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 transition-colors"
@@ -531,6 +536,7 @@ export default function ArticleManagementPage() {
                 </div>
             </div>
 
+            {/* Desktop Table View */}
             <div id="tour-article-desktop-table">
                 <Card className="hidden md:block border border-slate-200/90 dark:border-slate-800 shadow-2xs bg-white dark:bg-slate-900 rounded-2xl overflow-hidden transition-colors">
                     <CardContent className="p-0">
@@ -547,8 +553,8 @@ export default function ArticleManagementPage() {
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan={4} className="py-10">
-                                            <InlineWaterLoader text="Loading articles..." variant="neon-ring" />
+                                        <td colSpan={4} className="text-center py-16 text-slate-400 dark:text-slate-500 text-xs">
+                                            Loading articles...
                                         </td>
                                     </tr>
                                 ) : paginatedArticles.length === 0 ? (
@@ -672,10 +678,11 @@ export default function ArticleManagementPage() {
                 </Card>
             </div>
 
+            {/* Mobile Card List View */}
             <div id="tour-article-mobile-list" className="space-y-2 md:hidden">
                 {isLoading ? (
-                    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <InlineWaterLoader text="Loading articles..." variant="neon-ring" />
+                    <div className="text-center py-8 text-slate-400 dark:text-slate-500 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                        Loading articles...
                     </div>
                 ) : paginatedArticles.length === 0 ? (
                     <div className="text-center py-8 text-slate-400 dark:text-slate-500 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -788,9 +795,11 @@ export default function ArticleManagementPage() {
                 )}
             </div>
 
+            {/* EXPANDED ARTICLE EDITOR MODAL (Reload-safe div container) */}
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
                 <DialogContent className="p-0 w-[95vw] sm:max-w-4xl h-[88vh] bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl flex flex-col dark:[color-scheme:dark] transition-colors">
                     <div onKeyDown={preventEnterReload} className="flex flex-col h-full min-h-0 overflow-hidden">
+                        {/* Pinned Sticky Header */}
                         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-800/80 flex-shrink-0 flex items-center justify-between">
                             <div>
                                 <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
@@ -804,7 +813,9 @@ export default function ArticleManagementPage() {
                             <DialogCloseButton type="button" onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" />
                         </div>
 
+                        {/* Full-Height Scrollable Body */}
                         <div className="px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5 overflow-y-auto flex-1 min-h-0">
+                            {/* Row 1: Details & Artwork */}
                             <div id="tour-article-modal-meta" className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
                                 <div className="space-y-3.5">
                                     <div>
@@ -856,6 +867,7 @@ export default function ArticleManagementPage() {
                             </div>
 
                             <div id="tour-article-modal-body" className="space-y-4 sm:space-y-5">
+                                {/* Row 2: Short SEO Summary */}
                                 <div>
                                     <Label htmlFor="description" className="text-xs font-bold text-slate-700 dark:text-slate-300">
                                         Short Summary / Meta Description <span className="text-rose-500">*</span>
@@ -870,6 +882,7 @@ export default function ArticleManagementPage() {
                                     />
                                 </div>
 
+                                {/* Row 3: Main Article Content */}
                                 <div className="space-y-1">
                                     <div className="flex flex-wrap items-center justify-between gap-1">
                                         <Label htmlFor="content" className="text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -888,6 +901,7 @@ export default function ArticleManagementPage() {
                                     />
                                 </div>
 
+                                {/* Row 4: Publishing Toggle */}
                                 <div className="p-3 sm:p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
                                     <div className="flex items-start sm:items-center gap-2">
                                         <Globe className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5 sm:mt-0" />
@@ -912,6 +926,7 @@ export default function ArticleManagementPage() {
                             </div>
                         </div>
 
+                        {/* Pinned Sticky Footer */}
                         <div
                             id="tour-article-modal-footer"
                             className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-800/80 flex items-center justify-end gap-2.5 flex-shrink-0"

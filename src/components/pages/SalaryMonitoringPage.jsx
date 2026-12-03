@@ -15,6 +15,7 @@ import { Users, Calculator, History, ShieldAlert } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { useQueryClient } from '@tanstack/react-query';
 
+// Extracted Modular Components
 import AutoPayrollCard from '../salary/AutoPayrollCard';
 import ManualSalaryCard from '../salary/ManualSalaryCard';
 import SalaryHistoryCard from '../salary/SalaryHistoryCard';
@@ -25,6 +26,7 @@ import EmployeeManagementModalTour from '../salary/EmployeeManagementModalTour';
 const TIME_ZONE = 'Asia/Manila';
 const APPLE_GREEN_HEX = '#6abf45';
 
+// --- Date Math Helpers ---
 const getInitialPeriod = () => {
     const today = toDate(new Date(), { timeZone: TIME_ZONE });
     const year = today.getFullYear();
@@ -175,18 +177,9 @@ export default function SalaryMonitoringPage() {
     const { data: employees = [], isLoading: isEmpLoading } = useEmployees();
     const { data: debts = [] } = useDebts();
 
-    const memoizedPayoutStart = useMemo(
-        () => (payoutDate ? startOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null),
-        [payoutDate]
-    );
-    const memoizedPayoutEnd = useMemo(
-        () => (payoutDate ? endOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null),
-        [payoutDate]
-    );
-
     const { data: dailySummary } = useSalesSummary({
-        startDate: memoizedPayoutStart,
-        endDate: memoizedPayoutEnd
+        startDate: useMemo(() => payoutDate ? startOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null, [payoutDate]),
+        endDate: useMemo(() => payoutDate ? endOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null, [payoutDate])
     });
     const dailyGallons = dailySummary?.totalGallons || 0;
     const createSalary = useCreateSalary();

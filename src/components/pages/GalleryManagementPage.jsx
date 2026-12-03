@@ -7,7 +7,6 @@ import {
     Button, Input, Label,
     Dialog, DialogContent, DialogTitle, DialogCloseButton
 } from '../ui';
-import InlineWaterLoader from '../ui/InlineWaterLoader';
 import {
     Image as ImageIcon, Upload, Trash2, Pencil, Plus,
     Search, Eye, Calendar, X
@@ -43,6 +42,7 @@ export default function GalleryManagementPage() {
     const { user, addToast } = useStore();
     const isDemo = user?.isDemo;
 
+    // Admin / Owner resolution
     const isAdmin = useMemo(() => {
         if (!user) return false;
         if (user.isAdmin || user.is_admin || user.isSuperAdmin) return true;
@@ -101,6 +101,7 @@ export default function GalleryManagementPage() {
         }
     };
 
+    // Resilient Gallery Query
     const { data: galleryItems = [], isLoading } = useQuery({
         queryKey: ['gallery', isDemo],
         queryFn: async () => {
@@ -289,6 +290,7 @@ export default function GalleryManagementPage() {
 
     return (
         <div className="gallery-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-5 md:p-6 space-y-2.5 sm:space-y-6 overflow-x-hidden transition-colors">
+            {/* Match POS, Expenses, Dashboard, Report, History, Scanned Logs, Customer, Maintenance, Product, 3D Icons & Inventory edge-to-edge .container fit on mobile (< 640px) */}
             <style jsx global>{`
                 @media (max-width: 639px) {
                     .app:has(.gallery-page) .container {
@@ -306,6 +308,7 @@ export default function GalleryManagementPage() {
                 }
             `}</style>
 
+            {/* Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
                     <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Gallery Management</h1>
@@ -326,7 +329,9 @@ export default function GalleryManagementPage() {
                 </div>
             </div>
 
+            {/* Filter Bar */}
             <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2 sm:gap-3 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs transition-colors">
+                {/* Search Textfield with Overlap Prevention */}
                 <div className="relative flex-1 max-w-md group">
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-400 group-focus-within:text-[#8DB600] dark:group-focus-within:text-lime-400 transition-colors pointer-events-none z-10" />
                     <Input
@@ -354,6 +359,7 @@ export default function GalleryManagementPage() {
                     )}
                 </div>
 
+                {/* Filter Pills with Suppressed Scrollbars */}
                 <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5 sm:py-1">
                     {CATEGORIES.map(cat => {
                         const isSelected = selectedCategory === cat;
@@ -375,9 +381,10 @@ export default function GalleryManagementPage() {
                 </div>
             </div>
 
+            {/* Photo Cards Grid */}
             {isLoading ? (
-                <div className="bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800">
-                    <InlineWaterLoader text="Loading station photos..." variant="neon-ring" />
+                <div className="text-center py-16 sm:py-20 text-slate-400 dark:text-slate-500 text-xs font-semibold bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800">
+                    Loading station photos...
                 </div>
             ) : filteredItems.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-3xl p-8 sm:p-12 text-center space-y-3 shadow-2xs transition-colors">
@@ -477,6 +484,7 @@ export default function GalleryManagementPage() {
                 </div>
             )}
 
+            {/* Upload / Edit Modal (Reload-safe div container) */}
             <Dialog open={isUploadModalOpen} onOpenChange={setIsUploadModalOpen}>
                 <DialogContent className="p-0 sm:max-w-md w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50 dark:bg-slate-900/95 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -579,6 +587,7 @@ export default function GalleryManagementPage() {
                 </DialogContent>
             </Dialog>
 
+            {/* Full Image Preview Modal */}
             {previewImage && (
                 <Dialog open={!!previewImage} onOpenChange={() => setPreviewImage(null)}>
                     <DialogContent className="p-0 sm:max-w-2xl w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">

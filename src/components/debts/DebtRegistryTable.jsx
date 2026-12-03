@@ -3,7 +3,6 @@ import React, { useState } from 'react';
 import currency from 'currency.js';
 import { format, parseISO } from 'date-fns';
 import { CheckCircle2, ChevronUp, ChevronDown, Edit2, Trash2, Receipt, History } from 'lucide-react';
-import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 const formatDateSafe = (dateStr, formatPattern = 'MMM dd, yyyy') => {
     if (!dateStr) return 'N/A';
@@ -33,7 +32,7 @@ export default function DebtRegistryTable({
     };
 
     if (isLoading) {
-        return <InlineWaterLoader text="Loading records..." variant="neon-ring" />;
+        return <div className="text-center py-16 text-slate-400 font-medium text-xs">Loading records...</div>;
     }
 
     if (data.length === 0) {
@@ -47,6 +46,7 @@ export default function DebtRegistryTable({
 
     return (
         <div className="w-full">
+            {/* Desktop Table View */}
             <div className="hidden md:block w-full overflow-x-hidden">
                 <table className="w-full table-fixed text-xs divide-y divide-slate-100 dark:divide-slate-800">
                     <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200/80 dark:border-slate-800">
@@ -169,6 +169,7 @@ export default function DebtRegistryTable({
                                     </td>
                                 </tr>
 
+                                {/* Tabular Payment History Drawer */}
                                 {isExpanded && (
                                     <tr className="bg-slate-50/70 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800">
                                         <td colSpan={5} className="p-0">
@@ -228,6 +229,7 @@ export default function DebtRegistryTable({
                 </table>
             </div>
 
+            {/* Mobile Card List View */}
             <div className="block md:hidden divide-y divide-slate-100 dark:divide-slate-800">
                 {data.map((debt) => {
                     const isExpanded = expandedRows.has(debt.id);
@@ -236,6 +238,7 @@ export default function DebtRegistryTable({
 
                     return (
                         <div key={debt.id} className="p-4 space-y-3 bg-white dark:bg-slate-900">
+                            {/* Title & Remaining Balance */}
                             <div className="flex justify-between items-start gap-2">
                                 <div className="min-w-0">
                                     <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
@@ -258,11 +261,13 @@ export default function DebtRegistryTable({
                                 </div>
                             </div>
 
+                            {/* Principal & Terms */}
                             <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
                                 <span>Principal: <strong>{currency(debt.total_debt_amount, { symbol: '₱' }).format()}</strong></span>
                                 <span>Terms: <strong>{currency(debt.weekly_payment_amount || 0, { symbol: '₱' }).format()}{(!debt.frequency || debt.frequency === 'Weekly') ? ' / wk' : ' / 15d'}</strong></span>
                             </div>
 
+                            {/* Progress Bar */}
                             <div>
                                 <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden flex">
                                     <div
@@ -276,6 +281,7 @@ export default function DebtRegistryTable({
                                 </div>
                             </div>
 
+                            {/* Mobile Action Controls & Touch Targets */}
                             <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
                                 <button
                                     type="button"
@@ -323,6 +329,7 @@ export default function DebtRegistryTable({
                                 </div>
                             </div>
 
+                            {/* Mobile Expanded Payment History Drawer */}
                             {isExpanded && (
                                 <div className="mt-2 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl space-y-1.5">
                                     {debt.sortedPayments.length > 0 ? (
