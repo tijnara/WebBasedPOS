@@ -1,14 +1,15 @@
 // src/components/pages/CustomerManagementPage.jsx
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import {
     Button, Card, CardContent, Input, Label, Dialog, DialogContent,
     DialogHeader, DialogTitle, DialogFooter, DialogCloseButton
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 import Pagination from '../Pagination';
 import currency from 'currency.js';
@@ -26,7 +27,7 @@ import CustomerManagementTour from '../customers/CustomerManagementTour';
 import CustomerRegistrationModalTour from '../customers/CustomerRegistrationModalTour';
 
 import {
-    Users, UserPlus, FileText, ShoppingBag,
+    Users, UserPlus, ShoppingBag,
     MapPin, ArrowUpDown, ChevronUp, ChevronDown,
     DollarSign, AlertCircle, CheckCircle2, Clock,
     CreditCard, Search, X, Pencil, Trash2
@@ -118,6 +119,7 @@ export default function CustomerManagementPage() {
     const { user, addToast, setCurrentCustomer } = useStore();
     const isDemo = Boolean(user?.isDemo);
     const targetStoreId = Number(user?.store_id) || 1;
+    const isStoreAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
 
     const { data: customersData = { customers: [], totalPages: 1 }, isLoading } = useCustomers({
         page: currentPage,
@@ -130,14 +132,13 @@ export default function CustomerManagementPage() {
 
     const { data: rawStats } = useCustomerStats();
 
-    // Multi-tenant scoped lookup for existing customers
     const { data: allCustomersList = [] } = useQuery({
         queryKey: ['customers-all-lookup', targetStoreId],
         enabled: Boolean(user),
         queryFn: async () => {
             const { data, error } = await supabase
                 .from('customers')
-                .select('id, name, phone, address, email')
+                .select('id, name, phone, address, email, store_id')
                 .eq('store_id', targetStoreId)
                 .order('name', { ascending: true })
                 .limit(2000);
@@ -228,6 +229,7 @@ export default function CustomerManagementPage() {
     };
 
     const openModal = () => {
+        if (isDemo) return;
         resetForm();
         setEntryMode('new');
         setSelectedExistingId('');
@@ -241,6 +243,14 @@ export default function CustomerManagementPage() {
     };
 
     const startEdit = (c) => {
+        if (!isSameStoreAdmin(user, c)) {
+            addToast({
+                title: 'Admin Only',
+                description: 'Only this store owner’s administrator can edit customer details.',
+                variant: 'destructive'
+            });
+            return;
+        }
         setEditing(c);
         setName(c?.name || '');
         setEmail(c?.email === 'N/A' ? '' : c?.email || '');
@@ -264,7 +274,20 @@ export default function CustomerManagementPage() {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
 
+        if (isDemo) {
+            addToast({ title: 'Demo Mode', description: 'Saving customer changes is disabled in demo mode.', variant: 'warning' });
+            return;
+        }
+
         if (editing) {
+            if (!isSameStoreAdmin(user, editing)) {
+                addToast({
+                    title: 'Admin Only',
+                    description: 'Only this store owner’s administrator can edit customer details.',
+                    variant: 'destructive'
+                });
+                return;
+            }
             if (!name || !name.trim()) {
                 addToast({ title: 'Name Required', description: 'Please enter customer name.', variant: 'destructive' });
                 return;
@@ -339,6 +362,14 @@ export default function CustomerManagementPage() {
     };
 
     const remove = async (c) => {
+        if (!isSameStoreAdmin(user, c)) {
+            addToast({
+                title: 'Admin Only',
+                description: 'Only this store owner’s administrator can delete customers.',
+                variant: 'destructive'
+            });
+            return;
+        }
         if (!confirm(`Are you sure you want to delete ${c.name}? This action cannot be undone.`)) return;
         try {
             await deleteCustomer.mutateAsync(c.id);
@@ -354,6 +385,14 @@ export default function CustomerManagementPage() {
     };
 
     const handleRepayment = async (id, amount, debtId = null) => {
+        if (!isSameStoreAdmin(user, repayCustomer)) {
+            addToast({
+                title: 'Admin Only',
+                description: 'Only this store owner’s administrator can record repayments.',
+                variant: 'destructive'
+            });
+            return;
+        }
         try {
             await repayDebt.mutateAsync({
                 customerId: id,
@@ -414,21 +453,11 @@ export default function CustomerManagementPage() {
                 </div>
 
                 <div id="tour-customer-actions" className="flex items-center gap-2 w-full sm:w-auto">
-                    <Link href="/report?tab=inactive" className="flex-1 sm:flex-initial">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full sm:w-auto h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                            <FileText className="w-3.5 h-3.5 text-slate-400" />
-                            <span>Inactive Report</span>
-                        </Button>
-                    </Link>
                     <Button
                         type="button"
                         onClick={openModal}
                         variant="primary"
-                        className="flex-1 sm:flex-initial h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full sm:w-auto h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                         disabled={isDemo}
                     >
                         <UserPlus className="w-4 h-4 stroke-[2.5]" />
@@ -694,8 +723,8 @@ export default function CustomerManagementPage() {
                                 <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.06]">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan={8} className="text-center py-12 text-slate-400">
-                                            Loading customer records...
+                                        <td colSpan={8} className="py-8">
+                                            <InlineWaterLoader text="Loading customer records..." variant="neon-ring" />
                                         </td>
                                     </tr>
                                 ) : customers.length === 0 ? (
@@ -711,6 +740,7 @@ export default function CustomerManagementPage() {
                                         const utangDate = c.utangApprovedAt || c.utang_approved_at;
                                         const utangStaff = c.utangApprovedBy || c.utang_approved_by;
                                         const lastOrderDate = c.lastOrderDate || c.lastSeen;
+                                        const allowAdminActions = !isDemo && isSameStoreAdmin(user, c);
 
                                         return (
                                             <tr key={c.id} className="transition-colors">
@@ -800,7 +830,7 @@ export default function CustomerManagementPage() {
 
                                                 <td className="py-2.5 px-3 text-right">
                                                     <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                                                        {hasDebt && (
+                                                        {hasDebt && allowAdminActions && (
                                                             <button
                                                                 type="button"
                                                                 onClick={() => setRepayCustomer({
@@ -810,11 +840,11 @@ export default function CustomerManagementPage() {
                                                                     address: c.address || '',
                                                                     credit_balance: debt,
                                                                     remaining_balance: debt,
-                                                                    debt_id: null
+                                                                    debt_id: null,
+                                                                    store_id: c.store_id ?? targetStoreId
                                                                 })}
                                                                 className="px-2 py-1 text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 rounded-lg transition-colors cursor-pointer"
                                                                 title="Record Debt Repayment"
-                                                                disabled={isDemo}
                                                             >
                                                                 Collect
                                                             </button>
@@ -829,25 +859,27 @@ export default function CustomerManagementPage() {
                                                             <ShoppingBag className="w-3.5 h-3.5" />
                                                         </button>
 
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => startEdit(c)}
-                                                            className="w-7 h-7 flex items-center justify-center text-sky-600 dark:text-sky-400 hover:bg-sky-500/15 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
-                                                            title="Edit Details"
-                                                            disabled={isDemo}
-                                                        >
-                                                            <Pencil className="w-3.5 h-3.5" />
-                                                        </button>
+                                                        {allowAdminActions && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => startEdit(c)}
+                                                                    className="w-7 h-7 flex items-center justify-center text-sky-600 dark:text-sky-400 hover:bg-sky-500/15 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
+                                                                    title="Edit Details"
+                                                                >
+                                                                    <Pencil className="w-3.5 h-3.5" />
+                                                                </button>
 
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => remove(c)}
-                                                            className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
-                                                            title="Delete Customer"
-                                                            disabled={isDemo}
-                                                        >
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => remove(c)}
+                                                                    className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
+                                                                    title="Delete Customer"
+                                                                >
+                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </>
+                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>
@@ -867,8 +899,8 @@ export default function CustomerManagementPage() {
             {/* Mobile Card List View */}
             <div id="tour-customer-mobile-list" className="block md:hidden space-y-2">
                 {isLoading ? (
-                    <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        Loading customer accounts...
+                    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <InlineWaterLoader text="Loading customer accounts..." variant="neon-ring" />
                     </div>
                 ) : customers.length === 0 ? (
                     <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -881,6 +913,7 @@ export default function CustomerManagementPage() {
                         const utangDate = c.utangApprovedAt || c.utang_approved_at;
                         const utangStaff = c.utangApprovedBy || c.utang_approved_by;
                         const lastOrderDate = c.lastOrderDate || c.lastSeen;
+                        const allowAdminActions = !isDemo && isSameStoreAdmin(user, c);
 
                         return (
                             <div key={c.id} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2.5">
@@ -957,7 +990,7 @@ export default function CustomerManagementPage() {
                                 )}
 
                                 <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-white/10">
-                                    {hasDebt ? (
+                                    {hasDebt && allowAdminActions ? (
                                         <button
                                             type="button"
                                             onClick={() => setRepayCustomer({
@@ -967,17 +1000,17 @@ export default function CustomerManagementPage() {
                                                 address: c.address || '',
                                                 credit_balance: debt,
                                                 remaining_balance: debt,
-                                                debt_id: null
+                                                debt_id: null,
+                                                store_id: c.store_id ?? targetStoreId
                                             })}
                                             className="px-2.5 py-1.5 text-xs font-black bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-xs active:scale-95 transition-transform flex items-center gap-1.5 cursor-pointer"
-                                            disabled={isDemo}
                                         >
                                             <CreditCard className="w-3.5 h-3.5" />
                                             <span>Collect Utang</span>
                                         </button>
                                     ) : (
                                         <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 px-2.5 py-0.5 rounded-full border border-emerald-500/25">
-                                            Clean Account
+                                            {hasDebt ? 'Utang Balance' : 'Clean Account'}
                                         </span>
                                     )}
 
@@ -990,24 +1023,26 @@ export default function CustomerManagementPage() {
                                         >
                                             <ShoppingBag className="w-3.5 h-3.5" />
                                         </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => startEdit(c)}
-                                            className="p-1.5 text-sky-600 dark:text-sky-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
-                                            disabled={isDemo}
-                                            title="Edit Customer"
-                                        >
-                                            <Pencil className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => remove(c)}
-                                            className="p-1.5 text-rose-600 dark:text-rose-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
-                                            disabled={isDemo}
-                                            title="Delete Customer"
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
+                                        {allowAdminActions && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => startEdit(c)}
+                                                    className="p-1.5 text-sky-600 dark:text-sky-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
+                                                    title="Edit Customer"
+                                                >
+                                                    <Pencil className="w-3.5 h-3.5" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => remove(c)}
+                                                    className="p-1.5 text-rose-600 dark:text-rose-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg transition-colors cursor-pointer"
+                                                    title="Delete Customer"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -1212,7 +1247,7 @@ export default function CustomerManagementPage() {
                 isEditing={Boolean(editing)}
             />
 
-            {repayCustomer && (
+            {repayCustomer && isStoreAdmin && (
                 <RepaymentModal
                     isOpen={!!repayCustomer}
                     onClose={() => setRepayCustomer(null)}

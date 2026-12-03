@@ -5,6 +5,7 @@ import currency from 'currency.js';
 import { parseISO, format, subWeeks, addWeeks, subDays, addDays } from 'date-fns';
 import { Utensils, Car, ShoppingBag, Zap, Receipt, BarChart3 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import { useQueryClient } from '@tanstack/react-query';
 
 // Extracted Hooks
@@ -69,6 +70,8 @@ export default function ExpensesPage() {
     const addToast = useStore((s) => s.addToast);
     const isDemo = Boolean(user?.isDemo);
     const targetStoreId = Number(user?.store_id) || 1;
+    const isStoreAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
+    const canManageExpenses = !isDemo && isStoreAdmin;
 
     const { todayStr, initialDateFrom, initialDateTo } = useMemo(() => {
         const bounds = getManilaWeekBounds(new Date());
@@ -292,12 +295,14 @@ export default function ExpensesPage() {
     }, [addToast]);
 
     const handleToggleSelectExpense = useCallback((expenseId) => {
+        if (!canManageExpenses) return;
         setSelectedExpenseIds((prev) =>
             prev.includes(expenseId) ? prev.filter((id) => id !== expenseId) : [...prev, expenseId]
         );
-    }, []);
+    }, [canManageExpenses]);
 
     const handleToggleSelectAllExpenses = useCallback(() => {
+        if (!canManageExpenses) return;
         const visibleIds = validExpenses.map((e) => e.id);
         if (!visibleIds.length) return;
         setSelectedExpenseIds((prev) => {
@@ -308,7 +313,7 @@ export default function ExpensesPage() {
             }
             return Array.from(new Set([...prev, ...visibleIds]));
         });
-    }, [validExpenses]);
+    }, [validExpenses, canManageExpenses]);
 
     const handleClearSelectedExpenses = useCallback(() => {
         setSelectedExpenseIds([]);
@@ -316,8 +321,8 @@ export default function ExpensesPage() {
 
     const handleBulkDeleteClick = async () => {
         if (!selectedExpenseIds.length || isBulkDeleting) return;
-        if (isDemo) {
-            notify('Demo Mode', 'Deleting expenses is disabled in demo mode.', 'warning');
+        if (!canManageExpenses) {
+            notify('Admin Only', 'Only this store owner’s administrator can delete expenses.', 'destructive');
             return;
         }
 
@@ -347,6 +352,10 @@ export default function ExpensesPage() {
     };
 
     const handleCategoryChange = (val) => {
+        if (!canManageExpenses) {
+            notify('Admin Only', 'Only this store owner’s administrator can manage expenses.', 'destructive');
+            return;
+        }
         if (val === 'ADD_NEW') {
             setCatForm({
                 id: null,
@@ -369,6 +378,10 @@ export default function ExpensesPage() {
     };
 
     const handleSaveCategory = async () => {
+        if (!canManageExpenses) {
+            notify('Admin Only', 'Only this store owner’s administrator can save expense categories.', 'destructive');
+            return;
+        }
         const { id, name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day } = catForm;
         if (!name.trim()) return;
 
@@ -416,6 +429,10 @@ export default function ExpensesPage() {
     };
 
     const handleEditCategory = () => {
+        if (!canManageExpenses) {
+            notify('Admin Only', 'Only this store owner’s administrator can edit expense categories.', 'destructive');
+            return;
+        }
         const selectedCat = categories.find(c => c.name === category);
         if (selectedCat) {
             setCatForm({
@@ -433,6 +450,10 @@ export default function ExpensesPage() {
 
     const handleManualSubmit = async (e) => {
         e.preventDefault();
+        if (!canManageExpenses) {
+            notify('Admin Only', 'Only this store owner’s administrator can add or edit expenses.', 'destructive');
+            return;
+        }
         if (!amount || !description || !category || !expenseDate) return;
 
         const capitalizedDescription = capitalizeWords(description);
@@ -441,10 +462,14 @@ export default function ExpensesPage() {
         const localISOString = `${expenseDate}T${manilaNow.hour}:${manilaNow.minute}:${manilaNow.second}+08:00`;
         const exactCreatedAt = new Date().toISOString();
 
-        const currentStaffName = user?.name || user?.username || 'Staff';
+        const currentStaffName = user?.name || user?.username || 'Admin';
 
         try {
             if (editingExpense) {
+                if (!isSameStoreAdmin(user, editingExpense)) {
+                    notify('Admin Only', 'Only this store owner’s administrator can edit this expense.', 'destructive');
+                    return;
+                }
                 await updateExpense.mutateAsync({
                     id: editingExpense.id,
                     amount,
@@ -462,6 +487,7 @@ export default function ExpensesPage() {
                     description: capitalizedDescription,
                     expense_date: localISOString,
                     created_at: exactCreatedAt,
+                    store_id: targetStoreId,
                     user_id: user?.id || null,
                     created_by: user?.id || null,
                     staff_name: currentStaffName,
@@ -480,6 +506,10 @@ export default function ExpensesPage() {
     };
 
     const handleEditClick = (exp) => {
+        if (!isSameStoreAdmin(user, exp)) {
+            notify('Admin Only', 'Only this store owner’s administrator can edit expenses.', 'destructive');
+            return;
+        }
         setEditingExpense(exp);
         setAmount(exp.amount);
         setCategory(isExcludedMaintenanceCategory(exp.category) ? '' : exp.category);
@@ -494,13 +524,13 @@ export default function ExpensesPage() {
     };
 
     const handleDeleteClick = async (id) => {
-        if (isDemo) {
-            notify('Demo Mode', 'Deleting expenses is disabled in demo mode.', 'warning');
+        const targetExp = validExpenses.find((e) => e.id === id) || expenses.find((e) => e.id === id);
+        if (!isSameStoreAdmin(user, targetExp)) {
+            notify('Admin Only', 'Only this store owner’s administrator can delete expenses.', 'destructive');
             return;
         }
         if (window.confirm('Are you sure you want to delete this expense?')) {
             try {
-                const targetExp = validExpenses.find((e) => e.id === id) || expenses.find((e) => e.id === id);
                 await deleteExpense.mutateAsync(id);
                 if (targetExp) {
                     clearAutoSyncMarkersForExpense(targetExp);
@@ -519,6 +549,10 @@ export default function ExpensesPage() {
     };
 
     const handleConfirmSkip = async () => {
+        if (!canManageExpenses) {
+            notify('Admin Only', 'Only this store owner’s administrator can skip recurring expenses.', 'destructive');
+            return;
+        }
         if (!reasonText.trim() || !reasonModal.expense) return;
         try {
             await updateExpense.mutateAsync({
@@ -615,7 +649,7 @@ export default function ExpensesPage() {
                         }`}
                     >
                         <Receipt className="w-3.5 h-3.5 shrink-0" />
-                        <span>Receipts &amp; Add</span>
+                        <span>{canManageExpenses ? 'Receipts & Add' : 'Expenses'}</span>
                         {localTotalCount > 0 && (
                             <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
                                 mobileTab === 'operations'
@@ -679,7 +713,9 @@ export default function ExpensesPage() {
                                                 Expense Operations
                                             </h1>
                                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                                Record payouts, daily operations, and recurring utilities
+                                                {canManageExpenses
+                                                    ? 'Record payouts, daily operations, and recurring utilities'
+                                                    : 'View store expenses, daily operations, and recurring utilities'}
                                             </p>
                                         </div>
                                     </div>
@@ -723,31 +759,34 @@ export default function ExpensesPage() {
                             </div>
 
                             <div className="px-0 pt-2 sm:p-6 space-y-2 sm:space-y-6">
-                                <div
-                                    id="tour-exp-form"
-                                    className="bg-white/45 dark:bg-slate-900/40 backdrop-blur-md rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-white/75 dark:border-white/10 shadow-xs"
-                                >
-                                    <ExpenseForm
-                                        amount={amount}
-                                        setAmount={setAmount}
-                                        category={category}
-                                        handleCategoryChange={handleCategoryChange}
-                                        description={description}
-                                        setDescription={setDescription}
-                                        expenseDate={expenseDate}
-                                        setExpenseDate={setExpenseDate}
-                                        employeeName={employeeName}
-                                        setEmployeeName={setEmployeeName}
-                                        editingExpense={editingExpense}
-                                        cancelEdit={cancelEdit}
-                                        handleManualSubmit={handleManualSubmit}
-                                        handleEditCategory={handleEditCategory}
-                                        categories={categories}
-                                        employees={employees}
-                                        isDemo={isDemo}
-                                        isPending={createExpense.isPending || updateExpense.isPending}
-                                    />
-                                </div>
+                                {canManageExpenses && (
+                                    <div
+                                        id="tour-exp-form"
+                                        className="bg-white/45 dark:bg-slate-900/40 backdrop-blur-md rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-white/75 dark:border-white/10 shadow-xs"
+                                    >
+                                        <ExpenseForm
+                                            amount={amount}
+                                            setAmount={setAmount}
+                                            category={category}
+                                            handleCategoryChange={handleCategoryChange}
+                                            description={description}
+                                            setDescription={setDescription}
+                                            expenseDate={expenseDate}
+                                            setExpenseDate={setExpenseDate}
+                                            employeeName={employeeName}
+                                            setEmployeeName={setEmployeeName}
+                                            editingExpense={editingExpense}
+                                            cancelEdit={cancelEdit}
+                                            handleManualSubmit={handleManualSubmit}
+                                            handleEditCategory={handleEditCategory}
+                                            categories={categories}
+                                            employees={employees}
+                                            isDemo={isDemo}
+                                            canManage={canManageExpenses}
+                                            isPending={createExpense.isPending || updateExpense.isPending}
+                                        />
+                                    </div>
+                                )}
 
                                 <div
                                     id="tour-exp-filters"
@@ -800,6 +839,7 @@ export default function ExpensesPage() {
                                 setReasonModal={setReasonModal}
                                 setReasonText={setReasonText}
                                 isDemo={isDemo}
+                                canManage={canManageExpenses}
                                 page={page}
                                 dateFrom={dateFrom}
                                 handlePrevPage={handlePrevPage}
@@ -810,20 +850,22 @@ export default function ExpensesPage() {
                 </div>
             </div>
 
-            <ExpenseModals
-                showCategoryModal={showCategoryModal}
-                setShowCategoryModal={setShowCategoryModal}
-                catForm={catForm}
-                setCatForm={setCatForm}
-                handleSaveCategory={handleSaveCategory}
-                isCategoryPending={createCategory.isPending || updateCategory.isPending}
-                isDemo={isDemo}
-                reasonModal={reasonModal}
-                setReasonModal={setReasonModal}
-                reasonText={reasonText}
-                setReasonText={setReasonText}
-                handleConfirmSkip={handleConfirmSkip}
-            />
+            {canManageExpenses && (
+                <ExpenseModals
+                    showCategoryModal={showCategoryModal}
+                    setShowCategoryModal={setShowCategoryModal}
+                    catForm={catForm}
+                    setCatForm={setCatForm}
+                    handleSaveCategory={handleSaveCategory}
+                    isCategoryPending={createCategory.isPending || updateCategory.isPending}
+                    isDemo={isDemo}
+                    reasonModal={reasonModal}
+                    setReasonModal={setReasonModal}
+                    reasonText={reasonText}
+                    setReasonText={setReasonText}
+                    handleConfirmSkip={handleConfirmSkip}
+                />
+            )}
 
             <ExpensesProductTour
                 isExpensesLoading={isLoading}

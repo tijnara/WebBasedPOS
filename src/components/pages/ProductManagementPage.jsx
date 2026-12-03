@@ -3,11 +3,13 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import { useStore } from '../../store/useStore';
 import { supabase } from '../../lib/supabaseClient';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import {
     Button, Card, CardContent, Table, TableHeader, TableBody, TableRow,
     TableHead, TableCell, ScrollArea, Input, Label, Dialog, DialogContent,
     DialogTitle, DialogCloseButton, Select
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import Pagination from '../Pagination';
 
 import { useProducts } from '../../hooks/useProducts';
@@ -100,16 +102,9 @@ export default function ProductManagementPage() {
     const addToast = useStore(s => s.addToast);
     const user = useStore(s => s.user);
     const targetStoreId = Number(user?.store_id) || 1;
-
-    const isAdmin = useMemo(() => {
-        if (!user) return false;
-        if (user.isAdmin || user.isadmin || user.is_admin || user.isSuperAdmin) return true;
-        const role = String(user.role?.name || user.role || user.position || user.user_type || '')
-            .toLowerCase()
-            .trim();
-        return ['admin', 'administrator', 'owner', 'superadmin', 'manager'].some(k => role.includes(k));
-    }, [user]);
-    const isDemo = user?.isDemo;
+    const isDemo = Boolean(user?.isDemo);
+    const isStoreAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
+    const canManageCatalog = !isDemo && isStoreAdmin;
 
     const createProduct = useCreateProduct();
     const updateProduct = useUpdateProduct();
@@ -200,6 +195,14 @@ export default function ProductManagementPage() {
     };
 
     const startEdit = (p) => {
+        if (!isSameStoreAdmin(user, p)) {
+            addToast({
+                title: 'Admin Only',
+                description: 'Only this store owner’s administrator can edit product details and prices.',
+                variant: 'destructive'
+            });
+            return;
+        }
         setEditing(p);
         setName(p?.name || '');
         setPrice(p?.price != null ? String(p.price) : '');
@@ -230,6 +233,14 @@ export default function ProductManagementPage() {
     };
 
     const openModal = async () => {
+        if (!canManageCatalog) {
+            addToast({
+                title: 'Admin Only',
+                description: 'Only this store owner’s administrator can add products.',
+                variant: 'destructive'
+            });
+            return;
+        }
         resetForm();
         setIsModalOpen(true);
         await applyDefaultPreset('walk-in-refill');
@@ -291,6 +302,15 @@ export default function ProductManagementPage() {
     const handleSaveClick = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
+
+        if (!isSameStoreAdmin(user, editing)) {
+            addToast({
+                title: 'Admin Only',
+                description: 'Only this store owner’s administrator can save product changes.',
+                variant: 'destructive'
+            });
+            return;
+        }
 
         const parsedPrice = currency(price).value;
 
@@ -360,6 +380,14 @@ export default function ProductManagementPage() {
     };
 
     const toggleHide = async (p) => {
+        if (!isSameStoreAdmin(user, p)) {
+            addToast({
+                title: 'Admin Only',
+                description: 'Only this store owner’s administrator can change POS visibility.',
+                variant: 'destructive'
+            });
+            return;
+        }
         const newVisibility = !p.is_hidden;
         try {
             await updateProduct.mutateAsync({ id: p.id, is_hidden: newVisibility });
@@ -374,6 +402,14 @@ export default function ProductManagementPage() {
     };
 
     const remove = async (p) => {
+        if (!isSameStoreAdmin(user, p)) {
+            addToast({
+                title: 'Admin Only',
+                description: 'Only this store owner’s administrator can delete products.',
+                variant: 'destructive'
+            });
+            return;
+        }
         if (!confirm(`Are you sure you want to delete ${p.name}?`)) return;
         try {
             await deleteProduct.mutateAsync(p.id);
@@ -475,7 +511,7 @@ export default function ProductManagementPage() {
                 }
             `}</style>
 
-            {/* Header & Primary Actions (Synced with <Tags /> Sidebar Icon) */}
+            {/* Header & Primary Actions */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div className="flex items-center gap-3">
                     <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 dark:border-lime-400/25 backdrop-blur-md text-emerald-800 dark:text-lime-400 flex items-center justify-center shrink-0 shadow-xs">
@@ -486,14 +522,16 @@ export default function ProductManagementPage() {
                             Product Management
                         </h1>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            Control refilling services, 3D station visuals, bottle inventory, and POS availability.
+                            {isStoreAdmin
+                                ? 'Control refilling services, 3D station visuals, bottle inventory, pricing, and POS availability.'
+                                : 'View store products, prices, inventory levels, and POS availability.'}
                         </p>
                     </div>
                 </div>
 
                 <div
                     id="tour-prod-header-actions"
-                    className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto"
+                    className={`grid ${canManageCatalog ? 'grid-cols-2' : 'grid-cols-1'} sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto`}
                 >
                     <Button
                         type="button"
@@ -504,16 +542,17 @@ export default function ProductManagementPage() {
                         <Download className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Export CSV</span>
                     </Button>
-                    <Button
-                        type="button"
-                        variant="primary"
-                        onClick={openModal}
-                        className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
-                        disabled={isDemo}
-                    >
-                        <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
-                        <span>Add Product</span>
-                    </Button>
+                    {canManageCatalog && (
+                        <Button
+                            type="button"
+                            variant="primary"
+                            onClick={openModal}
+                            className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                        >
+                            <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
+                            <span>Add Product</span>
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -623,7 +662,11 @@ export default function ProductManagementPage() {
                                 </TableHeader>
                                 <TableBody className="divide-y divide-slate-200/50 dark:divide-white/[0.06] text-xs sm:text-sm">
                                     {isLoading ? (
-                                        <TableRow><TableCell colSpan={7} className="text-center py-12 text-slate-400">Loading catalog...</TableCell></TableRow>
+                                        <TableRow>
+                                            <TableCell colSpan={7} className="py-8">
+                                                <InlineWaterLoader text="Loading catalog..." variant="neon-ring" />
+                                            </TableCell>
+                                        </TableRow>
                                     ) : products.length === 0 ? (
                                         <TableRow>
                                             <TableCell colSpan={7} className="text-center py-14 text-slate-400">
@@ -642,6 +685,7 @@ export default function ProductManagementPage() {
                                             const visualLabel = hasPhoto
                                                 ? (p.icon_3d_key ? `3D: ${p.icon_3d_key}` : 'Photo 400×400')
                                                 : `3D: ${resolveProduct3DType(p)}`;
+                                            const allowProductAdmin = !isDemo && isSameStoreAdmin(user, p);
 
                                             return (
                                                 <tr key={p.id} className={`group transition-colors ${p.is_hidden ? 'opacity-60' : ''}`}>
@@ -707,47 +751,49 @@ export default function ProductManagementPage() {
                                                     </TableCell>
 
                                                     <TableCell className="px-5 py-3.5 text-right">
-                                                        <div className="flex items-center justify-end gap-1.5">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => router.push(`/inventory?restockProductId=${p.id}`)}
-                                                                className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-[#8DB600] dark:text-lime-400 hover:bg-lime-500/15 transition-colors cursor-pointer"
-                                                                title="Restock in Inventory"
-                                                                disabled={isDemo}
-                                                            >
-                                                                <Boxes className="w-4 h-4" />
-                                                            </button>
+                                                        {allowProductAdmin ? (
+                                                            <div className="flex items-center justify-end gap-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => router.push(`/inventory?restockProductId=${p.id}`)}
+                                                                    className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-[#8DB600] dark:text-lime-400 hover:bg-lime-500/15 transition-colors cursor-pointer"
+                                                                    title="Restock in Inventory"
+                                                                >
+                                                                    <Boxes className="w-4 h-4" />
+                                                                </button>
 
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => toggleHide(p)}
-                                                                className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/80 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                                                                title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}
-                                                                disabled={isDemo}
-                                                            >
-                                                                {p.is_hidden ? <EyeOff className="w-4 h-4 text-amber-600 dark:text-amber-400" /> : <Eye className="w-4 h-4" />}
-                                                            </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => toggleHide(p)}
+                                                                    className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/80 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                                                                    title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}
+                                                                >
+                                                                    {p.is_hidden ? <EyeOff className="w-4 h-4 text-amber-600 dark:text-amber-400" /> : <Eye className="w-4 h-4" />}
+                                                                </button>
 
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => startEdit(p)}
-                                                                className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-sky-600 dark:text-sky-400 hover:bg-sky-500/15 transition-colors cursor-pointer"
-                                                                title="Edit Details & Visual"
-                                                                disabled={isDemo}
-                                                            >
-                                                                <Pencil className="w-4 h-4" />
-                                                            </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => startEdit(p)}
+                                                                    className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-sky-600 dark:text-sky-400 hover:bg-sky-500/15 transition-colors cursor-pointer"
+                                                                    title="Edit Details & Price"
+                                                                >
+                                                                    <Pencil className="w-4 h-4" />
+                                                                </button>
 
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => remove(p)}
-                                                                className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
-                                                                title="Delete Product"
-                                                                disabled={isDemo}
-                                                            >
-                                                                <Trash2 className="w-4 h-4" />
-                                                            </button>
-                                                        </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => remove(p)}
+                                                                    className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
+                                                                    title="Delete Product"
+                                                                >
+                                                                    <Trash2 className="w-4 h-4" />
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                                                                View only
+                                                            </span>
+                                                        )}
                                                     </TableCell>
                                                 </tr>
                                             );
@@ -766,8 +812,8 @@ export default function ProductManagementPage() {
             {/* Mobile Card View */}
             <div id="tour-prod-mobile-list" className="block md:hidden space-y-2">
                 {isLoading ? (
-                    <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        Loading products...
+                    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <InlineWaterLoader text="Loading products..." variant="neon-ring" />
                     </div>
                 ) : products.length === 0 ? (
                     <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
@@ -779,6 +825,7 @@ export default function ProductManagementPage() {
                         const isService = p.category === 'Refills/Services' || p.track_stock === false;
                         const isLow = !isService && Number(p.stock) <= Number(p.minStock || 5) && Number(p.stock) > 0;
                         const isOut = !isService && Number(p.stock) === 0;
+                        const allowProductAdmin = !isDemo && isSameStoreAdmin(user, p);
 
                         return (
                             <div key={p.id} className={`group bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2.5 ${p.is_hidden ? 'opacity-60' : ''}`}>
@@ -821,26 +868,27 @@ export default function ProductManagementPage() {
                                             Visible
                                         </span>
                                     )}
-                                    <div className="flex items-center gap-1">
-                                        <button
-                                            type="button"
-                                            onClick={() => router.push(`/inventory?restockProductId=${p.id}`)}
-                                            className="p-1.5 text-[#8DB600] dark:text-lime-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer"
-                                            title="Restock"
-                                            disabled={isDemo}
-                                        >
-                                            <Boxes className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button type="button" onClick={() => toggleHide(p)} className="p-1.5 text-slate-500 dark:text-slate-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer" disabled={isDemo} title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}>
-                                            {p.is_hidden ? <EyeOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> : <Eye className="w-3.5 h-3.5" />}
-                                        </button>
-                                        <button type="button" onClick={() => startEdit(p)} className="p-1.5 text-sky-600 dark:text-sky-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer" disabled={isDemo} title="Edit Product">
-                                            <Pencil className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button type="button" onClick={() => remove(p)} className="p-1.5 text-rose-600 dark:text-rose-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer" disabled={isDemo} title="Delete Product">
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
-                                    </div>
+                                    {allowProductAdmin && (
+                                        <div className="flex items-center gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => router.push(`/inventory?restockProductId=${p.id}`)}
+                                                className="p-1.5 text-[#8DB600] dark:text-lime-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer"
+                                                title="Restock"
+                                            >
+                                                <Boxes className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button type="button" onClick={() => toggleHide(p)} className="p-1.5 text-slate-500 dark:text-slate-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer" title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}>
+                                                {p.is_hidden ? <EyeOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> : <Eye className="w-3.5 h-3.5" />}
+                                            </button>
+                                            <button type="button" onClick={() => startEdit(p)} className="p-1.5 text-sky-600 dark:text-sky-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer" title="Edit Details & Price">
+                                                <Pencil className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button type="button" onClick={() => remove(p)} className="p-1.5 text-rose-600 dark:text-rose-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer" title="Delete Product">
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         );
@@ -851,8 +899,8 @@ export default function ProductManagementPage() {
                 </div>
             </div>
 
-            {/* ADD / EDIT PRODUCT GLASS MODAL */}
-            <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+            {/* ADD / EDIT PRODUCT GLASS MODAL (Admin Only) */}
+            <Dialog open={isModalOpen && canManageCatalog} onOpenChange={setIsModalOpen}>
                 <DialogContent className="p-0 sm:max-w-[760px] w-[96vw] sm:w-full overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <div onKeyDown={preventEnterReload}>
                         {/* Header */}
@@ -863,7 +911,7 @@ export default function ProductManagementPage() {
                                 </div>
                                 <div>
                                     <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                                        {editing ? 'Edit Product Details' : 'Add New Catalog Item'}
+                                        {editing ? 'Edit Product Details & Price' : 'Add New Catalog Item'}
                                     </DialogTitle>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                         {editing ? `SKU Item ID: #${editing.id}` : 'Choose a 3D station product preset or upload a photo (uniform 400×400px).'}
@@ -880,7 +928,7 @@ export default function ProductManagementPage() {
                                     value={previewImageUrl}
                                     selectedPresetId={selectedPresetId}
                                     onChange={handleImageSelection}
-                                    disabled={isDemo}
+                                    disabled={!canManageCatalog}
                                 />
                             </div>
 
@@ -893,7 +941,7 @@ export default function ProductManagementPage() {
                                             onChange={e => setName(e.target.value)}
                                             placeholder="e.g. Container (Round) or Refill (25L)"
                                             className="h-10 mt-1 text-sm rounded-xl"
-                                            disabled={isDemo}
+                                            disabled={!canManageCatalog}
                                         />
                                     </div>
 
@@ -911,7 +959,7 @@ export default function ProductManagementPage() {
                                                         }
                                                     }}
                                                     className="h-10 text-xs rounded-xl cursor-pointer"
-                                                    disabled={isDemo}
+                                                    disabled={!canManageCatalog}
                                                 >
                                                     {mergedCategories.map(c => (
                                                         <option key={c} value={c} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
@@ -924,7 +972,7 @@ export default function ProductManagementPage() {
                                                     variant="outline"
                                                     className="h-10 w-10 px-0 rounded-xl shrink-0 cursor-pointer"
                                                     onClick={() => setIsAddingCategory(prev => !prev)}
-                                                    disabled={isDemo}
+                                                    disabled={!canManageCatalog}
                                                 >
                                                     +
                                                 </Button>
@@ -937,7 +985,7 @@ export default function ProductManagementPage() {
                                                 onChange={e => setBarcode(e.target.value)}
                                                 placeholder="Scan or enter code"
                                                 className="h-10 mt-1 text-xs font-mono rounded-xl"
-                                                disabled={isDemo}
+                                                disabled={!canManageCatalog}
                                             />
                                         </div>
                                     </div>
@@ -949,9 +997,9 @@ export default function ProductManagementPage() {
                                                 value={newCategoryName}
                                                 onChange={e => setNewCategoryName(e.target.value)}
                                                 className="h-9 text-xs rounded-lg"
-                                                disabled={isDemo}
+                                                disabled={!canManageCatalog}
                                             />
-                                            <Button type="button" variant="primary" size="sm" onClick={addCategory} className="text-xs px-3 rounded-lg cursor-pointer" disabled={isDemo}>Add</Button>
+                                            <Button type="button" variant="primary" size="sm" onClick={addCategory} className="text-xs px-3 rounded-lg cursor-pointer" disabled={!canManageCatalog}>Add</Button>
                                         </div>
                                     )}
                                 </div>
@@ -976,7 +1024,7 @@ export default function ProductManagementPage() {
                                                 onChange={e => setCost(e.target.value)}
                                                 placeholder="0.00"
                                                 className="h-10 mt-1 font-mono font-bold rounded-xl"
-                                                disabled={isDemo}
+                                                disabled={!canManageCatalog}
                                             />
                                         </div>
 
@@ -989,7 +1037,7 @@ export default function ProductManagementPage() {
                                                 onChange={e => setPrice(e.target.value)}
                                                 placeholder="0.00"
                                                 className="h-10 mt-1 font-mono font-black text-[#8DB600] dark:text-lime-400 text-base rounded-xl"
-                                                disabled={isDemo}
+                                                disabled={!canManageCatalog}
                                             />
                                         </div>
                                     </div>
@@ -1019,6 +1067,7 @@ export default function ProductManagementPage() {
                                                 type="checkbox"
                                                 checked={trackStock}
                                                 onChange={e => setTrackStock(e.target.checked)}
+                                                disabled={!canManageCatalog}
                                                 className="rounded text-[#8DB600] focus:ring-[#8DB600]"
                                             />
                                             <span>Track Physical Stock</span>
@@ -1033,7 +1082,7 @@ export default function ProductManagementPage() {
                                                     type="number"
                                                     value={stock}
                                                     onChange={e => setStock(e.target.value)}
-                                                    disabled={(editing && !isAdmin) || isDemo}
+                                                    disabled={!canManageCatalog}
                                                     className="h-10 mt-1 font-mono font-bold rounded-xl"
                                                 />
                                             </div>
@@ -1044,7 +1093,7 @@ export default function ProductManagementPage() {
                                                     value={minStock}
                                                     onChange={e => setMinStock(e.target.value)}
                                                     className="h-10 mt-1 font-mono font-bold rounded-xl"
-                                                    disabled={isDemo}
+                                                    disabled={!canManageCatalog}
                                                 />
                                             </div>
                                         </div>
@@ -1066,7 +1115,7 @@ export default function ProductManagementPage() {
                                                 value={parentId || ''}
                                                 onChange={e => setParentId(e.target.value || null)}
                                                 className="h-10 mt-1 text-xs rounded-xl"
-                                                disabled={isDemo}
+                                                disabled={!canManageCatalog}
                                             >
                                                 <option value="" className="bg-white dark:bg-slate-900">-- No Parent (Standalone) --</option>
                                                 {products.filter(p => p.id !== editing?.id).map(p => (
@@ -1080,7 +1129,7 @@ export default function ProductManagementPage() {
                                                 type="number"
                                                 value={conversionRate}
                                                 onChange={e => setConversionRate(e.target.value)}
-                                                disabled={!parentId || isDemo}
+                                                disabled={!parentId || !canManageCatalog}
                                                 placeholder="e.g. 24"
                                                 className="h-10 mt-1 text-xs font-mono text-center rounded-xl"
                                             />
@@ -1108,7 +1157,7 @@ export default function ProductManagementPage() {
                                 variant="primary"
                                 type="button"
                                 onClick={handleSaveClick}
-                                disabled={isMutating || isDemo}
+                                disabled={isMutating || !canManageCatalog}
                                 className="h-10 px-6 rounded-xl text-xs font-bold cursor-pointer"
                             >
                                 {isMutating ? 'Saving...' : (editing ? 'Update Product' : 'Create Product')}
@@ -1120,7 +1169,7 @@ export default function ProductManagementPage() {
 
             <ProductManagementTour
                 isProductsLoading={isLoading}
-                isModalOpen={isModalOpen}
+                isModalOpen={isModalOpen && canManageCatalog}
                 isEditing={Boolean(editing)}
             />
         </div>
