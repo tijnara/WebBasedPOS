@@ -49,6 +49,40 @@ const formatCurrency = (amount) => {
     return currency(amount, { symbol: '₱', precision: 2 }).format();
 };
 
+function throttle(callback, delay = 200) {
+    let lastCall = 0;
+    let timerId = null;
+
+    const throttled = (...args) => {
+        const now = Date.now();
+        const remaining = delay - (now - lastCall);
+
+        if (remaining <= 0) {
+            if (timerId) {
+                clearTimeout(timerId);
+                timerId = null;
+            }
+            lastCall = now;
+            callback(...args);
+        } else if (!timerId) {
+            timerId = setTimeout(() => {
+                lastCall = Date.now();
+                timerId = null;
+                callback(...args);
+            }, remaining);
+        }
+    };
+
+    throttled.cancel = () => {
+        if (timerId) {
+            clearTimeout(timerId);
+            timerId = null;
+        }
+    };
+
+    return throttled;
+}
+
 // Modern Compact KPI Card for 2x2 Mobile / 4-Col Desktop Grid
 const ExecutiveKpiCard = ({
                               title,
@@ -428,9 +462,17 @@ const ReportPage = () => {
     }, [searchParams]);
 
     useEffect(() => {
-        const onScroll = () => setElevated(window.scrollY > 8);
-        window.addEventListener('scroll', onScroll);
-        return () => window.removeEventListener('scroll', onScroll);
+        if (typeof window === 'undefined') return;
+        const handleScroll = throttle(() => {
+            setElevated(window.scrollY > 8);
+        }, 200);
+
+        handleScroll();
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        return () => {
+            window.removeEventListener('scroll', handleScroll);
+            handleScroll.cancel();
+        };
     }, []);
 
     // Clear selection when filters or active tab change

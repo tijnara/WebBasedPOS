@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
+const PAGE_SIZE = 1000;
+
 const MOCK_CUSTOMERS = [
     {
         id: 'mock-c-1',
@@ -42,12 +44,12 @@ const MOCK_CUSTOMERS = [
         last_seen: null,
         utang_approved_at: null,
         utang_approved_by: null
-    },
+    }
 ];
 
 const normalizeName = (name) => {
     if (!name) return '';
-    return name.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+    return String(name).toLowerCase().replace(/[^a-z0-9]/g, '').trim();
 };
 
 const toTimestamp = (val) => {
@@ -55,7 +57,6 @@ const toTimestamp = (val) => {
     if (typeof val === 'string') {
         const trimmed = val.trim();
         if (!trimmed) return null;
-        // Align date-only strings (YYYY-MM-DD) to Asia/Manila (+08:00)
         if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
             const ms = new Date(`${trimmed}T00:00:00+08:00`).getTime();
             return Number.isNaN(ms) ? null : ms;
@@ -74,7 +75,6 @@ const isBlankValue = (val) => {
     return false;
 };
 
-// Always keeps empty/placeholder values at the bottom regardless of ASC or DESC
 const compareNullable = (aVal, bVal, isAscending, compareFn) => {
     const aEmpty = isBlankValue(aVal);
     const bEmpty = isBlankValue(bVal);
@@ -89,17 +89,102 @@ const compareNullable = (aVal, bVal, isAscending, compareFn) => {
     return isAscending ? result : -result;
 };
 
+async function fetchAllCustomersViewRows() {
+    let from = 0;
+    let hasMore = true;
+    const rows = [];
+
+    while (hasMore) {
+        const { data, error } = await supabase
+            .from('customers_view')
+            .select('*')
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            rows.push(...data);
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return rows;
+}
+
+async function fetchAllSalesTimestamps() {
+    let from = 0;
+    let hasMore = true;
+    const rows = [];
+
+    while (hasMore) {
+        const { data, error } = await supabase
+            .from('sales')
+            .select('customerid, customername, saletimestamp, status')
+            .order('saletimestamp', { ascending: false })
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            rows.push(...data);
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return rows;
+}
+
+async function fetchAllCustomerBalances() {
+    let from = 0;
+    let hasMore = true;
+    const rows = [];
+
+    while (hasMore) {
+        const { data, error } = await supabase
+            .from('customers')
+            .select('credit_balance')
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            rows.push(...data);
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return rows;
+}
+
 export function useCustomers({
                                  searchTerm = '',
                                  page = 1,
                                  itemsPerPage = 10,
-                                 balanceFilter = 'all', // 'all' | 'debt' | 'zero'
+                                 balanceFilter = 'all',
                                  sortBy = 'name',
                                  sortDirection = 'asc',
                                  startDate = null,
                                  endDate = null
                              } = {}) {
-    const isDemo = useStore(s => s.user?.isDemo);
+    const isDemo = useStore((s) => s.user?.isDemo);
 
     return useQuery({
         queryKey: [
@@ -118,10 +203,9 @@ export function useCustomers({
             const term = searchTerm.trim().toLowerCase();
             const isAscending = sortDirection === 'asc';
 
-            // --- 0. DEMO SIMULATION ---
             if (isDemo) {
-                await new Promise(resolve => setTimeout(resolve, 300));
-                let enriched = MOCK_CUSTOMERS.map(c => ({
+                await new Promise((resolve) => setTimeout(resolve, 300));
+                let enriched = MOCK_CUSTOMERS.map((c) => ({
                     ...c,
                     dateAdded: c.created_at ? new Date(c.created_at) : null,
                     lastOrderDate: c.last_seen || null,
@@ -132,18 +216,19 @@ export function useCustomers({
                 }));
 
                 if (term) {
-                    enriched = enriched.filter(c =>
-                        (c.name && c.name.toLowerCase().includes(term)) ||
-                        (c.phone && c.phone.toLowerCase().includes(term)) ||
-                        (c.address && c.address.toLowerCase().includes(term)) ||
-                        (c.utangApprovedBy && c.utangApprovedBy.toLowerCase().includes(term))
+                    enriched = enriched.filter(
+                        (c) =>
+                            (c.name && c.name.toLowerCase().includes(term)) ||
+                            (c.phone && c.phone.toLowerCase().includes(term)) ||
+                            (c.address && c.address.toLowerCase().includes(term)) ||
+                            (c.utangApprovedBy && c.utangApprovedBy.toLowerCase().includes(term))
                     );
                 }
 
                 if (balanceFilter === 'debt') {
-                    enriched = enriched.filter(c => Number(c.credit_balance) > 0);
+                    enriched = enriched.filter((c) => Number(c.credit_balance) > 0);
                 } else if (balanceFilter === 'zero') {
-                    enriched = enriched.filter(c => Number(c.credit_balance) <= 0);
+                    enriched = enriched.filter((c) => Number(c.credit_balance) <= 0);
                 }
 
                 enriched.sort((a, b) => sortCustomers(a, b, sortBy, isAscending));
@@ -156,57 +241,43 @@ export function useCustomers({
                 return { customers: paginated, totalPages, totalCount };
             }
 
-            // --- 1. FETCH ALL CUSTOMERS + LATEST ORDER TIMESTAMPS FOR GLOBAL SORTING ---
-            const [customersRes, salesRes] = await Promise.all([
-                supabase
-                    .from('customers_view')
-                    .select('*')
-                    .limit(5000),
-                supabase
-                    .from('sales')
-                    .select('customerid, customername, saletimestamp, status')
-                    .order('saletimestamp', { ascending: false })
-                    .limit(10000)
+            const [customerRows, salesRows] = await Promise.all([
+                fetchAllCustomersViewRows(),
+                fetchAllSalesTimestamps().catch((err) => {
+                    console.warn('Could not load sales timestamps for customer sorting:', err?.message || err);
+                    return [];
+                })
             ]);
 
-            if (customersRes.error) {
-                console.error('useCustomers query error:', customersRes.error);
-                throw customersRes.error;
-            }
-
-            // Build lookup maps for latest valid sale timestamp (by customerid AND normalized customername)
             const latestById = new Map();
             const latestByName = new Map();
 
-            if (!salesRes.error && Array.isArray(salesRes.data)) {
-                for (const s of salesRes.data) {
-                    const status = (s.status || '').toLowerCase();
-                    if (status === 'voided' || status === 'cancelled') continue;
-                    if (!s.saletimestamp) continue;
+            (salesRows || []).forEach((s) => {
+                const status = String(s.status || '').toLowerCase();
+                if (status === 'voided' || status === 'cancelled') return;
+                if (!s.saletimestamp) return;
 
-                    const ms = toTimestamp(s.saletimestamp);
-                    if (ms === null) continue;
+                const ms = toTimestamp(s.saletimestamp);
+                if (ms === null) return;
 
-                    if (s.customerid !== null && s.customerid !== undefined) {
-                        const idKey = String(s.customerid);
-                        const existing = latestById.get(idKey);
-                        if (!existing || ms > existing.ms) {
-                            latestById.set(idKey, { raw: s.saletimestamp, ms });
-                        }
-                    }
-
-                    const norm = normalizeName(s.customername);
-                    if (norm && norm !== 'walkin' && norm !== 'walkincustomer') {
-                        const existing = latestByName.get(norm);
-                        if (!existing || ms > existing.ms) {
-                            latestByName.set(norm, { raw: s.saletimestamp, ms });
-                        }
+                if (s.customerid !== null && s.customerid !== undefined) {
+                    const idKey = String(s.customerid);
+                    const existing = latestById.get(idKey);
+                    if (!existing || ms > existing.ms) {
+                        latestById.set(idKey, { raw: s.saletimestamp, ms });
                     }
                 }
-            }
 
-            // Enrich all customers with resolved lastOrderDate
-            let allCustomers = (customersRes.data || []).map(c => {
+                const norm = normalizeName(s.customername);
+                if (norm && norm !== 'walkin' && norm !== 'walkincustomer') {
+                    const existing = latestByName.get(norm);
+                    if (!existing || ms > existing.ms) {
+                        latestByName.set(norm, { raw: s.saletimestamp, ms });
+                    }
+                }
+            });
+
+            let allCustomers = (customerRows || []).map((c) => {
                 const byId = latestById.get(String(c.id));
                 const byName = latestByName.get(normalizeName(c.name));
                 const viewMs = toTimestamp(c.last_seen);
@@ -234,49 +305,49 @@ export function useCustomers({
                 };
             });
 
-            // --- 2. APPLY FILTERS ---
             if (balanceFilter === 'debt') {
-                allCustomers = allCustomers.filter(c => Number(c.credit_balance || 0) > 0);
+                allCustomers = allCustomers.filter((c) => Number(c.credit_balance || 0) > 0);
             } else if (balanceFilter === 'zero') {
-                allCustomers = allCustomers.filter(c => Number(c.credit_balance || 0) <= 0);
+                allCustomers = allCustomers.filter((c) => Number(c.credit_balance || 0) <= 0);
             }
 
             if (startDate) {
-                const startIso = startDate instanceof Date
-                    ? startDate.toISOString()
-                    : new Date(`${String(startDate).trim()}T00:00:00+08:00`).toISOString();
+                const startIso =
+                    startDate instanceof Date
+                        ? startDate.toISOString()
+                        : new Date(`${String(startDate).trim()}T00:00:00+08:00`).toISOString();
                 const startMs = new Date(startIso).getTime();
-                allCustomers = allCustomers.filter(c => {
+                allCustomers = allCustomers.filter((c) => {
                     const createdMs = toTimestamp(c.created_at);
                     return createdMs !== null && createdMs >= startMs;
                 });
             }
 
             if (endDate) {
-                const endIso = endDate instanceof Date
-                    ? endDate.toISOString()
-                    : new Date(`${String(endDate).trim()}T23:59:59.999+08:00`).toISOString();
+                const endIso =
+                    endDate instanceof Date
+                        ? endDate.toISOString()
+                        : new Date(`${String(endDate).trim()}T23:59:59.999+08:00`).toISOString();
                 const endMs = new Date(endIso).getTime();
-                allCustomers = allCustomers.filter(c => {
+                allCustomers = allCustomers.filter((c) => {
                     const createdMs = toTimestamp(c.created_at);
                     return createdMs !== null && createdMs <= endMs;
                 });
             }
 
             if (term) {
-                allCustomers = allCustomers.filter(c =>
-                    (c.name && c.name.toLowerCase().includes(term)) ||
-                    (c.email && c.email.toLowerCase().includes(term)) ||
-                    (c.phone && c.phone.toLowerCase().includes(term)) ||
-                    (c.address && c.address.toLowerCase().includes(term)) ||
-                    (c.utangApprovedBy && c.utangApprovedBy.toLowerCase().includes(term))
+                allCustomers = allCustomers.filter(
+                    (c) =>
+                        (c.name && c.name.toLowerCase().includes(term)) ||
+                        (c.email && c.email.toLowerCase().includes(term)) ||
+                        (c.phone && c.phone.toLowerCase().includes(term)) ||
+                        (c.address && c.address.toLowerCase().includes(term)) ||
+                        (c.utangApprovedBy && c.utangApprovedBy.toLowerCase().includes(term))
                 );
             }
 
-            // --- 3. GLOBAL SORT ACROSS ALL PAGES ---
             allCustomers.sort((a, b) => sortCustomers(a, b, sortBy, isAscending));
 
-            // --- 4. PAGINATE ---
             const totalCount = allCustomers.length;
             const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
             const safePage = Math.min(Math.max(1, page), totalPages);
@@ -286,10 +357,10 @@ export function useCustomers({
             return {
                 customers: paginatedCustomers,
                 totalPages,
-                totalCount,
+                totalCount
             };
         },
-        staleTime: 1000 * 60 * 2,
+        staleTime: 1000 * 60 * 2
     });
 }
 
@@ -348,10 +419,6 @@ function sortCustomers(a, b, sortBy, isAscending) {
 
         case 'utangDate':
         case 'utang_approved_at': {
-            // Match UI display rules:
-            // Tier 0: Active debt (credit_balance > 0) WITH valid utang date
-            // Tier 1: Active debt (credit_balance > 0) WITHOUT utang date ("Unrecorded date")
-            // Tier 2: Zero balance (credit_balance <= 0, displays "—")
             const hasDebtA = Number(a.credit_balance || 0) > 0;
             const hasDebtB = Number(b.credit_balance || 0) > 0;
             const timeA = hasDebtA ? toTimestamp(a.utangApprovedAt || a.utang_approved_at) : null;
@@ -375,17 +442,17 @@ function sortCustomers(a, b, sortBy, isAscending) {
             break;
     }
 
-    // Deterministic tie-breaker by Customer Name (A -> Z)
     if (primary === 0 && sortBy !== 'name') {
-        return String(a.name || '').trim().localeCompare(String(b.name || '').trim(), undefined, { sensitivity: 'base' });
+        return String(a.name || '').trim().localeCompare(String(b.name || '').trim(), undefined, {
+            sensitivity: 'base'
+        });
     }
 
     return primary;
 }
 
-// Hook for Top KPI Summary Cards
 export function useCustomerStats() {
-    const isDemo = useStore(s => s.user?.isDemo);
+    const isDemo = useStore((s) => s.user?.isDemo);
 
     return useQuery({
         queryKey: ['customer-stats', isDemo],
@@ -399,17 +466,12 @@ export function useCustomerStats() {
                 };
             }
 
-            const { data, count, error } = await supabase
-                .from('customers')
-                .select('credit_balance', { count: 'exact' });
-
-            if (error) throw error;
-
-            const totalCustomers = count || 0;
+            const rows = await fetchAllCustomerBalances();
+            const totalCustomers = rows.length;
             let totalDebt = 0;
             let customersWithDebt = 0;
 
-            (data || []).forEach(c => {
+            rows.forEach((c) => {
                 const bal = parseFloat(c.credit_balance) || 0;
                 if (bal > 0) {
                     totalDebt += bal;
@@ -424,6 +486,6 @@ export function useCustomerStats() {
                 cleanAccounts: Math.max(0, totalCustomers - customersWithDebt)
             };
         },
-        staleTime: 1000 * 60 * 2,
+        staleTime: 1000 * 60 * 2
     });
 }

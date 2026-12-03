@@ -1,9 +1,59 @@
+// src/hooks/useDailySales.js
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
+const PAGE_SIZE = 1000;
+
+function getManilaDayBounds(offsetDays = 0) {
+    const base = new Date();
+    base.setUTCDate(base.getUTCDate() + offsetDays);
+    const manilaYmd = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila'
+    }).format(base);
+
+    return {
+        startIso: new Date(`${manilaYmd}T00:00:00.000+08:00`).toISOString(),
+        endIso: new Date(`${manilaYmd}T23:59:59.999+08:00`).toISOString()
+    };
+}
+
+async function sumSalesForDay(startIso, endIso) {
+    let from = 0;
+    let hasMore = true;
+    let total = 0;
+
+    while (hasMore) {
+        const { data, error } = await supabase
+            .from('sales')
+            .select('totalamount, status')
+            .gte('saletimestamp', startIso)
+            .lte('saletimestamp', endIso)
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            data.forEach((s) => {
+                if (String(s.status || '').toLowerCase() === 'voided') return;
+                total += parseFloat(s.totalamount || 0) || 0;
+            });
+
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return total;
+}
+
 export function useDailySales() {
-    const isDemo = useStore(s => s.user?.isDemo);
+    const isDemo = useStore((s) => s.user?.isDemo);
 
     return useQuery({
         queryKey: ['daily-sales', isDemo],
@@ -12,35 +62,16 @@ export function useDailySales() {
                 return { todaySales: 3160.46, yesterdaySales: 2896.50 };
             }
 
-            const now = new Date();
-            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-            const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-            const yesterdayStart = new Date(todayStart);
-            yesterdayStart.setDate(yesterdayStart.getDate() - 1);
-            const yesterdayEnd = new Date(todayEnd);
-            yesterdayEnd.setDate(yesterdayEnd.getDate() - 1);
+            const todayBounds = getManilaDayBounds(0);
+            const yesterdayBounds = getManilaDayBounds(-1);
 
-            const [todayRes, yesterdayRes] = await Promise.all([
-                supabase
-                    .from('sales')
-                    .select('totalamount')
-                    .gte('saletimestamp', todayStart.toISOString())
-                    .lte('saletimestamp', todayEnd.toISOString()),
-                supabase
-                    .from('sales')
-                    .select('totalamount')
-                    .gte('saletimestamp', yesterdayStart.toISOString())
-                    .lte('saletimestamp', yesterdayEnd.toISOString()),
+            const [todaySales, yesterdaySales] = await Promise.all([
+                sumSalesForDay(todayBounds.startIso, todayBounds.endIso),
+                sumSalesForDay(yesterdayBounds.startIso, yesterdayBounds.endIso)
             ]);
-
-            if (todayRes.error) throw todayRes.error;
-            if (yesterdayRes.error) throw yesterdayRes.error;
-
-            const todaySales = (todayRes.data || []).reduce((sum, s) => sum + parseFloat(s.totalamount || 0), 0);
-            const yesterdaySales = (yesterdayRes.data || []).reduce((sum, s) => sum + parseFloat(s.totalamount || 0), 0);
 
             return { todaySales, yesterdaySales };
         },
-        staleTime: 1000 * 60 * 2,
+        staleTime: 1000 * 60 * 2
     });
 }

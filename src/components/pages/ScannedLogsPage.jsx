@@ -1,5 +1,5 @@
 // src/components/pages/ScannedLogsPage.jsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import currency from 'currency.js';
@@ -14,6 +14,42 @@ import {
 import ScannedLogsProductTour from '../scanned-logs/ScannedLogsProductTour';
 
 const MANILA_TIME_ZONE = 'Asia/Manila';
+
+function createThrottledSetter(setter, delay = 200) {
+    let lastCall = 0;
+    let timerId = null;
+    let latestValue = '';
+
+    const schedule = (val) => {
+        latestValue = val;
+        const now = Date.now();
+        const remaining = delay - (now - lastCall);
+
+        if (remaining <= 0) {
+            if (timerId) {
+                clearTimeout(timerId);
+                timerId = null;
+            }
+            lastCall = now;
+            setter(latestValue);
+        } else if (!timerId) {
+            timerId = setTimeout(() => {
+                lastCall = Date.now();
+                timerId = null;
+                setter(latestValue);
+            }, remaining);
+        }
+    };
+
+    schedule.cancel = () => {
+        if (timerId) {
+            clearTimeout(timerId);
+            timerId = null;
+        }
+    };
+
+    return schedule;
+}
 
 function toManilaDateStr(rawDate) {
     if (!rawDate) return null;
@@ -38,7 +74,7 @@ function toManilaDateStr(rawDate) {
 function getMondaySundayBounds(dateStr) {
     const [y, m, d] = dateStr.split('-').map(Number);
     const utcDate = new Date(Date.UTC(y, m - 1, d));
-    const dayOfWeek = utcDate.getUTCDay(); // 0 = Sun, 1 = Mon .. 6 = Sat
+    const dayOfWeek = utcDate.getUTCDay();
     const daysSinceMonday = (dayOfWeek + 6) % 7;
 
     const mondayUtc = new Date(Date.UTC(y, m - 1, d - daysSinceMonday));
@@ -87,11 +123,6 @@ function getManilaWeekMeta(rawDeliveryDate, currentWeekStartStr, lastWeekStartSt
     };
 }
 
-/**
- * Reusable split viewer for both the Scanned Sheet Modal and Full Screen view.
- * Guarantees the scanned sheet image and extracted items are always visible together
- * on both mobile and desktop viewports.
- */
 function ScannedLogComparisonView({
                                       imageUrl,
                                       title,
@@ -110,7 +141,6 @@ function ScannedLogComparisonView({
                 isFullScreen ? 'lg:h-full p-2.5 sm:p-4' : 'lg:h-full'
             }`}
         >
-            {/* LEFT / TOP: Scanned Sheet Image */}
             <div
                 className={`${
                     isFullScreen ? 'lg:col-span-7' : 'lg:col-span-6'
@@ -172,7 +202,6 @@ function ScannedLogComparisonView({
                 )}
             </div>
 
-            {/* RIGHT / BOTTOM: Extracted Items Card List */}
             <div
                 className={`${
                     isFullScreen ? 'lg:col-span-5' : 'lg:col-span-6'
@@ -252,16 +281,42 @@ export default function ScannedLogsPage() {
         if (!user) return false;
         if (user.isAdmin || user.is_admin || user.isSuperAdmin) return true;
         const role = String(user.role?.name || user.role || user.position || '').toLowerCase();
-        return ['admin', 'administrator', 'owner', 'superadmin', 'manager'].some(k => role.includes(k));
+        return ['admin', 'administrator', 'owner', 'superadmin', 'manager'].some((k) => role.includes(k));
     }, [user]);
 
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
+    const [searchInput, setSearchInput] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedLog, setSelectedLog] = useState(null);
     const [lightboxOpen, setLightboxOpen] = useState(false);
     const [zoomLevel, setZoomLevel] = useState(1);
     const [collapsedWeeks, setCollapsedWeeks] = useState({});
+
+    const throttledSearchRef = useRef(null);
+    useEffect(() => {
+        throttledSearchRef.current = createThrottledSetter((val) => {
+            setSearchTerm(val);
+        }, 200);
+
+        return () => {
+            throttledSearchRef.current?.cancel();
+        };
+    }, []);
+
+    const handleSearchChange = (e) => {
+        const nextVal = e.target.value;
+        setSearchInput(nextVal);
+        throttledSearchRef.current?.(nextVal);
+    };
+
+    const handleClearAllFilters = () => {
+        throttledSearchRef.current?.cancel();
+        setStartDate('');
+        setEndDate('');
+        setSearchInput('');
+        setSearchTerm('');
+    };
 
     const { data: logs = [], isLoading } = useScannedLogs({
         startDate: startDate || undefined,
@@ -276,7 +331,6 @@ export default function ScannedLogsPage() {
         [logs]
     );
 
-    // Group scanned sheets by Weekly (Monday to Sunday) in Asia/Manila time
     const weeklyGroups = useMemo(() => {
         if (!Array.isArray(logs) || logs.length === 0) return [];
 
@@ -387,7 +441,6 @@ export default function ScannedLogsPage() {
                 }
             `}</style>
 
-            {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-0.5 sm:px-0">
                 <div>
                     <div className="flex items-center gap-2 mb-1">
@@ -425,7 +478,6 @@ export default function ScannedLogsPage() {
                 </div>
             </div>
 
-            {/* Filter Bar */}
             <div
                 id="tour-scanned-filters"
                 className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 sm:space-y-3"
@@ -440,18 +492,22 @@ export default function ScannedLogsPage() {
                             <Input
                                 type="text"
                                 placeholder="Search customer name or staff..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
+                                value={searchInput}
+                                onChange={handleSearchChange}
                                 style={{
                                     paddingLeft: '2.5rem',
-                                    paddingRight: searchTerm ? '2.25rem' : '0.875rem'
+                                    paddingRight: searchInput ? '2.25rem' : '0.875rem'
                                 }}
                                 className="h-9 sm:h-10 !pl-10 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                             />
-                            {searchTerm && (
+                            {searchInput && (
                                 <button
                                     type="button"
-                                    onClick={() => setSearchTerm('')}
+                                    onClick={() => {
+                                        throttledSearchRef.current?.cancel();
+                                        setSearchInput('');
+                                        setSearchTerm('');
+                                    }}
                                     aria-label="Clear search"
                                     className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                                 >
@@ -486,16 +542,12 @@ export default function ScannedLogsPage() {
                     </div>
                 </div>
 
-                {(startDate || endDate || searchTerm) && (
+                {(startDate || endDate || searchInput || searchTerm) && (
                     <div className="flex justify-end pt-1">
                         <Button
                             type="button"
                             variant="outline"
-                            onClick={() => {
-                                setStartDate('');
-                                setEndDate('');
-                                setSearchTerm('');
-                            }}
+                            onClick={handleClearAllFilters}
                             className="text-xs h-8 px-3 rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 cursor-pointer"
                         >
                             <RotateCcw className="w-3.5 h-3.5" />
@@ -505,7 +557,6 @@ export default function ScannedLogsPage() {
                 )}
             </div>
 
-            {/* Weekly Grouped Gallery (Monday to Sunday) */}
             {isLoading ? (
                 <div className="text-center py-16 text-xs sm:text-sm font-semibold text-slate-400 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
                     Loading scanned delivery sheets...
@@ -528,7 +579,6 @@ export default function ScannedLogsPage() {
                                 key={group.key}
                                 className="bg-white/70 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs"
                             >
-                                {/* Week Section Header */}
                                 <button
                                     type="button"
                                     onClick={() => toggleWeekCollapse(group.key)}
@@ -571,7 +621,6 @@ export default function ScannedLogsPage() {
                                     </div>
                                 </button>
 
-                                {/* Week Sheet Cards */}
                                 {!isCollapsed && (
                                     <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                                         {group.items.map((log) => (
@@ -639,7 +688,6 @@ export default function ScannedLogsPage() {
                 </div>
             )}
 
-            {/* Split-View Inspection Modal */}
             {selectedLog && !lightboxOpen && (
                 <div
                     className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[130] flex items-center justify-center p-2 sm:p-5"
@@ -649,7 +697,6 @@ export default function ScannedLogsPage() {
                         className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl max-w-6xl w-full h-[90dvh] sm:h-[85vh] max-h-[820px] overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800 shadow-2xl"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {/* Modal Header */}
                         <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
                             <div className="min-w-0 pr-2">
                                 <h3 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate flex items-center gap-1.5">
@@ -672,7 +719,6 @@ export default function ScannedLogsPage() {
                             </button>
                         </div>
 
-                        {/* Scrollable Body */}
                         <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-2.5 sm:p-4 bg-slate-50/60 dark:bg-slate-900">
                             <ScannedLogComparisonView
                                 imageUrl={selectedLog.image_url}
@@ -690,7 +736,6 @@ export default function ScannedLogsPage() {
                 </div>
             )}
 
-            {/* True Fullscreen Split-View Modal */}
             {selectedLog && lightboxOpen && (
                 <div
                     className="fixed inset-0 bg-slate-950 z-[150] flex flex-col h-[100dvh] w-screen overflow-hidden"
@@ -712,7 +757,7 @@ export default function ScannedLogsPage() {
                             <div className="bg-slate-900 rounded-full p-0.5 border border-slate-700 flex items-center gap-0.5">
                                 <button
                                     type="button"
-                                    onClick={() => setZoomLevel(prev => Math.max(1, prev - 0.5))}
+                                    onClick={() => setZoomLevel((prev) => Math.max(1, prev - 0.5))}
                                     className="p-1.5 text-white hover:bg-slate-800 rounded-full cursor-pointer"
                                     title="Zoom Out"
                                 >
@@ -723,7 +768,7 @@ export default function ScannedLogsPage() {
                                 </span>
                                 <button
                                     type="button"
-                                    onClick={() => setZoomLevel(prev => Math.min(3, prev + 0.5))}
+                                    onClick={() => setZoomLevel((prev) => Math.min(3, prev + 0.5))}
                                     className="p-1.5 text-white hover:bg-slate-800 rounded-full cursor-pointer"
                                     title="Zoom In"
                                 >
@@ -756,7 +801,7 @@ export default function ScannedLogsPage() {
                             extractedOrders={extractedItems}
                             isFullScreen={true}
                             zoomLevel={zoomLevel}
-                            onToggleZoom={() => setZoomLevel(prev => (prev > 1 ? 1 : 2))}
+                            onToggleZoom={() => setZoomLevel((prev) => (prev > 1 ? 1 : 2))}
                             onToggleFullScreen={() => {
                                 setLightboxOpen(false);
                                 setZoomLevel(1);

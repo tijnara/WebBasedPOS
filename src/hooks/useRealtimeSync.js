@@ -40,7 +40,8 @@ const DOMAIN_QUERY_KEYS = {
         ['salary-records']
     ],
     scannedLogs: [
-        ['scanned-logs']
+        ['scanned-logs'],
+        ['scanned-sales-logs']
     ],
     shifts: [
         ['sales', 'active-shift']
@@ -50,7 +51,6 @@ const DOMAIN_QUERY_KEYS = {
     ]
 };
 
-// Map Supabase table names to query domains (unmapped tables are safely ignored)
 const TABLE_DOMAIN = {
     sales: 'sales',
     sale_items: 'sales',
@@ -105,7 +105,6 @@ export function useRealtimeSync() {
             )
             .subscribe();
 
-        // Catch up missed events if a mobile browser/PWA was backgrounded
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'hidden') {
                 hiddenAtRef.current = Date.now();

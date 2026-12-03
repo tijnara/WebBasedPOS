@@ -1,14 +1,20 @@
-import React from 'react';
+// src/components/reports/ReturningCustomersSection.jsx
+import React, { useMemo } from 'react';
 import { UserCheck } from 'lucide-react';
 import { useReturningCustomers } from '../../hooks/useReturningCustomers';
 import ReturningCustomersTable from './ReturningCustomersTable';
 
+const EMPTY_CUSTOMERS = [];
+
 export default function ReturningCustomersSection({ startDate, endDate }) {
-    const { data: customers = [], isLoading, error } = useReturningCustomers(startDate, endDate);
+    const { data, isLoading, error } = useReturningCustomers(startDate, endDate);
+    const customers = useMemo(
+        () => (Array.isArray(data) ? data : EMPTY_CUSTOMERS),
+        [data]
+    );
 
     return (
         <div className="bg-surface rounded-2xl shadow-sm border border-emerald-100 overflow-hidden my-6">
-            {/* Header Banner */}
             <div className="p-4 sm:p-5 bg-emerald-50/80 border-b border-emerald-100 flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
                     <UserCheck className="w-5 h-5" />
@@ -23,7 +29,6 @@ export default function ReturningCustomersSection({ startDate, endDate }) {
                 </div>
             </div>
 
-            {/* Table / Card Body */}
             <div className="p-0">
                 {isLoading ? (
                     <div className="p-6 text-center text-xs font-semibold text-text-muted">

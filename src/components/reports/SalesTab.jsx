@@ -1,5 +1,5 @@
 // src/components/reports/SalesTab.jsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import currency from 'currency.js';
 import {
     format,
@@ -40,6 +40,42 @@ const formatCurrency = (amount) => {
     }
     return currency(numericAmount, { symbol: '₱', precision: 2 }).format();
 };
+
+function createThrottledSetter(setter, delay = 200) {
+    let lastCall = 0;
+    let timerId = null;
+    let latestValue = '';
+
+    const schedule = (val) => {
+        latestValue = val;
+        const now = Date.now();
+        const remaining = delay - (now - lastCall);
+
+        if (remaining <= 0) {
+            if (timerId) {
+                clearTimeout(timerId);
+                timerId = null;
+            }
+            lastCall = now;
+            setter(latestValue);
+        } else if (!timerId) {
+            timerId = setTimeout(() => {
+                lastCall = Date.now();
+                timerId = null;
+                setter(latestValue);
+            }, remaining);
+        }
+    };
+
+    schedule.cancel = () => {
+        if (timerId) {
+            clearTimeout(timerId);
+            timerId = null;
+        }
+    };
+
+    return schedule;
+}
 
 const SalesTab = ({
                       elevated,
@@ -82,6 +118,36 @@ const SalesTab = ({
     const handleEdit = openEditModal || onEditSale;
     const [showRetentionInsights, setShowRetentionInsights] = useState(false);
     const [isExportingPDF, setIsExportingPDF] = useState(false);
+    const [localSearch, setLocalSearch] = useState(customerSearch || '');
+
+    const throttledParentSearchRef = useRef(null);
+    useEffect(() => {
+        throttledParentSearchRef.current = createThrottledSetter((val) => {
+            setCustomerSearch(val);
+            setCurrentPage(1);
+        }, 200);
+
+        return () => {
+            throttledParentSearchRef.current?.cancel();
+        };
+    }, [setCustomerSearch, setCurrentPage]);
+
+    useEffect(() => {
+        setLocalSearch(customerSearch || '');
+    }, [customerSearch]);
+
+    const handleCustomerSearchInput = (e) => {
+        const nextVal = e.target.value;
+        setLocalSearch(nextVal);
+        throttledParentSearchRef.current?.(nextVal);
+    };
+
+    const handleClearCustomerSearch = () => {
+        throttledParentSearchRef.current?.cancel();
+        setLocalSearch('');
+        setCustomerSearch('');
+        setCurrentPage(1);
+    };
 
     const presets = [
         { label: 'Today', key: 'today' },
@@ -91,7 +157,6 @@ const SalesTab = ({
         { label: 'This Month', key: 'this_month' }
     ];
 
-    // Detect which quick preset matches the active date range
     const activePresetKey = useMemo(() => {
         if (!fromDate || !toDate) return null;
         const today = new Date();
@@ -113,7 +178,9 @@ const SalesTab = ({
         return null;
     }, [fromDate, toDate]);
 
-    const isAnyFilterActive = Boolean(fromDate || toDate || selectedProductId || customerSearch);
+    const isAnyFilterActive = Boolean(
+        fromDate || toDate || selectedProductId || customerSearch || localSearch
+    );
 
     const handleExportPDF = async () => {
         setIsExportingPDF(true);
@@ -143,9 +210,13 @@ const SalesTab = ({
     const activeStartDate = interval?.start || fromDate;
     const activeEndDate = interval?.end || toDate;
 
-    const selectedTotalAmount = (chartSalesData || [])
-        .filter((s) => selectedSaleIds.includes(s.id))
-        .reduce((sum, s) => sum + (Number(s.totalAmount || s.totalamount) || 0), 0);
+    const selectedTotalAmount = useMemo(() => {
+        if (!selectedSaleIds.length || !chartSalesData?.length) return 0;
+        const selectedSet = new Set(selectedSaleIds);
+        return chartSalesData
+            .filter((s) => selectedSet.has(s.id))
+            .reduce((sum, s) => sum + (Number(s.totalAmount || s.totalamount) || 0), 0);
+    }, [chartSalesData, selectedSaleIds]);
 
     const allDaySelected =
         processedSales.length > 0 &&
@@ -157,13 +228,11 @@ const SalesTab = ({
 
     return (
         <div className="space-y-3 sm:space-y-4 transition-colors">
-            {/* --- Unified Period Summary, Export & Filter Bar --- */}
             <div
                 className={`filter-bar bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200/90 dark:border-slate-800 transition-all space-y-3.5 sm:space-y-4 ${
                     elevated ? 'shadow-md' : 'shadow-2xs'
                 }`}
             >
-                {/* Top Summary Header: Period Revenue + Volume/Count Pills + PDF/CSV Exports */}
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -196,7 +265,6 @@ const SalesTab = ({
                         </div>
                     </div>
 
-                    {/* Export Actions */}
                     <div className="flex items-center gap-2 self-start md:self-center shrink-0">
                         <Button
                             type="button"
@@ -233,16 +301,18 @@ const SalesTab = ({
                     </div>
                 </div>
 
-                {/* Interactive Product Breakdown Chips (Only shown when period has sold items) */}
                 {productQuantitiesList.length > 0 && (
                     <div className="flex items-center gap-1.5 flex-wrap pb-3 border-b border-slate-100 dark:border-slate-800">
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1">
                             Breakdown:
                         </span>
                         {productQuantitiesList.map((p, idx) => {
-                            const matchedProd = availableProducts.find(prod => prod.name === p.name);
+                            const matchedProd = availableProducts.find(
+                                (prod) => prod.name === p.name
+                            );
                             const prodId = p.id || p.productId || matchedProd?.id;
-                            const isSelected = selectedProductId && String(selectedProductId) === String(prodId);
+                            const isSelected =
+                                selectedProductId && String(selectedProductId) === String(prodId);
 
                             return (
                                 <button
@@ -270,14 +340,13 @@ const SalesTab = ({
                     </div>
                 )}
 
-                {/* Quick Date Presets Row */}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-full">
                         <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-0.5 flex items-center gap-1 shrink-0">
                             <Calendar className="w-3.5 h-3.5" />
                             <span>Range:</span>
                         </span>
-                        {presets.map(preset => {
+                        {presets.map((preset) => {
                             const isCurrentPreset = activePresetKey === preset.key;
                             return (
                                 <button
@@ -299,7 +368,11 @@ const SalesTab = ({
                     {isAnyFilterActive && (
                         <button
                             type="button"
-                            onClick={handleClearRange}
+                            onClick={() => {
+                                throttledParentSearchRef.current?.cancel();
+                                setLocalSearch('');
+                                handleClearRange();
+                            }}
                             className="text-xs font-bold text-rose-500 hover:text-rose-600 dark:hover:text-rose-400 flex items-center gap-1 transition-colors cursor-pointer shrink-0"
                         >
                             <RotateCcw className="w-3 h-3" />
@@ -308,7 +381,6 @@ const SalesTab = ({
                     )}
                 </div>
 
-                {/* Filter Inputs Grid: Side-by-Side Date From / Date To on Mobile */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                     <div className="col-span-1">
                         <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -346,11 +418,18 @@ const SalesTab = ({
                             }}
                             className="h-9 sm:h-10 text-xs w-full rounded-xl bg-slate-50/80 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-bold cursor-pointer"
                         >
-                            <option value="" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                            <option
+                                value=""
+                                className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                            >
                                 All Products
                             </option>
-                            {availableProducts.map(p => (
-                                <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                            {availableProducts.map((p) => (
+                                <option
+                                    key={p.id}
+                                    value={p.id}
+                                    className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                                >
                                     {p.name}
                                 </option>
                             ))}
@@ -366,24 +445,18 @@ const SalesTab = ({
                             <Input
                                 type="text"
                                 placeholder="Customer name..."
-                                value={customerSearch}
-                                onChange={(e) => {
-                                    setCustomerSearch(e.target.value);
-                                    setCurrentPage(1);
-                                }}
+                                value={localSearch}
+                                onChange={handleCustomerSearchInput}
                                 style={{
                                     paddingLeft: '2.5rem',
-                                    paddingRight: customerSearch ? '2.25rem' : '0.875rem'
+                                    paddingRight: localSearch ? '2.25rem' : '0.875rem'
                                 }}
                                 className="h-9 sm:h-10 !pl-10 text-xs w-full rounded-xl bg-slate-50/80 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900"
                             />
-                            {customerSearch && (
+                            {localSearch && (
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setCustomerSearch('');
-                                        setCurrentPage(1);
-                                    }}
+                                    onClick={handleClearCustomerSearch}
                                     aria-label="Clear customer search"
                                     className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 p-0.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                                 >
@@ -395,7 +468,6 @@ const SalesTab = ({
                 </div>
             </div>
 
-            {/* --- Weekly Sales Chart --- */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border border-slate-200/90 dark:border-slate-800 shadow-2xs transition-colors">
                 <WeeklySalesChart
                     salesData={chartSalesData}
@@ -404,11 +476,10 @@ const SalesTab = ({
                 />
             </div>
 
-            {/* --- Collapsible Retention & Customer Insights Drawer --- */}
             <div className="border border-slate-200/90 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 overflow-hidden shadow-2xs transition-colors">
                 <button
                     type="button"
-                    onClick={() => setShowRetentionInsights(prev => !prev)}
+                    onClick={() => setShowRetentionInsights((prev) => !prev)}
                     className="w-full flex items-center justify-between p-3.5 sm:p-4 bg-slate-50/70 dark:bg-slate-800/60 hover:bg-slate-100/70 dark:hover:bg-slate-800 transition-colors text-left cursor-pointer"
                 >
                     <div className="flex items-center gap-2 min-w-0">
@@ -424,7 +495,11 @@ const SalesTab = ({
                     </div>
                     <span className="text-xs font-bold text-[#5f7d00] dark:text-lime-400 flex items-center gap-1 shrink-0 ml-2">
                         <span>{showRetentionInsights ? 'Hide' : 'Show'}</span>
-                        {showRetentionInsights ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        {showRetentionInsights ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                        )}
                     </span>
                 </button>
 
@@ -445,7 +520,6 @@ const SalesTab = ({
                 )}
             </div>
 
-            {/* --- Admin Bulk Selection Bar (Appears when 1+ rows are checked) --- */}
             {isAdmin && selectedSaleIds.length > 0 && (
                 <div className="sticky top-14 md:top-16 z-20 bg-rose-50/95 dark:bg-rose-950/90 backdrop-blur-md border border-rose-200 dark:border-rose-800 rounded-2xl px-3.5 sm:px-4 py-2.5 sm:py-3 shadow-md flex flex-wrap items-center justify-between gap-2.5 animate-in fade-in duration-150">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -454,7 +528,10 @@ const SalesTab = ({
                             <span>{selectedSaleIds.length} Selected</span>
                         </span>
                         <span className="text-xs font-bold text-rose-900 dark:text-rose-200">
-                            Total: <span className="font-mono font-black">{formatCurrency(selectedTotalAmount)}</span>
+                            Total:{' '}
+                            <span className="font-mono font-black">
+                                {formatCurrency(selectedTotalAmount)}
+                            </span>
                         </span>
                         {processedSales.length > 0 && (
                             <button
@@ -462,7 +539,9 @@ const SalesTab = ({
                                 onClick={onSelectAllDay}
                                 className="text-[11px] font-bold text-rose-700 dark:text-rose-300 underline hover:text-rose-900 cursor-pointer ml-1"
                             >
-                                {allDaySelected ? 'Deselect Day' : `Select Day (${processedSales.length})`}
+                                {allDaySelected
+                                    ? 'Deselect Day'
+                                    : `Select Day (${processedSales.length})`}
                             </button>
                         )}
                     </div>
@@ -488,7 +567,6 @@ const SalesTab = ({
                 </div>
             )}
 
-            {/* --- Transaction Ledger (1 Day Per Page) --- */}
             {isLoading && (
                 <div className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400 p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs">
                     Loading sales transactions...
@@ -507,7 +585,7 @@ const SalesTab = ({
                         salesList={processedSales}
                         currentPage={safeCurrentPage}
                         totalPages={totalPages}
-                        onPageChange={page => setCurrentPage(page)}
+                        onPageChange={(page) => setCurrentPage(page)}
                         onDelete={openDeleteModal}
                         onEdit={handleEdit}
                         isAdmin={isAdmin}

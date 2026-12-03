@@ -6,35 +6,16 @@ import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 
 const GUEST_STORAGE_KEY = 'seaside_refill_guest_profile_v1';
+const PAGE_SIZE = 1000;
 
 const ADJECTIVES = [
-    'Aqua',
-    'Crystal',
-    'Seaside',
-    'Pure',
-    'Coastal',
-    'Splash',
-    'Glacier',
-    'Fresh',
-    'Ocean',
-    'Mist',
-    'Tidal',
-    'Spring'
+    'Aqua', 'Crystal', 'Seaside', 'Pure', 'Coastal', 'Splash',
+    'Glacier', 'Fresh', 'Ocean', 'Mist', 'Tidal', 'Spring'
 ];
 
 const NOUNS = [
-    'Hydrator',
-    'Drop',
-    'Wave',
-    'Refiller',
-    'Ripple',
-    'Stream',
-    'Sprinter',
-    'Bubble',
-    'Cascade',
-    'Pourer',
-    'Surfer',
-    'Oasis'
+    'Hydrator', 'Drop', 'Wave', 'Refiller', 'Ripple', 'Stream',
+    'Sprinter', 'Bubble', 'Cascade', 'Pourer', 'Surfer', 'Oasis'
 ];
 
 export function generateRandomGuestName() {
@@ -51,6 +32,76 @@ function createGuestKey() {
     return `guest_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+async function fetchAllRefillGamePlayers() {
+    let from = 0;
+    let hasMore = true;
+    const rows = [];
+
+    while (hasMore) {
+        const { data, error } = await supabase
+            .from('refill_game_players')
+            .select('*')
+            .order('total_score', { ascending: false })
+            .order('jugs_completed', { ascending: false })
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            rows.push(...data);
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return rows;
+}
+
+async function fetchAllRefillGameLogs({ dateFrom = '', dateTo = '' }) {
+    let from = 0;
+    let hasMore = true;
+    const rows = [];
+
+    const startIso = dateFrom
+        ? new Date(`${dateFrom}T00:00:00+08:00`).toISOString()
+        : null;
+    const endIso = dateTo
+        ? new Date(`${dateTo}T23:59:59.999+08:00`).toISOString()
+        : null;
+
+    while (hasMore) {
+        let query = supabase
+            .from('refill_game_logs')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (startIso) query = query.gte('created_at', startIso);
+        if (endIso) query = query.lte('created_at', endIso);
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            rows.push(...data);
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return rows;
+}
+
 export function useRefillGamePlayer() {
     const user = useStore((s) => s.user);
     const [identity, setIdentity] = useState(null);
@@ -58,7 +109,6 @@ export function useRefillGamePlayer() {
     useEffect(() => {
         if (typeof window === 'undefined') return;
 
-        // If a real staff/admin account is logged in, use their user ID & name
         if (user && user.id && !user.isDemo) {
             setIdentity({
                 playerKey: `user_${user.id}`,
@@ -68,7 +118,6 @@ export function useRefillGamePlayer() {
             return;
         }
 
-        // Otherwise, load or auto-generate a persistent random Guest profile
         try {
             const raw = window.localStorage.getItem(GUEST_STORAGE_KEY);
             if (raw) {
@@ -237,46 +286,15 @@ export function useRecordRefillRun() {
     });
 }
 
-/**
- * Authenticated Dashboard Analytics Hook (Asia/Manila UTC+8 aligned)
- */
 export function useRefillGameDashboardData({ dateFrom = '', dateTo = '' } = {}) {
     return useQuery({
         queryKey: ['refill-game-dashboard', dateFrom, dateTo],
         queryFn: async () => {
-            // 1. Fetch all registered/guest player profiles
-            const { data: players, error: playersError } = await supabase
-                .from('refill_game_players')
-                .select('*')
-                .order('total_score', { ascending: false })
-                .order('jugs_completed', { ascending: false })
-                .limit(200);
+            const [safePlayers, safeLogs] = await Promise.all([
+                fetchAllRefillGamePlayers(),
+                fetchAllRefillGameLogs({ dateFrom, dateTo })
+            ]);
 
-            if (playersError) throw playersError;
-
-            // 2. Fetch refill attempt logs with Asia/Manila (+08:00) date boundaries
-            let logsQuery = supabase
-                .from('refill_game_logs')
-                .select('*')
-                .order('created_at', { ascending: false })
-                .limit(300);
-
-            if (dateFrom) {
-                const startIso = new Date(`${dateFrom}T00:00:00+08:00`).toISOString();
-                logsQuery = logsQuery.gte('created_at', startIso);
-            }
-            if (dateTo) {
-                const endIso = new Date(`${dateTo}T23:59:59.999+08:00`).toISOString();
-                logsQuery = logsQuery.lte('created_at', endIso);
-            }
-
-            const { data: logs, error: logsError } = await logsQuery;
-            if (logsError) throw logsError;
-
-            const safePlayers = players || [];
-            const safeLogs = logs || [];
-
-            // 3. Aggregate KPI metrics
             const guestPlayersCount = safePlayers.filter((p) => p.is_guest).length;
             const staffPlayersCount = safePlayers.filter((p) => !p.is_guest).length;
 
@@ -332,9 +350,6 @@ export function useRefillGameDashboardData({ dateFrom = '', dateTo = '' } = {}) 
     });
 }
 
-/**
- * Admin-only mutation to clear test leaderboard & simulation logs
- */
 export function useResetRefillGameData() {
     const queryClient = useQueryClient();
     const currentUser = useStore((s) => s.user);

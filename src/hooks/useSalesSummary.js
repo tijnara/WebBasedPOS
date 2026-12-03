@@ -3,6 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
+const PAGE_SIZE = 1000;
+const TARGET_REFILL_IDS = new Set(['3', '2', '30']);
+
 const MOCK_SALES = [
     {
         id: 'mock-s-1',
@@ -20,29 +23,57 @@ const MOCK_SALES = [
     }
 ];
 
+function toManilaBoundaryIso(val, isEnd = false) {
+    if (!val) return null;
+    if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+        const suffix = isEnd ? '23:59:59.999+08:00' : '00:00:00.000+08:00';
+        return new Date(`${val.trim()}T${suffix}`).toISOString();
+    }
+    const d = val instanceof Date ? val : new Date(val);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toISOString();
+}
+
+function getMondayKey(dateObj) {
+    const day = dateObj.getDay();
+    const diff = dateObj.getDate() - day + (day === 0 ? -6 : 1);
+    const monday = new Date(dateObj);
+    monday.setDate(diff);
+    return `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+}
+
 export function useSalesSummary({ startDate, endDate, productName, productId } = {}) {
-    const isDemo = useStore(s => s.user?.isDemo);
+    const isDemo = useStore((s) => s.user?.isDemo);
+    const startIso = toManilaBoundaryIso(startDate, false);
+    const endIso = toManilaBoundaryIso(endDate, true);
 
     return useQuery({
-        queryKey: ['sales-summary', isDemo, startDate, endDate, productName, productId],
+        queryKey: ['sales-summary', isDemo, startIso, endIso, productName, productId],
         queryFn: async () => {
             if (isDemo) {
+                const startMs = startIso ? new Date(startIso).getTime() : null;
+                const endMs = endIso ? new Date(endIso).getTime() : null;
+
                 let filtered = MOCK_SALES;
-                if (startDate) filtered = filtered.filter(s => s.saleTimestamp >= startDate);
-                if (endDate) filtered = filtered.filter(s => s.saleTimestamp <= endDate);
+                if (startMs !== null) {
+                    filtered = filtered.filter((s) => new Date(s.saleTimestamp).getTime() >= startMs);
+                }
+                if (endMs !== null) {
+                    filtered = filtered.filter((s) => new Date(s.saleTimestamp).getTime() <= endMs);
+                }
 
                 let totalRevenue = 0;
                 let totalProfit = 0;
                 let totalGallons = 0;
-                let productQuantities = {};
+                const productQuantities = {};
                 let firstTransactionDate = null;
                 let firstTransactionAmount = 0;
-                let monthlyRevenue = {};
-                let weeklyRevenue = {};
-                let weeklyGallons = {};
-                let monthlyGallons = {};
+                const monthlyRevenue = {};
+                const weeklyRevenue = {};
+                const weeklyGallons = {};
+                const monthlyGallons = {};
 
-                filtered.forEach(sale => {
+                filtered.forEach((sale) => {
                     const sDate = new Date(sale.saleTimestamp);
                     if (!firstTransactionDate || sDate < firstTransactionDate) {
                         firstTransactionDate = sDate;
@@ -50,39 +81,31 @@ export function useSalesSummary({ startDate, endDate, productName, productId } =
                     }
 
                     if (sale.items) {
-                        // Monthly Key
                         const monthKey = `${sDate.getFullYear()}-${String(sDate.getMonth() + 1).padStart(2, '0')}`;
-                        if (!monthlyRevenue[monthKey]) monthlyRevenue[monthKey] = 0;
-                        if (!monthlyGallons[monthKey]) monthlyGallons[monthKey] = 0;
+                        monthlyRevenue[monthKey] = monthlyRevenue[monthKey] || 0;
+                        monthlyGallons[monthKey] = monthlyGallons[monthKey] || 0;
 
-                        // Weekly Key (Start of Week - Monday)
-                        const d = new Date(sale.saleTimestamp);
-                        const day = d.getDay();
-                        const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-                        const monday = new Date(d);
-                        monday.setDate(diff);
-                        const weekKey = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
-                        if (!weeklyRevenue[weekKey]) weeklyRevenue[weekKey] = 0;
-                        if (!weeklyGallons[weekKey]) weeklyGallons[weekKey] = 0;
+                        const weekKey = getMondayKey(sDate);
+                        weeklyRevenue[weekKey] = weeklyRevenue[weekKey] || 0;
+                        weeklyGallons[weekKey] = weeklyGallons[weekKey] || 0;
 
                         let saleRevenueForPeriod = 0;
                         let saleGallonsForPeriod = 0;
 
-                        sale.items.forEach(item => {
+                        sale.items.forEach((item) => {
                             const name = (item.productName || '').trim();
                             if (productId && String(item.product_id) !== String(productId)) return;
-                            else if (!productId && productName && !name.toLowerCase().includes(productName.toLowerCase())) return;
+                            if (!productId && productName && !name.toLowerCase().includes(productName.toLowerCase())) return;
 
-                            const qty = item.quantity || 0;
-                            const revenue = (item.price_at_sale || 0) * qty;
-                            const cost = (item.cost_at_sale || 0) * qty;
+                            const qty = Number(item.quantity) || 0;
+                            const revenue = (Number(item.price_at_sale) || 0) * qty;
+                            const cost = (Number(item.cost_at_sale) || 0) * qty;
 
                             totalRevenue += revenue;
                             saleRevenueForPeriod += revenue;
-                            totalProfit += (revenue - cost);
+                            totalProfit += revenue - cost;
 
-                            const targetRefillIds = ["3", "2", "30"];
-                            if (targetRefillIds.includes(String(item.product_id))) {
+                            if (TARGET_REFILL_IDS.has(String(item.product_id))) {
                                 totalGallons += qty;
                                 saleGallonsForPeriod += qty;
                             }
@@ -90,7 +113,7 @@ export function useSalesSummary({ startDate, endDate, productName, productId } =
                             const pid = item.product_id || name;
                             if (pid) {
                                 if (!productQuantities[pid]) {
-                                    productQuantities[pid] = { name: name, quantity: 0 };
+                                    productQuantities[pid] = { name, quantity: 0 };
                                 }
                                 productQuantities[pid].quantity += qty;
                             }
@@ -103,13 +126,22 @@ export function useSalesSummary({ startDate, endDate, productName, productId } =
                     }
                 });
 
-                return { totalRevenue, totalProfit, totalGallons, productQuantities, firstTransactionDate, firstTransactionAmount, monthlyRevenue, weeklyRevenue, weeklyGallons, monthlyGallons };
+                return {
+                    totalRevenue,
+                    totalProfit,
+                    totalGallons,
+                    productQuantities,
+                    firstTransactionDate,
+                    firstTransactionAmount,
+                    monthlyRevenue,
+                    weeklyRevenue,
+                    weeklyGallons,
+                    monthlyGallons
+                };
             }
 
-            // --- REAL DATABASE LOGIC ---
-            let allSales = [];
+            const allSales = [];
             let from = 0;
-            const step = 1000;
             let hasMore = true;
 
             while (hasMore) {
@@ -133,111 +165,99 @@ export function useSalesSummary({ startDate, endDate, productName, productId } =
                         )
                     `)
                     .order('saletimestamp', { ascending: true })
-                    .range(from, from + step - 1);
+                    .range(from, from + PAGE_SIZE - 1);
 
-                if (startDate) query = query.gte('saletimestamp', startDate.toISOString());
-                if (endDate) query = query.lte('saletimestamp', endDate.toISOString());
+                if (startIso) query = query.gte('saletimestamp', startIso);
+                if (endIso) query = query.lte('saletimestamp', endIso);
 
                 const { data, error } = await query;
                 if (error) throw error;
 
                 if (data && data.length > 0) {
                     allSales.push(...data);
-                }
-
-                if (!data || data.length < step) {
-                    hasMore = false;
+                    if (data.length < PAGE_SIZE) {
+                        hasMore = false;
+                    } else {
+                        from += PAGE_SIZE;
+                    }
                 } else {
-                    from += step;
+                    hasMore = false;
                 }
             }
 
             let totalRevenue = 0;
             let totalProfit = 0;
             let totalGallons = 0;
-            let productQuantities = {};
+            const productQuantities = {};
             let firstTransactionDate = null;
             let firstTransactionAmount = 0;
-            let monthlyRevenue = {};
-            let weeklyRevenue = {};
-            let weeklyGallons = {};
-            let monthlyGallons = {};
+            const monthlyRevenue = {};
+            const weeklyRevenue = {};
+            const weeklyGallons = {};
+            const monthlyGallons = {};
 
-            const targetRefillIds = ["3", "2", "30"];
-
-            allSales.forEach(sale => {
-                const isPaid = sale.status === 'Completed'; // Only count Completed sales as revenue
+            allSales.forEach((sale) => {
+                const isPaid = sale.status === 'Completed';
                 const sDate = new Date(sale.saletimestamp);
-            
-                // Keep existing firstTransactionDate logic...
+
                 if (!firstTransactionDate || sDate < firstTransactionDate) {
                     firstTransactionDate = sDate;
-                    firstTransactionAmount = sale.totalamount || 0;
+                    firstTransactionAmount = Number(sale.totalamount) || 0;
                 }
-            
-                // Monthly Key
+
                 const monthKey = `${sDate.getFullYear()}-${String(sDate.getMonth() + 1).padStart(2, '0')}`;
-                if (!monthlyRevenue[monthKey]) monthlyRevenue[monthKey] = 0;
-                if (!monthlyGallons[monthKey]) monthlyGallons[monthKey] = 0;
-            
-                // Weekly Key (Start of week - Monday)
-                const d = new Date(sale.saletimestamp);
-                const day = d.getDay();
-                const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-                const monday = new Date(d);
-                monday.setDate(diff);
-                const weekKey = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
-                if (!weeklyRevenue[weekKey]) weeklyRevenue[weekKey] = 0;
-                if (!weeklyGallons[weekKey]) weeklyGallons[weekKey] = 0;
-            
+                monthlyRevenue[monthKey] = monthlyRevenue[monthKey] || 0;
+                monthlyGallons[monthKey] = monthlyGallons[monthKey] || 0;
+
+                const weekKey = getMondayKey(sDate);
+                weeklyRevenue[weekKey] = weeklyRevenue[weekKey] || 0;
+                weeklyGallons[weekKey] = weeklyGallons[weekKey] || 0;
+
                 let saleRevenueForPeriod = 0;
                 let saleGallonsForPeriod = 0;
-            
-                if (sale.sale_items && Array.isArray(sale.sale_items)) {
-                    sale.sale_items.forEach(item => {
-                        const qty = item.quantity || 0;
-                        const revenue = (item.price_at_sale || 0) * qty;
-                        const cost = (item.cost_at_sale || 0) * qty;
-            
+
+                if (Array.isArray(sale.sale_items)) {
+                    sale.sale_items.forEach((item) => {
+                        const qty = Number(item.quantity) || 0;
+                        const revenue = (Number(item.price_at_sale) || 0) * qty;
+                        const cost = (Number(item.cost_at_sale) || 0) * qty;
                         const pid = item.product_id;
                         const name = item.products?.name || 'Unknown Product';
 
-                        if (targetRefillIds.includes(String(pid))) {
-                            if (isPaid) {
-                                totalGallons += qty;
-                                saleGallonsForPeriod += qty;
-                            }
+                        if (TARGET_REFILL_IDS.has(String(pid)) && isPaid) {
+                            totalGallons += qty;
+                            saleGallonsForPeriod += qty;
                         }
-            
+
                         if (productId) {
                             if (String(pid) !== String(productId)) return;
                         } else if (productName) {
                             if (!name.toLowerCase().includes(productName.toLowerCase())) return;
                         }
-            
-                        // Accumulate Revenue/Profit ONLY if paid
+
                         if (isPaid) {
-                            totalProfit += (revenue - cost);
+                            totalProfit += revenue - cost;
                         }
-            
-                        // Ensure the existing productQuantities accumulation inside sale_items.forEach runs regardless of isPaid status.
+
                         if (pid) {
                             if (!productQuantities[pid]) {
-                                productQuantities[pid] = { name: name, quantity: 0 };
+                                productQuantities[pid] = { name, quantity: 0 };
                             }
                             productQuantities[pid].quantity += qty;
                         }
                     });
-            
+
                     if (isPaid) {
-                        totalRevenue += (sale.totalamount || 0);
-                        saleRevenueForPeriod += (sale.totalamount || 0);
+                        const saleAmt = Number(sale.totalamount) || 0;
+                        totalRevenue += saleAmt;
+                        saleRevenueForPeriod += saleAmt;
                     }
                 } else if (isPaid) {
-                    totalRevenue += (sale.totalamount || 0);
-                    saleRevenueForPeriod += (sale.totalamount || 0);
+                    const saleAmt = Number(sale.totalamount) || 0;
+                    totalRevenue += saleAmt;
+                    saleRevenueForPeriod += saleAmt;
                 }
-            
+
                 if (isPaid) {
                     monthlyRevenue[monthKey] += saleRevenueForPeriod;
                     weeklyRevenue[weekKey] += saleRevenueForPeriod;
@@ -246,8 +266,19 @@ export function useSalesSummary({ startDate, endDate, productName, productId } =
                 }
             });
 
-            return { totalRevenue, totalProfit, totalGallons, productQuantities, firstTransactionDate, firstTransactionAmount, monthlyRevenue, weeklyRevenue, weeklyGallons, monthlyGallons };
+            return {
+                totalRevenue,
+                totalProfit,
+                totalGallons,
+                productQuantities,
+                firstTransactionDate,
+                firstTransactionAmount,
+                monthlyRevenue,
+                weeklyRevenue,
+                weeklyGallons,
+                monthlyGallons
+            };
         },
-        staleTime: 1000 * 60 * 3,
+        staleTime: 1000 * 60 * 3
     });
 }

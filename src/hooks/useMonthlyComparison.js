@@ -4,12 +4,80 @@ import { useQuery } from '@tanstack/react-query';
 import { startOfMonth, endOfMonth, subMonths, format } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 
+const PAGE_SIZE = 1000;
+
+async function sumSalesRangeBatched(startIso, endIso) {
+    let from = 0;
+    let hasMore = true;
+    let total = 0;
+
+    while (hasMore) {
+        const { data, error } = await supabase
+            .from('sales')
+            .select('totalamount, status')
+            .gte('saletimestamp', startIso)
+            .lte('saletimestamp', endIso)
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            data.forEach((s) => {
+                if (String(s.status || '').toLowerCase() === 'voided') return;
+                total += Number(s.totalamount) || 0;
+            });
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return total;
+}
+
+async function sumExpensesRangeBatched(startIso, endIso) {
+    let from = 0;
+    let hasMore = true;
+    let total = 0;
+
+    while (hasMore) {
+        const { data, error } = await supabase
+            .from('expenses')
+            .select('amount')
+            .gte('expense_date', startIso)
+            .lte('expense_date', endIso)
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            data.forEach((e) => {
+                total += Number(e.amount) || 0;
+            });
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return total;
+}
+
 export function useMonthlyComparison(selectedMonthStr) {
     const { data: monthlyComparisonData, isLoading } = useQuery({
         queryKey: ['monthly-performance-comparison', selectedMonthStr],
         queryFn: async () => {
-            // Use the explicitly selected month, localized to Asia/Manila
-            const baseDate = selectedMonthStr ? new Date(`${selectedMonthStr}-01T00:00:00+08:00`) : new Date();
+            const baseDate = selectedMonthStr
+                ? new Date(`${selectedMonthStr}-01T00:00:00+08:00`)
+                : new Date();
 
             const curStart = format(startOfMonth(baseDate), 'yyyy-MM-dd');
             const curEnd = format(endOfMonth(baseDate), 'yyyy-MM-dd');
@@ -17,36 +85,17 @@ export function useMonthlyComparison(selectedMonthStr) {
             const prevStart = format(startOfMonth(prevMonthDate), 'yyyy-MM-dd');
             const prevEnd = format(endOfMonth(prevMonthDate), 'yyyy-MM-dd');
 
-            // Sales queries
-            const { data: curSales } = await supabase
-                .from('sales')
-                .select('totalamount')
-                .gte('saletimestamp', `${curStart}T00:00:00+08:00`)
-                .lte('saletimestamp', `${curEnd}T23:59:59+08:00`);
+            const curStartIso = new Date(`${curStart}T00:00:00.000+08:00`).toISOString();
+            const curEndIso = new Date(`${curEnd}T23:59:59.999+08:00`).toISOString();
+            const prevStartIso = new Date(`${prevStart}T00:00:00.000+08:00`).toISOString();
+            const prevEndIso = new Date(`${prevEnd}T23:59:59.999+08:00`).toISOString();
 
-            const { data: prevSales } = await supabase
-                .from('sales')
-                .select('totalamount')
-                .gte('saletimestamp', `${prevStart}T00:00:00+08:00`)
-                .lte('saletimestamp', `${prevEnd}T23:59:59+08:00`);
-
-            // Expenses queries
-            const { data: curExpenses } = await supabase
-                .from('expenses')
-                .select('amount')
-                .gte('expense_date', curStart)
-                .lte('expense_date', `${curEnd}T23:59:59`);
-
-            const { data: prevExpenses } = await supabase
-                .from('expenses')
-                .select('amount')
-                .gte('expense_date', prevStart)
-                .lte('expense_date', `${prevEnd}T23:59:59`);
-
-            const curGross = (curSales || []).reduce((acc, s) => acc + (Number(s.totalamount) || 0), 0);
-            const prevGross = (prevSales || []).reduce((acc, s) => acc + (Number(s.totalamount) || 0), 0);
-            const curExp = (curExpenses || []).reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
-            const prevExp = (prevExpenses || []).reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+            const [curGross, prevGross, curExp, prevExp] = await Promise.all([
+                sumSalesRangeBatched(curStartIso, curEndIso),
+                sumSalesRangeBatched(prevStartIso, prevEndIso),
+                sumExpensesRangeBatched(curStartIso, curEndIso),
+                sumExpensesRangeBatched(prevStartIso, prevEndIso)
+            ]);
 
             const curNet = curGross - curExp;
             const prevNet = prevGross - prevExp;
@@ -70,7 +119,7 @@ export function useMonthlyComparison(selectedMonthStr) {
                 }
             };
         },
-        staleTime: 1000 * 60 * 5 // Cache for 5 mins
+        staleTime: 1000 * 60 * 5
     });
 
     const momNetGrowth = useMemo(() => {

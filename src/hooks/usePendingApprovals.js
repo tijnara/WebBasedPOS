@@ -1,5 +1,5 @@
 // src/hooks/usePendingApprovals.js
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
@@ -8,8 +8,12 @@ export function usePendingApprovals() {
     const queryClient = useQueryClient();
     const { user, addToast } = useStore();
     const isAdmin = Boolean(user?.isadmin);
+    const addToastRef = useRef(addToast);
 
-    // 1. Fetch pending count
+    useEffect(() => {
+        addToastRef.current = addToast;
+    }, [addToast]);
+
     const { data: pendingUsers = [], isLoading, refetch } = useQuery({
         queryKey: ['pending-approvals-count'],
         queryFn: async () => {
@@ -28,13 +32,12 @@ export function usePendingApprovals() {
             return data || [];
         },
         enabled: isAdmin,
-        refetchInterval: 30000, // Poll every 30 seconds as fallback
+        refetchInterval: 30000,
         staleTime: 10000
     });
 
     const pendingCount = pendingUsers.length;
 
-    // 2. Real-time listener for new staff registrations
     useEffect(() => {
         if (!isAdmin) return;
 
@@ -48,12 +51,10 @@ export function usePendingApprovals() {
                     table: 'users'
                 },
                 (payload) => {
-                    // Invalidate query cache on any user insert/update/delete
                     queryClient.invalidateQueries({ queryKey: ['pending-approvals-count'] });
 
-                    // Pop toast notification when a new registration arrives
                     if (payload.eventType === 'INSERT' && payload.new?.is_approved === false) {
-                        addToast?.({
+                        addToastRef.current?.({
                             title: 'New Staff Registration',
                             description: `${payload.new.name || 'A new user'} is awaiting administrator approval.`,
                             variant: 'info'
@@ -66,7 +67,7 @@ export function usePendingApprovals() {
         return () => {
             supabase.removeChannel(channel);
         };
-    }, [isAdmin, queryClient, addToast]);
+    }, [isAdmin, queryClient]);
 
     return {
         pendingCount,

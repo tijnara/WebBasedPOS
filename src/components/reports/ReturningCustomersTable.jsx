@@ -1,16 +1,35 @@
-import React, { useState } from 'react';
+// src/components/reports/ReturningCustomersTable.jsx
+import React, { useState, useMemo, useEffect } from 'react';
 import currency from 'currency.js';
 import { format, parseISO } from 'date-fns';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '../ui';
 
+const ITEMS_PER_PAGE = 5;
+
+const formatPeso = (val) =>
+    currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
+
 export default function ReturningCustomersTable({ customers = [] }) {
     const [page, setPage] = useState(1);
-    const itemsPerPage = 5;
-    const totalPages = Math.ceil(customers.length / itemsPerPage);
 
-    const paginatedCustomers = customers.slice((page - 1) * itemsPerPage, page * itemsPerPage);
+    const totalPages = useMemo(
+        () => Math.max(1, Math.ceil((customers?.length || 0) / ITEMS_PER_PAGE)),
+        [customers]
+    );
 
-    if (customers.length === 0) {
+    useEffect(() => {
+        if (page > totalPages) {
+            setPage(totalPages);
+        }
+    }, [page, totalPages]);
+
+    const paginatedCustomers = useMemo(() => {
+        if (!Array.isArray(customers) || customers.length === 0) return [];
+        const startIdx = (page - 1) * ITEMS_PER_PAGE;
+        return customers.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+    }, [customers, page]);
+
+    if (!Array.isArray(customers) || customers.length === 0) {
         return (
             <div className="p-6 text-center text-sm font-medium text-text-muted">
                 No returning customers found for this period.
@@ -19,7 +38,7 @@ export default function ReturningCustomersTable({ customers = [] }) {
     }
 
     return (
-        <div className="w-full">
+        <div className="w-full tabular-nums">
             {/* DESKTOP VIEW: Table */}
             <div className="hidden md:block">
                 <Table>
@@ -33,7 +52,7 @@ export default function ReturningCustomersTable({ customers = [] }) {
                     </TableHeader>
                     <TableBody>
                         {paginatedCustomers.map((c, idx) => (
-                            <TableRow key={idx}>
+                            <TableRow key={`${c.customerId || c.customerName || 'item'}-${page}-${idx}`}>
                                 <TableCell className="font-medium text-text">{c.customerName}</TableCell>
                                 <TableCell className="text-text-muted whitespace-nowrap">
                                     {c.lastOrderDate ? format(parseISO(c.lastOrderDate), 'MMM d, yyyy') : 'N/A'}
@@ -43,8 +62,8 @@ export default function ReturningCustomersTable({ customers = [] }) {
                                         ? `${format(parseISO(c.missedPeriodStart), 'MMM d')} - ${format(parseISO(c.missedPeriodEnd), 'MMM d, yyyy')}`
                                         : 'N/A'}
                                 </TableCell>
-                                <TableCell className="text-right font-bold text-emerald-600">
-                                    {currency(c.currentTotal, { symbol: '₱' }).format()}
+                                <TableCell className="text-right font-bold text-emerald-600 font-mono">
+                                    {formatPeso(c.currentTotal)}
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -55,11 +74,14 @@ export default function ReturningCustomersTable({ customers = [] }) {
             {/* MOBILE VIEW: Stacked Cards */}
             <div className="block md:hidden divide-y divide-border">
                 {paginatedCustomers.map((c, idx) => (
-                    <div key={idx} className="p-4 bg-surface hover:bg-emerald-50/30 transition-colors">
+                    <div
+                        key={`${c.customerId || c.customerName || 'item'}-${page}-${idx}`}
+                        className="p-4 bg-surface hover:bg-emerald-50/30 transition-colors"
+                    >
                         <div className="flex justify-between items-start mb-2">
                             <span className="font-semibold text-text text-sm">{c.customerName}</span>
-                            <span className="font-bold text-emerald-600 text-sm">
-                                {currency(c.currentTotal, { symbol: '₱' }).format()}
+                            <span className="font-bold text-emerald-600 text-sm font-mono">
+                                {formatPeso(c.currentTotal)}
                             </span>
                         </div>
                         <div className="flex flex-col gap-1 text-xs">
@@ -86,9 +108,10 @@ export default function ReturningCustomersTable({ customers = [] }) {
             {totalPages > 1 && (
                 <div className="flex items-center justify-center gap-4 p-3 bg-background border-t border-border">
                     <button
-                        disabled={page === 1}
-                        onClick={() => setPage(p => p - 1)}
-                        className="text-xs font-semibold text-text-muted hover:text-emerald-600 disabled:opacity-30 transition-colors"
+                        type="button"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="text-xs font-semibold text-text-muted hover:text-emerald-600 disabled:opacity-30 transition-colors cursor-pointer"
                     >
                         Prev
                     </button>
@@ -96,9 +119,10 @@ export default function ReturningCustomersTable({ customers = [] }) {
                         Page {page} of {totalPages}
                     </span>
                     <button
-                        disabled={page === totalPages}
-                        onClick={() => setPage(p => p + 1)}
-                        className="text-xs font-semibold text-text-muted hover:text-emerald-600 disabled:opacity-30 transition-colors"
+                        type="button"
+                        disabled={page >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        className="text-xs font-semibold text-text-muted hover:text-emerald-600 disabled:opacity-30 transition-colors cursor-pointer"
                     >
                         Next
                     </button>

@@ -4,7 +4,9 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { subDays, isValid } from 'date-fns';
 
-// Converts any Date or string into an Asia/Manila (UTC+8) ISO boundary
+const PAGE_SIZE = 1000;
+const EMPTY_SALES = [];
+
 export const toManilaIso = (val, isEnd = false) => {
     if (!val) return null;
     let ymd = '';
@@ -31,8 +33,66 @@ export const toManilaIso = (val, isEnd = false) => {
 
 const normalizeName = (name) => {
     if (!name) return '';
-    return name.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+    return String(name).toLowerCase().replace(/[^a-z0-9]/g, '').trim();
 };
+
+async function fetchSalesRangeBatched(sinceIso, untilIso) {
+    let from = 0;
+    let hasMore = true;
+    const rows = [];
+
+    while (hasMore) {
+        const { data, error } = await supabase
+            .from('sales')
+            .select('id, customerid, customername, totalamount, saletimestamp, status')
+            .gte('saletimestamp', sinceIso)
+            .lte('saletimestamp', untilIso)
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            rows.push(...data);
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return rows;
+}
+
+async function fetchAllCustomersBatched() {
+    let from = 0;
+    let hasMore = true;
+    const rows = [];
+
+    while (hasMore) {
+        const { data, error } = await supabase
+            .from('customers')
+            .select('id, name, phone')
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            rows.push(...data);
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return rows;
+}
 
 export function useMissedCustomersThisWeek({
                                                page = 1,
@@ -40,7 +100,7 @@ export function useMissedCustomersThisWeek({
                                                enabled = true,
                                                startDate,
                                                endDate,
-                                               currentSales = []
+                                               currentSales = EMPTY_SALES
                                            } = {}) {
     const isDemo = useStore((s) => s.user?.isDemo);
 
@@ -48,14 +108,17 @@ export function useMissedCustomersThisWeek({
     const endIso = toManilaIso(endDate, true);
 
     return useQuery({
-        queryKey: ['missed-customers-v3', page, itemsPerPage, startIso, endIso, isDemo, (currentSales || []).length],
-        enabled: enabled && !!startIso && !!endIso,
+        queryKey: ['missed-customers-v3', page, itemsPerPage, startIso, endIso, isDemo],
+        enabled: Boolean(enabled && startIso && endIso),
+        placeholderData: (previousData) => previousData,
+        staleTime: 1000 * 60 * 2,
         queryFn: async () => {
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage;
 
-            // 1. Compute exact 7-day prior window (Oct 26 - Nov 1)
-            const startYmd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date(startIso));
+            const startYmd = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Manila'
+            }).format(new Date(startIso));
             const [y, m, d] = startYmd.split('-').map(Number);
             const anchorDate = new Date(y, m - 1, d, 12, 0, 0);
 
@@ -67,54 +130,56 @@ export function useMissedCustomersThisWeek({
 
             if (isDemo) {
                 const mockData = [
-                    { customer_id: 1, customer_name: 'Kabayan', phone: 'N/A', last_week_total: 275, last_order_date: '2026-10-28T10:00:00Z' },
-                    { customer_id: 2, customer_name: 'Baay Elem. School', phone: 'N/A', last_week_total: 250, last_order_date: '2026-10-28T10:00:00Z' },
-                    { customer_id: 3, customer_name: 'Myles', phone: 'N/A', last_week_total: 210, last_order_date: '2026-10-26T10:00:00Z' }
+                    {
+                        customer_id: 1,
+                        customer_name: 'Kabayan',
+                        phone: 'N/A',
+                        last_week_total: 275,
+                        last_order_date: '2026-10-28T10:00:00Z'
+                    },
+                    {
+                        customer_id: 2,
+                        customer_name: 'Baay Elem. School',
+                        phone: 'N/A',
+                        last_week_total: 250,
+                        last_order_date: '2026-10-28T10:00:00Z'
+                    },
+                    {
+                        customer_id: 3,
+                        customer_name: 'Myles',
+                        phone: 'N/A',
+                        last_week_total: 210,
+                        last_order_date: '2026-10-26T10:00:00Z'
+                    }
                 ];
                 return {
                     customers: mockData.slice(startIndex, endIndex),
                     hasMore: endIndex < mockData.length,
                     totalCount: mockData.length,
-                    totalPages: Math.ceil(mockData.length / itemsPerPage)
+                    totalPages: Math.max(1, Math.ceil(mockData.length / itemsPerPage))
                 };
             }
 
-            // 2. Fetch sales using exact columns matching useSales.js
-            const [currentSalesRes, priorSalesRes, customersRes] = await Promise.all([
-                supabase
-                    .from('sales')
-                    .select('id, customerid, customername, totalamount, saletimestamp, status')
-                    .gte('saletimestamp', startIso)
-                    .lte('saletimestamp', endIso),
-                supabase
-                    .from('sales')
-                    .select('id, customerid, customername, totalamount, saletimestamp, status')
-                    .gte('saletimestamp', priorStartIso)
-                    .lte('saletimestamp', priorEndIso),
-                supabase
-                    .from('customers')
-                    .select('id, name, phone')
+            const [currentSalesRows, priorSalesRows, allCustomers] = await Promise.all([
+                fetchSalesRangeBatched(startIso, endIso),
+                fetchSalesRangeBatched(priorStartIso, priorEndIso),
+                fetchAllCustomersBatched().catch(() => [])
             ]);
 
-            if (currentSalesRes.error) throw currentSalesRes.error;
-            if (priorSalesRes.error) throw priorSalesRes.error;
-
-            const allCustomers = customersRes.data || [];
             const customerById = new Map();
             const customerByName = new Map();
 
-            allCustomers.forEach((c) => {
+            (allCustomers || []).forEach((c) => {
                 if (c.id) customerById.set(String(c.id).toLowerCase().trim(), c);
                 if (c.name) customerByName.set(normalizeName(c.name), c);
             });
 
-            // 3. Collect active customers from frontend report sales + database query
             const activeCustomerNames = new Set();
             const activeCustomerIds = new Set();
 
             const registerActive = (id, rawName) => {
                 if (id) activeCustomerIds.add(String(id).toLowerCase().trim());
-                const clean = (rawName || '').trim();
+                const clean = String(rawName || '').trim();
                 const norm = normalizeName(clean);
                 if (norm && norm !== 'walkin' && norm !== 'walkincustomer') {
                     activeCustomerNames.add(norm);
@@ -125,52 +190,51 @@ export function useMissedCustomersThisWeek({
                 }
             };
 
-            // Ingest frontend sales
             (currentSales || []).forEach((s) => {
-                const status = (s.status || '').toLowerCase();
+                const status = String(s.status || '').toLowerCase();
                 if (status === 'voided' || status === 'cancelled') return;
                 registerActive(s.customerId || s.customerid, s.customerName || s.customername);
             });
 
-            // Ingest database sales
-            (currentSalesRes.data || []).forEach((s) => {
-                const status = (s.status || '').toLowerCase();
+            (currentSalesRows || []).forEach((s) => {
+                const status = String(s.status || '').toLowerCase();
                 if (status === 'voided' || status === 'cancelled') return;
                 registerActive(s.customerid, s.customername);
             });
 
-            // 4. Identify customers who ordered in prior 7 days but NOT in the active week
             const missedMap = new Map();
 
-            (priorSalesRes.data || []).forEach((s) => {
-                const status = (s.status || '').toLowerCase();
+            (priorSalesRows || []).forEach((s) => {
+                const status = String(s.status || '').toLowerCase();
                 if (status === 'voided' || status === 'cancelled') return;
 
                 const rawId = s.customerid ? String(s.customerid).toLowerCase().trim() : null;
-                const rawName = (s.customername || '').trim();
+                const rawName = String(s.customername || '').trim();
                 const normName = normalizeName(rawName);
 
                 if (!normName || normName === 'walkin' || normName === 'walkincustomer') {
                     return;
                 }
 
-                const matchedCustomer = (rawId && customerById.get(rawId)) || customerByName.get(normName);
+                const matchedCustomer =
+                    (rawId && customerById.get(rawId)) || customerByName.get(normName);
 
-                // Check if customer ordered in the active week
                 const hasOrderedCurrent =
                     (rawId && activeCustomerIds.has(rawId)) ||
                     (normName && activeCustomerNames.has(normName)) ||
-                    (matchedCustomer && (
-                        activeCustomerIds.has(String(matchedCustomer.id).toLowerCase().trim()) ||
-                        activeCustomerNames.has(normalizeName(matchedCustomer.name))
-                    ));
+                    (matchedCustomer &&
+                        (activeCustomerIds.has(
+                                String(matchedCustomer.id).toLowerCase().trim()
+                            ) ||
+                            activeCustomerNames.has(normalizeName(matchedCustomer.name))));
 
-                // If ordered this week, exclude from dropped-off list
                 if (hasOrderedCurrent) {
                     return;
                 }
 
-                const canonicalKey = matchedCustomer ? `id_${matchedCustomer.id}` : `name_${normName}`;
+                const canonicalKey = matchedCustomer
+                    ? `id_${matchedCustomer.id}`
+                    : `name_${normName}`;
                 const displayName = matchedCustomer?.name || rawName;
                 const phone = matchedCustomer?.phone || 'N/A';
                 const totalAmount = Number(s.totalamount) || 0;
@@ -180,7 +244,7 @@ export function useMissedCustomersThisWeek({
                     missedMap.set(canonicalKey, {
                         customer_id: matchedCustomer?.id || canonicalKey,
                         customer_name: displayName,
-                        phone: phone,
+                        phone,
                         last_week_total: 0,
                         last_order_date: saleTime
                     });
@@ -189,12 +253,11 @@ export function useMissedCustomersThisWeek({
                 const entry = missedMap.get(canonicalKey);
                 entry.last_week_total += totalAmount;
 
-                if (new Date(saleTime) > new Date(entry.last_order_date)) {
+                if (new Date(saleTime).getTime() > new Date(entry.last_order_date).getTime()) {
                     entry.last_order_date = saleTime;
                 }
             });
 
-            // Sort by prior 7 days spending
             const droppedOffList = Array.from(missedMap.values()).sort(
                 (a, b) => b.last_week_total - a.last_week_total
             );
@@ -210,8 +273,6 @@ export function useMissedCustomersThisWeek({
                 totalCount,
                 totalPages
             };
-        },
-        keepPreviousData: true,
-        staleTime: 1000 * 60 * 2
+        }
     });
 }

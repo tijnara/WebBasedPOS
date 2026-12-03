@@ -6,8 +6,8 @@ import { logActivity } from './useActivityLogs';
 
 const EXPENSES_KEY = ['expenses'];
 const CATEGORIES_KEY = ['expense-categories'];
+const PAGE_SIZE = 1000;
 
-// Asia/Manila (UTC+8) start/end boundary helpers
 const getManilaStartOfDay = (dateStr) => {
     const clean = String(dateStr || '').trim().slice(0, 10);
     if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
@@ -31,7 +31,49 @@ const parseRecurringDay = (value) => {
     return Number.isInteger(parsed) && parsed >= 0 && parsed <= 6 ? parsed : 1;
 };
 
-export function useExpenses({ startDate, endDate, page = 1, pageSize = 20, searchTerm = '', category = 'All', employeeName = 'all' } = {}) {
+async function sumExpenseAmountsBatched({ gteIso, lteIso }) {
+    let from = 0;
+    let hasMore = true;
+    let total = 0;
+
+    while (hasMore) {
+        let query = supabase
+            .from('expenses')
+            .select('amount')
+            .range(from, from + PAGE_SIZE - 1);
+
+        if (gteIso) query = query.gte('expense_date', gteIso);
+        if (lteIso) query = query.lte('expense_date', lteIso);
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+            data.forEach((curr) => {
+                total += Number(curr.amount) || 0;
+            });
+            if (data.length < PAGE_SIZE) {
+                hasMore = false;
+            } else {
+                from += PAGE_SIZE;
+            }
+        } else {
+            hasMore = false;
+        }
+    }
+
+    return total;
+}
+
+export function useExpenses({
+                                startDate,
+                                endDate,
+                                page = 1,
+                                pageSize = 20,
+                                searchTerm = '',
+                                category = 'All',
+                                employeeName = 'all'
+                            } = {}) {
     return useQuery({
         queryKey: [...EXPENSES_KEY, startDate, endDate, page, pageSize, searchTerm, category, employeeName],
         queryFn: async () => {
@@ -62,9 +104,7 @@ export function useExpenses({ startDate, endDate, page = 1, pageSize = 20, searc
                 .order('expense_date', { ascending: false })
                 .range(from, to);
 
-            let sumQuery = supabase
-                .from('expenses')
-                .select('amount');
+            let sumQuery = supabase.from('expenses').select('amount');
 
             mainQuery = applyFilters(mainQuery);
             sumQuery = applyFilters(sumQuery);
@@ -76,10 +116,10 @@ export function useExpenses({ startDate, endDate, page = 1, pageSize = 20, searc
 
             const totalSum = (sumRes.data || []).reduce((acc, curr) => acc + Number(curr.amount), 0);
 
-            const expenses = (mainRes.data || []).map(e => ({
+            const expenses = (mainRes.data || []).map((e) => ({
                 ...e,
                 staffName: e.users?.name || 'Unknown',
-                userColor: e.users?.color || '#374151',
+                userColor: e.users?.color || '#374151'
             }));
 
             return {
@@ -88,13 +128,13 @@ export function useExpenses({ startDate, endDate, page = 1, pageSize = 20, searc
                 totalPages: Math.ceil((mainRes.count || 0) / pageSize),
                 totalSum
             };
-        },
+        }
     });
 }
 
 export function useCreateExpense() {
     const queryClient = useQueryClient();
-    const user = useStore(s => s.user);
+    const user = useStore((s) => s.user);
 
     return useMutation({
         mutationFn: async (expenseData) => {
@@ -126,7 +166,7 @@ export function useCreateExpense() {
             queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
             queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        },
+        }
     });
 }
 
@@ -134,42 +174,27 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth) {
     return useQuery({
         queryKey: ['expense-summary', dateFrom, dateTo, selectedMonth],
         queryFn: async () => {
-            const { data: allTimeData, error: allTimeError } = await supabase
-                .from('expenses')
-                .select('amount')
-                .gte('expense_date', '2026-04-20T00:00:00+08:00');
-
-            if (allTimeError) throw allTimeError;
-            const grandTotal = allTimeData?.reduce((acc, curr) => acc + Number(curr.amount), 0) || 0;
+            const grandTotal = await sumExpenseAmountsBatched({
+                gteIso: '2026-04-20T00:00:00+08:00'
+            });
 
             let monthlyTotal = 0;
             if (selectedMonth) {
                 const [year, month] = selectedMonth.split('-');
                 const endDay = String(new Date(Number(year), Number(month), 0).getDate()).padStart(2, '0');
 
-                const startOfMonthStr = `${selectedMonth}-01`;
-                const endOfMonthStr = `${selectedMonth}-${endDay}`;
-
-                const { data: monthData, error: monthError } = await supabase
-                    .from('expenses')
-                    .select('amount')
-                    .gte('expense_date', getManilaStartOfDay(startOfMonthStr))
-                    .lte('expense_date', getManilaEndOfDay(endOfMonthStr));
-
-                if (monthError) throw monthError;
-                monthlyTotal = monthData?.reduce((acc, curr) => acc + Number(curr.amount), 0) || 0;
+                monthlyTotal = await sumExpenseAmountsBatched({
+                    gteIso: getManilaStartOfDay(`${selectedMonth}-01`),
+                    lteIso: getManilaEndOfDay(`${selectedMonth}-${endDay}`)
+                });
             }
 
             let weeklyTotal = 0;
             if (dateFrom && dateTo) {
-                const { data: weekData, error: weekError } = await supabase
-                    .from('expenses')
-                    .select('amount')
-                    .gte('expense_date', getManilaStartOfDay(dateFrom))
-                    .lte('expense_date', getManilaEndOfDay(dateTo));
-
-                if (weekError) throw weekError;
-                weeklyTotal = weekData?.reduce((acc, curr) => acc + Number(curr.amount), 0) || 0;
+                weeklyTotal = await sumExpenseAmountsBatched({
+                    gteIso: getManilaStartOfDay(dateFrom),
+                    lteIso: getManilaEndOfDay(dateTo)
+                });
             }
 
             return {
@@ -178,11 +203,9 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth) {
                 grandTotal
             };
         },
-        staleTime: 1000 * 60 * 3,
+        staleTime: 1000 * 60 * 3
     });
 }
-
-// --- CATEGORY HOOKS ---
 
 export function useExpenseCategories() {
     return useQuery({
@@ -193,13 +216,13 @@ export function useExpenseCategories() {
             return (data || []).filter(
                 (cat) => String(cat?.name || '').trim().toLowerCase() !== 'maintenance'
             );
-        },
+        }
     });
 }
 
 export function useCreateExpenseCategory() {
     const queryClient = useQueryClient();
-    const user = useStore(s => s.user);
+    const user = useStore((s) => s.user);
 
     return useMutation({
         mutationFn: async ({ name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day }) => {
@@ -225,7 +248,7 @@ export function useCreateExpenseCategory() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        },
+        }
     });
 }
 
@@ -258,7 +281,7 @@ export function useUpdateExpenseCategory() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        },
+        }
     });
 }
 
@@ -296,7 +319,7 @@ export function useUpdateExpense() {
             queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
             queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        },
+        }
     });
 }
 
@@ -328,6 +351,6 @@ export function useDeleteExpense() {
             queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
             queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        },
+        }
     });
 }

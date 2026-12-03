@@ -6,15 +6,19 @@ import { useMissedCustomersThisWeek } from '../../hooks/useMissedCustomersThisWe
 import { UserX, Clock, Phone, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '../ui';
 
+const ITEMS_PER_PAGE = 10;
+const EMPTY_LIST = [];
+
 const formatCurrency = (amount) => {
     const numericAmount = typeof amount === 'number' ? amount : currency(amount || 0).value;
     if (isNaN(numericAmount)) return '₱0.00';
     return currency(numericAmount, { symbol: '₱', precision: 2 }).format();
 };
 
-const MissedCustomersTable = ({ startDate, endDate, currentSales = [] }) => {
+const MissedCustomersTable = ({ startDate, endDate, currentSales = EMPTY_LIST }) => {
     const [page, setPage] = useState(1);
-    const itemsPerPage = 10;
+
+    const isVisible = useMemo(() => Boolean(startDate && endDate), [startDate, endDate]);
 
     const parsedDates = useMemo(() => {
         let start = null;
@@ -52,27 +56,28 @@ const MissedCustomersTable = ({ startDate, endDate, currentSales = [] }) => {
         };
     }, [startDate, endDate]);
 
-    const isVisible = Boolean(startDate && endDate);
-
     const { data, isLoading, error } = useMissedCustomersThisWeek({
         page,
-        itemsPerPage,
+        itemsPerPage: ITEMS_PER_PAGE,
         enabled: isVisible,
         startDate: parsedDates.start,
         endDate: parsedDates.end,
         currentSales
     });
 
-    if (!isVisible) return null;
+    const missedCustomers = useMemo(
+        () => (Array.isArray(data?.customers) ? data.customers : EMPTY_LIST),
+        [data?.customers]
+    );
 
-    const missedCustomers = data?.customers || [];
     const totalCount = data?.totalCount ?? missedCustomers.length;
-    const totalPages = Math.max(1, data?.totalPages ?? Math.ceil(totalCount / itemsPerPage));
-    const hasMore = !!data?.hasMore || page < totalPages;
+    const totalPages = Math.max(1, data?.totalPages ?? Math.ceil(totalCount / ITEMS_PER_PAGE));
+    const hasMore = Boolean(data?.hasMore) || page < totalPages;
+
+    if (!isVisible) return null;
 
     return (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden mb-6 transition-colors">
-            {/* Header */}
             <div className="bg-amber-50/80 dark:bg-amber-950/40 px-4 sm:px-6 py-4 border-b border-amber-100 dark:border-amber-900/60 flex items-start gap-3">
                 <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
                     <UserX className="w-5 h-5 stroke-[2.2]" />
@@ -91,7 +96,6 @@ const MissedCustomersTable = ({ startDate, endDate, currentSales = [] }) => {
                 </div>
             </div>
 
-            {/* Table */}
             <div className="overflow-x-auto">
                 <table className="min-w-full text-xs">
                     <thead>
@@ -170,7 +174,6 @@ const MissedCustomersTable = ({ startDate, endDate, currentSales = [] }) => {
                 </table>
             </div>
 
-            {/* Pagination */}
             {totalCount > 0 && (
                 <div className="flex items-center justify-between px-4 sm:px-6 py-3 bg-slate-50/80 dark:bg-slate-850 border-t border-slate-200/80 dark:border-slate-800">
                     <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
