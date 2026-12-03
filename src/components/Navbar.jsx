@@ -236,7 +236,7 @@ const DESKTOP_LOGO_STYLE = {
     transition: 'none'
 };
 
-export default function Navbar({ isCollapsed = false, onToggleCollapse, brandColor = APPLE_GREEN_HEX }) {
+export default function Navbar({ isCollapsed = true, onToggleCollapse, brandColor = APPLE_GREEN_HEX }) {
     const router = useRouter();
 
     if (STANDALONE_ROUTES.has(router.pathname)) {
@@ -253,7 +253,7 @@ export default function Navbar({ isCollapsed = false, onToggleCollapse, brandCol
     );
 }
 
-function NavbarContent({ router, isCollapsed = false, onToggleCollapse, brandColor = APPLE_GREEN_HEX }) {
+function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColor = APPLE_GREEN_HEX }) {
     const queryClient = useQueryClient();
 
     const user = useStore(s => s.user);
@@ -266,6 +266,16 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse, brandCol
     const [clientUser, setClientUser] = useState(null);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [logoError, setLogoError] = useState(false);
+    const [localCollapsed, setLocalCollapsed] = useState(true);
+
+    const effectiveCollapsed = typeof onToggleCollapse === 'function' ? isCollapsed : localCollapsed;
+    const handleToggleSidebar = useCallback(() => {
+        if (typeof onToggleCollapse === 'function') {
+            onToggleCollapse();
+        } else {
+            setLocalCollapsed(prev => !prev);
+        }
+    }, [onToggleCollapse]);
 
     const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
     const [actualCash, setActualCash] = useState('');
@@ -1195,25 +1205,25 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse, brandCol
                 </div>
             </aside>
 
-            {/* COLLAPSIBLE DESKTOP SIDEBAR (w-64 Expanded <-> w-20 Icon Rail) */}
+            {/* COLLAPSIBLE DESKTOP SIDEBAR (Closed by Default: w-20 Collapsed <-> w-64 Expanded) */}
             <aside
                 id="tour-dash-sidebar"
                 className={`hidden md:flex flex-col fixed inset-y-0 left-0 z-40 transition-[width] duration-300 ease-out ${
-                    isCollapsed ? 'w-20' : 'w-64'
+                    effectiveCollapsed ? 'w-20' : 'w-64'
                 }`}
             >
                 <div
                     onClick={handleBrandClick}
-                    title={isCollapsed ? brandName : undefined}
+                    title={effectiveCollapsed ? brandName : undefined}
                     className={`min-h-16 py-2 flex items-center border-b border-white/65 dark:border-white/10 shrink-0 cursor-pointer hover:bg-white/40 dark:hover:bg-white/[0.05] transition-all ${
-                        isCollapsed ? 'justify-center px-2' : 'px-4'
+                        effectiveCollapsed ? 'justify-center px-2' : 'px-4'
                     }`}
                 >
                     <div className="p-1 rounded-xl bg-white/65 dark:bg-white/10 border border-white/85 dark:border-white/15 shadow-2xs shrink-0">
                         {renderBrandLogo('desktop')}
                     </div>
 
-                    {!isCollapsed && (
+                    {!effectiveCollapsed && (
                         <AutoFitBrandText
                             text={brandName}
                             maxFontSize={18}
@@ -1233,92 +1243,88 @@ function NavbarContent({ router, isCollapsed = false, onToggleCollapse, brandCol
                 </div>
 
                 <nav className="flex-1 overflow-y-auto py-3 menu-scrollbar flex flex-col gap-0.5">
-                    {renderLinks(true, isCollapsed)}
+                    {renderLinks(true, effectiveCollapsed)}
                 </nav>
 
-                {typeof onToggleCollapse === 'function' && (
-                    <div className="p-2.5 border-t border-white/65 dark:border-white/10 bg-white/30 dark:bg-slate-900/30 shrink-0 flex justify-center">
-                        <button
-                            type="button"
-                            onClick={onToggleCollapse}
-                            title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
-                            aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-                            style={
-                                isCollapsed
-                                    ? {
-                                        backgroundColor: `rgba(${ownerBgRgb}, 0.16)`,
-                                        borderColor: `rgba(${ownerBgRgb}, 0.45)`,
-                                        color: ownerBgColor,
-                                    }
-                                    : undefined
-                            }
-                            className={`h-9 rounded-xl backdrop-blur-md border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs ${
-                                isCollapsed
-                                    ? 'w-11'
-                                    : 'w-full px-3 bg-white/60 dark:bg-white/[0.07] hover:bg-white/85 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 border-white/85 dark:border-white/12'
-                            }`}
-                        >
-                            {isCollapsed ? (
-                                <PanelLeftOpen className="w-4 h-4" style={{ color: ownerBgColor }} />
-                            ) : (
-                                <>
-                                    <PanelLeftClose className="w-4 h-4 shrink-0" style={{ color: ownerBgColor }} />
-                                    <span className="truncate">Collapse Menu</span>
-                                    <kbd className="ml-auto px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-white/10">
-                                        Ctrl+B
-                                    </kbd>
-                                </>
-                            )}
-                        </button>
-                    </div>
-                )}
+                <div className="p-2.5 border-t border-white/65 dark:border-white/10 bg-white/30 dark:bg-slate-900/30 shrink-0 flex justify-center">
+                    <button
+                        type="button"
+                        onClick={handleToggleSidebar}
+                        title={effectiveCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
+                        aria-label={effectiveCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                        style={
+                            effectiveCollapsed
+                                ? {
+                                    backgroundColor: `rgba(${ownerBgRgb}, 0.16)`,
+                                    borderColor: `rgba(${ownerBgRgb}, 0.45)`,
+                                    color: ownerBgColor,
+                                }
+                                : undefined
+                        }
+                        className={`h-9 rounded-xl backdrop-blur-md border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs ${
+                            effectiveCollapsed
+                                ? 'w-11'
+                                : 'w-full px-3 bg-white/60 dark:bg-white/[0.07] hover:bg-white/85 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 border-white/85 dark:border-white/12'
+                        }`}
+                    >
+                        {effectiveCollapsed ? (
+                            <PanelLeftOpen className="w-4 h-4" style={{ color: ownerBgColor }} />
+                        ) : (
+                            <>
+                                <PanelLeftClose className="w-4 h-4 shrink-0" style={{ color: ownerBgColor }} />
+                                <span className="truncate">Collapse Menu</span>
+                                <kbd className="ml-auto px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-white/10">
+                                    Ctrl+B
+                                </kbd>
+                            </>
+                        )}
+                    </button>
+                </div>
             </aside>
 
             {/* DESKTOP TOP HEADER (Synchronized Left Offset) */}
             <header
                 id="tour-dash-topbar"
                 className={`hidden md:flex h-16 fixed top-0 right-0 z-30 items-center justify-between px-6 gap-4 transition-[left,background-color] duration-300 ease-out ${
-                    isCollapsed ? 'left-20' : 'left-64'
+                    effectiveCollapsed ? 'left-20' : 'left-64'
                 }`}
             >
                 <div className="flex items-center gap-3">
-                    {typeof onToggleCollapse === 'function' && (
-                        <button
-                            type="button"
-                            onClick={onToggleCollapse}
-                            title={isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
-                            aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-                            aria-expanded={!isCollapsed}
-                            style={
-                                isCollapsed
-                                    ? {
-                                        backgroundColor: `rgba(${ownerBgRgb}, 0.16)`,
-                                        borderColor: `rgba(${ownerBgRgb}, 0.45)`,
-                                        color: ownerBgColor,
-                                    }
-                                    : undefined
-                            }
-                            className="group inline-flex items-center gap-2 h-9 px-3 rounded-xl bg-white/65 dark:bg-slate-900/60 hover:bg-white/90 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 backdrop-blur-md border border-white/85 dark:border-white/15 text-xs font-bold transition-all duration-200 cursor-pointer select-none shadow-xs"
-                        >
-                            {isCollapsed ? (
-                                <PanelLeftOpen
-                                    className="w-4 h-4 transition-transform duration-200 group-hover:scale-105 shrink-0"
-                                    style={{ color: ownerBgColor }}
-                                />
-                            ) : (
-                                <PanelLeftClose
-                                    className="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-0.5 shrink-0"
-                                    style={{ color: ownerBgColor }}
-                                />
-                            )}
-                            <span className="hidden lg:inline tracking-tight">
-                                {isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-                            </span>
-                            <kbd className="hidden xl:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium rounded bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-white/10">
-                                Ctrl+B
-                            </kbd>
-                        </button>
-                    )}
+                    <button
+                        type="button"
+                        onClick={handleToggleSidebar}
+                        title={effectiveCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
+                        aria-label={effectiveCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                        aria-expanded={!effectiveCollapsed}
+                        style={
+                            effectiveCollapsed
+                                ? {
+                                    backgroundColor: `rgba(${ownerBgRgb}, 0.16)`,
+                                    borderColor: `rgba(${ownerBgRgb}, 0.45)`,
+                                    color: ownerBgColor,
+                                }
+                                : undefined
+                        }
+                        className="group inline-flex items-center gap-2 h-9 px-3 rounded-xl bg-white/65 dark:bg-slate-900/60 hover:bg-white/90 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 backdrop-blur-md border border-white/85 dark:border-white/15 text-xs font-bold transition-all duration-200 cursor-pointer select-none shadow-xs"
+                    >
+                        {effectiveCollapsed ? (
+                            <PanelLeftOpen
+                                className="w-4 h-4 transition-transform duration-200 group-hover:scale-105 shrink-0"
+                                style={{ color: ownerBgColor }}
+                            />
+                        ) : (
+                            <PanelLeftClose
+                                className="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-0.5 shrink-0"
+                                style={{ color: ownerBgColor }}
+                            />
+                        )}
+                        <span className="hidden lg:inline tracking-tight">
+                            {effectiveCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                        </span>
+                        <kbd className="hidden xl:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium rounded bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-white/10">
+                            Ctrl+B
+                        </kbd>
+                    </button>
                 </div>
 
                 <div className="flex items-center justify-end gap-5 ml-auto">
