@@ -6,9 +6,6 @@ import { supabase } from '../../lib/supabaseClient';
 import { useSales, useUpdateSale } from '../../hooks/useSales';
 import { useSalesSummary } from '../../hooks/useSalesSummary';
 import { useProducts } from '../../hooks/useProducts';
-import { useSettings } from '../../hooks/useSettings';
-import { usePublicStore } from '../../hooks/usePublicStore';
-import { useStorePermissions } from '../../hooks/useStores';
 import { useDebounce } from '../../hooks/useDebounce';
 import { logActivity } from '../../hooks/useActivityLogs';
 import { useStore } from '../../store/useStore';
@@ -25,6 +22,7 @@ import {
     Button, Input, Select, Dialog, DialogContent,
     DialogTitle, DialogCloseButton, Label
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { useWeeklyGrowth } from '../../hooks/useWeeklyGrowth';
 import { useMonthlyGrowth } from '../../hooks/useMonthlyGrowth';
 import currency from 'currency.js';
@@ -42,17 +40,48 @@ import {
     UserX
 } from 'lucide-react';
 
-// Extracted Modular Tabs & Product Tour
 import SalesTab from '../reports/SalesTab';
 import FrequentOrdersTab from '../reports/FrequentOrdersTab';
 import LapsedCustomersTab from '../reports/LapsedCustomersTab';
 import ReportProductTour from '../reports/ReportProductTour';
 
-const APPLE_GREEN_HEX = '#6abf45';
-
 const formatCurrency = (amount) => {
     return currency(amount, { symbol: '₱', precision: 2 }).format();
 };
+
+function throttle(callback, delay = 200) {
+    let lastCall = 0;
+    let timerId = null;
+
+    const throttled = (...args) => {
+        const now = Date.now();
+        const remaining = delay - (now - lastCall);
+
+        if (remaining <= 0) {
+            if (timerId) {
+                clearTimeout(timerId);
+                timerId = null;
+            }
+            lastCall = now;
+            callback(...args);
+        } else if (!timerId) {
+            timerId = setTimeout(() => {
+                lastCall = Date.now();
+                timerId = null;
+                callback(...args);
+            }, remaining);
+        }
+    };
+
+    throttled.cancel = () => {
+        if (timerId) {
+            clearTimeout(timerId);
+            timerId = null;
+        }
+    };
+
+    return throttled;
+}
 
 const ExecutiveKpiCard = ({
                               title,
@@ -86,10 +115,7 @@ const ExecutiveKpiCard = ({
             </div>
 
             {isLoading ? (
-                <div className="space-y-2 py-1 animate-pulse">
-                    <div className="h-6 bg-slate-100 dark:bg-slate-800 rounded-lg w-3/4" />
-                    <div className="h-3 bg-slate-100 dark:bg-slate-800 rounded w-1/2" />
-                </div>
+                <InlineWaterLoader text="" variant="neon-ring" className="py-3 min-h-0" />
             ) : (
                 <>
                     <div className="space-y-1 min-w-0">
@@ -178,13 +204,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
             <DialogContent className="p-0 sm:max-w-md w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-3xl dark:[color-scheme:dark] transition-colors">
                 <div className="px-6 py-4 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
                     <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                        <div
-                            style={{
-                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
-                                color: 'var(--store-accent, #6abf45)',
-                            }}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center"
-                        >
+                        <div className="w-7 h-7 rounded-lg bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center">
                             <Pencil className="w-4 h-4 stroke-[2.5]" />
                         </div>
                         <span>Edit Transaction #{sale.id}</span>
@@ -205,7 +225,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 value={customerName}
                                 onChange={(e) => setCustomerName(e.target.value)}
                                 required
-                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer"
+                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600]"
                             />
                         </div>
 
@@ -215,7 +235,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={paymentMethod}
                                     onChange={(e) => setPaymentMethod(e.target.value)}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
+                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:border-[#8DB600] cursor-pointer"
                                 >
                                     <option value="Cash" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Cash</option>
                                     <option value="GCash" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">GCash</option>
@@ -228,7 +248,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={status}
                                     onChange={(e) => setStatus(e.target.value)}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
+                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:border-[#8DB600] cursor-pointer"
                                 >
                                     <option value="Completed" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Completed</option>
                                     <option value="Unpaid" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Unpaid</option>
@@ -246,7 +266,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                     step="0.01"
                                     value={amountReceived}
                                     onChange={(e) => setAmountReceived(e.target.value)}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono focus:bg-white dark:focus:bg-slate-900"
+                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600]"
                                 />
                             </div>
                         )}
@@ -258,9 +278,8 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                         </Button>
                         <Button
                             type="submit"
-                            variant="primary"
                             disabled={updateSaleMutation.isPending}
-                            className="h-10 px-6 rounded-xl text-white text-xs font-bold shadow-md cursor-pointer active:scale-95 transition-all"
+                            className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md cursor-pointer active:scale-95 transition-all"
                         >
                             {updateSaleMutation.isPending ? 'Saving...' : 'Save Changes'}
                         </Button>
@@ -369,33 +388,6 @@ const ReportPage = () => {
     const searchParams = useSearchParams();
     const queryClient = useQueryClient();
     const { user, addToast } = useStore();
-    const storeId = Number(user?.store_id) || 1;
-
-    const { data: businessSettings } = useSettings();
-    const { data: publicStore } = usePublicStore();
-    const { data: storePermissions } = useStorePermissions(storeId);
-
-    const activeStoreName = useMemo(() => {
-        const raw =
-            businessSettings?.business_name ||
-            publicStore?.name ||
-            storePermissions?.name ||
-            'GoodLedger';
-        return String(raw).trim() || 'GoodLedger';
-    }, [businessSettings?.business_name, publicStore?.name, storePermissions?.name]);
-
-    const activeBrandColor = useMemo(() => {
-        if (storeId === 1) return APPLE_GREEN_HEX;
-        const candidate = String(user?.color || storePermissions?.brand_color || '').trim();
-        if (/^#[0-9A-Fa-f]{6}$/.test(candidate)) return candidate;
-        if (typeof document !== 'undefined') {
-            const cssVar = getComputedStyle(document.documentElement)
-                .getPropertyValue('--store-accent')
-                .trim();
-            if (/^#[0-9A-Fa-f]{6}$/.test(cssVar)) return cssVar;
-        }
-        return APPLE_GREEN_HEX;
-    }, [storeId, user?.color, storePermissions?.brand_color]);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -463,9 +455,17 @@ const ReportPage = () => {
     }, [searchParams]);
 
     useEffect(() => {
-        const onScroll = () => setElevated(window.scrollY > 8);
-        window.addEventListener('scroll', onScroll);
-        return () => window.removeEventListener('scroll', onScroll);
+        if (typeof window === 'undefined') return;
+        const handleScroll = throttle(() => {
+            setElevated(window.scrollY > 8);
+        }, 200);
+
+        handleScroll();
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        return () => {
+            window.removeEventListener('scroll', handleScroll);
+            handleScroll.cancel();
+        };
     }, []);
 
     useEffect(() => {
@@ -920,10 +920,6 @@ const ReportPage = () => {
         ? `${format(new Date(weeklyGrowthData.thisWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.thisWeekEnd), 'd')} vs ${format(new Date(weeklyGrowthData.lastWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.lastWeekEnd), 'd')}`
         : undefined;
 
-    const activeTabButtonStyle = {
-        backgroundColor: 'var(--store-accent, #6abf45)',
-    };
-
     return (
         <div className="report-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 md:pb-8 space-y-3 sm:space-y-5 transition-colors">
             <style jsx global>{`
@@ -955,14 +951,7 @@ const ReportPage = () => {
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-0.5 sm:px-0">
                 <div className="flex items-start sm:items-center gap-3">
-                    <div
-                        style={{
-                            backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
-                            borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
-                            color: 'var(--store-accent, #6abf45)',
-                        }}
-                        className="w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0"
-                    >
+                    <div className="w-10 h-10 rounded-2xl bg-[#8DB600]/15 border border-[#8DB600]/30 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0">
                         <BarChart3 className="w-5 h-5" />
                     </div>
                     <div>
@@ -979,7 +968,7 @@ const ReportPage = () => {
                     id="tour-report-range"
                     className="inline-flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs text-xs font-bold text-slate-700 dark:text-slate-200"
                 >
-                    <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent, #6abf45)' }} />
+                    <Calendar className="w-3.5 h-3.5 text-[#8DB600] shrink-0" />
                     <span className="truncate">{activeRangeLabel}</span>
                 </div>
             </div>
@@ -1041,10 +1030,9 @@ const ReportPage = () => {
                 <button
                     type="button"
                     onClick={() => handleTabChange('sales')}
-                    style={activeTab === 'sales' ? activeTabButtonStyle : undefined}
                     className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         activeTab === 'sales'
-                            ? 'text-white shadow-xs'
+                            ? 'bg-[#8DB600] text-white shadow-xs'
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                 >
@@ -1064,10 +1052,9 @@ const ReportPage = () => {
                 <button
                     type="button"
                     onClick={() => handleTabChange('frequent')}
-                    style={activeTab === 'frequent' ? activeTabButtonStyle : undefined}
                     className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         activeTab === 'frequent'
-                            ? 'text-white shadow-xs'
+                            ? 'bg-[#8DB600] text-white shadow-xs'
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                 >
@@ -1078,10 +1065,9 @@ const ReportPage = () => {
                 <button
                     type="button"
                     onClick={() => handleTabChange('inactive')}
-                    style={activeTab === 'inactive' ? activeTabButtonStyle : undefined}
                     className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         activeTab === 'inactive'
-                            ? 'text-white shadow-xs'
+                            ? 'bg-[#8DB600] text-white shadow-xs'
                             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                 >
@@ -1146,8 +1132,6 @@ const ReportPage = () => {
                         onSelectAllDay={handleSelectAllDay}
                         onClearSelection={handleClearSelection}
                         onOpenBulkDelete={openBulkDeleteModal}
-                        businessName={activeStoreName}
-                        brandColor={activeBrandColor}
                     />
                 )}
 

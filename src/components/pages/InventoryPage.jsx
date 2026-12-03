@@ -8,13 +8,15 @@ import {
     Button, Input, Card, CardContent, Select, Label,
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { useStore } from '../../store/useStore';
+import { PackageIcon } from '../Icons';
 import Pagination from '../Pagination';
 import InventoryProductTour from '../inventory/InventoryProductTour';
 import { useQueryClient } from '@tanstack/react-query';
 import {
     Plus, Minus, Search, AlertTriangle, CheckCircle2,
-    Boxes, ArrowRight, XCircle, X, Infinity as InfinityIcon
+    Boxes, ArrowRight, Layers, XCircle, X, Infinity as InfinityIcon
 } from 'lucide-react';
 
 const isServiceProduct = (product) =>
@@ -25,7 +27,6 @@ const isValidCatalogItem = (product) => {
     return Boolean(cleanName) && cleanName !== 'unknown' && !cleanName.includes('removed');
 };
 
-// --- Sub-Component: Break Bulk Grid ---
 function BreakBulk({ products, onSuccess, isDemo }) {
     const childProducts = products.filter(p => p.parent_product_id && p.conversion_rate > 1);
     const { user, addToast } = useStore();
@@ -73,7 +74,7 @@ function BreakBulk({ products, onSuccess, isDemo }) {
     if (childProducts.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-12 sm:py-16 px-4 bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 transition-colors">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-lime-500/15 dark:bg-lime-950/50 text-[#8DB600] dark:text-lime-400 border border-lime-500/25 flex items-center justify-center mb-3">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-lime-50 dark:bg-lime-950/50 text-[#8DB600] dark:text-lime-400 flex items-center justify-center mb-3">
                     <Boxes className="h-5 w-5 sm:h-6 sm:w-6" />
                 </div>
                 <h3 className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">No Convertible Bulk Products</h3>
@@ -86,8 +87,8 @@ function BreakBulk({ products, onSuccess, isDemo }) {
 
     return (
         <div className="space-y-2.5 sm:space-y-4 animate-in fade-in duration-200">
-            <div className="glass-panel p-3 sm:p-4 rounded-xl sm:rounded-2xl flex items-start gap-3 transition-colors">
-                <div className="bg-lime-500/15 dark:bg-lime-400/15 p-2 sm:p-2.5 rounded-xl text-emerald-800 dark:text-lime-400 border border-lime-500/30 shrink-0">
+            <div className="bg-gradient-to-r from-lime-50 via-white to-lime-50/30 dark:from-lime-950/40 dark:via-slate-900 dark:to-lime-950/20 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-lime-200 dark:border-lime-900/60 flex items-start gap-3 shadow-2xs transition-colors">
+                <div className="bg-white dark:bg-slate-800 p-2 sm:p-2.5 rounded-xl shadow-xs text-[#8DB600] dark:text-lime-400 border border-lime-100 dark:border-slate-700 shrink-0">
                     <Boxes className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
                 <div>
@@ -104,27 +105,27 @@ function BreakBulk({ products, onSuccess, isDemo }) {
                     const canBreak = parent && parent.stock >= 1;
 
                     return (
-                        <Card key={child.id} className={`rounded-xl sm:rounded-2xl transition-all duration-200 hover:shadow-md ${!canBreak ? 'opacity-70' : ''}`}>
+                        <Card key={child.id} className={`rounded-xl sm:rounded-2xl transition-all duration-200 border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:shadow-md ${!canBreak ? 'opacity-70 bg-slate-50/50 dark:bg-slate-800/40' : 'bg-white dark:bg-slate-900'}`}>
                             <CardContent className="p-3.5 sm:p-5 flex flex-col justify-between h-full">
                                 <div>
                                     <div className="flex justify-between items-start gap-2 mb-2">
                                         <h4 className="font-bold text-sm text-slate-900 dark:text-slate-100 leading-snug">{child.name}</h4>
-                                        <span className="text-[10px] font-black bg-lime-500/15 text-[#5f7d00] dark:text-lime-400 px-2 py-0.5 rounded-full whitespace-nowrap border border-lime-500/30">
+                                        <span className="text-[10px] font-black bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 px-2 py-0.5 rounded-full whitespace-nowrap border border-lime-200 dark:border-lime-900/60">
                                             x{child.conversion_rate} Units
                                         </span>
                                     </div>
                                     <div className="text-xs text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1.5">
                                         <span>Current Stock:</span>
-                                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100 bg-white/60 dark:bg-slate-800/70 border border-slate-200/70 dark:border-white/10 px-1.5 py-0.5 rounded text-xs">{child.stock}</span>
+                                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-xs">{child.stock}</span>
                                     </div>
 
-                                    <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-2.5 sm:p-3 border border-slate-200/70 dark:border-white/10 mb-3 sm:mb-4">
+                                    <div className="bg-slate-50 dark:bg-slate-800/80 rounded-xl p-2.5 sm:p-3 border border-slate-200/70 dark:border-slate-700/80 mb-3 sm:mb-4">
                                         <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-1">
                                             Source Wholesale Pack
                                         </span>
                                         <div className="flex justify-between items-center gap-2">
                                             <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs truncate">{parent?.name || 'Unknown'}</span>
-                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${parent?.stock > 0 ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25' : 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/25'}`}>
+                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${parent?.stock > 0 ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'}`}>
                                                 {parent?.stock || 0} cases left
                                             </span>
                                         </div>
@@ -133,10 +134,9 @@ function BreakBulk({ products, onSuccess, isDemo }) {
 
                                 <Button
                                     type="button"
-                                    variant={canBreak ? 'primary' : 'outline'}
                                     onClick={() => handleBreak(child)}
                                     disabled={!canBreak || isDemo}
-                                    className="w-full h-9 text-xs font-bold rounded-xl cursor-pointer"
+                                    className={`w-full h-9 text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer ${canBreak ? 'bg-[#8DB600] hover:bg-[#7ca000] text-white active:scale-95' : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'}`}
                                 >
                                     {canBreak ? (
                                         <span className="flex items-center justify-center gap-1.5">
@@ -155,19 +155,17 @@ function BreakBulk({ products, onSuccess, isDemo }) {
     );
 }
 
-// --- Main Page Component ---
 export default function InventoryPage() {
     const router = useRouter();
     const queryClient = useQueryClient();
     const { user, addToast } = useStore();
     const isDemo = user?.isDemo;
-    const targetStoreId = Number(user?.store_id) || 1;
 
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
-    const [viewMode, setViewMode] = useState('inventory'); // 'inventory' | 'convert'
-    const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'low' | 'out'
+    const [viewMode, setViewMode] = useState('inventory');
+    const [statusFilter, setStatusFilter] = useState('all');
     const itemsPerPage = 10;
     const searchInputRef = useRef(null);
 
@@ -183,7 +181,6 @@ export default function InventoryPage() {
         }
     };
 
-    // Handle deep linked restock from router (scoped to active store_id)
     useEffect(() => {
         const fetchProductForRestock = async () => {
             if (!restockProductId) return;
@@ -192,18 +189,12 @@ export default function InventoryPage() {
                 .from('products')
                 .select('*')
                 .eq('id', restockProductId)
-                .eq('store_id', targetStoreId)
-                .maybeSingle();
+                .single();
 
             if (data && !error) {
                 setRestockModal({
                     isOpen: true,
-                    product: {
-                        id: data.id,
-                        name: data.name,
-                        stock: data.stock_quantity,
-                        minStock: data.min_stock_level || data.min_stock || 10
-                    },
+                    product: { id: data.id, name: data.name, stock: data.stock_quantity, minStock: data.min_stock_level || data.min_stock || 10 },
                     qty: '',
                     expiry: ''
                 });
@@ -214,7 +205,7 @@ export default function InventoryPage() {
         if (router.isReady && restockProductId) {
             fetchProductForRestock();
         }
-    }, [router.isReady, restockProductId, targetStoreId, router]);
+    }, [router.isReady, restockProductId, router]);
 
     useEffect(() => {
         const handler = setTimeout(() => {
@@ -270,21 +261,13 @@ export default function InventoryPage() {
             return;
         }
 
-        const movementPayload = {
-            store_id: targetStoreId,
+        const { error: moveError } = await supabase.from('stock_movements').insert({
             product_id: product.id,
             quantity_change: addQty,
             type: 'restock',
             expiry_date: expiry || null,
             staff_id: user?.id
-        };
-
-        let { error: moveError } = await supabase.from('stock_movements').insert(movementPayload);
-        if (moveError && String(moveError.message || '').includes('store_id')) {
-            const { store_id, ...fallbackPayload } = movementPayload;
-            const retry = await supabase.from('stock_movements').insert(fallbackPayload);
-            moveError = retry.error;
-        }
+        });
 
         const { error: prodError } = await supabase.rpc('increment_stock', {
             p_product_id: product.id,
@@ -302,7 +285,6 @@ export default function InventoryPage() {
             addToast({ title: 'Stock Updated', description: `Added ${addQty} units to ${product.name}.`, variant: 'success' });
             setRestockModal({ isOpen: false, product: null, qty: '', expiry: '' });
             await queryClient.invalidateQueries({ queryKey: ['products'] });
-            await queryClient.invalidateQueries({ queryKey: ['navbar-low-stock-products'] });
             await queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             refetch();
         } else {
@@ -326,20 +308,12 @@ export default function InventoryPage() {
             return;
         }
 
-        const movementPayload = {
-            store_id: targetStoreId,
+        const { error: moveError } = await supabase.from('stock_movements').insert({
             product_id: product.id,
             quantity_change: -adjQty,
             type: reason,
             staff_id: user?.id
-        };
-
-        let { error: moveError } = await supabase.from('stock_movements').insert(movementPayload);
-        if (moveError && String(moveError.message || '').includes('store_id')) {
-            const { store_id, ...fallbackPayload } = movementPayload;
-            const retry = await supabase.from('stock_movements').insert(fallbackPayload);
-            moveError = retry.error;
-        }
+        });
 
         const { error: prodError } = await supabase.rpc('decrement_stock', {
             p_product_id: product.id,
@@ -357,7 +331,6 @@ export default function InventoryPage() {
             addToast({ title: 'Stock Adjusted', description: `Deducted ${adjQty} units from ${product.name}.`, variant: 'success' });
             setAdjustModal({ isOpen: false, product: null, qty: '', reason: 'damaged' });
             await queryClient.invalidateQueries({ queryKey: ['products'] });
-            await queryClient.invalidateQueries({ queryKey: ['navbar-low-stock-products'] });
             await queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             refetch();
         } else {
@@ -397,32 +370,22 @@ export default function InventoryPage() {
                 }
             `}</style>
 
-            {/* Header & Main Toggle (Synced with <Boxes /> Sidebar Icon) */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 dark:border-lime-400/25 backdrop-blur-md text-emerald-800 dark:text-lime-400 flex items-center justify-center shrink-0 shadow-xs">
-                        <Boxes className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
-                    </div>
-                    <div>
-                        <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                            Inventory Management
-                        </h1>
-                        <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">
-                            Monitor station levels, record deliveries, and manage stock losses.
-                        </p>
-                    </div>
+                <div>
+                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Inventory Management</h1>
+                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">Monitor station levels, record deliveries, and manage stock losses.</p>
                 </div>
 
                 <div
                     id="tour-inv-mode-toggle"
-                    className="flex bg-white/55 dark:bg-slate-900/55 backdrop-blur-md p-1 rounded-xl w-full sm:w-auto border border-white/80 dark:border-white/12 shadow-xs"
+                    className="flex bg-slate-100 dark:bg-slate-800/90 p-1 rounded-xl w-full sm:w-auto border border-slate-200/80 dark:border-slate-700/80 shadow-2xs"
                 >
                     <button
                         type="button"
                         onClick={() => { setViewMode('inventory'); setSearchTerm(''); }}
                         className={`flex-1 sm:flex-none px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                             viewMode === 'inventory'
-                                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                         }`}
                     >
@@ -433,7 +396,7 @@ export default function InventoryPage() {
                         onClick={() => { setViewMode('convert'); setSearchTerm(''); }}
                         className={`flex-1 sm:flex-none px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                             viewMode === 'convert'
-                                ? 'bg-white dark:bg-slate-800 text-[#8DB600] dark:text-lime-400 shadow-xs'
+                                ? 'bg-white dark:bg-slate-900 text-[#8DB600] dark:text-lime-400 shadow-xs'
                                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                         }`}
                     >
@@ -443,7 +406,6 @@ export default function InventoryPage() {
                 </div>
             </div>
 
-            {/* KPI Summary Cards */}
             {viewMode === 'inventory' && (
                 <div id="tour-inv-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                     <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0 transition-colors">
@@ -451,8 +413,8 @@ export default function InventoryPage() {
                             <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Total SKUs</span>
                             <span className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100 block mt-0.5 truncate">{totalSKUs}</span>
                         </div>
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/12 dark:bg-lime-400/15 text-emerald-700 dark:text-lime-400 border border-emerald-500/20 dark:border-lime-400/20 flex items-center justify-center shrink-0">
-                            <Boxes className="w-4 h-4 sm:w-5 sm:h-5" />
+                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                            <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                     </div>
 
@@ -461,7 +423,7 @@ export default function InventoryPage() {
                             <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Healthy / Service</span>
                             <span className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 block mt-0.5 truncate">{healthyStockCount}</span>
                         </div>
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                             <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                     </div>
@@ -471,7 +433,7 @@ export default function InventoryPage() {
                             <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Low Stock</span>
                             <span className="text-lg sm:text-xl font-black text-amber-600 dark:text-amber-400 block mt-0.5 truncate">{lowStockCount}</span>
                         </div>
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                             <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                     </div>
@@ -481,21 +443,19 @@ export default function InventoryPage() {
                             <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Out of Stock</span>
                             <span className="text-lg sm:text-xl font-black text-rose-600 dark:text-rose-400 block mt-0.5 truncate">{outOfStockCount}</span>
                         </div>
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25 flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                             <XCircle className="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* Break Bulk View */}
             {viewMode === 'convert' && (
                 <div id="tour-inv-break-bulk">
                     <BreakBulk products={rawProducts} onSuccess={refetch} isDemo={isDemo} />
                 </div>
             )}
 
-            {/* Standard Inventory View */}
             {viewMode === 'inventory' && (
                 <div className="space-y-2.5 sm:space-y-4">
                     <div
@@ -514,7 +474,7 @@ export default function InventoryPage() {
                                     paddingLeft: '2.5rem',
                                     paddingRight: searchTerm ? '2.25rem' : '0.875rem'
                                 }}
-                                className="!pl-10 h-9 sm:h-10 text-xs sm:text-sm rounded-xl"
+                                className="!pl-10 h-9 sm:h-10 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl focus:border-[#8DB600] focus:ring-[#8DB600]"
                             />
                             {searchTerm && (
                                 <button
@@ -540,8 +500,8 @@ export default function InventoryPage() {
                                     onClick={() => setStatusFilter(filter.id)}
                                     className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
                                         statusFilter === filter.id
-                                            ? 'bg-emerald-700 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
-                                            : 'bg-white/60 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/10 hover:bg-white/85 dark:hover:bg-slate-700'
+                                            ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shadow-2xs'
+                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                                     }`}
                                 >
                                     {filter.label}
@@ -550,15 +510,14 @@ export default function InventoryPage() {
                         </div>
                     </div>
 
-                    {/* Mobile Stock Cards */}
                     <div id="tour-inv-mobile-list" className="block md:hidden space-y-2">
                         {isLoading ? (
-                            <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                                Loading station inventory...
+                            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                                <InlineWaterLoader text="Loading station inventory..." variant="neon-ring" />
                             </div>
                         ) : filteredProducts.length === 0 ? (
                             <div className="text-center text-slate-400 p-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
-                                <Boxes className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
+                                <PackageIcon className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
                                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">No matching items found</p>
                                 <p className="text-[11px] text-slate-400">Try adjusting your search or active filter</p>
                             </div>
@@ -591,25 +550,25 @@ export default function InventoryPage() {
                                             </div>
 
                                             {isService ? (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-500/15 border border-cyan-500/25 px-2 py-0.5 rounded-full shrink-0">
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/60 px-2 py-0.5 rounded-full shrink-0">
                                                     <InfinityIcon className="w-3 h-3" /> Service
                                                 </span>
                                             ) : isOut ? (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-black text-rose-700 dark:text-rose-400 bg-rose-500/15 border border-rose-500/25 px-2 py-0.5 rounded-full shrink-0">
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-black text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 px-2 py-0.5 rounded-full shrink-0">
                                                     <XCircle className="w-3 h-3" /> OUT
                                                 </span>
                                             ) : isLow ? (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/15 border border-amber-500/25 px-2 py-0.5 rounded-full shrink-0">
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 px-2 py-0.5 rounded-full shrink-0">
                                                     <AlertTriangle className="w-3 h-3" /> LOW
                                                 </span>
                                             ) : (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.5 rounded-full shrink-0">
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-2 py-0.5 rounded-full shrink-0">
                                                     <CheckCircle2 className="w-3 h-3" /> OK
                                                 </span>
                                             )}
                                         </div>
 
-                                        <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-white/10 gap-2">
+                                        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 gap-2">
                                             <div className="flex items-baseline gap-2.5 min-w-0">
                                                 <div>
                                                     <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 block">
@@ -636,10 +595,9 @@ export default function InventoryPage() {
                                             <div className="flex items-center gap-1.5 shrink-0">
                                                 <Button
                                                     type="button"
-                                                    variant="primary"
                                                     size="sm"
                                                     onClick={() => setRestockModal({ isOpen: true, product, qty: '', expiry: '' })}
-                                                    className="h-8 px-2.5 text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                                                    className="h-8 px-2.5 bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs rounded-lg shadow-2xs flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
                                                     disabled={isDemo}
                                                 >
                                                     <Plus className="w-3.5 h-3.5" />
@@ -651,7 +609,7 @@ export default function InventoryPage() {
                                                     size="sm"
                                                     variant="outline"
                                                     onClick={() => setAdjustModal({ isOpen: true, product, qty: '', reason: 'damaged' })}
-                                                    className="h-8 px-2.5 hover:text-rose-600 dark:hover:text-rose-400 font-bold text-xs rounded-lg flex items-center gap-1 cursor-pointer"
+                                                    className="h-8 px-2.5 text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:text-rose-600 dark:hover:text-rose-400 font-bold text-xs rounded-lg flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
                                                     disabled={isDemo}
                                                 >
                                                     <Minus className="w-3.5 h-3.5" />
@@ -673,14 +631,13 @@ export default function InventoryPage() {
                         </div>
                     </div>
 
-                    {/* Desktop Table Card */}
                     <div
                         id="tour-inv-desktop-table"
                         className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors"
                     >
                         <div className="overflow-x-auto">
                             <table className="w-full text-xs sm:text-sm text-left">
-                                <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200/80 dark:border-white/10 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+                                <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200/80 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
                                 <tr>
                                     <th className="px-5 py-3.5">Product Name</th>
                                     <th className="px-4 py-3.5">Status</th>
@@ -689,18 +646,18 @@ export default function InventoryPage() {
                                     <th className="px-5 py-3.5 text-right">Actions</th>
                                 </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.06]">
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan="5" className="px-5 py-12 text-center text-slate-400 dark:text-slate-500">
-                                            Loading station inventory...
+                                        <td colSpan="5" className="py-10">
+                                            <InlineWaterLoader text="Loading station inventory..." variant="neon-ring" />
                                         </td>
                                     </tr>
                                 ) : filteredProducts.length === 0 ? (
                                     <tr>
-                                        <td colSpan="5" className="px-5 py-14 text-center text-slate-400 dark:text-slate-500">
+                                        <td colSpan="5" className="px-5 py-12 text-center text-slate-400 dark:text-slate-500">
                                             <div className="flex flex-col items-center justify-center gap-2">
-                                                <Boxes className="w-8 h-8 text-slate-300 dark:text-slate-600" />
+                                                <PackageIcon className="w-8 h-8 text-slate-300 dark:text-slate-600" />
                                                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">No matching items found</p>
                                                 <p className="text-[11px] text-slate-400 dark:text-slate-500">Try adjusting your search or active filter</p>
                                             </div>
@@ -714,7 +671,7 @@ export default function InventoryPage() {
                                         const isLow = !isService && product.stock <= minStock && !isOut;
 
                                         return (
-                                            <tr key={product.id} className="transition-colors">
+                                            <tr key={product.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
                                                 <td className="px-5 py-3.5">
                                                     <div className="font-bold text-slate-900 dark:text-slate-100">{product.name}</div>
                                                     {product.barcode && (
@@ -723,19 +680,19 @@ export default function InventoryPage() {
                                                 </td>
                                                 <td className="px-4 py-3.5">
                                                     {isService ? (
-                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-500/15 border border-cyan-500/25 px-2.5 py-0.5 rounded-full">
+                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800/60 px-2.5 py-0.5 rounded-full">
                                                             <InfinityIcon className="w-3 h-3" /> SERVICE
                                                         </span>
                                                     ) : isOut ? (
-                                                        <span className="inline-flex items-center gap-1 text-[11px] font-black text-rose-700 dark:text-rose-400 bg-rose-500/15 border border-rose-500/25 px-2.5 py-0.5 rounded-full">
+                                                        <span className="inline-flex items-center gap-1 text-[11px] font-black text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 px-2.5 py-0.5 rounded-full">
                                                             <XCircle className="w-3 h-3" /> OUT
                                                         </span>
                                                     ) : isLow ? (
-                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/15 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
+                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 px-2.5 py-0.5 rounded-full">
                                                             <AlertTriangle className="w-3 h-3" /> LOW
                                                         </span>
                                                     ) : (
-                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/25 px-2.5 py-0.5 rounded-full">
+                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 rounded-full">
                                                             <CheckCircle2 className="w-3 h-3" /> OK
                                                         </span>
                                                     )}
@@ -758,10 +715,9 @@ export default function InventoryPage() {
                                                     <div className="flex items-center justify-end gap-1.5">
                                                         <Button
                                                             type="button"
-                                                            variant="primary"
                                                             size="sm"
                                                             onClick={() => setRestockModal({ isOpen: true, product, qty: '', expiry: '' })}
-                                                            className="h-8 px-2.5 text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                                                            className="h-8 px-2.5 bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs rounded-lg shadow-2xs flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
                                                             disabled={isDemo}
                                                             title="Add Stock from Supplier"
                                                         >
@@ -774,7 +730,7 @@ export default function InventoryPage() {
                                                             size="sm"
                                                             variant="outline"
                                                             onClick={() => setAdjustModal({ isOpen: true, product, qty: '', reason: 'damaged' })}
-                                                            className="h-8 px-2.5 hover:text-rose-600 dark:hover:text-rose-400 font-bold text-xs rounded-lg flex items-center gap-1 cursor-pointer"
+                                                            className="h-8 px-2.5 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-200 dark:hover:border-rose-900 font-bold text-xs rounded-lg flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
                                                             disabled={isDemo}
                                                             title="Record Breakage, Loss, or Correction"
                                                         >
@@ -791,7 +747,7 @@ export default function InventoryPage() {
                             </table>
                         </div>
 
-                        <div className="p-3 border-t border-slate-200/60 dark:border-white/10 flex justify-end">
+                        <div className="p-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
                             <Pagination
                                 currentPage={currentPage}
                                 totalPages={totalPages}
@@ -802,15 +758,14 @@ export default function InventoryPage() {
                 </div>
             )}
 
-            {/* RESTOCK DIALOG MODAL */}
             <Dialog
                 open={restockModal.isOpen}
                 onOpenChange={(open) => !open && setRestockModal(prev => ({ ...prev, isOpen: false }))}
             >
-                <DialogContent className="w-[95vw] sm:w-full max-w-md rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
-                    <DialogHeader>
+                <DialogContent className="w-[95vw] sm:w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
+                    <DialogHeader className="border-b border-slate-100 dark:border-slate-800">
                         <DialogTitle className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                            <div className="w-7 h-7 rounded-lg bg-lime-500/15 text-[#8DB600] dark:text-lime-400 border border-lime-500/30 flex items-center justify-center shrink-0">
+                            <div className="w-7 h-7 rounded-lg bg-lime-100 dark:bg-lime-950/60 text-[#8DB600] dark:text-lime-400 flex items-center justify-center shrink-0">
                                 <Plus className="w-4 h-4 stroke-[3]" />
                             </div>
                             <span className="truncate">Restock Item: {restockModal.product?.name}</span>
@@ -818,7 +773,7 @@ export default function InventoryPage() {
                     </DialogHeader>
 
                     <div onKeyDown={preventEnterReload} className="p-4 space-y-4">
-                        <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-white/10 text-xs">
+                        <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-xs">
                             <span className="text-slate-500 dark:text-slate-400 font-medium">Current Stock on Hand:</span>
                             <span className="font-mono font-black text-slate-900 dark:text-slate-100 text-sm">
                                 {restockModal.product?.stock} units
@@ -834,7 +789,7 @@ export default function InventoryPage() {
                                 value={restockModal.qty}
                                 onChange={e => setRestockModal(prev => ({ ...prev, qty: e.target.value }))}
                                 autoFocus
-                                className="h-10 mt-1 font-mono font-bold text-base"
+                                className="h-10 mt-1 font-mono font-bold text-base bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900"
                             />
                             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-2">
                                 {[5, 10, 25, 50, 100].map(val => (
@@ -842,7 +797,7 @@ export default function InventoryPage() {
                                         key={val}
                                         type="button"
                                         onClick={() => setRestockModal(prev => ({ ...prev, qty: String(val) }))}
-                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/65 dark:bg-slate-800/75 border border-white/80 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-lime-500/15 hover:text-[#5f7d00] dark:hover:text-lime-400 transition-colors cursor-pointer"
+                                        className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-lime-100 dark:hover:bg-lime-950/60 hover:text-[#5f7d00] dark:hover:text-lime-400 transition-colors cursor-pointer"
                                     >
                                         +{val}
                                     </button>
@@ -856,24 +811,23 @@ export default function InventoryPage() {
                                 type="date"
                                 value={restockModal.expiry}
                                 onChange={e => setRestockModal(prev => ({ ...prev, expiry: e.target.value }))}
-                                className="h-10 mt-1 cursor-pointer"
+                                className="h-10 mt-1 bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 cursor-pointer"
                             />
                         </div>
 
-                        <DialogFooter className="pt-2 px-0 pb-0 bg-transparent border-t border-slate-200/60 dark:border-white/10">
+                        <DialogFooter className="pt-2 border-t border-slate-100 dark:border-slate-800">
                             <Button
                                 type="button"
                                 variant="outline"
                                 onClick={() => setRestockModal(prev => ({ ...prev, isOpen: false }))}
-                                className="cursor-pointer"
+                                className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
                             >
                                 Cancel
                             </Button>
                             <Button
                                 type="button"
-                                variant="primary"
                                 onClick={handleConfirmRestock}
-                                className="font-bold cursor-pointer"
+                                className="bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold cursor-pointer"
                             >
                                 Confirm Restock
                             </Button>
@@ -882,15 +836,14 @@ export default function InventoryPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* ADJUSTMENT DIALOG MODAL */}
             <Dialog
                 open={adjustModal.isOpen}
                 onOpenChange={(open) => !open && setAdjustModal(prev => ({ ...prev, isOpen: false }))}
             >
-                <DialogContent className="w-[95vw] sm:w-full max-w-md rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
-                    <DialogHeader>
+                <DialogContent className="w-[95vw] sm:w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
+                    <DialogHeader className="border-b border-slate-100 dark:border-slate-800">
                         <DialogTitle className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                            <div className="w-7 h-7 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center justify-center shrink-0">
+                            <div className="w-7 h-7 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                                 <Minus className="w-4 h-4 stroke-[3]" />
                             </div>
                             <span className="truncate">Remove / Adjust Stock: {adjustModal.product?.name}</span>
@@ -898,7 +851,7 @@ export default function InventoryPage() {
                     </DialogHeader>
 
                     <div onKeyDown={preventEnterReload} className="p-4 space-y-4">
-                        <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-white/10 text-xs">
+                        <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-xs">
                             <span className="text-slate-500 dark:text-slate-400 font-medium">Current Stock on Hand:</span>
                             <span className="font-mono font-black text-slate-900 dark:text-slate-100 text-sm">
                                 {adjustModal.product?.stock} units
@@ -915,7 +868,7 @@ export default function InventoryPage() {
                                 value={adjustModal.qty}
                                 onChange={e => setAdjustModal(prev => ({ ...prev, qty: e.target.value }))}
                                 autoFocus
-                                className="h-10 mt-1 font-mono font-bold text-base"
+                                className="h-10 mt-1 font-mono font-bold text-base bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900"
                             />
                         </div>
 
@@ -924,7 +877,7 @@ export default function InventoryPage() {
                             <Select
                                 value={adjustModal.reason}
                                 onChange={e => setAdjustModal(prev => ({ ...prev, reason: e.target.value }))}
-                                className="h-10 mt-1 text-xs cursor-pointer"
+                                className="h-10 mt-1 text-xs bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
                             >
                                 <option value="damaged" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Damaged / Leaking Jug</option>
                                 <option value="expired" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Expired Sealed Water</option>
@@ -934,20 +887,19 @@ export default function InventoryPage() {
                             </Select>
                         </div>
 
-                        <DialogFooter className="pt-2 px-0 pb-0 bg-transparent border-t border-slate-200/60 dark:border-white/10">
+                        <DialogFooter className="pt-2 border-t border-slate-100 dark:border-slate-800">
                             <Button
                                 type="button"
                                 variant="outline"
                                 onClick={() => setAdjustModal(prev => ({ ...prev, isOpen: false }))}
-                                className="cursor-pointer"
+                                className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
                             >
                                 Cancel
                             </Button>
                             <Button
                                 type="button"
-                                variant="destructive"
                                 onClick={handleConfirmAdjustment}
-                                className="font-bold cursor-pointer"
+                                className="bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
                             >
                                 Confirm Removal
                             </Button>

@@ -9,6 +9,7 @@ import {
     TableHead, TableCell, Input, Select, Dialog, DialogContent,
     DialogTitle, DialogCloseButton, Label
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import Pagination from '../Pagination';
 import HistoryProductTour from '../history/HistoryProductTour';
 
@@ -54,7 +55,6 @@ const StatusBadge = ({ status }) => {
     return <span className={className}>{status}</span>;
 };
 
-// Admin Edit Modal
 const EditSaleModal = ({ sale, isOpen, onClose }) => {
     if (!sale) return null;
     const updateSaleMutation = useUpdateSale();
@@ -193,7 +193,6 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
     );
 };
 
-// Admin Delete Confirmation Dialog
 const DeleteSaleDialog = ({ sale, isOpen, onClose }) => {
     if (!sale) return null;
     const deleteSaleMutation = useDeleteSale();
@@ -251,7 +250,6 @@ const DeleteSaleDialog = ({ sale, isOpen, onClose }) => {
     );
 };
 
-// Sale Receipt Details Modal
 const SaleDetailsModal = ({ sale, isOpen, onClose }) => {
     if (!sale) return null;
 
@@ -393,12 +391,10 @@ export default function HistoryPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 20;
 
-    // Reset pagination when search or dates change
     useEffect(() => {
         setCurrentPage(1);
     }, [debouncedSearchTerm, fromDate, toDate]);
 
-    // Explicit Asia/Manila (+08:00) date boundaries
     const interval = useMemo(() => {
         const start = fromDate ? new Date(`${fromDate}T00:00:00+08:00`) : null;
         const end = toDate ? new Date(`${toDate}T23:59:59.999+08:00`) : null;
@@ -472,7 +468,6 @@ export default function HistoryPage() {
 
     return (
         <div className="history-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-6 space-y-2.5 sm:space-y-6 transition-colors">
-            {/* Match POS, Expenses, Dashboard & Report edge-to-edge .container fit on mobile (< 640px) */}
             <style jsx global>{`
                 @media (max-width: 639px) {
                     .app:has(.history-page) .container {
@@ -498,7 +493,6 @@ export default function HistoryPage() {
                     </div>
                 </div>
 
-                {/* Compact Filter Bar */}
                 <div
                     id="tour-history-filters"
                     className="mb-2.5 sm:mb-4 bg-white dark:bg-slate-900 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2 sm:space-y-3"
@@ -562,7 +556,6 @@ export default function HistoryPage() {
                     )}
                 </div>
 
-                {/* --- DESKTOP TABLE --- */}
                 <div id="tour-history-desktop-table">
                     <Card className="mb-4 hidden md:block border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 overflow-hidden rounded-2xl">
                         <CardContent className="p-0 overflow-hidden">
@@ -583,7 +576,11 @@ export default function HistoryPage() {
                                     </TableHeader>
                                     <TableBody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
                                         {isLoading ? (
-                                            <TableRow><TableCell colSpan={9} className="text-center py-8 text-slate-400">Loading sales...</TableCell></TableRow>
+                                            <TableRow>
+                                                <TableCell colSpan={9} className="py-8">
+                                                    <InlineWaterLoader text="Loading sales..." variant="neon-ring" />
+                                                </TableCell>
+                                            </TableRow>
                                         ) : sortedSales.length === 0 ? (
                                             <TableRow><TableCell colSpan={9} className="text-center py-8 text-slate-400">No sales found.</TableCell></TableRow>
                                         ) : (
@@ -701,12 +698,11 @@ export default function HistoryPage() {
                     </Card>
                 </div>
 
-                {/* --- MOBILE CARD LIST --- */}
                 <div id="tour-history-mobile-list" className="block md:hidden">
                     <Card className="border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden bg-white dark:bg-slate-900">
                         <CardContent className="p-0">
                             {isLoading ? (
-                                <div className="text-center text-slate-400 p-6 text-xs">Loading sales...</div>
+                                <InlineWaterLoader text="Loading sales..." variant="neon-ring" />
                             ) : sortedSales.length === 0 ? (
                                 <div className="text-center text-slate-400 p-6 text-xs">No sales found.</div>
                             ) : (
@@ -801,7 +797,6 @@ export default function HistoryPage() {
                     </div>
                 </div>
 
-                {/* Modals */}
                 <SaleDetailsModal sale={selectedSale} isOpen={isModalOpen} onClose={closeModal} />
                 <EditSaleModal sale={editingSale} isOpen={!!editingSale} onClose={() => setEditingSale(null)} />
                 <DeleteSaleDialog sale={deletingSale} isOpen={!!deletingSale} onClose={() => setDeletingSale(null)} />
