@@ -5,7 +5,7 @@ import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { useStore } from '../../store/useStore';
 
-const TOUR_STORAGE_KEY = 'seaside_has_seen_page_tour';
+const TOUR_STORAGE_KEY = 'goodledger_has_seen_page_tour';
 
 function isLoadingScreenActive() {
     if (typeof window === 'undefined' || typeof document === 'undefined') return false;
@@ -90,7 +90,7 @@ export default function LandingProductTour({ onSwitchCard }) {
                 // Step 0: Centered Welcome Modal
                 {
                     popover: {
-                        title: '👋 Welcome to Seaside Portal',
+                        title: '👋 Welcome to GoodLedger Portal',
                         description:
                             'Take a quick 4-step tour to see how guests, new staff, and administrators use this page—or press Esc anytime to skip.',
                         align: 'center'
@@ -135,7 +135,7 @@ export default function LandingProductTour({ onSwitchCard }) {
                     popover: {
                         title: '4. Try the Live Demo Sandbox',
                         description:
-                            'No account yet? Click "+ Try Demo Version" anytime to test-drive the full Seaside POS & Sales dashboard with sample data.',
+                            'No account yet? Click "+ Try Demo Version" anytime to test-drive the full water refilling POS & Sales dashboard with sample data.',
                         side: 'top',
                         align: 'center'
                     }
