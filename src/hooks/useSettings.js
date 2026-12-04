@@ -4,25 +4,32 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 
-async function getNextBusinessSettingsId() {
-    const { data, error } = await supabase
-        .from('business_settings')
-        .select('id')
-        .order('id', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+function resolveTargetStoreId(override, currentUser) {
+    // Explicit null means "unresolved / do not fall back to user or store 1"
+    if (override === null) {
+        return null;
+    }
 
-    if (error) return null;
-    return Number(data?.id || 0) + 1;
+    // Undefined / omitted means "default to current user's store, or store 1"
+    if (override === undefined || override === '') {
+        const userStoreId = Number(currentUser?.store_id);
+        return Number.isFinite(userStoreId) && userStoreId > 0 ? userStoreId : 1;
+    }
+
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
 export function useSettings(storeIdOverride) {
     const currentUser = useStore((s) => s.user);
-    const targetStoreId = Number(storeIdOverride || currentUser?.store_id) || 1;
+    const targetStoreId = resolveTargetStoreId(storeIdOverride, currentUser);
 
     return useQuery({
-        queryKey: ['business-settings', targetStoreId],
+        queryKey: ['business-settings', targetStoreId ?? 'unresolved'],
+        enabled: targetStoreId !== null,
         queryFn: async () => {
+            if (!targetStoreId) return null;
+
             const { data, error } = await supabase
                 .from('business_settings')
                 .select('*')
@@ -44,9 +51,14 @@ export function useUpdateSettings() {
 
     return useMutation({
         mutationFn: async (payload) => {
-            const targetStoreId = Number(payload?.store_id || currentUser?.store_id) || 1;
+            const targetStoreId = resolveTargetStoreId(payload?.store_id, currentUser);
+            if (!targetStoreId) {
+                throw new Error('A valid store_id is required to update business settings.');
+            }
+
+            const { id: _ignoredId, ...cleanPayload } = payload || {};
             const record = {
-                ...payload,
+                ...cleanPayload,
                 store_id: targetStoreId,
                 updated_at: new Date().toISOString()
             };
@@ -67,14 +79,13 @@ export function useUpdateSettings() {
                     .from('business_settings')
                     .update(record)
                     .eq('id', existing.id)
+                    .eq('store_id', targetStoreId)
                     .select()
                     .single();
             } else {
-                const nextId = await getNextBusinessSettingsId();
-                const insertRecord = nextId ? { ...record, id: nextId } : record;
                 result = await supabase
                     .from('business_settings')
-                    .insert(insertRecord)
+                    .insert(record)
                     .select()
                     .single();
             }

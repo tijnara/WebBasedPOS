@@ -228,7 +228,7 @@ export function useStores() {
                 return {
                     ...store,
                     logo_url: store.logo_url || settings?.logo_url || null,
-                    brand_color: store.brand_color || ownerUser?.color || '#6abf45',
+                    brand_color: store.brand_color || settings?.brand_color || ownerUser?.color || '#6abf45',
                     settings,
                     owner: ownerUser,
                     users: storeUsers,
@@ -268,18 +268,6 @@ export function useStoreOperationalCounts(storeId) {
     });
 }
 
-async function getNextBusinessSettingsId() {
-    const { data, error } = await supabase
-        .from('business_settings')
-        .select('id')
-        .order('id', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-    if (error) return null;
-    return Number(data?.id || 0) + 1;
-}
-
 async function resolveCategoryId({ preferAdmin = false } = {}) {
     const { data, error } = await supabase
         .from('user_categories')
@@ -304,6 +292,64 @@ async function resolveCategoryId({ preferAdmin = false } = {}) {
     }
 
     return data[0]?.id ?? null;
+}
+
+async function seedInitialCatalogIfEmpty(storeId, storeName) {
+    const numericStoreId = Number(storeId);
+    if (!numericStoreId) return;
+
+    const { count, error: countErr } = await supabase
+        .from('products')
+        .select('id', { count: 'exact', head: true })
+        .eq('store_id', numericStoreId);
+
+    if (countErr || Number(count || 0) > 0) return;
+
+    const starterProducts = [
+        {
+            store_id: numericStoreId,
+            name: '5-Gallon Purified Refill',
+            price: 25,
+            stock_quantity: 0,
+            min_stock_level: 10,
+            track_stock: false,
+        },
+        {
+            store_id: numericStoreId,
+            name: '5-Gallon Alkaline Refill',
+            price: 35,
+            stock_quantity: 0,
+            min_stock_level: 10,
+            track_stock: false,
+        },
+        {
+            store_id: numericStoreId,
+            name: 'New 5-Gallon Slim Container',
+            price: 200,
+            stock_quantity: 20,
+            min_stock_level: 5,
+            track_stock: true,
+        },
+        {
+            store_id: numericStoreId,
+            name: 'Container Sanitization Fee',
+            price: 15,
+            stock_quantity: 0,
+            min_stock_level: 0,
+            track_stock: false,
+        },
+    ];
+
+    const { error: insertErr } = await supabase
+        .from('products')
+        .insert(starterProducts);
+
+    if (insertErr) {
+        console.warn(
+            `Starter catalog seed skipped for "${storeName}" (#${numericStoreId}):`,
+            insertErr.message
+        );
+    }
 }
 
 export function useCreateStore() {
@@ -339,6 +385,9 @@ export function useCreateStore() {
                 .replace(/^-|-$/g, '');
             const cleanEmail = String(adminEmail || '').trim().toLowerCase();
             const cleanPhone = String(phone || '').trim() || null;
+            const cleanColor = /^#[0-9A-Fa-f]{6}$/.test(String(brandColor || '').trim())
+                ? String(brandColor).trim()
+                : '#6abf45';
             const normalizedPages = normalizeAllowedPages(allowedPages) || ALL_STORE_PAGE_PATHS;
 
             if (!cleanName) throw new Error('Store name is required.');
@@ -385,14 +434,13 @@ export function useCreateStore() {
                 newStore = insertedWithPages;
             }
 
-            const nextSettingsId = await getNextBusinessSettingsId();
             const settingsPayload = {
-                ...(nextSettingsId ? { id: nextSettingsId } : {}),
                 store_id: newStore.id,
                 business_name: cleanName,
                 email: cleanEmail,
                 contact_number: cleanPhone,
                 logo_url: String(logoUrl || '').trim() || '/logo-square.png',
+                brand_color: cleanColor,
                 business_hours:
                     String(businessHours || '').trim() || 'Monday - Saturday: 8:00 AM - 5:00 PM',
                 physical_address: String(physicalAddress || '').trim() || null,
@@ -423,12 +471,14 @@ export function useCreateStore() {
                 isadmin: true,
                 is_approved: true,
                 ...(ownerCategoryId != null ? { category_id: ownerCategoryId } : {}),
-                color: brandColor || '#6abf45',
+                color: cleanColor,
                 dateadded: new Date().toISOString(),
             };
 
             const { error: userErr } = await supabase.from('users').insert([userPayload]);
             if (userErr) throw userErr;
+
+            await seedInitialCatalogIfEmpty(newStore.id, cleanName);
 
             await logActivity({
                 user: currentUser,
@@ -445,9 +495,10 @@ export function useCreateStore() {
             queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             queryClient.invalidateQueries({ queryKey: ['business-settings'] });
+            queryClient.invalidateQueries({ queryKey: ['saas-store-counts', Number(newStore.id)] });
             addToast?.({
                 title: 'Store & Owner Created',
-                description: `"${newStore.name}" is ready with its branding and module access.`,
+                description: `"${newStore.name}" is ready with its branding, starter items, and module access.`,
                 variant: 'success',
             });
         },
@@ -589,6 +640,7 @@ export function useUpdateStoreDetails() {
                 business_name: cleanStoreName,
                 ...(cleanOwnerEmail ? { email: cleanOwnerEmail } : {}),
                 contact_number: cleanPhone,
+                brand_color: cleanColor,
                 physical_address: String(physicalAddress || '').trim() || null,
                 business_hours: String(businessHours || '').trim() || null,
                 hero_title: String(heroTitle || '').trim() || `${cleanStoreName} Management System`,
@@ -607,12 +659,10 @@ export function useUpdateStoreDetails() {
                     .eq('id', existingSettings.id);
                 if (updSettingsErr) throw updSettingsErr;
             } else {
-                const nextId = await getNextBusinessSettingsId();
                 const { error: insSettingsErr } = await supabase
                     .from('business_settings')
                     .insert([
                         {
-                            ...(nextId ? { id: nextId } : {}),
                             store_id: numericStoreId,
                             ...settingsFields,
                         },

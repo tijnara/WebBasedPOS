@@ -5,13 +5,14 @@ import { useStore } from '../store/useStore';
 
 export function usePublicStore(slug) {
     const user = useStore((s) => s.user);
+    const hasExplicitSlug = typeof slug === 'string' && slug.trim().length > 0;
+    const cleanSlug = hasExplicitSlug ? slug.toLowerCase().trim() : '';
     const fallbackStoreId = Number(user?.store_id) || 1;
-    const cleanSlug = typeof slug === 'string' ? slug.toLowerCase().trim() : '';
 
     return useQuery({
-        queryKey: ['public-store', cleanSlug || fallbackStoreId],
+        queryKey: ['public-store', hasExplicitSlug ? `slug:${cleanSlug}` : `id:${fallbackStoreId}`],
         queryFn: async () => {
-            if (cleanSlug) {
+            if (hasExplicitSlug) {
                 const { data, error } = await supabase
                     .from('stores')
                     .select('*')
@@ -19,7 +20,9 @@ export function usePublicStore(slug) {
                     .eq('is_active', true)
                     .maybeSingle();
 
-                if (!error && data) return data;
+                if (error && error.code !== 'PGRST116') throw error;
+                // Do not fall back to another store_id when an explicit ?store=<slug> is requested
+                return data || null;
             }
 
             const { data: fallback, error: fallbackError } = await supabase
