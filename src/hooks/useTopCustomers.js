@@ -16,13 +16,24 @@ const MOCK_TOP_CUSTOMERS = [
     { name: 'Demo Customer I', total_revenue: 75.50, order_count: 1 },
 ];
 
-export function useTopCustomers({ limit = 10, storeId = null } = {}) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useTopCustomers({ limit = 10, storeId = undefined } = {}) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['topCustomers', targetStoreId, isDemo, limit],
+        queryKey: ['topCustomers', targetStoreId ?? 'unresolved', isDemo, limit],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) {
                 return MOCK_TOP_CUSTOMERS.slice(0, limit).map(c => ({
@@ -32,6 +43,8 @@ export function useTopCustomers({ limit = 10, storeId = null } = {}) {
                     order_count: c.order_count,
                 }));
             }
+
+            if (!targetStoreId) return [];
 
             const { data, error } = await supabase.rpc('get_top_customers', {
                 limit_val: limit,
@@ -43,7 +56,7 @@ export function useTopCustomers({ limit = 10, storeId = null } = {}) {
                 throw error;
             }
 
-            return data;
+            return data || [];
         },
         staleTime: 1000 * 60 * 60,
     });

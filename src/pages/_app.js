@@ -530,7 +530,6 @@ function StoreBackgroundThemeSync({ user, storeId, onResolvedColor }) {
 
     useEffect(() => {
         const numericStoreId = Number(storeId || user?.store_id) || 1;
-        // System Owner (Store #1) or unauthenticated/demo always defaults to apple green (#6abf45)
         if (!user || user.isDemo || numericStoreId === 1) {
             setResolvedColor(APPLE_GREEN_HEX);
             return;
@@ -547,6 +546,7 @@ function StoreBackgroundThemeSync({ user, storeId, onResolvedColor }) {
                 .from('users')
                 .select('color')
                 .eq('store_id', numericStoreId)
+                .eq('isadmin', true)
                 .order('id', { ascending: true })
                 .limit(1)
                 .maybeSingle();

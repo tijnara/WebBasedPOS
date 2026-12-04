@@ -4,14 +4,25 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import currency from 'currency.js';
 
-export function useProductByBarcode(barcode, storeId = null) {
+function resolveStoreId(override, userStoreId) {
+  if (override === null) return null;
+  if (override === undefined || override === '') {
+    const parsed = Number(userStoreId);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  }
+  const parsed = Number(override);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useProductByBarcode(barcode, storeId = undefined) {
+  const isDemo = useStore(s => s.user?.isDemo);
   const userStoreId = useStore(s => s.user?.store_id);
-  const targetStoreId = Number(storeId || userStoreId) || 1;
+  const targetStoreId = resolveStoreId(storeId, userStoreId);
 
   return useQuery({
-    queryKey: ['product-by-barcode', targetStoreId, barcode],
+    queryKey: ['product-by-barcode', targetStoreId ?? 'unresolved', isDemo, barcode],
     queryFn: async () => {
-      if (!barcode) return null;
+      if (!barcode || !targetStoreId) return null;
 
       const { data, error } = await supabase
           .from('products')
@@ -42,7 +53,7 @@ export function useProductByBarcode(barcode, storeId = null) {
         updated_at: p.updated_at || null,
       };
     },
-    enabled: !!barcode && /^[0-9]{3,}$/.test(barcode),
+    enabled: !isDemo && targetStoreId !== null && !!barcode && /^[0-9]{3,}$/.test(barcode),
     retry: false,
     staleTime: 1000 * 5,
   });

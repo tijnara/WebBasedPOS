@@ -2,11 +2,6 @@
 import { supabase } from './supabaseClient';
 import { logActivity } from '../hooks/useActivityLogs';
 
-/**
- * Authenticates user credentials server-side via the authenticate_user RPC.
- * Accepts either an object ({ email, password }) or positional arguments (identifier, password).
- * Returns structured status objects so UI handlers can render blended notices without runtime error overlays.
- */
 export async function login(credentials, fallbackPassword) {
     let identifier = '';
     let password = '';
@@ -46,10 +41,8 @@ export async function login(credentials, fallbackPassword) {
             };
         }
 
-        // Support both nested { success: true, user: { ... } } and flat { id: 1, ... }
         const user = data?.user || (data?.id ? data : null);
 
-        // 1. Check Pending Administrator Approval FIRST
         const isPendingApproval =
             data?.status === 'PENDING_APPROVAL' ||
             (typeof data?.message === 'string' &&
@@ -66,7 +59,6 @@ export async function login(credentials, fallbackPassword) {
             };
         }
 
-        // 2. Check Invalid Credentials
         if (!user || !user.id || data?.success === false) {
             return {
                 status: 'INVALID_CREDENTIALS',
@@ -76,26 +68,31 @@ export async function login(credentials, fallbackPassword) {
             };
         }
 
-        // 3. Sync readable password_plain & ensure store_id is resolved from public.users
         let resolvedStoreId = user.store_id ?? null;
         try {
-            const { data: updatedUser } = await supabase
+            const { data: userRow } = await supabase
                 .from('users')
-                .update({ password_plain: password })
+                .select('store_id, is_approved')
                 .eq('id', user.id)
-                .select('store_id')
                 .maybeSingle();
 
-            if (updatedUser?.store_id !== undefined && updatedUser?.store_id !== null) {
-                resolvedStoreId = updatedUser.store_id;
+            if (userRow && userRow.is_approved === false && !user.isadmin && user.role !== 'Admin') {
+                return {
+                    status: 'PENDING_APPROVAL',
+                    message: 'Your account is pending administrator approval before you can access the system.',
+                    user: { ...user, is_approved: false }
+                };
+            }
+
+            if (userRow?.store_id !== undefined && userRow?.store_id !== null) {
+                resolvedStoreId = userRow.store_id;
             }
         } catch {
-            // Non-blocking if password_plain column hasn't been added yet
+            // Non-blocking if lookup fails
         }
 
         const numericStoreId = Number(resolvedStoreId) || 1;
 
-        // 4. Block sign-in if the tenant store is explicitly marked inactive
         try {
             const { data: storeRow } = await supabase
                 .from('stores')
@@ -110,10 +107,9 @@ export async function login(credentials, fallbackPassword) {
                 };
             }
         } catch {
-            // Non-blocking if stores table isn't queried or accessible
+            // Non-blocking if stores table isn't accessible
         }
 
-        // 5. Determine user role with fallback for isadmin
         let role = user.role || 'Staff';
         if (
             role !== 'Admin' &&
@@ -141,7 +137,7 @@ export async function login(credentials, fallbackPassword) {
             user: finalUser,
             action: 'LOGIN',
             entity_type: 'AUTH',
-            description: `${finalUser.name || finalUser.email} signed in (${role})`
+            description: `${finalUser.name || finalUser.email} signed in (${role}) for Store #${numericStoreId}`
         });
 
         return finalUser;
@@ -153,10 +149,6 @@ export async function login(credentials, fallbackPassword) {
     }
 }
 
-/**
- * Registers a new staff user via create_new_user RPC with server-side bcrypt hashing,
- * assigns store_id, and stores password_plain for Admin visibility in User Management.
- */
 export async function register({
                                    name,
                                    password,
@@ -185,7 +177,8 @@ export async function register({
             p_category_id: categoryId,
             p_color: color,
             p_isadmin: isAdmin,
-            p_is_approved: isApproved
+            p_is_approved: isApproved,
+            p_store_id: targetStoreId
         });
 
         if (error) throw error;
@@ -199,12 +192,13 @@ export async function register({
                 await supabase
                     .from('users')
                     .update({
-                        password_plain: password,
-                        store_id: targetStoreId
+                        store_id: targetStoreId,
+                        is_approved: Boolean(isApproved),
+                        isadmin: Boolean(isAdmin)
                     })
                     .eq('id', createdId);
             } catch {
-                // Non-blocking if column hasn't been added yet
+                // Non-blocking if already set by RPC
             }
         }
 
@@ -218,7 +212,7 @@ export async function register({
             },
             action: 'CREATE',
             entity_type: 'USER',
-            description: `New staff registration submitted: ${name.trim()} (${cleanEmail || cleanPhone || 'No contact'}) — awaiting approval`
+            description: `New staff registration submitted: ${name.trim()} (${cleanEmail || cleanPhone || 'No contact'}) for Store #${targetStoreId} — awaiting approval`
         });
 
         return data;

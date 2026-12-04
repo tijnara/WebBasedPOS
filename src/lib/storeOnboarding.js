@@ -1,5 +1,7 @@
 // src/lib/storeOnboarding.js
 import { supabase } from './supabaseClient';
+import { useStore } from '../store/useStore';
+import { logActivity } from '../hooks/useActivityLogs';
 import { slugifyStoreName } from './tenantSlug';
 
 async function generateUniqueStoreSlug(storeName) {
@@ -34,25 +36,25 @@ export async function createStoreWithTenantSetup({
         throw new Error('Store name is required.');
     }
 
+    const currentUser = useStore.getState().user;
     const uniqueSlug = await generateUniqueStoreSlug(cleanName);
 
-    // 1. Create the store record
     const { data: createdStore, error: storeError } = await supabase
         .from('stores')
         .insert({
             name: cleanName,
             slug: uniqueSlug,
             address: String(address || '').trim() || null,
-            phone: String(phone || '').trim() || null
+            phone: String(phone || '').trim() || null,
+            is_active: true
         })
-        .select('id, name, slug, address, phone')
+        .select('id, name, slug, address, phone, is_active')
         .single();
 
     if (storeError) throw storeError;
 
     const newStoreId = Number(createdStore.id);
 
-    // 2. Seed initial business_settings scoped strictly to newStoreId
     const { error: settingsError } = await supabase
         .from('business_settings')
         .upsert(
@@ -69,7 +71,6 @@ export async function createStoreWithTenantSetup({
         console.warn('Initial business_settings seed warning:', settingsError.message);
     }
 
-    // 3. Bind owner user to this store as admin if provided
     if (ownerUserId) {
         const { error: userError } = await supabase
             .from('users')
@@ -82,6 +83,13 @@ export async function createStoreWithTenantSetup({
 
         if (userError) throw userError;
     }
+
+    await logActivity({
+        user: currentUser,
+        action: 'CREATE',
+        entity_type: 'STORE',
+        description: `Provisioned store "${cleanName}" (#${newStoreId}, slug: ${uniqueSlug})`
+    });
 
     return createdStore;
 }

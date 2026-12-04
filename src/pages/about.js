@@ -60,24 +60,26 @@ function RevealSection({ children, delay = 0 }) {
 
 export default function AboutStorePage() {
     const router = useRouter();
-    const storeSlug = typeof router.query.store === 'string' ? router.query.store : undefined;
+    const hasExplicitSlug = typeof router.query.store === 'string' && router.query.store.trim().length > 0;
+    const storeSlug = hasExplicitSlug ? router.query.store.trim() : undefined;
 
     const { data: store, isLoading: isStoreLoading } = usePublicStore(storeSlug);
-    const resolvedStoreId = storeSlug ? store?.id : store?.id || 1;
+    const resolvedStoreId = hasExplicitSlug
+        ? (store?.id ? Number(store.id) : null)
+        : (Number(store?.id) || 1);
     const { data: settings } = useSettings(resolvedStoreId);
 
     const darkMode = useStore((s) => s.darkMode);
     const toggleDarkMode = useStore((s) => s.toggleDarkMode);
     const [scrolled, setScrolled] = useState(false);
 
-    // Merge store record + business_settings so every child component gets unified tenant branding
     const effectiveSettings = useMemo(() => {
         const branding = store?.branding || {};
-        const waitingForSlugStore = Boolean(storeSlug && isStoreLoading && !store);
+        const waitingForSlugStore = Boolean(hasExplicitSlug && isStoreLoading && !store);
 
         return {
             ...settings,
-            store_id: store?.id ?? settings?.store_id ?? 1,
+            store_id: resolvedStoreId ?? settings?.store_id ?? null,
             store_slug: store?.slug ?? settings?.store_slug ?? storeSlug ?? null,
             business_name: waitingForSlugStore
                 ? 'GoodLedger'
@@ -99,7 +101,7 @@ export default function AboutStorePage() {
             about_content: branding.aboutContent || settings?.about_content || settings?.hero_subtitle || '',
             primary_color: store?.primary_color || settings?.primary_color || '#6abf45'
         };
-    }, [store, settings, storeSlug, isStoreLoading]);
+    }, [store, settings, hasExplicitSlug, storeSlug, isStoreLoading, resolvedStoreId]);
 
     useEffect(() => {
         const onScroll = () => setScrolled(window.scrollY > 20);
@@ -155,7 +157,7 @@ export default function AboutStorePage() {
                 <LandingBackground />
             </SafeWebGL>
             <Meta settings={effectiveSettings} store={store} />
-            <ViewCounter storeId={effectiveSettings.store_id} />
+            <ViewCounter storeId={resolvedStoreId} />
 
             {/* Navigation Header */}
             <header
@@ -264,7 +266,7 @@ export default function AboutStorePage() {
                     </RevealSection>
 
                     <RevealSection>
-                        <Gallery storeId={effectiveSettings.store_id} settings={effectiveSettings} />
+                        <Gallery storeId={resolvedStoreId} settings={effectiveSettings} />
                     </RevealSection>
 
                     <RevealSection>

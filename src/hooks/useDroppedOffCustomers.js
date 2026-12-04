@@ -4,10 +4,20 @@ import { format, startOfWeek, subDays } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
-export function useDroppedOffCustomers({ page = 1, itemsPerPage = 5, storeId = null } = {}) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useDroppedOffCustomers({ page = 1, itemsPerPage = 5, storeId = undefined } = {}) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     const today = new Date();
     const startOfCurrentWeek = startOfWeek(today, { weekStartsOn: 0 });
@@ -19,11 +29,12 @@ export function useDroppedOffCustomers({ page = 1, itemsPerPage = 5, storeId = n
 
     const queryKey = [
         'dropped-off-customers',
-        { storeId: targetStoreId, startDate: finalStartDate, endDate: finalEndDate, isDemo, page, itemsPerPage }
+        { storeId: targetStoreId ?? 'unresolved', startDate: finalStartDate, endDate: finalEndDate, isDemo, page, itemsPerPage }
     ];
 
     return useQuery({
         queryKey,
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage;
@@ -43,6 +54,8 @@ export function useDroppedOffCustomers({ page = 1, itemsPerPage = 5, storeId = n
                 return { customers: pageData, hasMore };
             }
 
+            if (!targetStoreId) return { customers: [], hasMore: false };
+
             const { data, error } = await supabase
                 .rpc('get_dropped_off_customers', {
                     p_start_date: finalStartDate,
@@ -59,7 +72,7 @@ export function useDroppedOffCustomers({ page = 1, itemsPerPage = 5, storeId = n
 
             return { customers: pageData, hasMore };
         },
-        keepPreviousData: true,
+        placeholderData: (prev) => prev,
         staleTime: 1000 * 60 * 10,
     });
 }

@@ -11,15 +11,13 @@ export function useCreateSale() {
 
     return useMutation({
         mutationFn: async (salePayload) => {
-            console.log('useCreateSale: Starting sale transaction with payload:', salePayload);
+            const currentUser = useStore.getState().user || user;
 
-            // --- 0. HANDLE DEMO MODE ---
-            if (user?.isDemo) {
-                console.log("Demo Mode detected. Simulating transaction...");
+            if (currentUser?.isDemo) {
                 await new Promise(resolve => setTimeout(resolve, 800));
 
                 if (salePayload.paymentMethod === 'Cash') {
-                    const shiftKey = `demo_shift_${user.id}`;
+                    const shiftKey = `demo_shift_${currentUser.id}`;
                     const storedShift = sessionStorage.getItem(shiftKey);
                     if (storedShift) {
                         const shiftData = JSON.parse(storedShift);
@@ -35,14 +33,24 @@ export function useCreateSale() {
                 };
             }
 
-            const storeId = Number(user?.store_id) || 1;
-            const staffId = user?.id || null;
-            const staffName = user?.name || user?.username || 'Staff';
+            const storeId = Number(currentUser?.store_id) || 1;
+            const staffId = currentUser?.id || null;
+            const staffName = currentUser?.name || currentUser?.username || 'Staff';
 
-            // --- 1. HANDLE CREDIT (UTANG) BALANCE INCREMENT ---
             if (salePayload.paymentMethod === 'Charge') {
                 if (!salePayload.customerId) {
                     throw new Error("A registered customer is required for 'Charge to Account' transactions.");
+                }
+
+                const { data: customerRow, error: custLookupErr } = await supabase
+                    .from('customers')
+                    .select('id')
+                    .eq('id', salePayload.customerId)
+                    .eq('store_id', storeId)
+                    .maybeSingle();
+
+                if (custLookupErr || !customerRow) {
+                    throw new Error('Selected customer does not belong to your store.');
                 }
 
                 const { error: creditError } = await supabase.rpc('update_customer_credit', {
@@ -51,12 +59,10 @@ export function useCreateSale() {
                 });
 
                 if (creditError) {
-                    console.error('Credit update failed:', creditError);
                     throw new Error(`Failed to update credit balance: ${creditError.message}`);
                 }
             }
 
-            // --- 2. Insert Sale Record ---
             const saleDataToInsert = {
                 store_id: storeId,
                 saletimestamp: salePayload.saleTimestamp,
@@ -77,13 +83,11 @@ export function useCreateSale() {
                 .single();
 
             if (saleError) {
-                console.error('useCreateSale: Error creating sale entry:', saleError);
                 throw new Error(`Failed to create sale: ${saleError.message}`);
             }
 
             const newSaleId = saleData.id;
 
-            // --- 3. Log into customer_debts table (Customer Utang Audit) ---
             if (salePayload.paymentMethod === 'Charge') {
                 const { error: debtLogError } = await supabase
                     .from('customer_debts')
@@ -101,11 +105,10 @@ export function useCreateSale() {
                     });
 
                 if (debtLogError) {
-                    console.error('useCreateSale: Warning - failed to write to customer_debts ledger:', debtLogError.message);
+                    console.warn('useCreateSale: failed to write to customer_debts ledger:', debtLogError.message);
                 }
             }
 
-            // --- 4. Insert Sale Items (Map custom items to product_id: null) ---
             const itemsToInsert = salePayload.items.map(item => {
                 const base = item.basePrice || item.priceAtSale;
                 const unitDiscount = currency(base).subtract(item.priceAtSale).value;
@@ -134,7 +137,6 @@ export function useCreateSale() {
             });
 
             if (itemsToInsert.length === 0) {
-                console.warn("useCreateSale: Sale created, but no items were included.");
                 return { ...saleData, items: [] };
             }
 
@@ -143,11 +145,9 @@ export function useCreateSale() {
                 .insert(itemsToInsert);
 
             if (itemsError) {
-                console.error('useCreateSale: Error inserting sale items:', itemsError);
                 throw new Error(`Sale created (ID: ${newSaleId}), but failed to save items: ${itemsError.message}`);
             }
 
-            // --- 5. Decrement Stock (Only for physical tracked catalog products) ---
             for (const item of salePayload.items) {
                 const isCustom = Boolean(
                     item.is_custom ||
@@ -168,18 +168,16 @@ export function useCreateSale() {
                 }
             }
 
-            // --- 6. Log Activity Audit ---
-            const currentUser = useStore.getState().user;
             if (salePayload.paymentMethod === 'Charge') {
-                logActivity({
-                    user: currentUser,
+                await logActivity({
+                    user: { ...currentUser, store_id: storeId },
                     action: 'APPROVE_UTANG',
                     entity_type: 'CUSTOMER_CREDIT',
                     description: `Approved ₱${Number(saleDataToInsert.totalamount).toFixed(2)} utang for ${saleDataToInsert.customername} by ${staffName} on ${new Date(salePayload.saleTimestamp).toLocaleString('en-US', { timeZone: 'Asia/Manila' })}`
                 });
             } else {
-                logActivity({
-                    user: currentUser,
+                await logActivity({
+                    user: { ...currentUser, store_id: storeId },
                     action: 'CREATE',
                     entity_type: 'SALE',
                     description: `Processed POS transaction for ${saleDataToInsert.customername || 'Walk-in'} (₱${Number(saleDataToInsert.totalamount).toFixed(2)})`

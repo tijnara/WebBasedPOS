@@ -2,11 +2,20 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
 const customersKey = ['customers'];
 
-// --- Hook for CREATING or MERGING to Existing Customer ---
+function resolveStoreId(override, userStoreId) {
+    if (override === null || override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export function useSaveCustomerEntry() {
     const queryClient = useQueryClient();
     const currentUserId = useStore(s => s.user?.id);
@@ -14,7 +23,7 @@ export function useSaveCustomerEntry() {
 
     return useMutation({
         mutationFn: async ({
-                               mode = 'new', // 'new' | 'existing'
+                               mode = 'new',
                                existingCustomerId = null,
                                name,
                                phone,
@@ -23,11 +32,18 @@ export function useSaveCustomerEntry() {
                                linkSales = true
                            }) => {
             const user = useStore.getState().user || currentUser;
-            const storeId = Number(user?.store_id) || 1;
+            if (!user || user.isDemo) {
+                throw new Error('Customer registration is not available in demo mode.');
+            }
+
+            const storeId = resolveStoreId(undefined, user?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to save customer records.');
+            }
+
             let targetCustomerId = existingCustomerId;
             let customerName = name?.trim() || '';
 
-            // 1. ADD NEW CUSTOMER
             if (mode === 'new') {
                 if (!customerName) throw new Error('Customer name is required.');
 
@@ -37,7 +53,7 @@ export function useSaveCustomerEntry() {
                     phone: phone?.trim() || null,
                     address: address?.trim() || null,
                     email: email?.trim() || null,
-                    created_by: currentUserId || null,
+                    created_by: currentUserId || user?.id || null,
                     created_at: new Date().toISOString(),
                     credit_balance: 0,
                     status: 'Active',
@@ -54,15 +70,16 @@ export function useSaveCustomerEntry() {
                 targetCustomerId = newCust.id;
                 customerName = newCust.name;
 
-                logActivity({
-                    user,
+                await logActivity({
+                    user: { ...user, store_id: storeId },
                     action: 'CREATE',
                     entity_type: 'CUSTOMER',
-                    description: `Registered new customer: ${customerName}`
+                    description: `Registered new customer: ${customerName} (Store #${storeId})`
                 });
-            }
-            // 2. ADD / MERGE TO EXISTING CUSTOMER
-            else {
+            } else {
+                if (!isSameStoreAdmin(user)) {
+                    throw new Error('Only this store owner’s administrator can merge or update existing customer profiles.');
+                }
                 if (!targetCustomerId) throw new Error('Please select an existing customer account.');
 
                 const updates = {};
@@ -82,15 +99,14 @@ export function useSaveCustomerEntry() {
                     if (updateErr) throw updateErr;
                 }
 
-                logActivity({
-                    user,
+                await logActivity({
+                    user: { ...user, store_id: storeId },
                     action: 'UPDATE',
                     entity_type: 'CUSTOMER',
-                    description: `Merged/updated customer profile #${targetCustomerId} (${customerName})`
+                    description: `Merged/updated customer profile #${targetCustomerId} (${customerName}) in Store #${storeId}`
                 });
             }
 
-            // 3. Retroactively link past unlinked sales matching customer name (scoped to this store)
             let linkedSalesCount = 0;
             if (linkSales && customerName && targetCustomerId) {
                 const { data: updatedSales, error: salesErr } = await supabase
@@ -120,7 +136,6 @@ export function useSaveCustomerEntry() {
     });
 }
 
-// --- Hook for CREATING Customers ---
 export function useCreateCustomer() {
     const queryClient = useQueryClient();
     const currentUserId = useStore(s => s.user?.id);
@@ -128,7 +143,15 @@ export function useCreateCustomer() {
     return useMutation({
         mutationFn: async (customerPayload) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(customerPayload?.store_id || currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo) {
+                throw new Error('Customer registration is not available in demo mode.');
+            }
+
+            const storeId = resolveStoreId(customerPayload?.store_id, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to register a customer.');
+            }
+
             const capitalizeFirst = str => str ? str.charAt(0).toUpperCase() + str.slice(1) : '';
 
             const payload = {
@@ -138,7 +161,7 @@ export function useCreateCustomer() {
                 phone: customerPayload.phone || null,
                 address: customerPayload.address || null,
                 created_at: customerPayload.created_at || new Date().toISOString(),
-                created_by: currentUserId || null,
+                created_by: currentUserId || currentUser?.id || null,
                 credit_balance: 0,
                 status: 'Active',
                 is_active: true
@@ -152,11 +175,11 @@ export function useCreateCustomer() {
 
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'CUSTOMER',
-                description: `Registered new customer: ${payload.name}`
+                description: `Registered new customer: ${payload.name} (Store #${storeId})`
             });
 
             return data;
@@ -169,14 +192,22 @@ export function useCreateCustomer() {
     });
 }
 
-// --- Hook for UPDATING Customers ---
 export function useUpdateCustomer() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (customer) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id) || 1;
-            const { id, dateAdded, ...payload } = customer;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can update customer details.');
+            }
+
+            const storeId = resolveStoreId(customer?.store_id, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to update a customer.');
+            }
+
+            const { id, dateAdded, store_id: _ignoredStoreId, ...payload } = customer;
+            if (!id) throw new Error('Customer ID is required.');
 
             const { data, error } = await supabase
                 .from('customers')
@@ -188,11 +219,11 @@ export function useUpdateCustomer() {
 
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'CUSTOMER',
-                description: `Updated customer details for: ${payload.name || `ID #${id}`}`
+                description: `Updated customer details for: ${payload.name || `ID #${id}`} (Store #${storeId})`
             });
 
             return data;
@@ -205,20 +236,26 @@ export function useUpdateCustomer() {
     });
 }
 
-// --- Hook for DELETING Customers ---
 export function useDeleteCustomer() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (customerId) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can delete customers.');
+            }
+
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to delete a customer.');
+            }
 
             const { data: customerToDelete } = await supabase
                 .from('customers')
                 .select('name')
                 .eq('id', customerId)
                 .eq('store_id', storeId)
-                .single();
+                .maybeSingle();
 
             const { error } = await supabase
                 .from('customers')
@@ -229,11 +266,11 @@ export function useDeleteCustomer() {
             if (error) throw error;
 
             if (customerToDelete) {
-                logActivity({
-                    user: currentUser,
+                await logActivity({
+                    user: { ...currentUser, store_id: storeId },
                     action: 'DELETE',
                     entity_type: 'CUSTOMER',
-                    description: `Deleted customer profile: ${customerToDelete.name}`
+                    description: `Deleted customer profile: ${customerToDelete.name} (Store #${storeId})`
                 });
             }
 
@@ -247,7 +284,6 @@ export function useDeleteCustomer() {
     });
 }
 
-// --- Hook for REPAYING Debt (Utang) ---
 export function useRepayDebt() {
     const queryClient = useQueryClient();
     const addToast = useStore(s => s.addToast);
@@ -255,33 +291,50 @@ export function useRepayDebt() {
     return useMutation({
         mutationFn: async ({ customerId, amount }) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can record debt repayments.');
+            }
 
-            const { data: customer } = await supabase
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to record a repayment.');
+            }
+
+            const payAmount = Math.abs(Number(amount));
+            if (!Number.isFinite(payAmount) || payAmount <= 0) {
+                throw new Error('A valid positive payment amount is required.');
+            }
+
+            const { data: customer, error: lookupError } = await supabase
                 .from('customers')
-                .select('name')
+                .select('id, name, credit_balance')
                 .eq('id', customerId)
                 .eq('store_id', storeId)
-                .single();
+                .maybeSingle();
+
+            if (lookupError || !customer) {
+                throw new Error('Customer not found in your store.');
+            }
 
             const { error } = await supabase.rpc('update_customer_credit', {
                 p_customer_id: customerId,
-                p_amount: -Math.abs(amount)
+                p_amount: -payAmount
             });
 
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'CUSTOMER',
-                description: `Recorded debt payment of ₱${amount} for ${customer?.name || `Customer #${customerId}`}`
+                description: `Recorded debt payment of ₱${payAmount} for ${customer?.name || `Customer #${customerId}`} (Store #${storeId})`
             });
 
-            return { customerId, amount };
+            return { customerId, amount: payAmount };
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: customersKey });
+            queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             addToast({ title: 'Payment Recorded', description: `Credit balance updated successfully.`, variant: 'success' });
         },

@@ -11,15 +11,27 @@ let MOCK_NOTES = [
     { id: 'mock-2', content: 'Check inventory for 500ml PET bottles.', created_at: new Date().toISOString(), created_by: 'mock-id', users: { name: 'Demo Staff B', color: '#10B981' } },
 ];
 
-export function useNotes(storeId = null) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useNotes(storeId = undefined) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: [...notesKey, targetStoreId, isDemo],
+        queryKey: [...notesKey, targetStoreId ?? 'unresolved', isDemo],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) return MOCK_NOTES.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+            if (!targetStoreId) return [];
 
             try {
                 const { data, error } = await supabase
@@ -63,7 +75,9 @@ export function useCreateNote() {
                 throw new Error('User not available for creating a note.');
             }
 
-            const storeId = Number(currentUser.store_id) || 1;
+            const storeId = resolveStoreId(undefined, currentUser.store_id);
+            if (!storeId) throw new Error('A valid store_id is required to create a note.');
+
             const { error } = await supabase
                 .from('notes')
                 .insert([{
@@ -74,11 +88,11 @@ export function useCreateNote() {
                 }]);
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'NOTE',
-                description: `Created new dashboard note`
+                description: 'Created new dashboard note'
             });
         },
         onSuccess: () => {
@@ -106,7 +120,9 @@ export function useUpdateNote() {
                 return;
             }
 
-            const storeId = Number(currentUser?.store_id) || 1;
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required to update a note.');
+
             const { error } = await supabase
                 .from('notes')
                 .update({ content, updated_at: new Date().toISOString(), updated_by: currentUser?.id })
@@ -114,11 +130,11 @@ export function useUpdateNote() {
                 .eq('store_id', storeId);
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'NOTE',
-                description: `Updated dashboard note`
+                description: 'Updated dashboard note'
             });
         },
         onSuccess: () => {
@@ -140,7 +156,9 @@ export function useDeleteNote() {
                 return;
             }
 
-            const storeId = Number(currentUser?.store_id) || 1;
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required to delete a note.');
+
             const { error } = await supabase
                 .from('notes')
                 .delete()
@@ -148,11 +166,11 @@ export function useDeleteNote() {
                 .eq('store_id', storeId);
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'DELETE',
                 entity_type: 'NOTE',
-                description: `Deleted dashboard note`
+                description: 'Deleted dashboard note'
             });
         },
         onSuccess: () => {

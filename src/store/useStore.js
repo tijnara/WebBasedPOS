@@ -1,7 +1,6 @@
 // src/store/useStore.js
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import api from '../lib/api';
 import currency from 'currency.js';
 import { supabase } from '../lib/supabaseClient';
 
@@ -35,10 +34,8 @@ export const useStore = create(
             toasts: [],
             darkMode: false,
 
-            // Internal action to be called once hydration is complete
             _setSessionLoaded: () => set({ sessionLoaded: true }),
 
-            // Helper to always resolve the active tenant store_id
             getStoreId: () => Number(get().user?.store_id) || 1,
 
             setCurrentCustomer: (cust) => set({ currentCustomer: cust }),
@@ -167,8 +164,8 @@ export const useStore = create(
             logout: async () => {
                 try {
                     await supabase.auth.signOut();
-                } catch (error) {
-                    get().addToast({ title: 'Logout Error', description: error.message, variant: 'destructive' });
+                } catch {
+                    // Ignore signOut error when using custom public.users session
                 } finally {
                     clearAuthAndShiftStorage();
                     set({ user: null, sessionLoaded: true, currentSale: {}, currentCustomer: null });
@@ -182,11 +179,8 @@ export const useStore = create(
             storage: createJSONStorage(() => localStorage),
             partialize: (state) => ({ user: state.user, darkMode: state.darkMode }),
             onRehydrateStorage: () => (state) => {
-                if (state && typeof state._setSessionLoaded === 'function') {
-                    if (state.user && !state.user.store_id) {
-                        state.user = { ...state.user, store_id: 1 };
-                    }
-                    state._setSessionLoaded();
+                if (state?.user && !state.user.store_id) {
+                    useStore.setState({ user: { ...state.user, store_id: 1 }, sessionLoaded: true });
                 } else {
                     useStore.setState({ sessionLoaded: true });
                 }
@@ -195,7 +189,6 @@ export const useStore = create(
     )
 );
 
-// Ensure sessionLoaded is marked true on client even if rehydration callback fires before mount
 if (typeof window !== 'undefined') {
     const markHydrated = () => {
         if (!useStore.getState().sessionLoaded) {

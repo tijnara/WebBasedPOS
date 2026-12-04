@@ -3,6 +3,16 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export const logActivity = async ({ user, action, entity_type, description, created_at, store_id }) => {
     if (!user || user.isDemo) return;
 
@@ -20,7 +30,7 @@ export const logActivity = async ({ user, action, entity_type, description, crea
             : /^\d+$/.test(String(user.id || ''))
                 ? Number(user.id)
                 : null;
-    const resolvedStoreId = Number(store_id || user.store_id) || 1;
+    const resolvedStoreId = resolveStoreId(store_id, user.store_id) ?? 1;
 
     try {
         const payload = {
@@ -47,14 +57,20 @@ export const useActivityLogs = ({
                                     searchTerm = '',
                                     filterAction = 'ALL',
                                     filterType = 'ALL',
-                                    storeId = null
+                                    storeId = undefined
                                 } = {}) => {
+    const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['activity-logs', targetStoreId, page, pageSize, searchTerm, filterAction, filterType],
+        queryKey: ['activity-logs', targetStoreId ?? 'unresolved', isDemo, page, pageSize, searchTerm, filterAction, filterType],
+        enabled: !isDemo && targetStoreId !== null,
         queryFn: async () => {
+            if (isDemo || !targetStoreId) {
+                return { logs: [], totalPages: 1, totalCount: 0 };
+            }
+
             const startIndex = (page - 1) * pageSize;
             const endIndex = startIndex + pageSize - 1;
 

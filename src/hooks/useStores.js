@@ -115,6 +115,25 @@ export function isRouteAllowedForStore(pathname, allowedPages, storeId = null) {
     return allowedPages.some((p) => String(p || '').toLowerCase() === clean);
 }
 
+function isSystemOwnerAccount(u) {
+    return Boolean(
+        u &&
+        !u.isDemo &&
+        Number(u.store_id) === 1 &&
+        (u.isadmin || u.isAdmin || u.is_admin || u.isSuperAdmin)
+    );
+}
+
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export function usePublicOrAuthStorePermissions(storeSlug = null) {
     const user = useStore((s) => s.user);
     const cleanSlug = typeof storeSlug === 'string' ? storeSlug.trim().toLowerCase() : '';
@@ -147,16 +166,19 @@ export function usePublicOrAuthStorePermissions(storeSlug = null) {
     });
 }
 
-export function useStorePermissions(explicitStoreId = null) {
+export function useStorePermissions(explicitStoreId = undefined) {
     const user = useStore((s) => s.user);
-    const storeId = Number(explicitStoreId || user?.store_id) || 1;
+    const storeId = resolveStoreId(explicitStoreId, user?.store_id);
     const isDemo = Boolean(user?.isDemo);
 
     return useQuery({
-        queryKey: ['store-permissions', storeId],
-        enabled: Boolean(user) && !isDemo,
+        queryKey: ['store-permissions', storeId ?? 'unresolved', isDemo],
+        enabled: Boolean(user) && !isDemo && storeId !== null,
         staleTime: 1000 * 60 * 5,
         queryFn: async () => {
+            if (!storeId) {
+                return { id: null, is_active: false, allowed_pages: null };
+            }
             if (storeId === 1) {
                 return { id: 1, is_active: true, allowed_pages: null };
             }
@@ -180,12 +202,7 @@ export function useStorePermissions(explicitStoreId = null) {
 
 export function useStores() {
     const user = useStore((s) => s.user);
-    const isSuperAdmin = Boolean(
-        user &&
-        !user.isDemo &&
-        Number(user.store_id) === 1 &&
-        (user.isadmin || user.isAdmin || user.is_admin || user.isSuperAdmin)
-    );
+    const isSuperAdmin = isSystemOwnerAccount(user);
 
     return useQuery({
         queryKey: STORES_KEY,
@@ -376,6 +393,10 @@ export function useCreateStore() {
                                allowedPages = ALL_STORE_PAGE_PATHS,
                            }) => {
             const currentUser = useStore.getState().user;
+            if (!isSystemOwnerAccount(currentUser)) {
+                throw new Error('Only the system owner can provision new stores.');
+            }
+
             const cleanName = String(storeName || '').trim();
             const cleanSlug = String(slug || '')
                 .toLowerCase()
@@ -398,7 +419,7 @@ export function useCreateStore() {
 
             const [slugCheck, emailCheck] = await Promise.all([
                 supabase.from('stores').select('id').eq('slug', cleanSlug).maybeSingle(),
-                supabase.from('users').select('id').eq('email', cleanEmail).maybeSingle(),
+                supabase.from('users').select('id').ilike('email', cleanEmail).maybeSingle(),
             ]);
 
             if (slugCheck.data) throw new Error(`Slug "${cleanSlug}" is already taken.`);
@@ -539,6 +560,10 @@ export function useUpdateStoreDetails() {
             if (!numericStoreId) throw new Error('Invalid store ID.');
 
             const currentUser = useStore.getState().user;
+            if (!isSystemOwnerAccount(currentUser)) {
+                throw new Error('Only the system owner can update store details.');
+            }
+
             const cleanStoreName = String(storeName || '').trim();
             if (!cleanStoreName) throw new Error('Store name is required.');
 
@@ -656,7 +681,8 @@ export function useUpdateStoreDetails() {
                 const { error: updSettingsErr } = await supabase
                     .from('business_settings')
                     .update(settingsFields)
-                    .eq('id', existingSettings.id);
+                    .eq('id', existingSettings.id)
+                    .eq('store_id', numericStoreId);
                 if (updSettingsErr) throw updSettingsErr;
             } else {
                 const { error: insSettingsErr } = await supabase
@@ -721,6 +747,10 @@ export function useCreateStoreStaffAccount() {
             if (!numericStoreId) throw new Error('Invalid store ID.');
 
             const currentUser = useStore.getState().user;
+            if (!isSystemOwnerAccount(currentUser)) {
+                throw new Error('Only the system owner can create store staff accounts.');
+            }
+
             const cleanName = String(name || '').trim();
             const cleanEmail = String(email || '').trim().toLowerCase();
             const cleanPassword = String(password || '');
@@ -813,6 +843,10 @@ export function useUpdateStoreStaffAccount() {
             if (!numericStoreId) throw new Error('Target store is required.');
 
             const currentUser = useStore.getState().user;
+            if (!isSystemOwnerAccount(currentUser)) {
+                throw new Error('Only the system owner can update store staff accounts.');
+            }
+
             const cleanName = String(name || '').trim();
             const cleanEmail = String(email || '').trim().toLowerCase();
             const cleanPassword = String(password || '');
@@ -894,6 +928,10 @@ export function useUpdateStoreAllowedPages() {
             }
 
             const currentUser = useStore.getState().user;
+            if (!isSystemOwnerAccount(currentUser)) {
+                throw new Error('Only the system owner can update allowed store pages.');
+            }
+
             const normalizedPages = normalizeAllowedPages(allowedPages) || ALL_STORE_PAGE_PATHS;
 
             const { data, error } = await supabase
@@ -949,6 +987,11 @@ export function useToggleStoreStatus() {
         mutationFn: async ({ id, is_active }) => {
             if (Number(id) === 1) {
                 throw new Error('Cannot deactivate the main Store #1 workspace.');
+            }
+
+            const currentUser = useStore.getState().user;
+            if (!isSystemOwnerAccount(currentUser)) {
+                throw new Error('Only the system owner can change store active status.');
             }
 
             const { data, error } = await supabase

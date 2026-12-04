@@ -3,13 +3,26 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
-export function useSalesByDateSummary(storeId = null) {
+function resolveStoreId(override, userStoreId) {
+  if (override === null) return null;
+  if (override === undefined || override === '') {
+    const parsed = Number(userStoreId);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  }
+  const parsed = Number(override);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useSalesByDateSummary(storeId = undefined) {
+  const isDemo = useStore(s => s.user?.isDemo);
   const userStoreId = useStore(s => s.user?.store_id);
-  const targetStoreId = Number(storeId || userStoreId) || 1;
+  const targetStoreId = resolveStoreId(storeId, userStoreId);
 
   return useQuery({
-    queryKey: ['sales-by-date-summary', targetStoreId],
+    queryKey: ['sales-by-date-summary', targetStoreId ?? 'unresolved', isDemo],
+    enabled: !isDemo && targetStoreId !== null,
     queryFn: async () => {
+      if (!targetStoreId) return [];
       const { data, error } = await supabase.rpc('get_sales_by_date_summary', {
         p_store_id: targetStoreId
       });

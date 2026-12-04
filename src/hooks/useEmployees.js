@@ -2,16 +2,29 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
-// 1. Fetches all active employees for the current store
-export function useEmployees(storeId = null) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useEmployees(storeId = undefined) {
+    const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['employees', targetStoreId],
+        queryKey: ['employees', targetStoreId ?? 'unresolved', isDemo],
+        enabled: !isDemo && targetStoreId !== null,
         queryFn: async () => {
+            if (isDemo || !targetStoreId) return [];
             const { data, error } = await supabase
                 .from('employees')
                 .select('*')
@@ -25,14 +38,17 @@ export function useEmployees(storeId = null) {
     });
 }
 
-// 2. Handles Adding, Editing, and Deleting from the Manage Employees modal
 export function useManageEmployee() {
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: async ({ action, employee }) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can manage employees.');
+            }
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
 
             if (action === 'ADD') {
                 const { error } = await supabase.from('employees').insert([{
@@ -45,8 +61,8 @@ export function useManageEmployee() {
                 }]);
                 if (error) throw error;
 
-                logActivity({
-                    user: currentUser,
+                await logActivity({
+                    user: { ...currentUser, store_id: storeId },
                     action: 'CREATE',
                     entity_type: 'EMPLOYEE',
                     description: `Added new employee: ${employee.name}`
@@ -64,8 +80,8 @@ export function useManageEmployee() {
                     .eq('store_id', storeId);
                 if (error) throw error;
 
-                logActivity({
-                    user: currentUser,
+                await logActivity({
+                    user: { ...currentUser, store_id: storeId },
                     action: 'UPDATE',
                     entity_type: 'EMPLOYEE',
                     description: `Updated employee profile: ${employee.name}`
@@ -77,7 +93,7 @@ export function useManageEmployee() {
                     .select('name')
                     .eq('id', employee.id)
                     .eq('store_id', storeId)
-                    .single();
+                    .maybeSingle();
 
                 const { error } = await supabase
                     .from('employees')
@@ -87,8 +103,8 @@ export function useManageEmployee() {
                 if (error) throw error;
 
                 if (empToDelete) {
-                    logActivity({
-                        user: currentUser,
+                    await logActivity({
+                        user: { ...currentUser, store_id: storeId },
                         action: 'DELETE',
                         entity_type: 'EMPLOYEE',
                         description: `Deleted employee profile: ${empToDelete.name}`

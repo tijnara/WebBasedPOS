@@ -4,6 +4,16 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { subWeeks, startOfDay, endOfDay } from 'date-fns';
 
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 const normalizeManilaDate = (val, isEnd = false) => {
     if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
         return new Date(`${val.trim()}T${isEnd ? '23:59:59.999' : '00:00:00.000'}+08:00`);
@@ -12,14 +22,16 @@ const normalizeManilaDate = (val, isEnd = false) => {
     return isEnd ? endOfDay(d) : startOfDay(d);
 };
 
-export function useReturningCustomers(startDate, endDate, storeId = null) {
+export function useReturningCustomers(startDate, endDate, storeId = undefined) {
+    const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['returning-customers', targetStoreId, startDate, endDate],
+        queryKey: ['returning-customers', targetStoreId ?? 'unresolved', isDemo, startDate, endDate],
+        enabled: !isDemo && targetStoreId !== null && Boolean(startDate) && Boolean(endDate),
         queryFn: async () => {
-            if (!startDate || !endDate) return [];
+            if (!startDate || !endDate || !targetStoreId) return [];
 
             const currentPeriodStart = normalizeManilaDate(startDate, false);
             const twoWeeksBeforeStart = subWeeks(currentPeriodStart, 2).toISOString();
@@ -74,7 +86,6 @@ export function useReturningCustomers(startDate, endDate, storeId = null) {
                     missedPeriodStart: twoWeeksBeforeStart,
                     missedPeriodEnd: currentPeriodStart.toISOString()
                 }));
-        },
-        enabled: !!startDate && !!endDate
+        }
     });
 }

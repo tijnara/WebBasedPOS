@@ -7,6 +7,7 @@ import {
     registerCustom3DAssetsCache
 } from '../components/pos/Product3DVisual';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
 function stripOuterWhiteBackground(ctx, size) {
@@ -181,6 +182,11 @@ export function useCreateProduct3DAsset() {
                                imageFile = null,
                                imageUrlInput = ''
                            }) => {
+            const currentUser = useStore.getState().user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can add 3D icons.');
+            }
+            const storeId = Number(currentUser.store_id) || 1;
             const cleanLabel = String(label || '').trim();
             if (!cleanLabel) throw new Error('3D icon label is required.');
 
@@ -188,7 +194,7 @@ export function useCreateProduct3DAsset() {
 
             if (imageFile) {
                 const normalizedPng = await normalize3DIconFile(imageFile, 256);
-                const fileName = `3d-icons/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
+                const fileName = `3d-icons/store-${storeId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
 
                 const { error: uploadError } = await supabase.storage
                     .from('products')
@@ -234,9 +240,8 @@ export function useCreateProduct3DAsset() {
 
             if (error) throw error;
 
-            const currentUser = useStore.getState().user;
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'PRODUCT_3D_ICON',
                 description: `Added 3D icon "${cleanLabel}" (${category})`
@@ -264,6 +269,11 @@ export function useGenerateAI3DIcon() {
                                description = '',
                                suggestedPrice = 0
                            }) => {
+            const currentUser = useStore.getState().user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can generate AI 3D icons.');
+            }
+            const storeId = Number(currentUser.store_id) || 1;
             const cleanLabel = String(label || '').trim();
             if (!cleanLabel) throw new Error('Enter an Icon Label first.');
 
@@ -286,7 +296,7 @@ export function useGenerateAI3DIcon() {
                 stripSolidWhiteBg: !isSvgDataUrl
             });
 
-            const fileName = `3d-icons/ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.png`;
+            const fileName = `3d-icons/store-${storeId}/ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.png`;
             const { error: uploadError } = await supabase.storage
                 .from('products')
                 .upload(fileName, normalizedPng, {
@@ -323,9 +333,8 @@ export function useGenerateAI3DIcon() {
 
             if (insertError) throw insertError;
 
-            const currentUser = useStore.getState().user;
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'PRODUCT_3D_ICON',
                 description: `AI-generated 3D icon "${cleanLabel}" (${category})`
@@ -349,6 +358,9 @@ export function useAssignProduct3DIcon() {
     return useMutation({
         mutationFn: async ({ productId, assetKey }) => {
             const currentUser = useStore.getState().user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can assign 3D icons.');
+            }
             const storeId = Number(currentUser?.store_id) || 1;
             const encodedUrl = assetKey ? `3d:${assetKey}` : null;
 
@@ -390,6 +402,9 @@ export function useDeleteProduct3DAsset() {
             if (!asset) throw new Error('No 3D icon selected.');
 
             const currentUser = useStore.getState().user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can delete 3D icons.');
+            }
             const storeId = Number(currentUser?.store_id) || 1;
 
             let query = supabase.from('product_3d_assets').delete();
@@ -410,8 +425,8 @@ export function useDeleteProduct3DAsset() {
                     .eq('store_id', storeId);
             }
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'DELETE',
                 entity_type: 'PRODUCT_3D_ICON',
                 description: `Deleted 3D icon "${asset.label || asset.asset_key}"`
@@ -435,6 +450,12 @@ export function useRestoreBuiltin3DAssets() {
 
     return useMutation({
         mutationFn: async () => {
+            const currentUser = useStore.getState().user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can restore built-in 3D icons.');
+            }
+            const storeId = Number(currentUser.store_id) || 1;
+
             const rows = BUILTIN_WRS_3D_ASSETS.map((item, idx) => ({
                 asset_key: item.asset_key,
                 label: item.label,
@@ -454,9 +475,8 @@ export function useRestoreBuiltin3DAssets() {
 
             if (error) throw error;
 
-            const currentUser = useStore.getState().user;
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'PRODUCT_3D_ICON',
                 description: 'Restored default Philippine WRS 3D icon library'

@@ -2,6 +2,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 import currency from 'currency.js';
 
@@ -44,13 +45,24 @@ const MOCK_SALES = [
     }
 ];
 
-export function useSales({ searchTerm, startDate, endDate, productName, productId, page = 1, itemsPerPage = 10, fetchAll = false, storeId = null } = {}) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useSales({ searchTerm, startDate, endDate, productName, productId, page = 1, itemsPerPage = 10, fetchAll = false, storeId = undefined } = {}) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['sales', targetStoreId, isDemo, searchTerm, startDate, endDate, productName, productId, page, itemsPerPage, fetchAll],
+        queryKey: ['sales', targetStoreId ?? 'unresolved', isDemo, searchTerm, startDate, endDate, productName, productId, page, itemsPerPage, fetchAll],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) {
                 await new Promise(resolve => setTimeout(resolve, 400));
@@ -89,81 +101,79 @@ export function useSales({ searchTerm, startDate, endDate, productName, productI
                 return { sales: paginated, totalPages, totalCount };
             }
 
-            try {
-                const startIndex = (page - 1) * itemsPerPage;
-                const endIndex = startIndex + itemsPerPage - 1;
+            if (!targetStoreId) return { sales: [], totalPages: 1, totalCount: 0 };
 
-                const hasProductFilter = productId || productName;
-                const selectString = `
-                    *,
-                    sale_items${hasProductFilter ? '!inner' : ''} ( *, product:products ( name, price, track_stock ) ),
-                    users:created_by ( name, color )
-                `;
+            const startIndex = (page - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage - 1;
 
-                let query = supabase
-                    .from('sales')
-                    .select(selectString, { count: 'exact' })
-                    .eq('store_id', targetStoreId)
-                    .order('saletimestamp', { ascending: false });
+            const hasProductFilter = productId || productName;
+            const selectString = `
+                *,
+                sale_items${hasProductFilter ? '!inner' : ''} ( *, product:products ( name, price, track_stock ) ),
+                users:created_by ( name, color )
+            `;
 
-                if (!fetchAll) {
-                    query = query.range(startIndex, endIndex);
-                }
+            let query = supabase
+                .from('sales')
+                .select(selectString, { count: 'exact' })
+                .eq('store_id', targetStoreId)
+                .order('saletimestamp', { ascending: false });
 
-                if (searchTerm) {
-                    const term = searchTerm.trim().toLowerCase();
-                    query = query.or(
-                        `customername.ilike.%${term}%,status.ilike.%${term}%,paymentmethod.ilike.%${term}%`
-                    );
-                }
-                if (productId) {
-                    query = query.eq('sale_items.product_id', productId);
-                } else if (productName) {
-                    const pName = productName.trim().toLowerCase();
-                    query = query.ilike('sale_items.product_name', `%${pName}%`);
-                }
-                if (startDate) {
-                    query = query.gte('saletimestamp', startDate.toISOString());
-                }
-                if (endDate) {
-                    query = query.lte('saletimestamp', endDate.toISOString());
-                }
+            if (!fetchAll) {
+                query = query.range(startIndex, endIndex);
+            }
 
-                const { data, error, count } = await query;
-                if (error) {
-                    console.error("useSales Error:", error);
-                    throw error;
-                }
+            if (searchTerm) {
+                const term = searchTerm.trim().toLowerCase();
+                query = query.or(
+                    `customername.ilike.%${term}%,status.ilike.%${term}%,paymentmethod.ilike.%${term}%`
+                );
+            }
+            if (productId) {
+                query = query.eq('sale_items.product_id', productId);
+            } else if (productName) {
+                const pName = productName.trim().toLowerCase();
+                query = query.ilike('sale_items.product_name', `%${pName}%`);
+            }
+            if (startDate) {
+                query = query.gte('saletimestamp', startDate.toISOString());
+            }
+            if (endDate) {
+                query = query.lte('saletimestamp', endDate.toISOString());
+            }
 
-                if (!data || !Array.isArray(data)) return { sales: [], totalPages: 1, totalCount: 0 };
-
-                const sales = data.map(s => ({
-                    id: s.id,
-                    saleTimestamp: s.saletimestamp ? new Date(s.saletimestamp) : new Date(),
-                    totalAmount: currency(s.totalamount).value || 0,
-                    amountReceived: currency(s.amountreceived).value || 0,
-                    changeGiven: currency(s.changegiven).value || 0,
-                    customerId: s.customerid || s.customerId,
-                    customerName: s.customername || 'Walk-in',
-                    createdBy: s.users?.name || s.created_by || 'N/A',
-                    userColor: s.users?.color || '#374151',
-                    sale_items: Array.isArray(s.sale_items) ? s.sale_items.map(item => ({
-                        ...item,
-                        productId: item.product_id,
-                        productName: item.product?.name || item.product_name || '',
-                        price_at_sale: item.price_at_sale || 0,
-                        track_stock: item.product?.track_stock
-                    })) : [],
-                    paymentMethod: s.paymentmethod || 'Cash',
-                    status: s.status || 'Completed'
-                }));
-
-                const totalCount = count || 0;
-                const totalPages = fetchAll ? 1 : Math.max(1, Math.ceil(totalCount / itemsPerPage));
-                return { sales, totalPages, totalCount };
-            } catch (error) {
+            const { data, error, count } = await query;
+            if (error) {
+                console.error("useSales Error:", error);
                 throw error;
             }
+
+            if (!data || !Array.isArray(data)) return { sales: [], totalPages: 1, totalCount: 0 };
+
+            const sales = data.map(s => ({
+                id: s.id,
+                saleTimestamp: s.saletimestamp ? new Date(s.saletimestamp) : new Date(),
+                totalAmount: currency(s.totalamount).value || 0,
+                amountReceived: currency(s.amountreceived).value || 0,
+                changeGiven: currency(s.changegiven).value || 0,
+                customerId: s.customerid || s.customerId,
+                customerName: s.customername || 'Walk-in',
+                createdBy: s.users?.name || s.created_by || 'N/A',
+                userColor: s.users?.color || '#374151',
+                sale_items: Array.isArray(s.sale_items) ? s.sale_items.map(item => ({
+                    ...item,
+                    productId: item.product_id,
+                    productName: item.product?.name || item.product_name || '',
+                    price_at_sale: item.price_at_sale || 0,
+                    track_stock: item.product?.track_stock
+                })) : [],
+                paymentMethod: s.paymentmethod || 'Cash',
+                status: s.status || 'Completed'
+            }));
+
+            const totalCount = count || 0;
+            const totalPages = fetchAll ? 1 : Math.max(1, Math.ceil(totalCount / itemsPerPage));
+            return { sales, totalPages, totalCount };
         },
         staleTime: 1000 * 60 * 2,
     });
@@ -172,13 +182,18 @@ export function useSales({ searchTerm, startDate, endDate, productName, productI
 export function useSettleSale() {
     const queryClient = useQueryClient();
     const { addToast, user } = useStore();
-    const storeId = Number(user?.store_id) || 1;
 
     return useMutation({
         mutationFn: async ({ saleId, customerId, amount }) => {
+            const currentUser = useStore.getState().user || user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can settle credit sales.');
+            }
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
+
             const payAmount = Number(amount);
 
-            // 1. Update Sale Status
             const { error: saleError } = await supabase
                 .from('sales')
                 .update({
@@ -191,7 +206,6 @@ export function useSettleSale() {
 
             if (saleError) throw saleError;
 
-            // 2. Settle customer_debts record if linked
             await supabase
                 .from('customer_debts')
                 .update({
@@ -201,14 +215,13 @@ export function useSettleSale() {
                 .eq('sale_id', saleId)
                 .eq('store_id', storeId);
 
-            // 3. Reduce Customer Debt
             if (customerId) {
                 const { data: cust } = await supabase
                     .from('customers')
                     .select('credit_balance')
                     .eq('id', customerId)
                     .eq('store_id', storeId)
-                    .single();
+                    .maybeSingle();
 
                 if (cust) {
                     const newBal = Math.max(0, Number(cust.credit_balance || 0) - payAmount);
@@ -220,9 +233,8 @@ export function useSettleSale() {
                 }
             }
 
-            // 4. Log Audit
-            logActivity({
-                user,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'SETTLE_SALE',
                 entity_type: 'SALE',
                 description: `Settled unpaid transaction #${saleId} (₱${payAmount.toFixed(2)})`
@@ -235,21 +247,28 @@ export function useSettleSale() {
             queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
             queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
             addToast({ title: 'Payment Settled', description: 'Transaction updated to Completed.', variant: 'success' });
+        },
+        onError: (err) => {
+            addToast({ title: 'Settlement Failed', description: err.message, variant: 'destructive' });
         }
     });
 }
 
-// Admin: Delete Transaction with inventory restocking and utang reversal
 export function useDeleteSale() {
     const queryClient = useQueryClient();
     const { addToast, user } = useStore();
-    const storeId = Number(user?.store_id) || 1;
 
     return useMutation({
         mutationFn: async (sale) => {
+            const currentUser = useStore.getState().user || user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can delete sales.');
+            }
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
+
             const saleId = sale.id;
 
-            // 1. Restock physical tracked items
             if (Array.isArray(sale.sale_items)) {
                 for (const item of sale.sale_items) {
                     if (item.product_id && item.track_stock !== false && Number(item.quantity) > 0) {
@@ -258,7 +277,7 @@ export function useDeleteSale() {
                             .select('stock_quantity, track_stock')
                             .eq('id', item.product_id)
                             .eq('store_id', storeId)
-                            .single();
+                            .maybeSingle();
 
                         if (prod && prod.track_stock !== false && prod.stock_quantity !== null) {
                             await supabase
@@ -273,7 +292,6 @@ export function useDeleteSale() {
                 }
             }
 
-            // 2. Reverse credit / utang if sale was charged
             if (sale.paymentMethod === 'Charge') {
                 await supabase
                     .from('customer_debts')
@@ -287,7 +305,7 @@ export function useDeleteSale() {
                         .select('credit_balance')
                         .eq('id', sale.customerId)
                         .eq('store_id', storeId)
-                        .single();
+                        .maybeSingle();
 
                     if (cust) {
                         const newBal = Math.max(0, Number(cust.credit_balance || 0) - Number(sale.totalAmount || 0));
@@ -300,7 +318,6 @@ export function useDeleteSale() {
                 }
             }
 
-            // 3. Delete sale items
             const { error: itemsErr } = await supabase
                 .from('sale_items')
                 .delete()
@@ -309,7 +326,6 @@ export function useDeleteSale() {
 
             if (itemsErr) throw itemsErr;
 
-            // 4. Delete the sale record
             const { error: saleErr } = await supabase
                 .from('sales')
                 .delete()
@@ -318,12 +334,11 @@ export function useDeleteSale() {
 
             if (saleErr) throw saleErr;
 
-            // 5. Activity Log Audit
-            logActivity({
-                user,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'DELETE_SALE',
                 entity_type: 'SALE',
-                description: `Admin ${user?.name || 'Admin'} deleted sale #${saleId} (Customer: ${sale.customerName}, ₱${Number(sale.totalAmount).toFixed(2)})`
+                description: `Admin ${currentUser?.name || 'Admin'} deleted sale #${saleId} (Customer: ${sale.customerName}, ₱${Number(sale.totalAmount).toFixed(2)})`
             });
 
             return saleId;
@@ -344,21 +359,25 @@ export function useDeleteSale() {
     });
 }
 
-// Admin: Edit Transaction details (Status, Payment Method, Customer, Notes)
 export function useUpdateSale() {
     const queryClient = useQueryClient();
     const { addToast, user } = useStore();
-    const storeId = Number(user?.store_id) || 1;
 
     return useMutation({
         mutationFn: async ({ saleId, originalSale, updates }) => {
+            const currentUser = useStore.getState().user || user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can update sales.');
+            }
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
+
             const newPaymentMethod = updates.paymentMethod || originalSale.paymentMethod;
             const newStatus = updates.status || originalSale.status;
             const newAmountReceived = updates.amountReceived !== undefined ? Number(updates.amountReceived) : originalSale.amountReceived;
             const newChangeGiven = updates.changeGiven !== undefined ? Number(updates.changeGiven) : originalSale.changeGiven;
             const newCustomerName = updates.customerName || originalSale.customerName;
 
-            // 1. Handle payment method transition (Charge <-> Cash/GCash)
             if (originalSale.paymentMethod === 'Charge' && newPaymentMethod !== 'Charge') {
                 await supabase
                     .from('customer_debts')
@@ -372,7 +391,7 @@ export function useUpdateSale() {
                         .select('credit_balance')
                         .eq('id', originalSale.customerId)
                         .eq('store_id', storeId)
-                        .single();
+                        .maybeSingle();
 
                     if (cust) {
                         const newBal = Math.max(0, Number(cust.credit_balance || 0) - Number(originalSale.totalAmount || 0));
@@ -391,11 +410,11 @@ export function useUpdateSale() {
                         sale_id: saleId,
                         amount: originalSale.totalAmount,
                         remaining_balance: originalSale.totalAmount,
-                        staff_id: user?.id,
-                        staff_name: user?.name || 'Admin',
+                        staff_id: currentUser?.id,
+                        staff_name: currentUser?.name || 'Admin',
                         incurred_at: originalSale.saleTimestamp?.toISOString?.() || new Date().toISOString(),
                         status: 'Unpaid',
-                        notes: `Converted to Charge by Admin ${user?.name || ''}`
+                        notes: `Converted to Charge by Admin ${currentUser?.name || ''}`
                     });
 
                     const { data: cust } = await supabase
@@ -403,7 +422,7 @@ export function useUpdateSale() {
                         .select('credit_balance')
                         .eq('id', originalSale.customerId)
                         .eq('store_id', storeId)
-                        .single();
+                        .maybeSingle();
 
                     if (cust) {
                         await supabase
@@ -415,7 +434,6 @@ export function useUpdateSale() {
                 }
             }
 
-            // 2. Update the sale record
             const { error: updateErr } = await supabase
                 .from('sales')
                 .update({
@@ -431,12 +449,11 @@ export function useUpdateSale() {
 
             if (updateErr) throw updateErr;
 
-            // 3. Log Audit
-            logActivity({
-                user,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE_SALE',
                 entity_type: 'SALE',
-                description: `Admin ${user?.name || 'Admin'} updated sale #${saleId} (Status: ${newStatus}, Payment: ${newPaymentMethod})`
+                description: `Admin ${currentUser?.name || 'Admin'} updated sale #${saleId} (Status: ${newStatus}, Payment: ${newPaymentMethod})`
             });
 
             return saleId;

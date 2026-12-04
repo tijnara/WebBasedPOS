@@ -28,6 +28,16 @@ const MOCK_LAPSED_CUSTOMERS = [
     },
 ];
 
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 async function fetchAllCustomers(cutoff, storeId) {
     const customers = [];
     let offset = 0;
@@ -130,19 +140,20 @@ async function fetchLapsedCustomers(cutoff, storeId) {
         });
 }
 
-export function useLapsedCustomers(enabled = true, storeId = null) {
+export function useLapsedCustomers(enabled = true, storeId = undefined) {
     const isDemo = useStore(state => state.user?.isDemo);
     const userStoreId = useStore(state => state.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
     const cutoff = subMonths(new Date(), 1);
 
     return useQuery({
-        queryKey: ['lapsed-customers', targetStoreId, isDemo, cutoff.toISOString().slice(0, 10)],
+        queryKey: ['lapsed-customers', targetStoreId ?? 'unresolved', isDemo, cutoff.toISOString().slice(0, 10)],
         queryFn: async () => {
             if (isDemo) return MOCK_LAPSED_CUSTOMERS;
+            if (!targetStoreId) return [];
             return fetchLapsedCustomers(cutoff, targetStoreId);
         },
-        enabled,
+        enabled: enabled && (Boolean(isDemo) || targetStoreId !== null),
         staleTime: 1000 * 60 * 5,
     });
 }

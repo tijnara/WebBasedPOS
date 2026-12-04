@@ -73,10 +73,11 @@ export function useRealtimeSync() {
     const timersRef = useRef({});
     const hiddenAtRef = useRef(null);
 
-    const storeId = Number(user?.store_id) || 1;
+    const rawStoreId = Number(user?.store_id);
+    const storeId = Number.isFinite(rawStoreId) && rawStoreId > 0 ? rawStoreId : null;
 
     useEffect(() => {
-        if (!user?.id || user?.isDemo) return;
+        if (!user?.id || user?.isDemo || !storeId) return;
 
         const scheduleInvalidate = (domain) => {
             if (timersRef.current[domain]) {
@@ -101,9 +102,8 @@ export function useRealtimeSync() {
                     const domain = TABLE_DOMAIN[payload.table];
                     if (!domain) return;
 
-                    // Ignore realtime events belonging to other stores
                     const eventStoreId = payload.new?.store_id ?? payload.old?.store_id;
-                    if (eventStoreId !== undefined && eventStoreId !== null && Number(eventStoreId) !== storeId) {
+                    if (eventStoreId === undefined || eventStoreId === null || Number(eventStoreId) !== storeId) {
                         return;
                     }
 

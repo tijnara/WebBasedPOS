@@ -2,17 +2,29 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
 const DEBTS_KEY = ['debts'];
 
-export function useDebts(storeId = null) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useDebts(storeId = undefined) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: [...DEBTS_KEY, targetStoreId, isDemo],
+        queryKey: [...DEBTS_KEY, targetStoreId ?? 'unresolved', isDemo],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) {
                 return [
@@ -52,6 +64,8 @@ export function useDebts(storeId = null) {
                 ];
             }
 
+            if (!targetStoreId) return [];
+
             const { data, error } = await supabase
                 .from('debts')
                 .select('*, debt_payments(id, amount_paid, date_paid)')
@@ -69,21 +83,27 @@ export function useCreateDebt() {
     return useMutation({
         mutationFn: async (newDebt) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(newDebt?.store_id || currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can create debt records.');
+            }
+            const storeId = resolveStoreId(newDebt?.store_id, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
+
+            const { store_id: _ignoredStoreId, ...cleanDebt } = newDebt || {};
 
             const { data, error } = await supabase
                 .from('debts')
-                .insert([{ ...newDebt, store_id: storeId }])
+                .insert([{ ...cleanDebt, store_id: storeId }])
                 .select()
                 .single();
 
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'DEBT',
-                description: `Created new debt record: ${newDebt.description} (₱${newDebt.total_debt_amount})`
+                description: `Created new debt record: ${cleanDebt.description} (₱${cleanDebt.total_debt_amount})`
             });
 
             return data;
@@ -100,21 +120,27 @@ export function useCreateDebtPayment() {
     return useMutation({
         mutationFn: async (newPayment) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(newPayment?.store_id || currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can record debt payments.');
+            }
+            const storeId = resolveStoreId(newPayment?.store_id, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
+
+            const { store_id: _ignoredStoreId, ...cleanPayment } = newPayment || {};
 
             const { data, error } = await supabase
                 .from('debt_payments')
-                .insert([{ ...newPayment, store_id: storeId }])
+                .insert([{ ...cleanPayment, store_id: storeId }])
                 .select()
                 .single();
 
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'DEBT',
-                description: `Recorded debt payment of ₱${newPayment.amount_paid}`
+                description: `Recorded debt payment of ₱${cleanPayment.amount_paid}`
             });
 
             return data;

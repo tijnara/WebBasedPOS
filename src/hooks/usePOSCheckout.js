@@ -4,7 +4,6 @@ import { useStore } from '../store/useStore';
 import currency from 'currency.js';
 import { SALE_TIMESTAMP_TOLERANCE_MS } from '../config/constants';
 
-// Asia/Manila (UTC+8) Helpers
 export const getLocalDateString = () => {
     const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' });
     return formatter.format(new Date());
@@ -41,7 +40,6 @@ export function usePOSCheckout({
             return;
         }
 
-        // Map cart items with custom item awareness
         const items = Object.values(currentSale).map(i => {
             const isCustom = Boolean(
                 i.is_custom ||
@@ -70,7 +68,6 @@ export function usePOSCheckout({
 
         try {
             const now = new Date();
-            // Align constructed date with Asia/Manila (+08:00)
             const constructedDate = new Date(`${saleDate}T${saleTime}:00+08:00`);
             let finalSaleTimestamp;
 
@@ -80,14 +77,17 @@ export function usePOSCheckout({
                 finalSaleTimestamp = constructedDate.toISOString();
             }
 
+            const resolvedStoreId = Number(selectedCustomer?.store_id ?? user?.store_id) || 1;
+
             const payload = {
+                store_id: resolvedStoreId,
                 saleTimestamp: finalSaleTimestamp,
                 totalAmount: subtotal,
                 customerId: selectedCustomer?.id || null,
                 customerName: selectedCustomer?.name || 'Walk-in',
                 items,
                 status: 'Completed',
-                paymentMethod: paymentMethod,
+                paymentMethod,
                 amountReceived: received,
                 changeGiven: Math.max(0, changeCalculated),
                 created_by: user?.id || null
@@ -98,7 +98,11 @@ export function usePOSCheckout({
             clearSale();
             handleSetSelectedCustomer(null);
             setLastCustomer(selectedCustomer);
-            localStorage.setItem('lastCustomer', JSON.stringify(selectedCustomer));
+            try {
+                localStorage.setItem('lastCustomer', JSON.stringify(selectedCustomer));
+            } catch {
+                // Ignore storage errors
+            }
             setAmountReceived('');
             setPaymentMethod('Cash');
             setSearchTerm('');

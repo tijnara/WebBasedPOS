@@ -12,13 +12,24 @@ const MOCK_INACTIVE_CUSTOMERS = [
     { id: 'mock-c-103', name: 'Way Back', phone: '09112226666', last_order_date: '2024-10-01T10:00:00Z' },
 ];
 
-export function useInactiveCustomers(days_inactive = 14, { page = 1, itemsPerPage = 5, storeId = null } = {}) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useInactiveCustomers(days_inactive = 14, { page = 1, itemsPerPage = 5, storeId = undefined } = {}) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['inactive-customers', targetStoreId, days_inactive, isDemo, page, itemsPerPage],
+        queryKey: ['inactive-customers', targetStoreId ?? 'unresolved', days_inactive, isDemo, page, itemsPerPage],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage;
@@ -36,21 +47,22 @@ export function useInactiveCustomers(days_inactive = 14, { page = 1, itemsPerPag
                 return { customers: pageData, hasMore };
             }
 
-            let rpc = supabase.rpc('get_inactive_customers', {
-                days_inactive,
-                p_store_id: targetStoreId,
-            });
+            if (!targetStoreId) return { customers: [], hasMore: false };
 
-            rpc = rpc.range(startIndex, endIndex);
+            const { data, error } = await supabase
+                .rpc('get_inactive_customers', {
+                    days_inactive,
+                    p_store_id: targetStoreId,
+                })
+                .range(startIndex, endIndex);
 
-            const { data, error } = await rpc;
             if (error) throw error;
             const list = data || [];
             const hasMore = list.length > itemsPerPage;
             const pageData = hasMore ? list.slice(0, itemsPerPage) : list;
             return { customers: pageData, hasMore };
         },
-        keepPreviousData: true,
+        placeholderData: (prev) => prev,
         staleTime: 1000 * 60 * 10,
     });
 }

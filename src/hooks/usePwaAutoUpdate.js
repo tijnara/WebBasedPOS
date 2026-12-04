@@ -1,7 +1,7 @@
 // src/hooks/usePwaAutoUpdate.js
 import { useEffect, useRef } from 'react';
 
-const RELOADED_BUILD_KEY = 'seaside_pwa_reloaded_build_id';
+const RELOADED_BUILD_KEY = 'goodledger_pwa_reloaded_build_id';
 const CURRENT_BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || 'local-dev';
 
 function isUserEditingField() {
@@ -82,10 +82,8 @@ export function usePwaAutoUpdate() {
             }
         };
 
-        // Check immediately when PWA / web app opens
         checkForNewDeployment();
 
-        // Check again when user brings the PWA / tab back into view
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'visible') {
                 checkForNewDeployment();

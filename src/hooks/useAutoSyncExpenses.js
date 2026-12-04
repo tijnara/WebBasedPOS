@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { format } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 
-const STORAGE_PREFIX = 'seaside_expense_autosync_v2:';
+const STORAGE_PREFIX = 'goodledger_expense_autosync_v2:';
 const MANILA_TIME_ZONE = 'Asia/Manila';
 
 const WEEKDAY_SHORT_TO_INDEX = {
@@ -72,7 +72,6 @@ export function getManilaDateString(dateObj = new Date()) {
     return getManilaNowParts(dateObj).dateStr;
 }
 
-// Monday = 1 .. Saturday = 6, Sunday = 0 (last day of the week)
 function getManilaWeekDateForDay(recurringDay, manilaNow) {
     const normalizedTarget =
         Number.isInteger(Number(recurringDay)) && Number(recurringDay) >= 0 && Number(recurringDay) <= 6
@@ -142,8 +141,6 @@ export function clearAutoSyncMarkersForExpense(exp, storeId = null) {
 
     clearSyncedMarker(`store:${resolvedStoreId}:daily:${dateStr}:${catName}`);
     clearSyncedMarker(`store:${resolvedStoreId}:weekly:${dateStr}:${catName}`);
-    clearSyncedMarker(`daily:${dateStr}:${catName}`);
-    clearSyncedMarker(`weekly:${dateStr}:${catName}`);
 
     try {
         const keysToRemove = [];
@@ -272,7 +269,6 @@ export function useAutoSyncExpenses({
                     recurringWeeklyCategories.forEach((cat) => {
                         const targetDateStr = getManilaWeekDateForDay(cat.recurring_day ?? 1, manilaNow);
 
-                        // Never auto-create future-dated weekly expenses before their scheduled Manila date
                         if (targetDateStr > todayStr) {
                             return;
                         }

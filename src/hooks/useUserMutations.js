@@ -14,7 +14,16 @@ function isSystemOwnerUser(u) {
     return Number(u.store_id) === 1 && isAdminFlag;
 }
 
-// --- Fetch Categories (shared role definitions) ---
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export function useUserCategories() {
     const isDemo = useStore(s => s.user?.isDemo);
 
@@ -46,18 +55,20 @@ export function useUserCategories() {
     });
 }
 
-// --- Fetch Users (scoped to store_id) ---
-export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', storeId = null } = {}) {
+export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', storeId = undefined } = {}) {
     const isDemo = useStore(s => s.user?.isDemo);
     const currentUser = useStore(s => s.user);
     const userStoreId = Number(currentUser?.store_id) || 1;
     const isSystemOwner = isSystemOwnerUser(currentUser);
-    const targetStoreId = isSystemOwner && storeId ? Number(storeId) : userStoreId;
+    const targetStoreId = isSystemOwner
+        ? resolveStoreId(storeId, userStoreId)
+        : resolveStoreId(undefined, userStoreId);
 
     return useQuery({
-        queryKey: usersTableKey.concat([targetStoreId, isSystemOwner, isDemo, page, itemsPerPage, searchTerm]),
+        queryKey: usersTableKey.concat([targetStoreId ?? 'unresolved', isSystemOwner, isDemo, page, itemsPerPage, searchTerm]),
+        enabled: !isDemo && targetStoreId !== null,
         queryFn: async () => {
-            if (isDemo) return { users: [], totalPages: 1, totalCount: 0 };
+            if (isDemo || !targetStoreId) return { users: [], totalPages: 1, totalCount: 0 };
 
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage - 1;
@@ -103,7 +114,6 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', storeId
     });
 }
 
-// --- Create User (Store Owner Admin Only) ---
 export function useCreateUser() {
     const queryClient = useQueryClient();
     const addToast = useStore(s => s.addToast);
@@ -171,7 +181,6 @@ export function useCreateUser() {
     });
 }
 
-// --- Update User (Store Owner Admin Only, Scoped to Store) ---
 export function useUpdateUser() {
     const queryClient = useQueryClient();
     const addToast = useStore(s => s.addToast);
@@ -241,7 +250,6 @@ export function useUpdateUser() {
     });
 }
 
-// --- Delete User (Store Owner Admin Only, Scoped to Store) ---
 export function useDeleteUser() {
     const queryClient = useQueryClient();
     const addToast = useStore(s => s.addToast);
@@ -301,7 +309,6 @@ export function useDeleteUser() {
     });
 }
 
-// --- Create User Category (Role) ---
 export function useCreateUserCategory() {
     const queryClient = useQueryClient();
     const addToast = useStore(s => s.addToast);

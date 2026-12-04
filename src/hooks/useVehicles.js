@@ -29,15 +29,25 @@ function buildManilaTargetDate(dateStr, timeStr = '09:00') {
     return Number.isNaN(target.getTime()) ? null : target;
 }
 
-export function useVehicles(storeId = null) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useVehicles(storeId = undefined) {
     const user = useStore(s => s.user);
     const isDemo = user?.isDemo;
-    const targetStoreId = Number(storeId || user?.store_id) || 1;
+    const targetStoreId = resolveStoreId(storeId, user?.store_id);
 
     return useQuery({
-        queryKey: ['vehicles', targetStoreId, user?.id, isDemo],
+        queryKey: ['vehicles', targetStoreId ?? 'unresolved', user?.id, isDemo],
         queryFn: async () => {
-            if (!user || isDemo) return [];
+            if (!user || isDemo || !targetStoreId) return [];
             const { data, error } = await supabase
                 .from('vehicles')
                 .select('*')
@@ -46,20 +56,20 @@ export function useVehicles(storeId = null) {
             if (error) throw error;
             return data || [];
         },
-        enabled: !!user && !isDemo,
+        enabled: !!user && !isDemo && targetStoreId !== null,
         refetchOnWindowFocus: false
     });
 }
 
-export function useMaintenanceAlerts(storeId = null) {
+export function useMaintenanceAlerts(storeId = undefined) {
     const user = useStore(s => s.user);
     const isDemo = user?.isDemo;
-    const targetStoreId = Number(storeId || user?.store_id) || 1;
+    const targetStoreId = resolveStoreId(storeId, user?.store_id);
 
     return useQuery({
-        queryKey: ['maintenance-alerts', targetStoreId, user?.id, isDemo],
+        queryKey: ['maintenance-alerts', targetStoreId ?? 'unresolved', user?.id, isDemo],
         queryFn: async () => {
-            if (!user || isDemo) {
+            if (!user || isDemo || !targetStoreId) {
                 return {
                     dueVehicles: [],
                     dueFilters: [],
@@ -114,7 +124,6 @@ export function useMaintenanceAlerts(storeId = null) {
 
             const now = new Date();
 
-            // 1. Process Vehicles
             const processedVehicles = dbVehicles.map(vehicle => {
                 const lastReplaced = latestDates[vehicle.id]
                     ? new Date(latestDates[vehicle.id])
@@ -146,7 +155,6 @@ export function useMaintenanceAlerts(storeId = null) {
             const dueSoonVehicles = processedVehicles.filter(v => v.isDueSoon);
             const dueVehicles = processedVehicles.filter(v => v.isDueWithin24h);
 
-            // 2. Process Filters
             const activeFilters = FILTER_CONFIG.map(defaultFilter => {
                 const matched = dbConfigs.find(c => String(c.id) === String(defaultFilter.id));
                 if (!matched) return defaultFilter;
@@ -255,11 +263,11 @@ export function useMaintenanceAlerts(storeId = null) {
             const goodFilters = processedFilters.filter(f => !f.isDueWithin24h && !f.isOverdue);
             const notDueFilters = processedFilters.filter(f => !f.isDueWithin24h);
 
-            // 3. Process Water Test Schedule
             let waterTestSchedule = !waterTestRes.error && waterTestRes.data ? waterTestRes.data : null;
             if (!waterTestSchedule && typeof window !== 'undefined') {
                 try {
                     const cached =
+                        localStorage.getItem(`goodledger_water_test_schedule_${targetStoreId}`) ||
                         localStorage.getItem(`seaside_water_test_schedule_${targetStoreId}`) ||
                         (targetStoreId === 1 ? localStorage.getItem('seaside_water_test_schedule') : null);
                     if (cached) waterTestSchedule = JSON.parse(cached);
@@ -329,7 +337,7 @@ export function useMaintenanceAlerts(storeId = null) {
                 hasOverdue: overdueVehicles.length > 0 || overdueFilters.length > 0 || Boolean(waterTestAlert?.isOverdue)
             };
         },
-        enabled: !!user && !isDemo,
+        enabled: !!user && !isDemo && targetStoreId !== null,
         staleTime: 1000 * 60 * 5,
         refetchOnWindowFocus: false
     });
@@ -337,15 +345,15 @@ export function useMaintenanceAlerts(storeId = null) {
 
 export const useDueMaintenance = useMaintenanceAlerts;
 
-export function useOverdueVehicles(storeId = null) {
+export function useOverdueVehicles(storeId = undefined) {
     const user = useStore(s => s.user);
     const isDemo = user?.isDemo;
-    const targetStoreId = Number(storeId || user?.store_id) || 1;
+    const targetStoreId = resolveStoreId(storeId, user?.store_id);
 
     return useQuery({
-        queryKey: ['overdue-vehicles', targetStoreId, user?.id, isDemo],
+        queryKey: ['overdue-vehicles', targetStoreId ?? 'unresolved', user?.id, isDemo],
         queryFn: async () => {
-            if (!user || isDemo) return [];
+            if (!user || isDemo || !targetStoreId) return [];
 
             const [vehiclesRes, historyRes] = await Promise.all([
                 supabase
@@ -399,7 +407,7 @@ export function useOverdueVehicles(storeId = null) {
 
             return processedVehicles.filter(v => v.isOverdue);
         },
-        enabled: !!user && !isDemo,
+        enabled: !!user && !isDemo && targetStoreId !== null,
         staleTime: 1000 * 60 * 5,
         refetchOnWindowFocus: false
     });

@@ -19,7 +19,7 @@ const FEATURES = [
 ];
 
 export default function LandingHero({ store, settings }) {
-    const businessName = store?.name || settings?.business_name || 'Seaside';
+    const businessName = store?.name || settings?.business_name || 'GoodLedger';
     const subtitle =
         store?.branding?.heroSubtitle ||
         settings?.hero_subtitle ||

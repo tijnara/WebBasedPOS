@@ -2,28 +2,39 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
-// --- Fetch Articles ---
-export const useArticles = (storeId = null) => {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export const useArticles = (storeId = undefined) => {
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['articles', targetStoreId],
+        queryKey: ['articles', targetStoreId ?? 'unresolved'],
+        enabled: targetStoreId !== null,
         queryFn: async () => {
+            if (!targetStoreId) return [];
             const { data, error } = await supabase
                 .from('articles')
                 .select('*')
                 .eq('store_id', targetStoreId)
                 .order('created_at', { ascending: false });
             if (error) throw new Error(error.message);
-            return data;
+            return data || [];
         },
     });
 };
 
-// --- Create Article ---
 export const useCreateArticle = () => {
     const queryClient = useQueryClient();
     const currentUser = useStore(s => s.user);
@@ -31,7 +42,11 @@ export const useCreateArticle = () => {
     return useMutation({
         mutationFn: async (article) => {
             const user = useStore.getState().user || currentUser;
-            const storeId = Number(article?.store_id || user?.store_id) || 1;
+            if (!user || user.isDemo || !isSameStoreAdmin(user)) {
+                throw new Error('Only store administrators can create articles.');
+            }
+            const storeId = resolveStoreId(article?.store_id, user?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
 
             const { data, error } = await supabase
                 .from('articles')
@@ -39,8 +54,8 @@ export const useCreateArticle = () => {
                 .select();
             if (error) throw new Error(error.message);
 
-            logActivity({
-                user,
+            await logActivity({
+                user: { ...user, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'ARTICLE',
                 description: `Created new article: ${article.title || 'Untitled'}`
@@ -55,7 +70,6 @@ export const useCreateArticle = () => {
     });
 };
 
-// --- Update Article ---
 export const useUpdateArticle = () => {
     const queryClient = useQueryClient();
     const currentUser = useStore(s => s.user);
@@ -63,7 +77,11 @@ export const useUpdateArticle = () => {
     return useMutation({
         mutationFn: async ({ id, ...updateData }) => {
             const user = useStore.getState().user || currentUser;
-            const storeId = Number(user?.store_id) || 1;
+            if (!user || user.isDemo || !isSameStoreAdmin(user)) {
+                throw new Error('Only store administrators can update articles.');
+            }
+            const storeId = resolveStoreId(undefined, user?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
 
             const { data, error } = await supabase
                 .from('articles')
@@ -73,8 +91,8 @@ export const useUpdateArticle = () => {
                 .select();
             if (error) throw new Error(error.message);
 
-            logActivity({
-                user,
+            await logActivity({
+                user: { ...user, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'ARTICLE',
                 description: `Updated article: ${updateData.title || `ID ${id}`}`
@@ -89,7 +107,6 @@ export const useUpdateArticle = () => {
     });
 };
 
-// --- Delete Article ---
 export const useDeleteArticle = () => {
     const queryClient = useQueryClient();
     const currentUser = useStore(s => s.user);
@@ -97,14 +114,18 @@ export const useDeleteArticle = () => {
     return useMutation({
         mutationFn: async (id) => {
             const user = useStore.getState().user || currentUser;
-            const storeId = Number(user?.store_id) || 1;
+            if (!user || user.isDemo || !isSameStoreAdmin(user)) {
+                throw new Error('Only store administrators can delete articles.');
+            }
+            const storeId = resolveStoreId(undefined, user?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
 
             const { data: art } = await supabase
                 .from('articles')
                 .select('title')
                 .eq('id', id)
                 .eq('store_id', storeId)
-                .single();
+                .maybeSingle();
 
             const { error } = await supabase
                 .from('articles')
@@ -114,8 +135,8 @@ export const useDeleteArticle = () => {
             if (error) throw new Error(error.message);
 
             if (art) {
-                logActivity({
-                    user,
+                await logActivity({
+                    user: { ...user, store_id: storeId },
                     action: 'DELETE',
                     entity_type: 'ARTICLE',
                     description: `Deleted article: ${art.title}`
@@ -129,14 +150,17 @@ export const useDeleteArticle = () => {
     });
 };
 
-// --- Upload Image ---
 export const useUploadArticleImage = () => {
     const currentUser = useStore(s => s.user);
 
     return useMutation({
         mutationFn: async (file) => {
             const user = useStore.getState().user || currentUser;
-            const storeId = Number(user?.store_id) || 1;
+            if (!user || user.isDemo || !isSameStoreAdmin(user)) {
+                throw new Error('Only store administrators can upload article images.');
+            }
+            const storeId = resolveStoreId(undefined, user?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
 
             const fileExt = file.name.split('.').pop();
             const fileName = `article-${Date.now()}.${fileExt}`;
@@ -147,8 +171,8 @@ export const useUploadArticleImage = () => {
 
             const { data } = supabase.storage.from('gallery').getPublicUrl(filePath);
 
-            logActivity({
-                user,
+            await logActivity({
+                user: { ...user, store_id: storeId },
                 action: 'UPLOAD',
                 entity_type: 'ARTICLE',
                 description: `Uploaded article image: ${fileName}`

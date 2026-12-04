@@ -13,16 +13,31 @@ function getManilaDateStr(offsetDays = 0) {
     }).format(target);
 }
 
-export function useDailySales(storeId = null) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useDailySales(storeId = undefined) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['daily-sales', targetStoreId, isDemo],
+        queryKey: ['daily-sales', targetStoreId ?? 'unresolved', isDemo],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) {
                 return { todaySales: 3160.46, yesterdaySales: 2896.50 };
+            }
+
+            if (!targetStoreId) {
+                return { todaySales: 0, yesterdaySales: 0 };
             }
 
             const todayStr = getManilaDateStr(0);

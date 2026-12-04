@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useSalesSummary } from './useSalesSummary';
 import { startOfWeek, endOfWeek, subWeeks } from 'date-fns';
 
-export function useWeeklyGrowth(date = new Date(), storeId = null) {
+export function useWeeklyGrowth(date = new Date(), storeId = undefined) {
     const thisWeekStart = startOfWeek(date, { weekStartsOn: 1 });
     const thisWeekEnd = endOfWeek(date, { weekStartsOn: 1 });
     const { data: thisWeekData, isLoading: isThisWeekLoading } = useSalesSummary({

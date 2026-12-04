@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useSalesSummary } from './useSalesSummary';
 import { startOfMonth, endOfMonth, subMonths } from 'date-fns';
 
-export function useMonthlyGrowth(date = new Date(), storeId = null) {
+export function useMonthlyGrowth(date = new Date(), storeId = undefined) {
     const thisMonthStart = startOfMonth(date);
     const thisMonthEnd = endOfMonth(date);
     const { data: thisMonthData, isLoading: isThisMonthLoading } = useSalesSummary({

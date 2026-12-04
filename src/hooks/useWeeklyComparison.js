@@ -4,14 +4,26 @@ import { subWeeks, format } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
-export function useWeeklyComparison(dateFromStr, dateToStr, storeId = null) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useWeeklyComparison(dateFromStr, dateToStr, storeId = undefined) {
+    const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['weekly-performance-comparison', targetStoreId, dateFromStr, dateToStr],
+        queryKey: ['weekly-performance-comparison', targetStoreId ?? 'unresolved', isDemo, dateFromStr, dateToStr],
+        enabled: !isDemo && targetStoreId !== null && Boolean(dateFromStr) && Boolean(dateToStr),
         queryFn: async () => {
-            if (!dateFromStr || !dateToStr) return null;
+            if (!dateFromStr || !dateToStr || !targetStoreId) return null;
 
             const curStart = new Date(`${dateFromStr}T00:00:00+08:00`);
             const curEnd = new Date(`${dateToStr}T23:59:59+08:00`);

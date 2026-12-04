@@ -2,18 +2,32 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { toDate } from 'date-fns-tz';
 import { logActivity } from './useActivityLogs';
 
 const TIME_ZONE = 'Asia/Manila';
 
-export function useSalaryRecords(startDate, endDate, storeId = null) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useSalaryRecords(startDate, endDate, storeId = undefined) {
+    const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['salary-records', targetStoreId, startDate, endDate],
+        queryKey: ['salary-records', targetStoreId ?? 'unresolved', isDemo, startDate, endDate],
+        enabled: !isDemo && targetStoreId !== null,
         queryFn: async () => {
+            if (!targetStoreId) return [];
             const startUTC = startDate ? toDate(`${startDate}T00:00:00`, { timeZone: TIME_ZONE }).toISOString() : null;
             const endUTC = endDate ? toDate(`${endDate}T23:59:59.999`, { timeZone: TIME_ZONE }).toISOString() : null;
 
@@ -45,7 +59,11 @@ export function useCreateSalary() {
     return useMutation({
         mutationFn: async ({ employeeName, amount, description, date }) => {
             const currentUser = useStore.getState().user || user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can record salary payouts.');
+            }
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
 
             const { error: expenseError } = await supabase.from('expenses').insert([{
                 store_id: storeId,
@@ -75,8 +93,8 @@ export function useCreateSalary() {
                 }]);
             }
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'SALARY',
                 description: `Recorded salary payout of ₱${amount} for ${employeeName}`
@@ -101,7 +119,12 @@ export function useProcessDeductions() {
             if (!deductions || deductions.length === 0) return;
 
             const currentUser = useStore.getState().user || user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only store administrators can process salary deductions.');
+            }
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
+
             const dateOnly = date.split('T')[0];
             const expensesToInsert = [];
 
@@ -136,8 +159,8 @@ export function useProcessDeductions() {
                 if (expenseError) throw expenseError;
 
                 const totalDeducted = deductions.reduce((sum, d) => sum + Number(d.amount), 0);
-                logActivity({
-                    user: currentUser,
+                await logActivity({
+                    user: { ...currentUser, store_id: storeId },
                     action: 'UPDATE',
                     entity_type: 'SALARY',
                     description: `Processed ₱${totalDeducted.toFixed(2)} in automated debt deductions for ${employeeName}`

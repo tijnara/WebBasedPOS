@@ -45,6 +45,16 @@ const MOCK_CUSTOMERS = [
     },
 ];
 
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsedUser = Number(userStoreId);
+        return Number.isFinite(parsedUser) && parsedUser > 0 ? parsedUser : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 const normalizeName = (name) => {
     if (!name) return '';
     return name.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
@@ -55,7 +65,6 @@ const toTimestamp = (val) => {
     if (typeof val === 'string') {
         const trimmed = val.trim();
         if (!trimmed) return null;
-        // Align date-only strings (YYYY-MM-DD) to Asia/Manila (+08:00)
         if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
             const ms = new Date(`${trimmed}T00:00:00+08:00`).getTime();
             return Number.isNaN(ms) ? null : ms;
@@ -74,7 +83,6 @@ const isBlankValue = (val) => {
     return false;
 };
 
-// Always keeps empty/placeholder values at the bottom regardless of ASC or DESC
 const compareNullable = (aVal, bVal, isAscending, compareFn) => {
     const aEmpty = isBlankValue(aVal);
     const bEmpty = isBlankValue(bVal);
@@ -93,21 +101,21 @@ export function useCustomers({
                                  searchTerm = '',
                                  page = 1,
                                  itemsPerPage = 10,
-                                 balanceFilter = 'all', // 'all' | 'debt' | 'zero'
+                                 balanceFilter = 'all',
                                  sortBy = 'name',
                                  sortDirection = 'asc',
                                  startDate = null,
                                  endDate = null,
-                                 storeId = null
+                                 storeId = undefined
                              } = {}) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
         queryKey: [
             'customers',
-            targetStoreId,
+            targetStoreId ?? 'unresolved',
             isDemo,
             searchTerm,
             page,
@@ -118,11 +126,11 @@ export function useCustomers({
             startDate?.toISOString?.() || startDate || null,
             endDate?.toISOString?.() || endDate || null
         ],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             const term = searchTerm.trim().toLowerCase();
             const isAscending = sortDirection === 'asc';
 
-            // --- 0. DEMO SIMULATION ---
             if (isDemo) {
                 await new Promise(resolve => setTimeout(resolve, 300));
                 let enriched = MOCK_CUSTOMERS.map(c => ({
@@ -160,7 +168,10 @@ export function useCustomers({
                 return { customers: paginated, totalPages, totalCount };
             }
 
-            // --- 1. FETCH ALL CUSTOMERS + LATEST ORDER TIMESTAMPS FOR GLOBAL SORTING ---
+            if (!targetStoreId) {
+                return { customers: [], totalPages: 1, totalCount: 0 };
+            }
+
             const [customersRes, salesRes] = await Promise.all([
                 supabase
                     .from('customers_view')
@@ -180,7 +191,6 @@ export function useCustomers({
                 throw customersRes.error;
             }
 
-            // Build lookup maps for latest valid sale timestamp (by customerid AND normalized customername)
             const latestById = new Map();
             const latestByName = new Map();
 
@@ -211,7 +221,6 @@ export function useCustomers({
                 }
             }
 
-            // Enrich all customers with resolved lastOrderDate
             let allCustomers = (customersRes.data || []).map(c => {
                 const byId = latestById.get(String(c.id));
                 const byName = latestByName.get(normalizeName(c.name));
@@ -240,7 +249,6 @@ export function useCustomers({
                 };
             });
 
-            // --- 2. APPLY FILTERS ---
             if (balanceFilter === 'debt') {
                 allCustomers = allCustomers.filter(c => Number(c.credit_balance || 0) > 0);
             } else if (balanceFilter === 'zero') {
@@ -279,10 +287,8 @@ export function useCustomers({
                 );
             }
 
-            // --- 3. GLOBAL SORT ACROSS ALL PAGES ---
             allCustomers.sort((a, b) => sortCustomers(a, b, sortBy, isAscending));
 
-            // --- 4. PAGINATE ---
             const totalCount = allCustomers.length;
             const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
             const safePage = Math.min(Math.max(1, page), totalPages);
@@ -377,7 +383,6 @@ function sortCustomers(a, b, sortBy, isAscending) {
             break;
     }
 
-    // Deterministic tie-breaker by Customer Name (A -> Z)
     if (primary === 0 && sortBy !== 'name') {
         return String(a.name || '').trim().localeCompare(String(b.name || '').trim(), undefined, { sensitivity: 'base' });
     }
@@ -385,14 +390,14 @@ function sortCustomers(a, b, sortBy, isAscending) {
     return primary;
 }
 
-// Hook for Top KPI Summary Cards
-export function useCustomerStats(storeIdOverride = null) {
+export function useCustomerStats(storeIdOverride = undefined) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeIdOverride || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeIdOverride, userStoreId);
 
     return useQuery({
-        queryKey: ['customer-stats', targetStoreId, isDemo],
+        queryKey: ['customer-stats', targetStoreId ?? 'unresolved', isDemo],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) {
                 return {
@@ -400,6 +405,15 @@ export function useCustomerStats(storeIdOverride = null) {
                     totalDebt: 250,
                     customersWithDebt: 1,
                     cleanAccounts: 2
+                };
+            }
+
+            if (!targetStoreId) {
+                return {
+                    totalCustomers: 0,
+                    totalDebt: 0,
+                    customersWithDebt: 0,
+                    cleanAccounts: 0
                 };
             }
 

@@ -4,7 +4,6 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { subDays, isValid } from 'date-fns';
 
-// Converts any Date or string into an Asia/Manila (UTC+8) ISO boundary
 export const toManilaIso = (val, isEnd = false) => {
     if (!val) return null;
     let ymd = '';
@@ -34,6 +33,16 @@ const normalizeName = (name) => {
     return name.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
 };
 
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export function useMissedCustomersThisWeek({
                                                page = 1,
                                                itemsPerPage = 10,
@@ -41,18 +50,18 @@ export function useMissedCustomersThisWeek({
                                                startDate,
                                                endDate,
                                                currentSales = [],
-                                               storeId = null
+                                               storeId = undefined
                                            } = {}) {
     const isDemo = useStore((s) => s.user?.isDemo);
     const userStoreId = useStore((s) => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     const startIso = toManilaIso(startDate, false);
     const endIso = toManilaIso(endDate, true);
 
     return useQuery({
-        queryKey: ['missed-customers-v3', targetStoreId, page, itemsPerPage, startIso, endIso, isDemo, (currentSales || []).length],
-        enabled: enabled && !!startIso && !!endIso,
+        queryKey: ['missed-customers-v3', targetStoreId ?? 'unresolved', page, itemsPerPage, startIso, endIso, isDemo, (currentSales || []).length],
+        enabled: enabled && !!startIso && !!endIso && (Boolean(isDemo) || targetStoreId !== null),
         queryFn: async () => {
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage;
@@ -79,6 +88,10 @@ export function useMissedCustomersThisWeek({
                     totalCount: mockData.length,
                     totalPages: Math.ceil(mockData.length / itemsPerPage)
                 };
+            }
+
+            if (!targetStoreId) {
+                return { customers: [], hasMore: false, totalCount: 0, totalPages: 1 };
             }
 
             const [currentSalesRes, priorSalesRes, customersRes] = await Promise.all([
@@ -178,7 +191,7 @@ export function useMissedCustomersThisWeek({
                     missedMap.set(canonicalKey, {
                         customer_id: matchedCustomer?.id || canonicalKey,
                         customer_name: displayName,
-                        phone: phone,
+                        phone,
                         last_week_total: 0,
                         last_order_date: saleTime
                     });
@@ -208,7 +221,7 @@ export function useMissedCustomersThisWeek({
                 totalPages
             };
         },
-        keepPreviousData: true,
+        placeholderData: (prev) => prev,
         staleTime: 1000 * 60 * 2
     });
 }

@@ -21,7 +21,6 @@ export function usePublicStore(slug) {
                     .maybeSingle();
 
                 if (error && error.code !== 'PGRST116') throw error;
-                // Do not fall back to another store_id when an explicit ?store=<slug> is requested
                 return data || null;
             }
 

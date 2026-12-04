@@ -14,6 +14,16 @@ const MOCK_PRODUCTS = [
     { id: 'mock-p-7', name: 'Pet Bottles', price: 6.00, category: 'Bottled Water', image_url: null, barcode: '1007', stock_quantity: 18068, min_stock_level: 100, cost_price: 3.00, is_hidden: false, total_sold: 320 },
 ];
 
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsedUser = Number(userStoreId);
+        return Number.isFinite(parsedUser) && parsedUser > 0 ? parsedUser : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 export function useProducts({
                                 searchTerm = '',
                                 category = '',
@@ -22,14 +32,15 @@ export function useProducts({
                                 fetchAll = false,
                                 excludeHidden = false,
                                 sortBy = 'highest_sold',
-                                storeId = null
+                                storeId = undefined
                             } = {}) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['products', targetStoreId, isDemo, searchTerm, category, page, itemsPerPage, fetchAll, excludeHidden, sortBy],
+        queryKey: ['products', targetStoreId ?? 'unresolved', isDemo, searchTerm, category, page, itemsPerPage, fetchAll, excludeHidden, sortBy],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             const term = searchTerm.trim().toLowerCase();
             const cat = (category || '').trim();
@@ -82,6 +93,10 @@ export function useProducts({
                 const startIdx = (page - 1) * itemsPerPage;
                 const paginated = fetchAll ? filtered : filtered.slice(startIdx, startIdx + itemsPerPage);
                 return { products: paginated, totalPages, totalCount };
+            }
+
+            if (!targetStoreId) {
+                return { products: [], totalPages: 1, totalCount: 0 };
             }
 
             const productSalesMap = {};

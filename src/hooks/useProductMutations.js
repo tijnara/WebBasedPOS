@@ -2,17 +2,35 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
 const productsKey = ['products'];
 
-// --- Hook for CREATING Products ---
+function resolveStoreId(override, userStoreId) {
+    if (override === null || override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+// --- Hook for CREATING Products (Store Owner Admin Only) ---
 export function useCreateProduct() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (newProduct) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(newProduct?.store_id || currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can create products.');
+            }
+
+            const storeId = resolveStoreId(newProduct?.store_id, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to create a product.');
+            }
+
             const now = new Date().toISOString();
 
             const payload = {
@@ -39,11 +57,11 @@ export function useCreateProduct() {
                 .single();
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'PRODUCT',
-                description: `Created new product: ${payload.name}`
+                description: `Created new product: ${payload.name} (Store #${storeId})`
             });
 
             return data;
@@ -55,14 +73,24 @@ export function useCreateProduct() {
     });
 }
 
-// --- Hook for UPDATING Products ---
+// --- Hook for UPDATING Products (Store Owner Admin Only) ---
 export function useUpdateProduct() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (product) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id) || 1;
-            const { id, ...payload } = product;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can update products.');
+            }
+
+            const storeId = resolveStoreId(product?.store_id, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to update a product.');
+            }
+
+            const { id, store_id: _ignoredStoreId, ...payload } = product;
+            if (!id) throw new Error('Product ID is required.');
+
             const now = new Date().toISOString();
 
             const dbPayload = {
@@ -94,11 +122,11 @@ export function useUpdateProduct() {
                 .single();
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'PRODUCT',
-                description: `Updated product details for: ${dbPayload.name || `ID #${id}`}`
+                description: `Updated product details for: ${dbPayload.name || `ID #${id}`} (Store #${storeId})`
             });
 
             return data;
@@ -110,20 +138,27 @@ export function useUpdateProduct() {
     });
 }
 
-// --- Hook for DELETING Products ---
+// --- Hook for DELETING Products (Store Owner Admin Only) ---
 export function useDeleteProduct() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (productId) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can delete products.');
+            }
+
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to delete a product.');
+            }
 
             const { data: productToDelete } = await supabase
                 .from('products')
                 .select('name')
                 .eq('id', productId)
                 .eq('store_id', storeId)
-                .single();
+                .maybeSingle();
 
             const { error } = await supabase
                 .from('products')
@@ -133,11 +168,11 @@ export function useDeleteProduct() {
             if (error) throw error;
 
             if (productToDelete) {
-                logActivity({
-                    user: currentUser,
+                await logActivity({
+                    user: { ...currentUser, store_id: storeId },
                     action: 'DELETE',
                     entity_type: 'PRODUCT',
-                    description: `Deleted product: ${productToDelete.name}`
+                    description: `Deleted product: ${productToDelete.name} (Store #${storeId})`
                 });
             }
 

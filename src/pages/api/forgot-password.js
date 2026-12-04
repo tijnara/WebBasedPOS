@@ -9,6 +9,12 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 const PH_MOBILE_REGEX = /^\+639\d{9}$/;
 
+function resolveStoreId(raw) {
+    if (raw === null || raw === undefined || raw === '') return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 function getManilaTimestamp() {
     const now = new Date();
     const manilaDate = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
@@ -64,23 +70,24 @@ async function getConfiguredReceiver() {
     };
 }
 
-async function saveToContactMessages({ senderEmail, messageText, isoManila }) {
+async function saveToContactMessages({ senderEmail, messageText, isoManila, storeId }) {
+    const targetStoreId = resolveStoreId(storeId) ?? 1;
     const attempts = [
         {
             table: 'contact_messages',
-            payload: { email: senderEmail, message: messageText, created_at: isoManila }
+            payload: { store_id: targetStoreId, email: senderEmail, message: messageText, created_at: isoManila }
         },
         {
             table: 'contact_messages',
-            payload: { sender_email: senderEmail, message: messageText, created_at: isoManila }
+            payload: { store_id: targetStoreId, sender_email: senderEmail, message: messageText, created_at: isoManila }
         },
         {
             table: 'messages',
-            payload: { email: senderEmail, message: messageText, created_at: isoManila }
+            payload: { store_id: targetStoreId, email: senderEmail, message: messageText, created_at: isoManila }
         },
         {
             table: 'messages',
-            payload: { sender_email: senderEmail, message: messageText, created_at: isoManila }
+            payload: { store_id: targetStoreId, sender_email: senderEmail, message: messageText, created_at: isoManila }
         }
     ];
 
@@ -94,7 +101,6 @@ async function saveToContactMessages({ senderEmail, messageText, isoManila }) {
 }
 
 export default async function handler(req, res) {
-    // GET: Fetch active receiver
     if (req.method === 'GET') {
         try {
             const receiver = await getConfiguredReceiver();
@@ -107,7 +113,6 @@ export default async function handler(req, res) {
         }
     }
 
-    // PUT: Update receiver (Admin-only from inside the POS system)
     if (req.method === 'PUT') {
         try {
             const { actorUserId, receiverUserId, receiverName, receiverEmail } = req.body || {};
@@ -118,20 +123,19 @@ export default async function handler(req, res) {
 
             const { data: actor, error: actorErr } = await supabase
                 .from('users')
-                .select('id, name, email, isadmin')
+                .select('id, store_id, name, email, isadmin')
                 .eq('id', Number(actorUserId))
                 .maybeSingle();
 
-            const isActorAdmin =
+            const isActorSystemOwnerAdmin =
                 actor &&
-                (Number(actor.id) === 1 ||
-                    actor.isadmin === true ||
-                    String(actor.isadmin).toLowerCase() === 'true');
+                Number(actor.store_id) === 1 &&
+                (actor.isadmin === true || String(actor.isadmin).toLowerCase() === 'true');
 
-            if (actorErr || !isActorAdmin) {
+            if (actorErr || !isActorSystemOwnerAdmin) {
                 return res.status(403).json({
                     ok: false,
-                    message: 'Only Administrators can modify the Forgot Password receiver.'
+                    message: 'Only System Owner Administrators can modify the Forgot Password receiver.'
                 });
             }
 
@@ -172,6 +176,7 @@ export default async function handler(req, res) {
 
             await supabase.from('activity_logs').insert([
                 {
+                    store_id: 1,
                     user_id: actor.id,
                     action: 'UPDATE_FORGOT_RECEIVER',
                     entity_type: 'SETTINGS',
@@ -196,10 +201,9 @@ export default async function handler(req, res) {
         }
     }
 
-    // POST: Submit Forgot Password request from login form
     if (req.method === 'POST') {
         try {
-            const { requesterEmail, requesterPhone, notes } = req.body || {};
+            const { requesterEmail, requesterPhone, notes, storeId } = req.body || {};
             const cleanRequester = (requesterEmail || '').trim().toLowerCase();
             const cleanPhone = (requesterPhone || '').trim();
 
@@ -229,13 +233,14 @@ export default async function handler(req, res) {
 
             const { data: matchedUser } = await supabase
                 .from('users')
-                .select('id, name, email, phone, isadmin')
+                .select('id, store_id, name, email, phone, isadmin')
                 .ilike('email', cleanRequester)
                 .maybeSingle();
 
+            const targetStoreId = resolveStoreId(storeId) ?? resolveStoreId(matchedUser?.store_id) ?? 1;
             const ts = getManilaTimestamp();
             const matchedLabel = matchedUser
-                ? `${matchedUser.name} (User ID #${matchedUser.id})`
+                ? `${matchedUser.name} (User ID #${matchedUser.id}, Store #${matchedUser.store_id ?? targetStoreId})`
                 : 'Unverified / Staff Account';
 
             const inboxMessage = [
@@ -251,30 +256,33 @@ export default async function handler(req, res) {
             const inboxResult = await saveToContactMessages({
                 senderEmail: cleanRequester,
                 messageText: inboxMessage,
-                isoManila: ts.isoManila
+                isoManila: ts.isoManila,
+                storeId: targetStoreId
             });
 
             await supabase.from('activity_logs').insert([
                 {
+                    store_id: targetStoreId,
                     user_id: matchedUser?.id || receiver.userId || 1,
                     action: 'FORGOT_PASSWORD_REQUEST',
                     entity_type: 'AUTH',
-                    description: `Password reset requested by ${cleanRequester} (${cleanPhone}) -> routed to ${receiver.name} (${targetRecipient})`
+                    description: `Password reset requested by ${cleanRequester} (${cleanPhone}) for Store #${targetStoreId} -> routed to ${receiver.name} (${targetRecipient})`
                 }
             ]);
 
             let emailSent = false;
             if (process.env.RESEND_API_KEY && targetRecipient) {
                 const fromAddress =
-                    process.env.RESEND_FROM_EMAIL || 'Seaside POS <onboarding@resend.dev>';
-                const subject = `Seaside POS Password Reset Request — ${cleanRequester}`;
+                    process.env.RESEND_FROM_EMAIL || 'GoodLedger <onboarding@resend.dev>';
+                const subject = `GoodLedger Password Reset Request — ${cleanRequester}`;
                 const emailBody = [
                     `Hello ${receiver.name},`,
                     '',
-                    `A password reset request was submitted on Seaside POS and logged to Contact Messages.`,
+                    `A password reset request was submitted on GoodLedger and logged to Contact Messages.`,
                     `Requester Email: ${cleanRequester}`,
                     `Phone Number: ${cleanPhone}`,
                     `Matched User: ${matchedLabel}`,
+                    `Store ID: ${targetStoreId}`,
                     `Requested At: ${ts.display}`,
                     notes?.trim() ? `Notes: ${notes.trim()}` : ''
                 ]

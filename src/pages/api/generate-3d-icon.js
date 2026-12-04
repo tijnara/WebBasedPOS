@@ -50,10 +50,6 @@ async function callGeminiGenerateContentImage(modelId, apiKey, prompt) {
     return `data:${mimeType};base64,${imagePart.inlineData.data}`;
 }
 
-/**
- * Built-in category-tuned 3D SVG studio generator used if the Gemini API key
- * does not have image-generation quota/billing enabled yet.
- */
 function buildCategoryStudio3DFallbackDataUrl(label, category) {
     const cleanTag = String(label || '3D')
         .replace(/[^a-zA-Z0-9.+ -]/g, '')
@@ -114,7 +110,6 @@ function buildCategoryStudio3DFallbackDataUrl(label, category) {
             <rect x="148" y="46" width="20" height="54" rx="8" fill="#659000"/>
         `;
     } else {
-        // Refills/Services & General
         svgBody = `
             <ellipse cx="128" cy="226" rx="64" ry="11" fill="rgba(2,132,199,0.28)"/>
             <rect x="108" y="24" width="40" height="16" rx="5" fill="#f8fafc"/>
@@ -194,11 +189,10 @@ export default async function handler(req, res) {
         }
     }
 
-    // Automatic studio 3D fallback if Gemini image quota/billing is unavailable
     const fallbackDataUrl = buildCategoryStudio3DFallbackDataUrl(label, category);
     return res.status(200).json({
         imageDataUrl: fallbackDataUrl,
         promptUsed: prompt,
-        provider: 'seaside-3d-studio-fallback'
+        provider: 'goodledger-3d-studio-fallback'
     });
 }

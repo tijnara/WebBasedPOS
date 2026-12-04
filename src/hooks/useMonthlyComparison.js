@@ -5,12 +5,24 @@ import { startOfMonth, endOfMonth, subMonths, format } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
-export function useMonthlyComparison(selectedMonthStr, storeId = null) {
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function useMonthlyComparison(selectedMonthStr, storeId = undefined) {
+    const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     const { data: monthlyComparisonData, isLoading } = useQuery({
-        queryKey: ['monthly-performance-comparison', targetStoreId, selectedMonthStr],
+        queryKey: ['monthly-performance-comparison', targetStoreId ?? 'unresolved', isDemo, selectedMonthStr],
+        enabled: !isDemo && targetStoreId !== null,
         queryFn: async () => {
             const baseDate = selectedMonthStr ? new Date(`${selectedMonthStr}-01T00:00:00+08:00`) : new Date();
 

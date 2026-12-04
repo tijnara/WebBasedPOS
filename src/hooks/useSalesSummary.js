@@ -22,6 +22,16 @@ const MOCK_SALES = [
 
 const LEGACY_REFILL_IDS = ['3', '2', '30'];
 
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 function isRefillProduct(productId, productName = '', category = '') {
     if (LEGACY_REFILL_IDS.includes(String(productId))) return true;
     const lowerName = String(productName || '').toLowerCase();
@@ -29,13 +39,14 @@ function isRefillProduct(productId, productName = '', category = '') {
     return lowerName.includes('refill') || lowerCat.includes('refill');
 }
 
-export function useSalesSummary({ startDate, endDate, productName, productId, storeId = null } = {}) {
+export function useSalesSummary({ startDate, endDate, productName, productId, storeId = undefined } = {}) {
     const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['sales-summary', targetStoreId, isDemo, startDate, endDate, productName, productId],
+        queryKey: ['sales-summary', targetStoreId ?? 'unresolved', isDemo, startDate, endDate, productName, productId],
+        enabled: Boolean(isDemo) || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) {
                 let filtered = MOCK_SALES;
@@ -114,7 +125,21 @@ export function useSalesSummary({ startDate, endDate, productName, productId, st
                 return { totalRevenue, totalProfit, totalGallons, productQuantities, firstTransactionDate, firstTransactionAmount, monthlyRevenue, weeklyRevenue, weeklyGallons, monthlyGallons };
             }
 
-            // --- REAL DATABASE LOGIC ---
+            if (!targetStoreId) {
+                return {
+                    totalRevenue: 0,
+                    totalProfit: 0,
+                    totalGallons: 0,
+                    productQuantities: {},
+                    firstTransactionDate: null,
+                    firstTransactionAmount: 0,
+                    monthlyRevenue: {},
+                    weeklyRevenue: {},
+                    weeklyGallons: {},
+                    monthlyGallons: {}
+                };
+            }
+
             let allSales = [];
             let from = 0;
             const step = 1000;

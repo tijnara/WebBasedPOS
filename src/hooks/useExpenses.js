@@ -2,12 +2,22 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
 const EXPENSES_KEY = ['expenses'];
 const CATEGORIES_KEY = ['expense-categories'];
 
-// Asia/Manila (UTC+8) start/end boundary helpers
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsedUser = Number(userStoreId);
+        return Number.isFinite(parsedUser) && parsedUser > 0 ? parsedUser : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 const getManilaStartOfDay = (dateStr) => {
     const clean = String(dateStr || '').trim().slice(0, 10);
     if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
@@ -39,14 +49,20 @@ export function useExpenses({
                                 searchTerm = '',
                                 category = 'All',
                                 employeeName = 'all',
-                                storeId = null
+                                storeId = undefined
                             } = {}) {
+    const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: [...EXPENSES_KEY, targetStoreId, startDate, endDate, page, pageSize, searchTerm, category, employeeName],
+        queryKey: [...EXPENSES_KEY, targetStoreId ?? 'unresolved', isDemo, startDate, endDate, page, pageSize, searchTerm, category, employeeName],
+        enabled: !isDemo && targetStoreId !== null,
         queryFn: async () => {
+            if (isDemo || !targetStoreId) {
+                return { expenses: [], totalCount: 0, totalPages: 1, totalSum: 0 };
+            }
+
             const from = (page - 1) * pageSize;
             const to = from + pageSize - 1;
 
@@ -112,8 +128,15 @@ export function useCreateExpense() {
 
     return useMutation({
         mutationFn: async (expenseData) => {
-            const currentUser = useStore.getState().user;
-            const storeId = Number(expenseData.store_id || currentUser?.store_id || user?.store_id) || 1;
+            const currentUser = useStore.getState().user || user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can create expenses.');
+            }
+
+            const storeId = resolveStoreId(expenseData.store_id, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to create an expense.');
+            }
 
             const rawDate = String(expenseData.expense_date || '').trim();
             const normalizedIso = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
@@ -126,14 +149,14 @@ export function useCreateExpense() {
                 category: expenseData.category,
                 description: expenseData.description,
                 expense_date: normalizedIso,
-                created_by: expenseData.created_by ?? user?.id ?? null,
+                created_by: expenseData.created_by ?? currentUser?.id ?? null,
                 employee_name: expenseData.employee_name || null
             };
             const { error } = await supabase.from('expenses').insert([payload]);
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'EXPENSE',
                 description: `Recorded expense of ₱${payload.amount} for ${payload.category} (${payload.description})`
@@ -147,13 +170,19 @@ export function useCreateExpense() {
     });
 }
 
-export function useExpenseSummary(dateFrom, dateTo, selectedMonth, storeId = null) {
+export function useExpenseSummary(dateFrom, dateTo, selectedMonth, storeId = undefined) {
+    const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['expense-summary', targetStoreId, dateFrom, dateTo, selectedMonth],
+        queryKey: ['expense-summary', targetStoreId ?? 'unresolved', isDemo, dateFrom, dateTo, selectedMonth],
+        enabled: !isDemo && targetStoreId !== null,
         queryFn: async () => {
+            if (isDemo || !targetStoreId) {
+                return { weeklyTotal: 0, monthlyTotal: 0, grandTotal: 0 };
+            }
+
             const { data: allTimeData, error: allTimeError } = await supabase
                 .from('expenses')
                 .select('amount')
@@ -205,15 +234,17 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth, storeId = nul
     });
 }
 
-// --- CATEGORY HOOKS ---
-
-export function useExpenseCategories(storeId = null) {
+export function useExpenseCategories(storeId = undefined) {
+    const isDemo = useStore(s => s.user?.isDemo);
     const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: [...CATEGORIES_KEY, targetStoreId],
+        queryKey: [...CATEGORIES_KEY, targetStoreId ?? 'unresolved', isDemo],
+        enabled: !isDemo && targetStoreId !== null,
         queryFn: async () => {
+            if (isDemo || !targetStoreId) return [];
+
             const { data, error } = await supabase
                 .from('expense_categories')
                 .select('*')
@@ -233,8 +264,15 @@ export function useCreateExpenseCategory() {
 
     return useMutation({
         mutationFn: async ({ name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day }) => {
-            const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id || user?.store_id) || 1;
+            const currentUser = useStore.getState().user || user;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can create expense categories.');
+            }
+
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to create an expense category.');
+            }
 
             const { error } = await supabase.from('expense_categories').insert([{
                 store_id: storeId,
@@ -244,12 +282,12 @@ export function useCreateExpenseCategory() {
                 is_recurring: !!is_recurring,
                 is_recurring_daily: !!is_recurring_daily,
                 recurring_day: parseRecurringDay(recurring_day),
-                created_by: user?.id || null
+                created_by: currentUser?.id || null
             }]);
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'CATEGORY',
                 description: `Created new expense category: ${name}`
@@ -268,7 +306,14 @@ export function useUpdateExpenseCategory() {
     return useMutation({
         mutationFn: async ({ id, name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day }) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can update expense categories.');
+            }
+
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to update an expense category.');
+            }
 
             const { error } = await supabase
                 .from('expense_categories')
@@ -284,8 +329,8 @@ export function useUpdateExpenseCategory() {
                 .eq('store_id', storeId);
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'CATEGORY',
                 description: `Updated expense category: ${name}`
@@ -304,7 +349,14 @@ export function useUpdateExpense() {
     return useMutation({
         mutationFn: async ({ id, ...expenseData }) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can update expenses.');
+            }
+
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to update an expense.');
+            }
 
             const rawDate = String(expenseData.expense_date || '').trim();
             const normalizedIso = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
@@ -324,8 +376,8 @@ export function useUpdateExpense() {
                 .eq('store_id', storeId);
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'EXPENSE',
                 description: `Updated expense details for ${expenseData.category} (₱${expenseData.amount})`
@@ -345,14 +397,21 @@ export function useDeleteExpense() {
     return useMutation({
         mutationFn: async (id) => {
             const currentUser = useStore.getState().user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can delete expenses.');
+            }
+
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) {
+                throw new Error('A valid store_id is required to delete an expense.');
+            }
 
             const { data: expenseToDelete } = await supabase
                 .from('expenses')
                 .select('category, amount, description')
                 .eq('id', id)
                 .eq('store_id', storeId)
-                .single();
+                .maybeSingle();
 
             const { error } = await supabase
                 .from('expenses')
@@ -362,8 +421,8 @@ export function useDeleteExpense() {
             if (error) throw error;
 
             if (expenseToDelete) {
-                logActivity({
-                    user: currentUser,
+                await logActivity({
+                    user: { ...currentUser, store_id: storeId },
                     action: 'DELETE',
                     entity_type: 'EXPENSE',
                     description: `Deleted expense: ${expenseToDelete.category} (₱${expenseToDelete.amount})`

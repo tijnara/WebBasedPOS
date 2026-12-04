@@ -2,15 +2,14 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
 function resolveTargetStoreId(override, currentUser) {
-    // Explicit null means "unresolved / do not fall back to user or store 1"
     if (override === null) {
         return null;
     }
 
-    // Undefined / omitted means "default to current user's store, or store 1"
     if (override === undefined || override === '') {
         const userStoreId = Number(currentUser?.store_id);
         return Number.isFinite(userStoreId) && userStoreId > 0 ? userStoreId : 1;
@@ -51,7 +50,12 @@ export function useUpdateSettings() {
 
     return useMutation({
         mutationFn: async (payload) => {
-            const targetStoreId = resolveTargetStoreId(payload?.store_id, currentUser);
+            const activeUser = useStore.getState().user || currentUser;
+            if (!activeUser || activeUser.isDemo || !isSameStoreAdmin(activeUser)) {
+                throw new Error('Only store administrators can update business settings.');
+            }
+
+            const targetStoreId = resolveTargetStoreId(payload?.store_id, activeUser);
             if (!targetStoreId) {
                 throw new Error('A valid store_id is required to update business settings.');
             }
@@ -100,7 +104,7 @@ export function useUpdateSettings() {
             }
 
             await logActivity({
-                user: { ...currentUser, store_id: targetStoreId },
+                user: { ...activeUser, store_id: targetStoreId },
                 action: 'UPDATE',
                 entity_type: 'SETTINGS',
                 description: `Updated store & page settings for store #${targetStoreId}`

@@ -3,7 +3,18 @@ import { useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
+
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
 function parseItemsSnapshot(raw) {
     if (Array.isArray(raw)) return raw;
@@ -18,10 +29,10 @@ function parseItemsSnapshot(raw) {
     return [];
 }
 
-export function useScannedLogs({ startDate, endDate, searchTerm = '', storeId = null } = {}) {
+export function useScannedLogs({ startDate, endDate, searchTerm = '', storeId = undefined } = {}) {
     const isDemo = useStore((s) => s.user?.isDemo);
     const userStoreId = useStore((s) => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     const filterLogs = useCallback(
         (data) => {
@@ -45,9 +56,10 @@ export function useScannedLogs({ startDate, endDate, searchTerm = '', storeId = 
     );
 
     return useQuery({
-        queryKey: ['scanned-sales-logs', targetStoreId, isDemo, startDate || '', endDate || ''],
+        queryKey: ['scanned-sales-logs', targetStoreId ?? 'unresolved', isDemo, startDate || '', endDate || ''],
+        enabled: !isDemo && targetStoreId !== null,
         queryFn: async () => {
-            if (isDemo) return [];
+            if (!targetStoreId) return [];
 
             let query = supabase
                 .from('scanned_sales_logs')
@@ -81,7 +93,11 @@ export function useDeleteScannedLog() {
     return useMutation({
         mutationFn: async (log) => {
             const currentUser = useStore.getState().user || user;
-            const storeId = Number(currentUser?.store_id) || 1;
+            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
+                throw new Error('Only this store owner’s administrator can delete scanned logs.');
+            }
+            const storeId = resolveStoreId(undefined, currentUser?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
 
             const { error } = await supabase
                 .from('scanned_sales_logs')
@@ -98,8 +114,8 @@ export function useDeleteScannedLog() {
                 }
             }
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user: { ...currentUser, store_id: storeId },
                 action: 'DELETE_SCANNED_LOG',
                 entity_type: 'SCANNED_LOG',
                 description: `Deleted scanned sheet #${log.id} (${log.delivery_date})`

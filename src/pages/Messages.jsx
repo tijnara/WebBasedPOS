@@ -1,10 +1,11 @@
 // src/pages/Messages.jsx
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from '../hooks/useActivityLogs';
 import MessagesProductTour from '../components/messages/MessagesProductTour';
 import {
@@ -61,28 +62,19 @@ const MessagesPage = () => {
   const addToast = useStore((s) => s.addToast);
   const isDemo = Boolean(user?.isDemo);
 
+  const rawStoreId = Number(user?.store_id);
+  const targetStoreId = Number.isFinite(rawStoreId) && rawStoreId > 0 ? rawStoreId : 1;
+  const isSystemOwner = Boolean(
+      user &&
+      !isDemo &&
+      targetStoreId === 1 &&
+      (user.isadmin || user.isAdmin || user.is_admin || user.isSuperAdmin)
+  );
+
   const isAdmin = useMemo(() => {
-    if (!user) return false;
-    if (
-        user.id === 1 ||
-        user.isAdmin ||
-        user.isadmin ||
-        user.is_admin ||
-        user.isSuperAdmin ||
-        user.role_id === 1 ||
-        user.roleId === 1
-    ) {
-      return true;
-    }
-    const role = String(
-        user.role?.name || user.role || user.position || user.user_type || ''
-    )
-        .toLowerCase()
-        .trim();
-    return ['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some((k) =>
-        role.includes(k)
-    );
-  }, [user]);
+    if (!user || isDemo) return false;
+    return isSameStoreAdmin(user, { store_id: targetStoreId });
+  }, [user, isDemo, targetStoreId]);
 
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -96,7 +88,6 @@ const MessagesPage = () => {
   const searchInputRef = useRef(null);
   const selectAllRef = useRef(null);
 
-  // Protect admin-only route
   useEffect(() => {
     if (!sessionLoaded) return;
     if (!user) {
@@ -113,7 +104,6 @@ const MessagesPage = () => {
     }
   }, [sessionLoaded, user, isAdmin, router, addToast]);
 
-  // Keyboard shortcuts (/ to search, Escape to close modal)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && selectedMessage) {
@@ -131,17 +121,23 @@ const MessagesPage = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedMessage]);
 
-  const fetchMessages = async ({ silent = false } = {}) => {
+  const fetchMessages = useCallback(async ({ silent = false } = {}) => {
     try {
       if (!silent) {
         setLoading(true);
         setError(null);
       }
 
-      const { data, error: supabaseError } = await supabase
+      let query = supabase
           .from('contact_messages')
-          .select('id, email, message, created_at')
+          .select('id, store_id, email, message, created_at')
           .order('created_at', { ascending: false });
+
+      if (!isSystemOwner) {
+        query = query.eq('store_id', targetStoreId);
+      }
+
+      const { data, error: supabaseError } = await query;
 
       if (supabaseError) throw supabaseError;
 
@@ -152,7 +148,7 @@ const MessagesPage = () => {
       setSelectedMessage((prev) => (prev && validIds.has(prev.id) ? prev : null));
 
       if (typeof window !== 'undefined') {
-        localStorage.setItem('last_seen_contact_message_time', new Date().toISOString());
+        localStorage.setItem(`last_seen_contact_message_time_${targetStoreId}`, new Date().toISOString());
       }
 
       return list;
@@ -163,13 +159,13 @@ const MessagesPage = () => {
     } finally {
       if (!silent) setLoading(false);
     }
-  };
+  }, [isSystemOwner, targetStoreId]);
 
   useEffect(() => {
     if (isAdmin) {
       fetchMessages();
     }
-  }, [isAdmin]);
+  }, [isAdmin, fetchMessages]);
 
   const filteredMessages = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
@@ -241,15 +237,23 @@ const MessagesPage = () => {
       });
       return;
     }
+    if (!isAdmin) return;
     if (!window.confirm(`Delete message from "${message.email}"?`)) return;
+
+    const msgStoreId = Number(message.store_id) || targetStoreId;
 
     setDeletingId(message.id);
     try {
-      const { data: deletedRows, error: delError } = await supabase
+      let delQuery = supabase
           .from('contact_messages')
           .delete()
-          .eq('id', message.id)
-          .select('id');
+          .eq('id', message.id);
+
+      if (!isSystemOwner) {
+        delQuery = delQuery.eq('store_id', msgStoreId);
+      }
+
+      const { data: deletedRows, error: delError } = await delQuery.select('id');
 
       if (delError) throw delError;
       if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
@@ -259,12 +263,12 @@ const MessagesPage = () => {
 
       await syncAfterDelete([message.id]);
 
-      logActivity({
-        user,
+      await logActivity({
+        user: { ...user, store_id: msgStoreId },
         action: 'DELETE',
         entity_type: 'MESSAGE',
-        description: `Deleted contact message #${message.id} from "${message.email}"`
-      }).catch(() => {});
+        description: `Deleted contact message #${message.id} from "${message.email}" (Store #${msgStoreId})`
+      });
 
       addToast?.({
         title: 'Message Deleted',
@@ -292,6 +296,7 @@ const MessagesPage = () => {
       });
       return;
     }
+    if (!isAdmin) return;
 
     const count = selectedIds.length;
     if (!window.confirm(`Delete ${count} selected ${count === 1 ? 'message' : 'messages'}? This cannot be undone.`)) {
@@ -301,11 +306,16 @@ const MessagesPage = () => {
     setIsBulkDeleting(true);
     try {
       const idsToDelete = [...selectedIds];
-      const { data: deletedRows, error: delError } = await supabase
+      let delQuery = supabase
           .from('contact_messages')
           .delete()
-          .in('id', idsToDelete)
-          .select('id');
+          .in('id', idsToDelete);
+
+      if (!isSystemOwner) {
+        delQuery = delQuery.eq('store_id', targetStoreId);
+      }
+
+      const { data: deletedRows, error: delError } = await delQuery.select('id');
 
       if (delError) throw delError;
       const actuallyDeletedIds = Array.isArray(deletedRows) ? deletedRows.map((r) => r.id) : [];
@@ -317,12 +327,12 @@ const MessagesPage = () => {
 
       await syncAfterDelete(actuallyDeletedIds);
 
-      logActivity({
-        user,
+      await logActivity({
+        user: { ...user, store_id: targetStoreId },
         action: 'BULK_DELETE',
         entity_type: 'MESSAGE',
-        description: `Deleted ${actuallyDeletedIds.length} contact messages (${actuallyDeletedIds.join(', ')})`
-      }).catch(() => {});
+        description: `Deleted ${actuallyDeletedIds.length} contact messages (${actuallyDeletedIds.join(', ')}) in Store #${targetStoreId}`
+      });
 
       addToast?.({
         title: 'Messages Deleted',
@@ -368,7 +378,7 @@ const MessagesPage = () => {
   return (
       <div className="messages-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-5 md:p-6 pb-24 md:pb-8 bg-transparent transition-colors space-y-2.5 sm:space-y-6">
         <Head>
-          <title>Contact Messages | Seaside POS</title>
+          <title>Contact Messages | GoodLedger</title>
         </Head>
 
         <style jsx global>{`
@@ -758,7 +768,7 @@ const MessagesPage = () => {
 
                   <div className="flex items-center gap-2">
                     <a
-                        href={`mailto:${selectedMessage.email}?subject=${encodeURIComponent('Re: Seaside Purified Water Refilling Station Inquiry')}`}
+                        href={`mailto:${selectedMessage.email}?subject=${encodeURIComponent('Re: GoodLedger Inquiry')}`}
                         className="px-4 py-2 text-xs font-bold rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white transition-all shadow-2xs inline-flex items-center gap-1.5"
                     >
                       <Reply className="w-3.5 h-3.5" />

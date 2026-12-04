@@ -3,12 +3,13 @@ import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
-const GUEST_STORAGE_KEY = 'seaside_refill_guest_profile_v1';
+const GUEST_STORAGE_KEY = 'goodledger_refill_guest_profile_v1';
 
 const ADJECTIVES = [
-    'Aqua', 'Crystal', 'Seaside', 'Pure', 'Coastal', 'Splash',
+    'Aqua', 'Crystal', 'Pure', 'Coastal', 'Splash',
     'Glacier', 'Fresh', 'Ocean', 'Mist', 'Tidal', 'Spring'
 ];
 
@@ -16,6 +17,16 @@ const NOUNS = [
     'Hydrator', 'Drop', 'Wave', 'Refiller', 'Ripple', 'Stream',
     'Sprinter', 'Bubble', 'Cascade', 'Pourer', 'Surfer', 'Oasis'
 ];
+
+function resolveStoreId(override, userStoreId) {
+    if (override === null) return null;
+    if (override === undefined || override === '') {
+        const parsed = Number(userStoreId);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    }
+    const parsed = Number(override);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
 export function generateRandomGuestName() {
     const adj = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)];
@@ -31,9 +42,9 @@ function createGuestKey() {
     return `guest_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function useRefillGamePlayer(storeId = null) {
+export function useRefillGamePlayer(storeId = undefined) {
     const user = useStore((s) => s.user);
-    const targetStoreId = Number(storeId || user?.store_id) || 1;
+    const targetStoreId = resolveStoreId(storeId, user?.store_id);
     const [identity, setIdentity] = useState(null);
 
     useEffect(() => {
@@ -80,9 +91,10 @@ export function useRefillGamePlayer(storeId = null) {
     }, [user]);
 
     const playerQuery = useQuery({
-        queryKey: ['refill-game-player', targetStoreId, identity?.playerKey],
-        enabled: Boolean(identity?.playerKey),
+        queryKey: ['refill-game-player', targetStoreId ?? 'unresolved', identity?.playerKey],
+        enabled: targetStoreId !== null && Boolean(identity?.playerKey),
         queryFn: async () => {
+            if (!targetStoreId) return null;
             const { data, error } = await supabase
                 .from('refill_game_players')
                 .select('*')
@@ -108,7 +120,7 @@ export function useRefillGamePlayer(storeId = null) {
             // Ignore storage errors
         }
 
-        if (playerQuery.data) {
+        if (playerQuery.data && targetStoreId) {
             await supabase
                 .from('refill_game_players')
                 .update({ player_name: nextName, updated_at: new Date().toISOString() })
@@ -125,13 +137,15 @@ export function useRefillGamePlayer(storeId = null) {
     };
 }
 
-export function useRefillGameLeaderboard(limit = 10, storeId = null) {
+export function useRefillGameLeaderboard(limit = 10, storeId = undefined) {
     const userStoreId = useStore((s) => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['refill-game-leaderboard', targetStoreId, limit],
+        queryKey: ['refill-game-leaderboard', targetStoreId ?? 'unresolved', limit],
+        enabled: targetStoreId !== null,
         queryFn: async () => {
+            if (!targetStoreId) return [];
             const { data, error } = await supabase
                 .from('refill_game_players')
                 .select('*')
@@ -162,12 +176,15 @@ export function useRecordRefillRun() {
                                newTotalScore,
                                newJugsCompleted,
                                isPerfectSeal,
-                               storeId = null
+                               storeId = undefined
                            }) => {
             if (!identity?.playerKey) return null;
 
             const currentUser = useStore.getState().user;
-            const resolvedStoreId = Number(storeId || currentUser?.store_id) || 1;
+            const resolvedStoreId = resolveStoreId(storeId, currentUser?.store_id);
+            if (!resolvedStoreId) {
+                throw new Error('A valid store_id is required to record a refill run.');
+            }
             const nowIso = new Date().toISOString();
 
             const { error: logError } = await supabase.from('refill_game_logs').insert({
@@ -209,11 +226,19 @@ export function useRecordRefillRun() {
                 updated_at: nowIso
             };
 
-            const { data: savedPlayer, error: upsertError } = await supabase
-                .from('refill_game_players')
-                .upsert(updatedRecord, { onConflict: 'player_key' })
-                .select()
-                .single();
+            const { data: savedPlayer, error: upsertError } = existing?.id
+                ? await supabase
+                    .from('refill_game_players')
+                    .update(updatedRecord)
+                    .eq('id', existing.id)
+                    .eq('store_id', resolvedStoreId)
+                    .select()
+                    .single()
+                : await supabase
+                    .from('refill_game_players')
+                    .insert([updatedRecord])
+                    .select()
+                    .single();
 
             if (upsertError) throw upsertError;
             return savedPlayer;
@@ -226,16 +251,37 @@ export function useRecordRefillRun() {
     });
 }
 
-/**
- * Authenticated Dashboard Analytics Hook (Asia/Manila UTC+8 aligned)
- */
-export function useRefillGameDashboardData({ dateFrom = '', dateTo = '', storeId = null } = {}) {
+export function useRefillGameDashboardData({ dateFrom = '', dateTo = '', storeId = undefined } = {}) {
     const userStoreId = useStore((s) => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const targetStoreId = resolveStoreId(storeId, userStoreId);
 
     return useQuery({
-        queryKey: ['refill-game-dashboard', targetStoreId, dateFrom, dateTo],
+        queryKey: ['refill-game-dashboard', targetStoreId ?? 'unresolved', dateFrom, dateTo],
+        enabled: targetStoreId !== null,
         queryFn: async () => {
+            if (!targetStoreId) {
+                return {
+                    players: [],
+                    logs: [],
+                    summary: {
+                        totalPlayers: 0,
+                        guestPlayersCount: 0,
+                        staffPlayersCount: 0,
+                        totalAttempts: 0,
+                        perfectCount: 0,
+                        goodCount: 0,
+                        underfilledCount: 0,
+                        overflowCount: 0,
+                        perfectRate: 0,
+                        roundCount: 0,
+                        slimCount: 0,
+                        avgLiters: 0,
+                        highestScore: 0,
+                        topStreak: 0
+                    }
+                };
+            }
+
             const { data: players, error: playersError } = await supabase
                 .from('refill_game_players')
                 .select('*')
@@ -323,9 +369,6 @@ export function useRefillGameDashboardData({ dateFrom = '', dateTo = '', storeId
     });
 }
 
-/**
- * Admin-only mutation to clear THIS store's leaderboard & simulation logs
- */
 export function useResetRefillGameData() {
     const queryClient = useQueryClient();
     const currentUser = useStore((s) => s.user);
@@ -333,7 +376,11 @@ export function useResetRefillGameData() {
     return useMutation({
         mutationFn: async () => {
             const user = useStore.getState().user || currentUser;
-            const storeId = Number(user?.store_id) || 1;
+            if (!user || user.isDemo || !isSameStoreAdmin(user)) {
+                throw new Error('Only this store owner’s administrator can reset refill game data.');
+            }
+            const storeId = resolveStoreId(undefined, user?.store_id);
+            if (!storeId) throw new Error('A valid store_id is required.');
 
             const { error: logsError } = await supabase
                 .from('refill_game_logs')
@@ -347,8 +394,8 @@ export function useResetRefillGameData() {
                 .eq('store_id', storeId);
             if (playersError) throw playersError;
 
-            logActivity({
-                user,
+            await logActivity({
+                user: { ...user, store_id: storeId },
                 action: 'DELETE',
                 entity_type: 'REFILL_GAME',
                 description: 'Cleared Refill Simulator leaderboard and attempt logs'
