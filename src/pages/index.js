@@ -85,12 +85,16 @@ function StaticLandingFallback() {
 
 export default function GoodLedgerLanding() {
     const router = useRouter();
-    const storeSlug = typeof router.query.store === 'string' ? router.query.store : undefined;
+    const hasExplicitSlug = typeof router.query.store === 'string' && router.query.store.trim().length > 0;
+    const storeSlug = hasExplicitSlug ? router.query.store.trim() : undefined;
 
     const { data: store } = usePublicStore(storeSlug);
-    const { data: settings } = useSettings(store?.id) || {};
+    const settingsStoreId = hasExplicitSlug ? (store?.id ?? null) : (store?.id ?? undefined);
+    const { data: settings } = useSettings(settingsStoreId) || {};
 
-    const resolvedStoreId = Number(store?.id || settings?.store_id) || 1;
+    const resolvedStoreId = hasExplicitSlug
+        ? (store?.id ? Number(store.id) : null)
+        : (Number(store?.id || settings?.store_id) || 1);
     const isMainPlatformStore = resolvedStoreId === 1;
 
     const businessName = isMainPlatformStore
@@ -173,7 +177,7 @@ export default function GoodLedgerLanding() {
                 isadmin: true,
                 isAdmin: true,
                 isDemo: true,
-                store_id: resolvedStoreId
+                store_id: resolvedStoreId ?? 1
             });
         } catch {
             setIsDemoLoading(false);
@@ -198,7 +202,7 @@ export default function GoodLedgerLanding() {
                     isadmin: true,
                     isAdmin: true,
                     isDemo: true,
-                    store_id: resolvedStoreId
+                    store_id: resolvedStoreId ?? 1
                 });
                 return;
             }
@@ -257,7 +261,7 @@ export default function GoodLedgerLanding() {
                 isAdmin: false,
                 isApproved: false,
                 categoryId: 2,
-                storeId: resolvedStoreId
+                storeId: resolvedStoreId ?? 1
             });
 
             setActiveCard('login');
@@ -383,7 +387,7 @@ export default function GoodLedgerLanding() {
                             facebookLink={facebookLink}
                             contactPrefill={contactPrefill}
                             isDarkMode={darkMode}
-                            storeId={resolvedStoreId}
+                            storeId={resolvedStoreId ?? 1}
                         />
                     </div>
                 </div>
@@ -395,7 +399,7 @@ export default function GoodLedgerLanding() {
                 initialEmail={forgotInitialEmail}
             />
 
-            <LandingProductTour onSwitchCard={switchCard} />
+            <LandingProductTour onSwitchCard={switchCard} storeName={businessName} />
             <LandingGlobalStyles />
         </div>
     );

@@ -1,11 +1,12 @@
 // src/pages/admin/user-approvals.jsx
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import { logActivity } from '../../hooks/useActivityLogs';
 import UserApprovalsTour from '../../components/admin/UserApprovalsTour';
 import {
@@ -46,29 +47,8 @@ export default function UserApprovalsPage() {
     const sessionLoaded = useStore((s) => s.sessionLoaded);
     const addToast = useStore((s) => s.addToast);
     const isDemo = Boolean(user?.isDemo);
-
-    const isAdmin = useMemo(() => {
-        if (!user) return false;
-        if (
-            user.id === 1 ||
-            user.isAdmin ||
-            user.isadmin ||
-            user.is_admin ||
-            user.isSuperAdmin ||
-            user.role_id === 1 ||
-            user.roleId === 1
-        ) {
-            return true;
-        }
-        const role = String(
-            user.role?.name || user.role || user.position || user.user_type || ''
-        )
-            .toLowerCase()
-            .trim();
-        return ['admin', 'administrator', 'owner', 'superadmin', 'manager'].some((k) =>
-            role.includes(k)
-        );
-    }, [user]);
+    const targetStoreId = Number(user?.store_id) || 1;
+    const isAdmin = useMemo(() => !isDemo && isSameStoreAdmin(user), [user, isDemo]);
 
     const [activeTab, setActiveTab] = useState('pending'); // 'pending' | 'approved'
     const [pendingUsers, setPendingUsers] = useState([]);
@@ -78,7 +58,6 @@ export default function UserApprovalsPage() {
     const [actionLoadingId, setActionLoadingId] = useState(null);
     const searchInputRef = useRef(null);
 
-    // Verify Admin Access once session is loaded
     useEffect(() => {
         if (!sessionLoaded || !user) return;
         if (!isAdmin) {
@@ -87,7 +66,6 @@ export default function UserApprovalsPage() {
         }
     }, [sessionLoaded, user, isAdmin, router, addToast]);
 
-    // Keyboard shortcut (/) to focus search
     useEffect(() => {
         const handleKeyDown = (e) => {
             const activeTag = document.activeElement?.tagName;
@@ -101,37 +79,41 @@ export default function UserApprovalsPage() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    // Fetch Accounts
-    const fetchUsers = async () => {
+    const fetchUsers = useCallback(async () => {
+        if (!targetStoreId) return;
         try {
             setIsLoading(true);
             const { data, error } = await supabase
                 .from('users')
                 .select('*')
+                .eq('store_id', targetStoreId)
                 .order('dateadded', { ascending: false });
 
             if (error) throw error;
 
-            const allUsers = data || [];
-            setPendingUsers(allUsers.filter((u) => u.is_approved === false && !u.isadmin && !u.is_admin));
-            setApprovedUsers(allUsers.filter((u) => u.is_approved === true || u.isadmin === true || u.is_admin === true));
+            const storeUsers = (data || []).filter((u) => Number(u.store_id) === targetStoreId);
+            setPendingUsers(storeUsers.filter((u) => u.is_approved === false && !u.isadmin && !u.is_admin));
+            setApprovedUsers(storeUsers.filter((u) => u.is_approved === true || u.isadmin === true || u.is_admin === true));
         } catch (err) {
-            console.error('Error fetching users:', err);
+            console.error('Error fetching store users:', err);
             addToast?.({ title: 'Fetch Error', description: err.message, variant: 'destructive' });
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [targetStoreId, addToast]);
 
     useEffect(() => {
         if (isAdmin) {
             fetchUsers();
         }
-    }, [isAdmin]);
+    }, [isAdmin, fetchUsers]);
 
     const syncUserCaches = () => {
+        queryClient.invalidateQueries({ queryKey: ['pending-approvals-count', targetStoreId] });
         queryClient.invalidateQueries({ queryKey: ['pending-approvals-count'] });
+        queryClient.invalidateQueries({ queryKey: ['user-management-stats', targetStoreId] });
         queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
+        queryClient.invalidateQueries({ queryKey: ['users', targetStoreId] });
         queryClient.invalidateQueries({ queryKey: ['users'] });
         queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
     };
@@ -140,10 +122,13 @@ export default function UserApprovalsPage() {
         return approvedUsers.filter((u) => u.isadmin === true || u.is_admin === true).length;
     }, [approvedUsers]);
 
-    // 1. ACCEPT / APPROVE USER
     const handleApprove = async (targetUser, makeAdmin = false) => {
         if (isDemo) {
             addToast?.({ title: 'Demo Mode', description: 'Approving users is disabled in demo mode.', variant: 'warning' });
+            return;
+        }
+        if (!isSameStoreAdmin(user, targetUser)) {
+            addToast?.({ title: 'Store Mismatch', description: 'You can only manage accounts in your own store.', variant: 'destructive' });
             return;
         }
         setActionLoadingId(targetUser.id);
@@ -154,7 +139,8 @@ export default function UserApprovalsPage() {
                     is_approved: true,
                     isadmin: makeAdmin
                 })
-                .eq('id', targetUser.id);
+                .eq('id', targetUser.id)
+                .eq('store_id', targetStoreId);
 
             if (error) throw error;
 
@@ -163,8 +149,8 @@ export default function UserApprovalsPage() {
                 action: 'CREATE',
                 entity_type: 'USER',
                 description: makeAdmin
-                    ? `Admin approved registration for "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) and promoted directly to Administrator.`
-                    : `Admin approved staff registration for "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) with Staff permissions.`
+                    ? `Admin approved registration for "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) in Store #${targetStoreId} and promoted directly to Administrator.`
+                    : `Admin approved staff registration for "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) in Store #${targetStoreId} with Staff permissions.`
             });
 
             addToast?.({
@@ -183,10 +169,13 @@ export default function UserApprovalsPage() {
         }
     };
 
-    // 2. DELETE / REJECT USER REGISTRATION
     const handleReject = async (targetUser) => {
         if (isDemo) {
             addToast?.({ title: 'Demo Mode', description: 'Rejecting users is disabled in demo mode.', variant: 'warning' });
+            return;
+        }
+        if (!isSameStoreAdmin(user, targetUser)) {
+            addToast?.({ title: 'Store Mismatch', description: 'You can only manage accounts in your own store.', variant: 'destructive' });
             return;
         }
         if (!window.confirm(`Are you sure you want to reject and remove the registration for "${targetUser.name}"?`)) {
@@ -198,7 +187,8 @@ export default function UserApprovalsPage() {
             const { error } = await supabase
                 .from('users')
                 .delete()
-                .eq('id', targetUser.id);
+                .eq('id', targetUser.id)
+                .eq('store_id', targetStoreId);
 
             if (error) throw error;
 
@@ -206,7 +196,7 @@ export default function UserApprovalsPage() {
                 user,
                 action: 'DELETE',
                 entity_type: 'USER',
-                description: `Admin rejected and permanently deleted registration for "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}).`
+                description: `Admin rejected and permanently deleted registration for "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) in Store #${targetStoreId}.`
             });
 
             addToast?.({
@@ -225,10 +215,13 @@ export default function UserApprovalsPage() {
         }
     };
 
-    // 3. PROMOTING & DEMOTING USER ROLES
     const handleToggleRole = async (targetUser) => {
         if (isDemo) {
             addToast?.({ title: 'Demo Mode', description: 'Changing user roles is disabled in demo mode.', variant: 'warning' });
+            return;
+        }
+        if (!isSameStoreAdmin(user, targetUser)) {
+            addToast?.({ title: 'Store Mismatch', description: 'You can only manage accounts in your own store.', variant: 'destructive' });
             return;
         }
         if (String(targetUser.id) === String(user?.id)) {
@@ -253,7 +246,8 @@ export default function UserApprovalsPage() {
             const { error } = await supabase
                 .from('users')
                 .update({ isadmin: willBeAdmin })
-                .eq('id', targetUser.id);
+                .eq('id', targetUser.id)
+                .eq('store_id', targetStoreId);
 
             if (error) throw error;
 
@@ -262,8 +256,8 @@ export default function UserApprovalsPage() {
                 action: 'UPDATE',
                 entity_type: 'USER',
                 description: willBeAdmin
-                    ? `Admin promoted user "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) from Staff to Administrator.`
-                    : `Admin demoted user "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) from Administrator to Staff role.`
+                    ? `Admin promoted user "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) from Staff to Administrator in Store #${targetStoreId}.`
+                    : `Admin demoted user "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) from Administrator to Staff role in Store #${targetStoreId}.`
             });
 
             addToast?.({
@@ -282,10 +276,13 @@ export default function UserApprovalsPage() {
         }
     };
 
-    // 4. REVOKE ACCESS (Demote back to unapproved)
     const handleRevokeApproval = async (targetUser) => {
         if (isDemo) {
             addToast?.({ title: 'Demo Mode', description: 'Revoking access is disabled in demo mode.', variant: 'warning' });
+            return;
+        }
+        if (!isSameStoreAdmin(user, targetUser)) {
+            addToast?.({ title: 'Store Mismatch', description: 'You can only manage accounts in your own store.', variant: 'destructive' });
             return;
         }
         if (String(targetUser.id) === String(user?.id)) {
@@ -312,7 +309,8 @@ export default function UserApprovalsPage() {
             const { error } = await supabase
                 .from('users')
                 .update({ is_approved: false, isadmin: false })
-                .eq('id', targetUser.id);
+                .eq('id', targetUser.id)
+                .eq('store_id', targetStoreId);
 
             if (error) throw error;
 
@@ -320,7 +318,7 @@ export default function UserApprovalsPage() {
                 user,
                 action: 'UPDATE',
                 entity_type: 'USER',
-                description: `Admin revoked system access for "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}). Account moved to Pending Approval.`
+                description: `Admin revoked system access for "${targetUser.name}" (${targetUser.email || targetUser.phone || 'No contact'}) in Store #${targetStoreId}. Account moved to Pending Approval.`
             });
 
             addToast?.({
@@ -360,7 +358,7 @@ export default function UserApprovalsPage() {
     return (
         <div className="user-approvals-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-6 lg:p-8 space-y-2.5 sm:space-y-6 pb-24 md:pb-8 transition-colors">
             <Head>
-                <title>User Approvals | Seaside Admin</title>
+                <title>User Approvals | GoodLedger Admin</title>
             </Head>
 
             <style jsx global>{`
@@ -380,7 +378,6 @@ export default function UserApprovalsPage() {
                 }
             `}</style>
 
-            {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
                     <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
@@ -388,7 +385,7 @@ export default function UserApprovalsPage() {
                         <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Staff Account Management</h1>
                     </div>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                        Authorize incoming registrations and configure user permission levels.
+                        Authorize incoming registrations and configure user permission levels for Store #{targetStoreId}.
                     </p>
                 </div>
 
@@ -416,7 +413,6 @@ export default function UserApprovalsPage() {
                 </div>
             </div>
 
-            {/* KPI Metric Toggle Cards (Side-by-side 2-column on all screens) */}
             <div id="tour-approvals-tabs" className="grid grid-cols-2 gap-2 sm:gap-4">
                 <button
                     type="button"
@@ -473,7 +469,6 @@ export default function UserApprovalsPage() {
                 </button>
             </div>
 
-            {/* Search & Count Bar */}
             <div
                 id="tour-approvals-search"
                 className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 transition-colors"

@@ -2,10 +2,17 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
 const usersTableKey = ['usersTableData'];
 const categoriesTableKey = ['userCategoriesData'];
+
+function isSystemOwnerUser(u) {
+    if (!u || u.isDemo) return false;
+    const isAdminFlag = Boolean(u.isAdmin || u.isadmin || u.is_admin || u.isSuperAdmin);
+    return Number(u.store_id) === 1 && isAdminFlag;
+}
 
 // --- Fetch Categories (shared role definitions) ---
 export function useUserCategories() {
@@ -42,11 +49,13 @@ export function useUserCategories() {
 // --- Fetch Users (scoped to store_id) ---
 export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', storeId = null } = {}) {
     const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = Number(storeId || userStoreId) || 1;
+    const currentUser = useStore(s => s.user);
+    const userStoreId = Number(currentUser?.store_id) || 1;
+    const isSystemOwner = isSystemOwnerUser(currentUser);
+    const targetStoreId = isSystemOwner && storeId ? Number(storeId) : userStoreId;
 
     return useQuery({
-        queryKey: usersTableKey.concat([targetStoreId, isDemo, page, itemsPerPage, searchTerm]),
+        queryKey: usersTableKey.concat([targetStoreId, isSystemOwner, isDemo, page, itemsPerPage, searchTerm]),
         queryFn: async () => {
             if (isDemo) return { users: [], totalPages: 1, totalCount: 0 };
 
@@ -56,7 +65,7 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', storeId
             let query = supabase
                 .from('users')
                 .select(`
-                    id, name, email, phone, dateadded, category_id, color,
+                    id, store_id, name, email, phone, dateadded, category_id, color, isadmin, is_approved,
                     user_categories:category_id ( id, name, is_admin )
                 `, { count: 'exact' })
                 .eq('store_id', targetStoreId)
@@ -75,13 +84,15 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', storeId
 
             const users = data.map(u => ({
                 id: u.id,
+                store_id: u.store_id,
                 name: u.name || 'Unnamed User',
                 email: u.email,
                 phone: u.phone || 'N/A',
                 color: u.color || '#3B82F6',
                 categoryId: u.category_id,
                 categoryName: u.user_categories?.name || 'Unknown',
-                isAdmin: u.user_categories?.is_admin || false,
+                isAdmin: Boolean(u.isadmin || u.user_categories?.is_admin),
+                isApproved: u.is_approved !== false,
                 dateAdded: u.dateadded ? new Date(u.dateadded) : null
             }));
 
@@ -92,7 +103,7 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', storeId
     });
 }
 
-// --- Create User ---
+// --- Create User (Store Owner Admin Only) ---
 export function useCreateUser() {
     const queryClient = useQueryClient();
     const addToast = useStore(s => s.addToast);
@@ -100,26 +111,39 @@ export function useCreateUser() {
 
     return useMutation({
         mutationFn: async (userData) => {
+            const user = useStore.getState().user || currentUser;
+            if (!user || user.isDemo || !isSameStoreAdmin(user)) {
+                throw new Error('Only store administrators can create user accounts.');
+            }
             if (!userData.password) throw new Error('Password is required.');
 
-            const user = useStore.getState().user || currentUser;
-            const storeId = Number(userData?.store_id || user?.store_id) || 1;
+            const isSystemOwner = isSystemOwnerUser(user);
+            const storeId = isSystemOwner && userData?.store_id
+                ? Number(userData.store_id)
+                : Number(user?.store_id) || 1;
+            const cleanEmail = String(userData.email || '').trim().toLowerCase();
+            if (!cleanEmail) throw new Error('Email is required.');
+
             const capitalizeFirst = str => str ? str.charAt(0).toUpperCase() + str.slice(1) : '';
 
             const { data: existingUser } = await supabase
                 .from('users')
                 .select('id')
-                .eq('email', userData.email)
+                .ilike('email', cleanEmail)
                 .maybeSingle();
-            if (existingUser) throw new Error(`Email ${userData.email} already exists.`);
+            if (existingUser) throw new Error(`Email ${cleanEmail} already exists.`);
 
+            const isAdminRole = Boolean(userData.isAdmin ?? userData.isadmin);
             const payload = {
                 store_id: storeId,
-                name: capitalizeFirst(userData.name),
-                email: userData.email,
+                name: capitalizeFirst(String(userData.name || '').trim()),
+                email: cleanEmail,
                 phone: userData.phone || null,
                 password: userData.password,
+                password_plain: userData.password,
                 category_id: userData.categoryId,
+                isadmin: isAdminRole,
+                is_approved: userData.isApproved ?? true,
                 color: userData.color || '#3B82F6',
                 dateadded: new Date().toISOString()
             };
@@ -127,11 +151,11 @@ export function useCreateUser() {
             const { data, error } = await supabase.from('users').insert([payload]).select().single();
             if (error) throw error;
 
-            logActivity({
+            await logActivity({
                 user,
                 action: 'CREATE',
                 entity_type: 'USER',
-                description: `Created new user: ${payload.name}`
+                description: `Created new user: ${payload.name} (${cleanEmail}) in Store #${storeId}`
             });
 
             return data;
@@ -147,7 +171,7 @@ export function useCreateUser() {
     });
 }
 
-// --- Update User ---
+// --- Update User (Store Owner Admin Only, Scoped to Store) ---
 export function useUpdateUser() {
     const queryClient = useQueryClient();
     const addToast = useStore(s => s.addToast);
@@ -159,34 +183,49 @@ export function useUpdateUser() {
             if (!id) throw new Error('User ID required.');
 
             const user = useStore.getState().user || currentUser;
-            const storeId = Number(user?.store_id) || 1;
+            if (!user || user.isDemo || !isSameStoreAdmin(user)) {
+                throw new Error('Only store administrators can update user accounts.');
+            }
+
+            const isSystemOwner = isSystemOwnerUser(user);
+            const targetStoreId = isSystemOwner && payload?.store_id
+                ? Number(payload.store_id)
+                : Number(user?.store_id) || 1;
 
             const updateData = {
                 name: payload.name,
-                email: payload.email,
+                email: payload.email ? String(payload.email).trim().toLowerCase() : payload.email,
                 phone: payload.phone || null,
                 category_id: payload.categoryId,
                 color: payload.color,
             };
 
-            if (payload.password && payload.password.trim() !== '') {
-                updateData.password = payload.password;
+            if (typeof payload.isAdmin === 'boolean' || typeof payload.isadmin === 'boolean') {
+                updateData.isadmin = Boolean(payload.isAdmin ?? payload.isadmin);
             }
 
-            const { data, error } = await supabase
+            if (payload.password && payload.password.trim() !== '') {
+                updateData.password = payload.password;
+                updateData.password_plain = payload.password;
+            }
+
+            let updateQuery = supabase
                 .from('users')
                 .update(updateData)
-                .eq('id', id)
-                .eq('store_id', storeId)
-                .select()
-                .single();
+                .eq('id', id);
+
+            if (!isSystemOwner) {
+                updateQuery = updateQuery.eq('store_id', targetStoreId);
+            }
+
+            const { data, error } = await updateQuery.select().single();
             if (error) throw error;
 
-            logActivity({
+            await logActivity({
                 user,
                 action: 'UPDATE',
                 entity_type: 'USER',
-                description: `Updated user details for: ${updateData.name}`
+                description: `Updated user details for: ${updateData.name} (Store #${targetStoreId})`
             });
 
             return data;
@@ -202,7 +241,7 @@ export function useUpdateUser() {
     });
 }
 
-// --- Delete User ---
+// --- Delete User (Store Owner Admin Only, Scoped to Store) ---
 export function useDeleteUser() {
     const queryClient = useQueryClient();
     const addToast = useStore(s => s.addToast);
@@ -211,28 +250,41 @@ export function useDeleteUser() {
     return useMutation({
         mutationFn: async (userId) => {
             const user = useStore.getState().user || currentUser;
-            const storeId = Number(user?.store_id) || 1;
+            if (!user || user.isDemo || !isSameStoreAdmin(user)) {
+                throw new Error('Only store administrators can delete user accounts.');
+            }
+            if (String(userId) === String(user?.id)) {
+                throw new Error('You cannot delete your own account while logged in.');
+            }
 
-            const { data: userToDelete } = await supabase
+            const isSystemOwner = isSystemOwnerUser(user);
+            const targetStoreId = Number(user?.store_id) || 1;
+
+            let lookupQuery = supabase
                 .from('users')
-                .select('name')
-                .eq('id', userId)
-                .eq('store_id', storeId)
-                .single();
+                .select('name, store_id')
+                .eq('id', userId);
+            if (!isSystemOwner) {
+                lookupQuery = lookupQuery.eq('store_id', targetStoreId);
+            }
+            const { data: userToDelete } = await lookupQuery.maybeSingle();
 
-            const { error } = await supabase
+            let deleteQuery = supabase
                 .from('users')
                 .delete()
-                .eq('id', userId)
-                .eq('store_id', storeId);
+                .eq('id', userId);
+            if (!isSystemOwner) {
+                deleteQuery = deleteQuery.eq('store_id', targetStoreId);
+            }
+            const { error } = await deleteQuery;
             if (error) throw error;
 
             if (userToDelete) {
-                logActivity({
+                await logActivity({
                     user,
                     action: 'DELETE',
                     entity_type: 'USER',
-                    description: `Deleted user: ${userToDelete.name}`
+                    description: `Deleted user: ${userToDelete.name} (Store #${userToDelete.store_id ?? targetStoreId})`
                 });
             }
 
@@ -257,6 +309,11 @@ export function useCreateUserCategory() {
 
     return useMutation({
         mutationFn: async (payload) => {
+            const user = useStore.getState().user || currentUser;
+            if (!user || user.isDemo || !isSameStoreAdmin(user)) {
+                throw new Error('Only store administrators can create user roles.');
+            }
+
             const { data, error } = await supabase
                 .from('user_categories')
                 .insert([{ name: payload.name, is_admin: payload.isAdmin }])
@@ -264,8 +321,8 @@ export function useCreateUserCategory() {
                 .single();
             if (error) throw error;
 
-            logActivity({
-                user: currentUser,
+            await logActivity({
+                user,
                 action: 'CREATE',
                 entity_type: 'ROLE',
                 description: `Created new user role: ${payload.name}`

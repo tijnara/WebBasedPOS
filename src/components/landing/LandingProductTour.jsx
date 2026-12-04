@@ -52,10 +52,11 @@ function isLoadingScreenActive() {
     return false;
 }
 
-export default function LandingProductTour({ onSwitchCard }) {
+export default function LandingProductTour({ onSwitchCard, storeName = 'GoodLedger' }) {
     const darkMode = useStore((s) => s.darkMode);
     const driverInstanceRef = useRef(null);
     const hasAutoTriggeredRef = useRef(false);
+    const activeBrand = (storeName || 'GoodLedger').trim();
 
     const launchTour = useCallback(() => {
         if (typeof window === 'undefined') return;
@@ -90,9 +91,8 @@ export default function LandingProductTour({ onSwitchCard }) {
                 // Step 0: Centered Welcome Modal
                 {
                     popover: {
-                        title: '👋 Welcome to GoodLedger Portal',
-                        description:
-                            'Take a quick 4-step tour to see how guests, new staff, and administrators use this page—or press Esc anytime to skip.',
+                        title: `👋 Welcome to ${activeBrand}`,
+                        description: `Take a quick 4-step tour to see how visitors, staff, and administrators use the ${activeBrand} portal—or press Esc anytime to skip.`,
                         align: 'center'
                     }
                 },
@@ -100,9 +100,8 @@ export default function LandingProductTour({ onSwitchCard }) {
                 {
                     element: '#tour-navbar',
                     popover: {
-                        title: '1. Guest Info, Contact & Theme',
-                        description:
-                            'Visiting guests can explore our 21-stage RO water station info via "About", message us via "Contact", or switch between Day & Night mode.',
+                        title: '1. Store Info, Contact & Theme',
+                        description: `Visiting guests can explore ${activeBrand} store details via "About", send a message via "Contact", or switch between Day & Night mode.`,
                         side: 'bottom',
                         align: 'end'
                     }
@@ -112,8 +111,7 @@ export default function LandingProductTour({ onSwitchCard }) {
                     element: '#tour-auth-tabs',
                     popover: {
                         title: '2. Sign In or Register as Staff',
-                        description:
-                            'Switch between "Sign In" for approved accounts and "+ Staff Sign Up" if you are a new team member requesting Admin approval.',
+                        description: `Switch between "Sign In" for approved accounts and "+ Staff Sign Up" if you are a new team member requesting ${activeBrand} admin approval.`,
                         side: 'top',
                         align: 'center'
                     }
@@ -123,8 +121,7 @@ export default function LandingProductTour({ onSwitchCard }) {
                     element: '#tour-auth-card',
                     popover: {
                         title: '3. Secure Dashboard Login',
-                        description:
-                            'Enter your username or email and password here to access POS sales, inventory, and delivery tracking. (Watch Volt close his eyes while you type!)',
+                        description: `Enter your username or email and password here to access your ${activeBrand} POS sales, inventory, and delivery workspace. (Watch Volt close his eyes while you type!)`,
                         side: 'left',
                         align: 'center'
                     }
@@ -135,7 +132,7 @@ export default function LandingProductTour({ onSwitchCard }) {
                     popover: {
                         title: '4. Try the Live Demo Sandbox',
                         description:
-                            'No account yet? Click "+ Try Demo Version" anytime to test-drive the full water refilling POS & Sales dashboard with sample data.',
+                            'No account yet? Click "+ Try Demo Version" anytime to test-drive the POS & Sales dashboard with sample data.',
                         side: 'top',
                         align: 'center'
                     }
@@ -145,9 +142,8 @@ export default function LandingProductTour({ onSwitchCard }) {
 
         driverInstanceRef.current = tourObj;
         tourObj.drive();
-    }, [darkMode, onSwitchCard]);
+    }, [activeBrand, darkMode, onSwitchCard]);
 
-    // Wait until the loading screen finishes and the landing page is visible before starting first-time tour
     useEffect(() => {
         if (typeof window === 'undefined' || hasAutoTriggeredRef.current) return;
 
@@ -171,7 +167,6 @@ export default function LandingProductTour({ onSwitchCard }) {
             if (pollTimer) clearInterval(pollTimer);
             if (maxWaitTimer) clearTimeout(maxWaitTimer);
 
-            // Brief settle pause so the landing page transition completes smoothly
             settleTimer = setTimeout(() => {
                 if (!cancelled) {
                     launchTour();
@@ -187,13 +182,11 @@ export default function LandingProductTour({ onSwitchCard }) {
             }
         };
 
-        // Initial check after mount
         checkIfReady();
 
         pollTimer = setInterval(checkIfReady, 180);
         window.addEventListener('seaside-cinematic-done', checkIfReady);
 
-        // Safety fallback in case the loading screen takes longer than expected
         maxWaitTimer = setTimeout(() => {
             if (!isLoadingScreenActive()) {
                 triggerOnceAfterSettle();
@@ -324,7 +317,6 @@ export default function LandingProductTour({ onSwitchCard }) {
                 }
             `}</style>
 
-            {/* Replay Button in Bottom-Right Corner */}
             <button
                 type="button"
                 onClick={launchTour}

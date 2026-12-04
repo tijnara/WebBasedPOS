@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import {
     Button, Card, CardContent, Table, TableHeader, TableBody, TableRow,
     TableHead, TableCell, Input, Label, Dialog, DialogContent,
@@ -31,7 +32,6 @@ import {
     Eye, EyeOff, Copy, Check
 } from 'lucide-react';
 
-// Standardized Role Badge
 const RoleBadge = ({ categoryName, isAdmin }) => {
     return (
         <span
@@ -63,28 +63,22 @@ export default function UserManagementPage() {
     const addToast = useStore(s => s.addToast);
     const currentUser = useStore(s => s.user);
     const isDemo = Boolean(currentUser?.isDemo);
-
-    // Security Check: Allow User ID:1 OR any flagged Admin to manage users & view passwords
-    const canManageUsers = useMemo(() => {
-        if (!currentUser) return false;
-        if (
-            currentUser.id === 1 ||
+    const targetStoreId = Number(currentUser?.store_id) || 1;
+    const isSystemOwner = useMemo(() => {
+        if (!currentUser || isDemo) return false;
+        const isAdm = Boolean(
             currentUser.isAdmin ||
             currentUser.isadmin ||
             currentUser.is_admin ||
-            currentUser.isSuperAdmin ||
-            currentUser.role_id === 1 ||
-            currentUser.roleId === 1
-        ) {
-            return true;
-        }
-        const role = String(
-            currentUser.role?.name || currentUser.role || currentUser.position || currentUser.user_type || ''
-        )
-            .toLowerCase()
-            .trim();
-        return ['admin', 'administrator', 'owner', 'superadmin', 'manager'].some(k => role.includes(k));
-    }, [currentUser]);
+            currentUser.isSuperAdmin
+        );
+        return Number(currentUser.store_id) === 1 && isAdm;
+    }, [currentUser, isDemo]);
+
+    const canManageUsers = useMemo(() => {
+        if (!currentUser || isDemo) return false;
+        return isSameStoreAdmin(currentUser);
+    }, [currentUser, isDemo]);
 
     const createUser = useCreateUser();
     const updateUser = useUpdateUser();
@@ -95,7 +89,6 @@ export default function UserManagementPage() {
     const [newRoleName, setNewRoleName] = useState('');
     const [newRoleIsAdmin, setNewRoleIsAdmin] = useState(false);
 
-    // Admin password visibility states
     const [revealedRowIds, setRevealedRowIds] = useState({});
     const [copiedKey, setCopiedKey] = useState(null);
     const [showCurrentModalPassword, setShowCurrentModalPassword] = useState(false);
@@ -156,7 +149,6 @@ export default function UserManagementPage() {
 
     const { data: categories = [] } = useUserCategories();
 
-    // Filter, Search & Pagination State
     const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'admin' | 'staff'
     const [editing, setEditing] = useState(null);
     const [name, setName] = useState('');
@@ -176,21 +168,34 @@ export default function UserManagementPage() {
         searchTerm
     });
 
-    const users = usersData.users || [];
+    const users = useMemo(() => {
+        const list = usersData.users || [];
+        if (isSystemOwner) return list;
+        return list.filter(u => Number(u.store_id ?? targetStoreId) === targetStoreId);
+    }, [usersData.users, isSystemOwner, targetStoreId]);
+
     const totalPages = usersData.totalPages || 1;
     const searchInputRef = useRef(null);
 
-    // Fetch password_plain / password map directly from public.users for Admins
     const { data: adminPasswordsMap = {} } = useQuery({
-        queryKey: ['admin-user-passwords', canManageUsers, isDemo, users.map(u => u.id).join(',')],
+        queryKey: ['admin-user-passwords', canManageUsers, isDemo, isSystemOwner, targetStoreId, users.map(u => u.id).join(',')],
         enabled: canManageUsers && !isDemo,
         queryFn: async () => {
-            const { data, error } = await supabase
+            let query = supabase
                 .from('users')
-                .select('id, password_plain, password');
+                .select('id, store_id, password_plain, password');
+            if (!isSystemOwner) {
+                query = query.eq('store_id', targetStoreId);
+            }
+
+            const { data, error } = await query;
 
             if (error || !data) {
-                const fallback = await supabase.from('users').select('id, password');
+                let fallbackQuery = supabase.from('users').select('id, store_id, password');
+                if (!isSystemOwner) {
+                    fallbackQuery = fallbackQuery.eq('store_id', targetStoreId);
+                }
+                const fallback = await fallbackQuery;
                 const map = {};
                 (fallback.data || []).forEach(row => {
                     map[String(row.id)] = { password_plain: null, password: row.password };
@@ -210,16 +215,20 @@ export default function UserManagementPage() {
         staleTime: 1000 * 30
     });
 
-    // Live Metrics Query for KPI Cards
     const { data: userStats = { total: 0, admins: 0, staff: 0, pending: 0 } } = useQuery({
-        queryKey: ['user-management-stats', isDemo],
+        queryKey: ['user-management-stats', isDemo, isSystemOwner, targetStoreId],
         queryFn: async () => {
             if (isDemo) {
                 return { total: 3, admins: 3, staff: 0, pending: 0 };
             }
-            const { data, error } = await supabase
+            let query = supabase
                 .from('users')
-                .select('id, isadmin, is_admin, is_approved, category_id');
+                .select('id, store_id, isadmin, is_admin, is_approved, category_id');
+            if (!isSystemOwner) {
+                query = query.eq('store_id', targetStoreId);
+            }
+
+            const { data, error } = await query;
 
             if (error || !data) return { total: 0, admins: 0, staff: 0, pending: 0 };
 
@@ -248,12 +257,10 @@ export default function UserManagementPage() {
         staleTime: 1000 * 60 * 2
     });
 
-    // Count how many admins exist to prevent locking out the station
     const adminCount = useMemo(() => {
         return users.filter(u => u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin').length;
     }, [users]);
 
-    // Filtered Users by Role Chip
     const filteredUsers = useMemo(() => {
         if (roleFilter === 'admin') {
             return users.filter(u => u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin');
@@ -264,19 +271,16 @@ export default function UserManagementPage() {
         return users;
     }, [users, roleFilter]);
 
-    // Default category ID selection
     useEffect(() => {
         if (!editing && categories.length > 0 && !categoryId) {
             setCategoryId(categories[0].id);
         }
     }, [categories, editing, categoryId]);
 
-    // Reset pagination when search or role filter changes
     useEffect(() => {
         setCurrentPage(1);
     }, [searchTerm, roleFilter]);
 
-    // Keyboard Shortcuts
     useEffect(() => {
         const handleKeyDown = (e) => {
             if (e.key === 'Escape' && isModalOpen) {
@@ -299,6 +303,7 @@ export default function UserManagementPage() {
     }, [isModalOpen, isAddRoleModalOpen]);
 
     const openModal = () => {
+        if (!canManageUsers) return;
         resetForm();
         setIsModalOpen(true);
     };
@@ -309,6 +314,10 @@ export default function UserManagementPage() {
     };
 
     const startEdit = (u) => {
+        if (!canManageUsers || (!isSystemOwner && !isSameStoreAdmin(currentUser, u))) {
+            addToast({ title: 'Access Denied', description: 'You can only edit users in your own store.', variant: 'destructive' });
+            return;
+        }
         setEditing(u);
         setName(u?.name || '');
         setEmail(u?.email || '');
@@ -337,6 +346,11 @@ export default function UserManagementPage() {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
 
+        if (!canManageUsers) {
+            addToast({ title: 'Access Denied', description: 'Only store administrators can manage users.', variant: 'destructive' });
+            return;
+        }
+
         if (!name.trim() || !email.trim()) {
             addToast({ title: 'Missing Fields', description: 'Full Name and Email Address are required.', variant: 'destructive' });
             return;
@@ -352,10 +366,12 @@ export default function UserManagementPage() {
             return;
         }
 
+        const assignedStoreId = editing ? Number(editing.store_id ?? targetStoreId) : targetStoreId;
         const payload = {
             name: name.trim(),
             email: email.trim(),
             categoryId: Number(categoryId),
+            store_id: assignedStoreId,
             color
         };
         if (password) payload.password = password;
@@ -367,7 +383,8 @@ export default function UserManagementPage() {
                     await supabase
                         .from('users')
                         .update({ password_plain: password })
-                        .eq('id', editing.id);
+                        .eq('id', editing.id)
+                        .eq('store_id', assignedStoreId);
                 }
                 addToast({ title: 'User Updated', description: `${name} was successfully updated.`, variant: 'success' });
             } else {
@@ -377,18 +394,19 @@ export default function UserManagementPage() {
                     if (newUserId) {
                         await supabase
                             .from('users')
-                            .update({ password_plain: password })
+                            .update({ password_plain: password, store_id: assignedStoreId })
                             .eq('id', newUserId);
                     } else {
                         await supabase
                             .from('users')
-                            .update({ password_plain: password })
+                            .update({ password_plain: password, store_id: assignedStoreId })
                             .ilike('email', email.trim());
                     }
                 }
                 addToast({ title: 'User Created', description: `${name} has been added to the system.`, variant: 'success' });
             }
             queryClient.invalidateQueries({ queryKey: ['admin-user-passwords'] });
+            queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
             closeModal();
         } catch (err) {
             console.error(err);
@@ -397,6 +415,10 @@ export default function UserManagementPage() {
     };
 
     const remove = async (u) => {
+        if (!canManageUsers || (!isSystemOwner && !isSameStoreAdmin(currentUser, u))) {
+            addToast({ title: 'Access Denied', description: 'You can only delete users in your own store.', variant: 'destructive' });
+            return;
+        }
         const isSelf = String(u.id) === String(currentUser?.id);
         if (isSelf) {
             addToast({
@@ -421,6 +443,8 @@ export default function UserManagementPage() {
 
         try {
             await deleteUser.mutateAsync(u.id);
+            queryClient.invalidateQueries({ queryKey: ['admin-user-passwords'] });
+            queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
             addToast({ title: 'Deleted', description: `${u.name} was removed.`, variant: 'success' });
         } catch (err) {
             console.error(err);
@@ -450,7 +474,6 @@ export default function UserManagementPage() {
                 }
             `}</style>
 
-            {/* Header & Primary Actions */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
                     <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">User Management</h1>
@@ -472,7 +495,6 @@ export default function UserManagementPage() {
                 </div>
             </div>
 
-            {/* Top KPI Metric Cards */}
             <div id="tour-user-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0 transition-colors">
                     <div className="min-w-0">
@@ -531,12 +553,10 @@ export default function UserManagementPage() {
                 </Link>
             </div>
 
-            {/* Admin-Only Forgot Password Receiver Configuration */}
             <div id="tour-user-receiver-card">
                 <ForgotReceiverSettingsCard canManageUsers={canManageUsers} />
             </div>
 
-            {/* Filter / Search Bar with Role Chips */}
             <div
                 id="tour-user-filters"
                 className="p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-3 transition-colors"
@@ -569,7 +589,6 @@ export default function UserManagementPage() {
                     )}
                 </div>
 
-                {/* Role Filter Chips */}
                 <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1 hidden sm:inline">Role:</span>
                     <button
@@ -622,7 +641,6 @@ export default function UserManagementPage() {
                 </div>
             </div>
 
-            {/* Desktop Table View */}
             <div id="tour-user-desktop-table">
                 <Card className="hidden md:block border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 rounded-2xl overflow-hidden transition-colors">
                     <CardContent className="p-0 overflow-x-hidden">
@@ -786,7 +804,6 @@ export default function UserManagementPage() {
                 </Card>
             </div>
 
-            {/* Mobile Card List View */}
             <div id="tour-user-mobile-list" className="space-y-2 md:hidden">
                 {isLoading ? (
                     <div className="text-center py-8 text-slate-400 dark:text-slate-500 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -899,8 +916,7 @@ export default function UserManagementPage() {
                 )}
             </div>
 
-            {/* MODAL: Add / Edit User */}
-            <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+            <Dialog open={isModalOpen && canManageUsers} onOpenChange={setIsModalOpen}>
                 <DialogContent className="p-0 sm:max-w-xl w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/70 flex items-center justify-between">
                         <div>
@@ -917,7 +933,6 @@ export default function UserManagementPage() {
                     <div onKeyDown={preventEnterReload} className="flex flex-col max-h-[80vh]">
                         <div className="overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5">
                             <div id="tour-user-modal-profile" className="space-y-4 sm:space-y-5">
-                                {/* Full Name Input */}
                                 <div>
                                     <Label htmlFor="name" className="text-xs font-bold text-slate-700 dark:text-slate-300">
                                         Full Name <span className="text-rose-500">*</span>
@@ -940,7 +955,6 @@ export default function UserManagementPage() {
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    {/* Email Address Input */}
                                     <div>
                                         <Label htmlFor="email" className="text-xs font-bold text-slate-700 dark:text-slate-300">
                                             Email Address <span className="text-rose-500">*</span>
@@ -954,7 +968,7 @@ export default function UserManagementPage() {
                                                 type="email"
                                                 value={email}
                                                 onChange={(e) => setEmail(e.target.value)}
-                                                placeholder="staff@seaside.com"
+                                                placeholder="staff@company.com"
                                                 style={{ paddingLeft: '2.5rem' }}
                                                 className="w-full text-xs py-2 bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl h-10 focus:bg-white dark:focus:bg-slate-900"
                                                 disabled={isDemo}
@@ -962,7 +976,6 @@ export default function UserManagementPage() {
                                         </div>
                                     </div>
 
-                                    {/* User Role Select */}
                                     <div>
                                         <Label htmlFor="category_id" className="text-xs font-bold text-slate-700 dark:text-slate-300">User Role</Label>
                                         <div className="flex items-center space-x-2 mt-1">
@@ -1001,7 +1014,6 @@ export default function UserManagementPage() {
                                     </div>
                                 </div>
 
-                                {/* Assigned Station Palette */}
                                 <div>
                                     <Label htmlFor="color" className="text-xs font-bold text-slate-700 dark:text-slate-300">Assigned Station Palette</Label>
                                     <div className="flex items-center gap-3 mt-1.5 flex-wrap">
@@ -1035,7 +1047,6 @@ export default function UserManagementPage() {
                             </div>
 
                             <div id="tour-user-modal-security" className="space-y-4 sm:space-y-5">
-                                {/* Admin-Only Current Saved Password Viewer */}
                                 {canManageUsers && editing && editingPasswordInfo && (
                                     <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 space-y-2">
                                         <div className="flex items-center justify-between gap-2">
@@ -1091,7 +1102,6 @@ export default function UserManagementPage() {
                                     </div>
                                 )}
 
-                                {/* Password Credentials */}
                                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-4">
                                     <div className="flex items-center justify-between">
                                         <h3 className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
@@ -1181,8 +1191,7 @@ export default function UserManagementPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* MODAL: Add New Role */}
-            <Dialog open={isAddRoleModalOpen} onOpenChange={setIsAddRoleModalOpen}>
+            <Dialog open={isAddRoleModalOpen && canManageUsers} onOpenChange={setIsAddRoleModalOpen}>
                 <DialogContent className="p-0 sm:max-w-md w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/70 flex items-center justify-between">
                         <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 tracking-tight">
@@ -1233,7 +1242,7 @@ export default function UserManagementPage() {
 
             <UserManagementTour
                 isUsersLoading={isLoading}
-                isModalOpen={isModalOpen}
+                isModalOpen={isModalOpen && canManageUsers}
                 isEditing={Boolean(editing)}
             />
         </div>
