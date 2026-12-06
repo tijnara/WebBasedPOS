@@ -9,6 +9,7 @@ import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
     Button, Input, Label, Textarea, Select
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import {
     Edit2, Trash2, Sliders, Droplets, Truck, AlertTriangle,
     FlaskConical, Plus, Check, History, Calendar, User
@@ -1041,8 +1042,8 @@ export default function MaintenanceTrackingPage() {
             </div>
 
             {isLoading ? (
-                <div className="text-center py-12 sm:py-16 text-slate-400 text-xs font-semibold bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800">
-                    Loading maintenance records...
+                <div className="py-12 sm:py-16 bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800">
+                    <InlineWaterLoader text="Loading maintenance records..." variant="neon-ring" />
                 </div>
             ) : (
                 <div className="space-y-2.5 sm:space-y-4">

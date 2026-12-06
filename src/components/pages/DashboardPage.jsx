@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 import { useSalesSummary } from '../../hooks/useSalesSummary';
 import { useDailySales } from '../../hooks/useDailySales';
@@ -237,6 +238,10 @@ export default function DashboardPage() {
         URL.revokeObjectURL(url);
     };
 
+    const handleResetFocus = useCallback(() => {
+        setFocusSection('all');
+    }, []);
+
     const showKpisAndAnalytics = focusSection === 'all' || focusSection === 'analytics';
     const showStationOps = focusSection === 'all' || focusSection === 'operations';
 
@@ -338,6 +343,7 @@ export default function DashboardPage() {
             <main className="w-full max-w-7xl mx-auto px-1.5 sm:px-6 mt-1.5 sm:mt-6">
                 <div className="flex flex-col gap-2.5 sm:gap-6">
                     <section
+                        id="tour-dash-command-bar"
                         aria-label="Workspace Command Bar"
                         className="seaside-lift-card rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-2.5 sm:p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3"
                     >
@@ -404,64 +410,76 @@ export default function DashboardPage() {
                         </div>
                     </section>
 
-                    {showKpisAndAnalytics && (
-                        <div id="tour-dash-kpis" className="seaside-lift-card rounded-2xl">
-                            <KpiMatrix
-                                todaySales={todaySales}
-                                yesterdaySales={yesterdaySales}
-                                recentSalesPct={recentSalesPct}
-                                isTodayLoading={isTodayLoading}
-                                todayOrdersCount={todayOrdersCount}
-                                isOrdersLoading={isOrdersLoading}
-                                monthlyGrowthData={monthlyGrowthData}
-                                isMonthlyGrowthLoading={isMonthlyGrowthLoading}
-                                weeklyGrowthData={weeklyGrowthData}
-                                isWeeklyGrowthLoading={isWeeklyGrowthLoading}
-                                overallSalesTotal={overallSalesTotal}
-                                lifetimeContainers={refillStats?.totalContainers ?? 24092}
-                                isLifetimeContainersLoading={isRefillStatsLoading}
-                                firstTransactionDate={firstTransactionDate}
-                                isSummaryLoading={isSummaryLoading}
-                                onQuickSaleRecord={handleQuickSaleRecord}
-                                liveCashDrawer={liveCashDrawer}
-                            />
+                    {isAnyDashboardLoading ? (
+                        <div className="py-12 sm:py-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                            <InlineWaterLoader text="Loading dashboard data..." variant="neon-ring" />
                         </div>
-                    )}
-
-                    {showStationOps && (
-                        <div id="tour-dash-operations" className="seaside-lift-card rounded-2xl">
-                            <OperationsRow />
-                        </div>
-                    )}
-
-                    {showKpisAndAnalytics && (
-                        <div id="tour-dash-analytics" className="flex flex-col gap-2.5 sm:gap-6">
-                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-6 mt-0.5 sm:mt-1">
-                                <div className="lg:col-span-7 min-h-[340px] sm:min-h-[380px] seaside-lift-card rounded-2xl">
-                                    <SalesPerformanceCard summaryData={summaryData} />
-                                </div>
-                                <div className="lg:col-span-5 min-h-[340px] sm:min-h-[380px] seaside-lift-card rounded-2xl">
-                                    <PeriodComparisonCard
+                    ) : (
+                        <>
+                            {showKpisAndAnalytics && (
+                                <div id="tour-dash-kpis" className="seaside-lift-card rounded-2xl">
+                                    <KpiMatrix
+                                        todaySales={todaySales}
+                                        yesterdaySales={yesterdaySales}
+                                        recentSalesPct={recentSalesPct}
+                                        isTodayLoading={isTodayLoading}
+                                        todayOrdersCount={todayOrdersCount}
+                                        isOrdersLoading={isOrdersLoading}
                                         monthlyGrowthData={monthlyGrowthData}
+                                        isMonthlyGrowthLoading={isMonthlyGrowthLoading}
                                         weeklyGrowthData={weeklyGrowthData}
+                                        isWeeklyGrowthLoading={isWeeklyGrowthLoading}
+                                        overallSalesTotal={overallSalesTotal}
+                                        lifetimeContainers={refillStats?.totalContainers ?? 24092}
+                                        isLifetimeContainersLoading={isRefillStatsLoading}
+                                        firstTransactionDate={firstTransactionDate}
+                                        isSummaryLoading={isSummaryLoading}
+                                        onQuickSaleRecord={handleQuickSaleRecord}
+                                        liveCashDrawer={liveCashDrawer}
                                     />
                                 </div>
-                            </div>
+                            )}
 
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-6">
-                                <div className="seaside-lift-card rounded-2xl">
-                                    <ProductSalesDonutCard />
+                            {showStationOps && (
+                                <div id="tour-dash-operations" className="seaside-lift-card rounded-2xl">
+                                    <OperationsRow />
                                 </div>
-                                <div className="seaside-lift-card rounded-2xl">
-                                    <TopCustomersCard mode="last-1-month" />
+                            )}
+
+                            {showKpisAndAnalytics && (
+                                <div id="tour-dash-analytics" className="flex flex-col gap-2.5 sm:gap-6">
+                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-6 mt-0.5 sm:mt-1">
+                                        <div className="lg:col-span-7 min-h-[340px] sm:min-h-[380px] seaside-lift-card rounded-2xl">
+                                            <SalesPerformanceCard summaryData={summaryData} />
+                                        </div>
+                                        <div className="lg:col-span-5 min-h-[340px] sm:min-h-[380px] seaside-lift-card rounded-2xl">
+                                            <PeriodComparisonCard
+                                                monthlyGrowthData={monthlyGrowthData}
+                                                weeklyGrowthData={weeklyGrowthData}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-6">
+                                        <div className="seaside-lift-card rounded-2xl">
+                                            <ProductSalesDonutCard />
+                                        </div>
+                                        <div className="seaside-lift-card rounded-2xl">
+                                            <TopCustomersCard mode="last-1-month" />
+                                        </div>
+                                    </div>
                                 </div>
-                            </div>
-                        </div>
+                            )}
+                        </>
                     )}
                 </div>
             </main>
 
-            <DashboardProductTour isDataLoading={isAnyDashboardLoading} />
+            <DashboardProductTour
+                isDataLoading={isAnyDashboardLoading}
+                focusSection={focusSection}
+                onResetFocus={handleResetFocus}
+            />
         </div>
     );
 }
