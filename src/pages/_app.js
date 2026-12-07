@@ -145,15 +145,6 @@ function adaptOwnerColor(rawHex, { isDark = false } = {}) {
     };
 }
 
-function hexToRgbTuple(hex, fallback = APPLE_GREEN_RGB) {
-    const clean = normalizeHexColor(hex, '');
-    if (!clean) return fallback;
-    const r = parseInt(clean.slice(1, 3), 16);
-    const g = parseInt(clean.slice(3, 5), 16);
-    const b = parseInt(clean.slice(5, 7), 16);
-    return `${r}, ${g}, ${b}`;
-}
-
 const titleMap = {
     '/': 'GoodLedger | Store & Operations Platform',
     '/about': 'About | GoodLedger',
@@ -207,17 +198,20 @@ const isPublicRoute = (pathname) =>
 const isStandaloneConsoleRoute = (pathname) =>
     ['/owner/add-store', '/register-store'].includes(pathname);
 
-function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = false }) {
+function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = false, hideOnMobile = false }) {
     const leftOffsetClass = offsetSidebar
         ? sidebarCollapsed
             ? 'left-0 md:left-20'
             : 'left-0 md:left-64'
         : 'left-0';
 
+    // Hide on mobile (<768px) whenever the floating mobile TabBar is visible so it never peeks behind it
+    const visibilityClass = hideOnMobile ? 'hidden md:block' : 'block';
+
     return (
         <footer
             style={{ transition: `left 320ms ${SIDEBAR_EASE}, background-color 200ms ease, border-color 200ms ease` }}
-            className={`fixed bottom-0 right-0 z-30 border-t border-white/75 dark:border-white/10 bg-white/65 dark:bg-slate-900/65 backdrop-blur-xl text-slate-600 dark:text-slate-400 will-change-[left] ${leftOffsetClass} ${
+            className={`${visibilityClass} fixed bottom-0 right-0 z-30 border-t border-white/75 dark:border-white/10 bg-white/65 dark:bg-slate-900/65 backdrop-blur-xl text-slate-600 dark:text-slate-400 will-change-[left] ${leftOffsetClass} ${
                 compact ? 'py-1.5 px-3 sm:px-5 text-[11px]' : 'py-2 px-4 sm:px-6 text-xs'
             }`}
         >
@@ -473,7 +467,13 @@ class AppErrorBoundary extends React.Component {
             return (
                 <div className="min-h-screen w-full flex items-center justify-center p-5 bg-gradient-to-br from-[#eef7e6] via-[#f0fdfa] to-[#e0f2fe] dark:from-[#040914] dark:via-[#071120] dark:to-[#050d1a] text-center">
                     <div className="max-w-sm w-full glass-panel rounded-3xl p-6 space-y-4">
-                        <div className="w-14 h-14 rounded-2xl bg-lime-50/80 dark:bg-lime-950/60 border border-lime-200 dark:border-lime-800/60 flex items-center justify-center mx-auto">
+                        <div
+                            style={{
+                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                            }}
+                            className="w-14 h-14 rounded-2xl border flex items-center justify-center mx-auto"
+                        >
                             <img
                                 src="/logo-square.png"
                                 alt="GoodLedger"
@@ -1253,6 +1253,7 @@ export default function App({ Component, pageProps }) {
                                 compact={router.pathname === '/pos'}
                                 offsetSidebar={!hideNav}
                                 sidebarCollapsed={sidebarCollapsed}
+                                hideOnMobile={!hideNav}
                             />
 
                             {toasts.length > 0 && (
@@ -1260,14 +1261,19 @@ export default function App({ Component, pageProps }) {
                                     {toasts.map(t => (
                                         <div
                                             key={t.id}
-                                            className={`toast bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-white/80 dark:border-white/10 p-4 rounded-2xl shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
+                                            style={
+                                                t.variant === 'success'
+                                                    ? { borderLeftColor: 'var(--store-accent, #6abf45)' }
+                                                    : undefined
+                                            }
+                                            className={`toast bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-white/80 dark:border-white/10 p-4 rounded-2xl shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 border-l-4 ${
                                                 t.variant === 'destructive'
-                                                    ? 'border-l-4 border-l-red-500'
+                                                    ? 'border-l-red-500'
                                                     : t.variant === 'success'
-                                                        ? 'border-l-4 border-l-[#6abf45]'
+                                                        ? ''
                                                         : t.variant === 'warning'
-                                                            ? 'border-l-4 border-l-amber-500'
-                                                            : 'border-l-4 border-l-blue-500'
+                                                            ? 'border-l-amber-500'
+                                                            : 'border-l-blue-500'
                                             }`}
                                         >
                                             <div className="flex-1">
