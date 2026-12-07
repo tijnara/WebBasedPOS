@@ -28,10 +28,121 @@ import CinematicTransition from '../components/transitions/CinematicTransition';
 
 const APPLE_GREEN_HEX = '#6abf45';
 const APPLE_GREEN_RGB = '106, 191, 69';
+const SIDEBAR_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 function normalizeHexColor(raw, fallback = APPLE_GREEN_HEX) {
     const val = String(raw || '').trim();
-    return /^#[0-9A-Fa-f]{6}$/.test(val) ? val : fallback;
+    return /^#[0-9A-Fa-f]{6}$/.test(val) ? val.toUpperCase() : fallback;
+}
+
+function hexToRgb(hex) {
+    const clean = normalizeHexColor(hex);
+    return {
+        r: parseInt(clean.slice(1, 3), 16),
+        g: parseInt(clean.slice(3, 5), 16),
+        b: parseInt(clean.slice(5, 7), 16),
+    };
+}
+
+function rgbToHex({ r, g, b }) {
+    const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+    return (
+        '#' +
+        [clamp(r), clamp(g), clamp(b)]
+            .map((x) => x.toString(16).padStart(2, '0'))
+            .join('')
+            .toUpperCase()
+    );
+}
+
+function rgbToHsl({ r, g, b }) {
+    const rn = r / 255;
+    const gn = g / 255;
+    const bn = b / 255;
+    const max = Math.max(rn, gn, bn);
+    const min = Math.min(rn, gn, bn);
+    const delta = max - min;
+    let h = 0;
+    let s = 0;
+    const l = (max + min) / 2;
+
+    if (delta !== 0) {
+        s = delta / (1 - Math.abs(2 * l - 1));
+        if (max === rn) h = ((gn - bn) / delta) % 6;
+        else if (max === gn) h = (bn - rn) / delta + 2;
+        else h = (rn - gn) / delta + 4;
+        h = Math.round(h * 60);
+        if (h < 0) h += 360;
+    }
+    return { h, s, l };
+}
+
+function hslToRgb({ h, s, l }) {
+    const hue = ((h % 360) + 360) % 360;
+    const sat = Math.max(0, Math.min(1, s));
+    const light = Math.max(0, Math.min(1, l));
+    const c = (1 - Math.abs(2 * light - 1)) * sat;
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = light - c / 2;
+    let r1 = 0, g1 = 0, b1 = 0;
+
+    if (hue < 60) { r1 = c; g1 = x; }
+    else if (hue < 120) { r1 = x; g1 = c; }
+    else if (hue < 180) { g1 = c; b1 = x; }
+    else if (hue < 240) { g1 = x; b1 = c; }
+    else if (hue < 300) { r1 = x; b1 = c; }
+    else { r1 = c; b1 = x; }
+
+    return { r: (r1 + m) * 255, g: (g1 + m) * 255, b: (b1 + m) * 255 };
+}
+
+function getRelativeLuminance({ r, g, b }) {
+    const toLin = (v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+}
+
+function adaptOwnerColor(rawHex, { isDark = false } = {}) {
+    const cleanHex = normalizeHexColor(rawHex, APPLE_GREEN_HEX);
+    const rgb = hexToRgb(cleanHex);
+    const hsl = rgbToHsl(rgb);
+    const lum = getRelativeLuminance(rgb);
+
+    const maxL = isDark ? 0.56 : 0.42;
+    const minL = isDark ? 0.44 : 0.26;
+    const maxS = isDark ? 0.78 : 0.72;
+
+    let adjL = hsl.l;
+    let adjS = hsl.s;
+
+    if (lum > 0.42 || hsl.l > maxL) {
+        adjL = Math.min(hsl.l, maxL);
+    } else if (hsl.l < minL) {
+        adjL = minL;
+    }
+
+    if (adjS > maxS) adjS = maxS;
+
+    const accentRgb = hslToRgb({ h: hsl.h, s: adjS, l: adjL });
+    const accentHex = rgbToHex(accentRgb);
+
+    const textRgb = hslToRgb({
+        h: hsl.h,
+        s: Math.min(adjS, 0.75),
+        l: isDark ? Math.max(adjL, 0.66) : Math.min(adjL, 0.32),
+    });
+
+    const r = Math.round(accentRgb.r);
+    const g = Math.round(accentRgb.g);
+    const b = Math.round(accentRgb.b);
+
+    return {
+        accentHex,
+        textHex: rgbToHex(textRgb),
+        rgbTuple: `${r}, ${g}, ${b}` || APPLE_GREEN_RGB,
+    };
 }
 
 function hexToRgbTuple(hex, fallback = APPLE_GREEN_RGB) {
@@ -105,7 +216,8 @@ function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = 
 
     return (
         <footer
-            className={`fixed bottom-0 right-0 z-30 border-t border-white/75 dark:border-white/10 bg-white/65 dark:bg-slate-900/65 backdrop-blur-xl text-slate-600 dark:text-slate-400 transition-[left,background-color,border-color] duration-300 ease-out ${leftOffsetClass} ${
+            style={{ transition: `left 320ms ${SIDEBAR_EASE}, background-color 200ms ease, border-color 200ms ease` }}
+            className={`fixed bottom-0 right-0 z-30 border-t border-white/75 dark:border-white/10 bg-white/65 dark:bg-slate-900/65 backdrop-blur-xl text-slate-600 dark:text-slate-400 will-change-[left] ${leftOffsetClass} ${
                 compact ? 'py-1.5 px-3 sm:px-5 text-[11px]' : 'py-2 px-4 sm:px-6 text-xs'
             }`}
         >
@@ -116,7 +228,7 @@ function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = 
                         style={{ backgroundColor: 'var(--store-accent, #6abf45)' }}
                     />
                     <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
-                        Good<span className="font-extrabold" style={{ color: APPLE_GREEN_HEX }}>Ledger</span>
+                        Good<span className="font-extrabold" style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}>Ledger</span>
                     </span>
                 </div>
 
@@ -525,19 +637,19 @@ function AuthGate({ children }) {
     );
 }
 
-function StoreBackgroundThemeSync({ user, storeId, onResolvedColor }) {
-    const [resolvedColor, setResolvedColor] = useState(APPLE_GREEN_HEX);
+function StoreBackgroundThemeSync({ user, storeId, darkMode, onResolvedColor }) {
+    const [rawColor, setRawColor] = useState(APPLE_GREEN_HEX);
 
     useEffect(() => {
         const numericStoreId = Number(storeId || user?.store_id) || 1;
         if (!user || user.isDemo || numericStoreId === 1) {
-            setResolvedColor(APPLE_GREEN_HEX);
+            setRawColor(APPLE_GREEN_HEX);
             return;
         }
 
         const userColor = normalizeHexColor(user?.color, '');
         if (userColor) {
-            setResolvedColor(userColor);
+            setRawColor(userColor);
         }
 
         let cancelled = false;
@@ -554,7 +666,7 @@ function StoreBackgroundThemeSync({ user, storeId, onResolvedColor }) {
             if (cancelled) return;
 
             const ownerHex = normalizeHexColor(ownerRow?.color, '');
-            setResolvedColor(ownerHex || userColor || APPLE_GREEN_HEX);
+            setRawColor(ownerHex || userColor || APPLE_GREEN_HEX);
         })();
 
         return () => {
@@ -564,11 +676,12 @@ function StoreBackgroundThemeSync({ user, storeId, onResolvedColor }) {
 
     useEffect(() => {
         if (typeof document === 'undefined') return;
-        const rgbTuple = hexToRgbTuple(resolvedColor, APPLE_GREEN_RGB);
-        document.documentElement.style.setProperty('--store-accent', resolvedColor);
-        document.documentElement.style.setProperty('--store-accent-rgb', rgbTuple);
-        onResolvedColor?.(resolvedColor, rgbTuple);
-    }, [resolvedColor, onResolvedColor]);
+        const adapted = adaptOwnerColor(rawColor, { isDark: darkMode });
+        document.documentElement.style.setProperty('--store-accent', adapted.accentHex);
+        document.documentElement.style.setProperty('--store-accent-text', adapted.textHex);
+        document.documentElement.style.setProperty('--store-accent-rgb', adapted.rgbTuple);
+        onResolvedColor?.(adapted.accentHex, adapted.rgbTuple, adapted.textHex);
+    }, [rawColor, darkMode, onResolvedColor]);
 
     return null;
 }
@@ -592,6 +705,7 @@ export default function App({ Component, pageProps }) {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [ownerBgColor, setOwnerBgColor] = useState(APPLE_GREEN_HEX);
     const [ownerBgRgb, setOwnerBgRgb] = useState(APPLE_GREEN_RGB);
+    const [ownerTextColor, setOwnerTextColor] = useState(APPLE_GREEN_HEX);
 
     const initialCheckDoneRef = useRef(false);
     const lastWriteThrottleRef = useRef(0);
@@ -601,9 +715,10 @@ export default function App({ Component, pageProps }) {
 
     const activeStoreId = Number(user?.store_id) || 1;
 
-    const handleResolvedTheme = useCallback((hex, rgb) => {
+    const handleResolvedTheme = useCallback((hex, rgb, textHex) => {
         setOwnerBgColor(hex);
         setOwnerBgRgb(rgb);
+        if (textHex) setOwnerTextColor(textHex);
     }, []);
 
     useEffect(() => {
@@ -1041,8 +1156,8 @@ export default function App({ Component, pageProps }) {
     const dynamicWorkspaceBgStyle = !hideNav
         ? {
             backgroundImage: darkMode
-                ? `radial-gradient(circle at 14% 12%, rgba(${ownerBgRgb}, 0.24) 0%, transparent 46%), radial-gradient(circle at 86% 84%, rgba(${ownerBgRgb}, 0.16) 0%, transparent 50%), linear-gradient(135deg, #040914 0%, #071120 55%, #050d1a 100%)`
-                : `radial-gradient(circle at 14% 12%, rgba(${ownerBgRgb}, 0.24) 0%, transparent 46%), radial-gradient(circle at 86% 84%, rgba(${ownerBgRgb}, 0.16) 0%, transparent 50%), linear-gradient(135deg, #f5f9f2 0%, #f4faf8 55%, #eef6fc 100%)`,
+                ? `radial-gradient(circle at 14% 12%, rgba(${ownerBgRgb}, 0.2) 0%, transparent 46%), radial-gradient(circle at 86% 84%, rgba(${ownerBgRgb}, 0.14) 0%, transparent 50%), linear-gradient(135deg, #040914 0%, #071120 55%, #050d1a 100%)`
+                : `radial-gradient(circle at 14% 12%, rgba(${ownerBgRgb}, 0.18) 0%, transparent 46%), radial-gradient(circle at 86% 84%, rgba(${ownerBgRgb}, 0.12) 0%, transparent 50%), linear-gradient(135deg, #f5f9f2 0%, #f4faf8 55%, #eef6fc 100%)`,
         }
         : undefined;
 
@@ -1051,6 +1166,7 @@ export default function App({ Component, pageProps }) {
             <StoreBackgroundThemeSync
                 user={user}
                 storeId={activeStoreId}
+                darkMode={darkMode}
                 onResolvedColor={handleResolvedTheme}
             />
             <StoreRouteAccessGuard />
@@ -1065,7 +1181,7 @@ export default function App({ Component, pageProps }) {
                     <meta property="og:type" content="website" />
                     <link rel="icon" href="/logo-square.png" />
                     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
-                    <meta name="theme-color" content={APPLE_GREEN_HEX} />
+                    <meta name="theme-color" content={ownerBgColor} />
                     <link rel="manifest" href="/manifest.json" />
                     <link rel="apple-touch-icon" href="/logo-square.png" />
                 </Head>
@@ -1088,7 +1204,7 @@ export default function App({ Component, pageProps }) {
                 )}
 
                 {isRouteLoading && !isTransitionActive && !isOffline && (
-                    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-white/55 dark:bg-slate-950/55 backdrop-blur-md animate-in fade-in duration-200">
+                    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-white/35 dark:bg-slate-950/35 backdrop-blur-xs transition-opacity duration-150 pointer-events-none">
                         <WaterRippleLoader text="Loading..." />
                     </div>
                 )}
@@ -1097,8 +1213,11 @@ export default function App({ Component, pageProps }) {
                     <AuthGate>
                         {!hideNav && <GlassAmbientBackdrop />}
                         <div
-                            style={dynamicWorkspaceBgStyle}
-                            className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 transition-[padding,background-image] duration-300 ease-out ${desktopPaddingClass}`}
+                            style={{
+                                ...(dynamicWorkspaceBgStyle || {}),
+                                transition: `padding 320ms ${SIDEBAR_EASE}, background-image 250ms ease`,
+                            }}
+                            className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 will-change-[padding] ${desktopPaddingClass}`}
                         >
                             {user?.isDemo && !publicPage && !standaloneConsole && (
                                 <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50/80 dark:bg-amber-950/65 backdrop-blur-xl border-b border-amber-200/80 dark:border-amber-800/60 shadow-sm">
@@ -1113,6 +1232,7 @@ export default function App({ Component, pageProps }) {
                                     isCollapsed={sidebarCollapsed}
                                     onToggleCollapse={toggleSidebarCollapsed}
                                     brandColor={ownerBgColor}
+                                    brandTextColor={ownerTextColor}
                                 />
                             )}
                             {!hideNav && <TabBar />}
