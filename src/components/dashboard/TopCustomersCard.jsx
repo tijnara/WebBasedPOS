@@ -1,7 +1,7 @@
 // src/components/dashboard/TopCustomersCard.jsx
 import React, { useMemo, useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import './chartSetup'; // Registers CategoryScale, LinearScale, BarElement
+import './chartSetup';
 import { useQuery } from '@tanstack/react-query';
 import currency from 'currency.js';
 import { supabase } from '../../lib/supabaseClient';
@@ -14,24 +14,46 @@ const Bar = dynamic(() => import('react-chartjs-2').then((mod) => mod.Bar), {
     loading: () => <div className="flex items-center justify-center h-full text-slate-400 text-sm">Loading Customers Chart...</div>
 });
 
+const FALLBACK_HEX = '#6abf45';
+const FALLBACK_RGB = '106, 191, 69';
+
+function readTenantBarTheme() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+        return {
+            accentHex: FALLBACK_HEX,
+            textHex: FALLBACK_HEX,
+            rgbTuple: FALLBACK_RGB,
+            isDark: false,
+        };
+    }
+    const styles = getComputedStyle(document.documentElement);
+    const accentHex = (styles.getPropertyValue('--store-accent') || '').trim() || FALLBACK_HEX;
+    const textHex = (styles.getPropertyValue('--store-accent-text') || '').trim() || accentHex;
+    const rgbTuple = (styles.getPropertyValue('--store-accent-rgb') || '').trim() || FALLBACK_RGB;
+    const isDark = document.documentElement.classList.contains('dark');
+    return { accentHex, textHex, rgbTuple, isDark };
+}
+
 const formatPeso = (val) =>
     currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
 
 export default function TopCustomersCard() {
     const user = useStore((state) => state.user);
     const [selectedCustomerName, setSelectedCustomerName] = useState(null);
-    const [isDarkMode, setIsDarkMode] = useState(false);
+    const [tenantTheme, setTenantTheme] = useState(readTenantBarTheme);
 
     useEffect(() => {
-        if (typeof document === 'undefined') return;
-        const root = document.documentElement;
-        const checkTheme = () => setIsDarkMode(root.classList.contains('dark'));
-        checkTheme();
-
-        const observer = new MutationObserver(checkTheme);
-        observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+        setTenantTheme(readTenantBarTheme());
+        if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+        const observer = new MutationObserver(() => {
+            setTenantTheme(readTenantBarTheme());
+        });
+        observer.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['class', 'style'],
+        });
         return () => observer.disconnect();
-    }, []);
+    }, [selectedCustomerName]);
 
     const { data: topCustomers, isLoading } = useQuery({
         queryKey: ['top-customers-all-time', user?.isDemo],
@@ -97,15 +119,17 @@ export default function TopCustomersCard() {
                     label: 'Total Revenue',
                     data: topCustomers.map((c) => c.revenue),
                     backgroundColor: topCustomers.map((c) => {
-                        if (!selectedCustomerName) return '#10b981';
-                        return c.name === selectedCustomerName ? '#0284c7' : '#10b98155';
+                        if (!selectedCustomerName) return tenantTheme.accentHex;
+                        return c.name === selectedCustomerName
+                            ? tenantTheme.accentHex
+                            : `rgba(${tenantTheme.rgbTuple}, 0.28)`;
                     }),
                     borderRadius: 6,
                     barPercentage: 0.65
                 }
             ]
         };
-    }, [topCustomers, selectedCustomerName]);
+    }, [topCustomers, selectedCustomerName, tenantTheme]);
 
     const topCustomersBarChartOptions = useMemo(
         () => ({
@@ -140,7 +164,7 @@ export default function TopCustomersCard() {
             scales: {
                 x: {
                     grid: {
-                        color: isDarkMode ? 'rgba(51, 65, 85, 0.5)' : 'rgba(241, 245, 249, 0.8)'
+                        color: tenantTheme.isDark ? 'rgba(51, 65, 85, 0.5)' : 'rgba(241, 245, 249, 0.8)'
                     },
                     border: { display: false },
                     ticks: {
@@ -153,21 +177,30 @@ export default function TopCustomersCard() {
                     grid: { display: false },
                     border: { display: false },
                     ticks: {
-                        color: isDarkMode ? '#cbd5e1' : '#475569',
+                        color: tenantTheme.isDark ? '#cbd5e1' : '#475569',
                         font: { size: 12, weight: '600' }
                     }
                 }
             }
         }),
-        [topCustomers, isDarkMode]
+        [topCustomers, tenantTheme.isDark]
     );
+
+    const activeTone = tenantTheme.isDark ? tenantTheme.accentHex : tenantTheme.textHex;
 
     return (
         <Card className="shadow-2xs min-h-[390px] flex flex-col bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl">
             <CardHeader className="bg-transparent pb-0 shrink-0 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-7 h-7 rounded-xl bg-sky-500/12 dark:bg-sky-950/60 border border-sky-500/25 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                        <Users className="w-3.5 h-3.5" />
+                    <div
+                        style={{
+                            backgroundColor: `rgba(${tenantTheme.rgbTuple}, 0.14)`,
+                            borderColor: `rgba(${tenantTheme.rgbTuple}, 0.32)`,
+                            color: activeTone,
+                        }}
+                        className="w-7 h-7 rounded-xl border flex items-center justify-center shrink-0"
+                    >
+                        <Users className="w-3.5 h-3.5" style={{ color: tenantTheme.accentHex }} />
                     </div>
                     <h3 className="font-bold text-slate-800 dark:text-white text-base truncate">
                         Top 10 All-Time Customers
@@ -186,7 +219,14 @@ export default function TopCustomersCard() {
                             <span>Reset</span>
                         </button>
                     )}
-                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                    <span
+                        style={{
+                            backgroundColor: `rgba(${tenantTheme.rgbTuple}, 0.14)`,
+                            borderColor: `rgba(${tenantTheme.rgbTuple}, 0.34)`,
+                            color: activeTone,
+                        }}
+                        className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border"
+                    >
                         ₱{(topCustomersTotal / 1000).toFixed(0)}k Cumulative
                     </span>
                 </div>
@@ -195,7 +235,10 @@ export default function TopCustomersCard() {
             <CardContent className="p-4 pt-2 flex-1 flex flex-col w-full h-full gap-2.5">
                 <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 font-semibold shrink-0">
                     <div className="flex items-center gap-2">
-                        <div className="w-2.5 h-2.5 bg-emerald-500 rounded-xs" />
+                        <div
+                            style={{ backgroundColor: tenantTheme.accentHex }}
+                            className="w-2.5 h-2.5 rounded-xs"
+                        />
                         <span>Total Revenue (₱)</span>
                     </div>
                     <span className="text-[11px] text-slate-400 dark:text-slate-500">
@@ -204,9 +247,18 @@ export default function TopCustomersCard() {
                 </div>
 
                 {selectedCustomer && (
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-500/25 text-xs">
+                    <div
+                        style={{
+                            backgroundColor: `rgba(${tenantTheme.rgbTuple}, 0.12)`,
+                            borderColor: `rgba(${tenantTheme.rgbTuple}, 0.32)`,
+                        }}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs"
+                    >
                         <div className="min-w-0">
-                            <span className="font-extrabold text-sky-700 dark:text-sky-300 mr-1.5">
+                            <span
+                                style={{ color: activeTone }}
+                                className="font-extrabold mr-1.5"
+                            >
                                 #{selectedCustomer.rank}
                             </span>
                             <span className="font-bold text-slate-900 dark:text-white truncate">
@@ -214,10 +266,20 @@ export default function TopCustomersCard() {
                             </span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-white/80 dark:bg-slate-900/80 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                            <span
+                                style={{
+                                    backgroundColor: `rgba(${tenantTheme.rgbTuple}, 0.14)`,
+                                    borderColor: `rgba(${tenantTheme.rgbTuple}, 0.28)`,
+                                    color: activeTone,
+                                }}
+                                className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold border"
+                            >
                                 {selectedCustomer.sharePct}% of Top 10
                             </span>
-                            <span className="font-mono font-black text-sky-700 dark:text-sky-300">
+                            <span
+                                style={{ color: activeTone }}
+                                className="font-mono font-black"
+                            >
                                 {formatPeso(selectedCustomer.revenue)}
                             </span>
                         </div>
@@ -235,7 +297,7 @@ export default function TopCustomersCard() {
                         </div>
                     ) : (
                         <Bar
-                            key="top-customers-bar"
+                            key={`top-customers-bar-${tenantTheme.accentHex}-${selectedCustomerName || 'all'}`}
                             data={topCustomersBarChartData}
                             options={topCustomersBarChartOptions}
                         />
@@ -253,10 +315,18 @@ export default function TopCustomersCard() {
                                     onClick={() =>
                                         setSelectedCustomerName((prev) => (prev === c.name ? null : c.name))
                                     }
+                                    style={
+                                        active
+                                            ? {
+                                                backgroundColor: tenantTheme.accentHex,
+                                                borderColor: `rgba(${tenantTheme.rgbTuple}, 0.5)`,
+                                            }
+                                            : undefined
+                                    }
                                     className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                                         active
-                                            ? 'bg-sky-600 text-white shadow-2xs'
-                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300'
+                                            ? 'text-white shadow-2xs border'
+                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                                     }`}
                                 >
                                     #{idx + 1} {c.name}

@@ -642,13 +642,20 @@ export default function POSPage() {
                 >
                     <div
                         title="POS Terminal"
-                        className="hidden sm:flex w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 dark:border-lime-400/25 text-emerald-800 dark:text-lime-400 items-center justify-center shrink-0 shadow-2xs"
+                        style={{
+                            backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                            borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                            color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                        }}
+                        className="hidden sm:flex w-9 h-9 sm:w-10 sm:h-10 rounded-xl border items-center justify-center shrink-0 shadow-2xs"
                     >
-                        <ShoppingCart className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                        <ShoppingCart className="w-4 h-4 sm:w-4.5 sm:h-4.5" style={{ color: 'var(--store-accent, #6abf45)' }} />
                     </div>
 
                     <div className="relative flex-1 flex items-center group min-w-0">
-                        <Search className="w-4 h-4 absolute left-3 text-slate-400 group-focus-within:text-emerald-600 dark:group-focus-within:text-lime-400 transition-colors pointer-events-none z-10" />
+                        <Search
+                            className="w-4 h-4 absolute left-3 text-slate-400 transition-colors pointer-events-none z-10"
+                        />
                         <input
                             ref={productSearchInputRef}
                             type="text"
@@ -659,7 +666,7 @@ export default function POSPage() {
                                 paddingLeft: '2.25rem',
                                 paddingRight: searchTerm ? '4.25rem' : '2.75rem'
                             }}
-                            className="w-full h-9 sm:h-10 rounded-xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-md border border-white/85 dark:border-white/12 focus:bg-white/92 dark:focus:bg-slate-900/85 focus:border-[#8DB600] dark:focus:border-lime-400 focus:ring-2 focus:ring-lime-500/20 transition-all font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none shadow-2xs"
+                            className="w-full h-9 sm:h-10 rounded-xl bg-white/65 dark:bg-slate-900/55 backdrop-blur-md border border-white/85 dark:border-white/12 focus:bg-white/92 dark:focus:bg-slate-900/85 focus:ring-2 transition-all font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none shadow-2xs"
                         />
 
                         {searchTerm ? (
@@ -683,7 +690,7 @@ export default function POSPage() {
                         <button
                             type="button"
                             onClick={handleCameraButtonClick}
-                            className="absolute right-1.5 p-1.5 text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-lime-400 hover:bg-white/70 dark:hover:bg-white/10 rounded-lg transition-colors outline-none z-10 cursor-pointer"
+                            className="absolute right-1.5 p-1.5 text-slate-500 dark:text-slate-400 hover:bg-white/70 dark:hover:bg-white/10 rounded-lg transition-colors outline-none z-10 cursor-pointer"
                             title="Open Camera Scanner"
                         >
                             <ScanLine className="w-4 h-4" />
@@ -695,10 +702,15 @@ export default function POSPage() {
                             type="button"
                             variant="outline"
                             onClick={handleOpenScanList}
-                            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl bg-emerald-500/12 dark:bg-emerald-500/15 border-emerald-500/30 dark:border-emerald-400/25 text-emerald-800 dark:text-lime-300 hover:bg-emerald-500/20 font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            style={{
+                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
+                                color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                            }}
+                            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl hover:brightness-95 font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
                             title="Scan Sales List"
                         >
-                            <ScanLine className="w-3.5 h-3.5 shrink-0" />
+                            <ScanLine className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent, #6abf45)' }} />
                             <span>Scan List</span>
                         </Button>
 
@@ -709,7 +721,7 @@ export default function POSPage() {
                             className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-xl font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
                             title="Scan Barcode"
                         >
-                            <Barcode className="w-3.5 h-3.5 text-emerald-600 dark:text-lime-400 shrink-0" />
+                            <Barcode className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent, #6abf45)' }} />
                             <span>Scan Barcode</span>
                         </Button>
                     </div>
@@ -732,9 +744,9 @@ export default function POSPage() {
                                         isActive
                                             ? {
                                                 background:
-                                                    'linear-gradient(135deg, rgba(132, 204, 22, 0.9) 0%, rgba(16, 185, 129, 0.84) 100%)',
+                                                    'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
                                                 boxShadow:
-                                                    '0 6px 14px -3px rgba(106, 191, 69, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+                                                    '0 6px 14px -3px rgba(var(--store-accent-rgb, 106, 191, 69), 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
                                             }
                                             : undefined
                                     }
@@ -752,9 +764,18 @@ export default function POSPage() {
 
                     {hotkeyItems.length > 0 && (
                         <div className="hidden md:flex items-center gap-2 overflow-x-auto no-scrollbar pt-1.5 mt-0.5 border-t border-white/60 dark:border-white/10">
-                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 shrink-0">
-                                <Zap className="w-3 h-3 text-emerald-700 dark:text-lime-400" />
-                                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-lime-300">
+                            <div
+                                style={{
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border shrink-0"
+                            >
+                                <Zap className="w-3 h-3" style={{ color: 'var(--store-accent, #6abf45)' }} />
+                                <span
+                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                    className="text-[10px] font-black uppercase tracking-wider"
+                                >
                                     QUICK
                                 </span>
                             </div>
@@ -767,13 +788,16 @@ export default function POSPage() {
                                         handleAdd(prod);
                                         addToast({ title: 'Quick Add', description: `${prod.name} added.`, variant: 'success' });
                                     }}
-                                    className="flex items-center gap-1.5 px-2.5 py-1 bg-white/65 dark:bg-slate-800/65 backdrop-blur-md border border-white/85 dark:border-white/12 hover:border-lime-500/60 dark:hover:border-lime-400/50 hover:bg-white/90 dark:hover:bg-slate-800/90 rounded-lg text-[11px] font-bold text-slate-800 dark:text-slate-100 shadow-2xs transition-all flex-shrink-0 active:scale-95 group cursor-pointer"
+                                    className="flex items-center gap-1.5 px-2.5 py-1 bg-white/65 dark:bg-slate-800/65 backdrop-blur-md border border-white/85 dark:border-white/12 hover:bg-white/90 dark:hover:bg-slate-800/90 rounded-lg text-[11px] font-bold text-slate-800 dark:text-slate-100 shadow-2xs transition-all flex-shrink-0 active:scale-95 group cursor-pointer"
                                 >
                                     <kbd className="flex min-w-[16px] h-4 items-center justify-center bg-white/80 dark:bg-slate-900/80 border border-slate-300/80 dark:border-white/15 rounded text-[9.5px] text-slate-700 dark:text-slate-200 font-mono font-extrabold">
                                         {key}
                                     </kbd>
                                     <span className="truncate max-w-[130px]">{prod.name}</span>
-                                    <span className="text-emerald-700 dark:text-lime-400 font-black font-mono">
+                                    <span
+                                        style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                        className="font-black font-mono"
+                                    >
                                         ₱{Number(prod.price).toFixed(2)}
                                     </span>
                                 </button>
@@ -781,7 +805,7 @@ export default function POSPage() {
 
                             <div className="hidden xl:flex items-center gap-2.5 ml-auto text-[11px] text-slate-600 dark:text-slate-300 font-semibold shrink-0">
                                 <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-bold">
-                                    <Keyboard className="w-3.5 h-3.5 text-emerald-600 dark:text-lime-400" />
+                                    <Keyboard className="w-3.5 h-3.5" style={{ color: 'var(--store-accent, #6abf45)' }} />
                                     <span>Shortcuts:</span>
                                 </span>
                                 {[
@@ -792,9 +816,18 @@ export default function POSPage() {
                                 ].map((sc) => (
                                     <span key={sc.k} className="inline-flex items-center gap-1">
                                         <kbd
+                                            style={
+                                                sc.accent
+                                                    ? {
+                                                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                                                    }
+                                                    : undefined
+                                            }
                                             className={`font-mono font-extrabold px-1.5 py-0.5 rounded text-[9.5px] shadow-2xs border ${
                                                 sc.accent
-                                                    ? 'text-emerald-800 dark:text-lime-300 bg-lime-500/15 border-lime-500/30'
+                                                    ? ''
                                                     : 'text-slate-700 dark:text-slate-200 bg-white/70 dark:bg-slate-800/80 border-white/85 dark:border-white/12'
                                             }`}
                                         >

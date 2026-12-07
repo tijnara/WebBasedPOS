@@ -1,5 +1,5 @@
 // src/components/dashboard/PeriodComparisonCard.jsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import './chartSetup';
 import { Card, CardHeader, CardContent } from '../ui';
@@ -10,8 +10,42 @@ const Bar = dynamic(() => import('react-chartjs-2').then((mod) => mod.Bar), {
     loading: () => <div className="flex items-center justify-center h-full text-slate-400 text-sm">Loading Comparison Chart...</div>
 });
 
+const FALLBACK_HEX = '#6abf45';
+const FALLBACK_RGB = '106, 191, 69';
+
+function readTenantChartColors() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+        return {
+            accentHex: FALLBACK_HEX,
+            textHex: FALLBACK_HEX,
+            rgbTuple: FALLBACK_RGB,
+            isDark: false,
+        };
+    }
+    const styles = getComputedStyle(document.documentElement);
+    const accentHex = (styles.getPropertyValue('--store-accent') || '').trim() || FALLBACK_HEX;
+    const textHex = (styles.getPropertyValue('--store-accent-text') || '').trim() || accentHex;
+    const rgbTuple = (styles.getPropertyValue('--store-accent-rgb') || '').trim() || FALLBACK_RGB;
+    const isDark = document.documentElement.classList.contains('dark');
+    return { accentHex, textHex, rgbTuple, isDark };
+}
+
 export default function PeriodComparisonCard({ monthlyGrowthData, weeklyGrowthData }) {
     const [periodGraphMode, setPeriodGraphMode] = useState('revenue');
+    const [themeColors, setThemeColors] = useState(readTenantChartColors);
+
+    useEffect(() => {
+        setThemeColors(readTenantChartColors());
+        if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+        const observer = new MutationObserver(() => {
+            setThemeColors(readTenantChartColors());
+        });
+        observer.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['class', 'style'],
+        });
+        return () => observer.disconnect();
+    }, [periodGraphMode]);
 
     const mThisSales = Number(monthlyGrowthData?.thisMonthSales) || 0;
     const mLastSales = Number(monthlyGrowthData?.lastMonthSales) || 0;
@@ -25,6 +59,12 @@ export default function PeriodComparisonCard({ monthlyGrowthData, weeklyGrowthDa
 
     const periodComparisonBarData = useMemo(() => {
         const isRev = periodGraphMode === 'revenue';
+        const currentFill = isRev
+            ? themeColors.accentHex
+            : `rgba(${themeColors.rgbTuple}, 0.78)`;
+        const previousFill = themeColors.isDark
+            ? 'rgba(148, 163, 184, 0.28)'
+            : '#cbd5e1';
 
         return {
             labels: ['Monthly Analysis', 'Weekly Analysis'],
@@ -32,7 +72,7 @@ export default function PeriodComparisonCard({ monthlyGrowthData, weeklyGrowthDa
                 {
                     label: 'Current Period',
                     data: isRev ? [mThisSales, wThisSales] : [mThisGal, wThisGal],
-                    backgroundColor: isRev ? '#10b981' : '#0284c7',
+                    backgroundColor: currentFill,
                     borderRadius: 6,
                     barPercentage: 0.55,
                     categoryPercentage: 0.65
@@ -40,14 +80,14 @@ export default function PeriodComparisonCard({ monthlyGrowthData, weeklyGrowthDa
                 {
                     label: 'Previous Period',
                     data: isRev ? [mLastSales, wLastSales] : [mLastGal, wLastGal],
-                    backgroundColor: '#cbd5e1',
+                    backgroundColor: previousFill,
                     borderRadius: 6,
                     barPercentage: 0.55,
                     categoryPercentage: 0.65
                 }
             ]
         };
-    }, [periodGraphMode, mThisSales, wThisSales, mLastSales, wLastSales, mThisGal, wThisGal, mLastGal, wLastGal]);
+    }, [periodGraphMode, themeColors, mThisSales, wThisSales, mLastSales, wLastSales, mThisGal, wThisGal, mLastGal, wLastGal]);
 
     const periodComparisonBarOptions = {
         responsive: true,
@@ -92,25 +132,29 @@ export default function PeriodComparisonCard({ monthlyGrowthData, weeklyGrowthDa
         }
     };
 
+    const activeLabelColor = themeColors.isDark ? themeColors.accentHex : themeColors.textHex;
+
     return (
         <Card className="h-full shadow-2xs flex flex-col bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl">
             <CardHeader className="bg-transparent pb-0 flex flex-row items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <BarChart3 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                    <BarChart3 className="w-4 h-4" style={{ color: activeLabelColor }} />
                     <h3 className="font-bold text-slate-800 dark:text-white text-base">Period Comparison</h3>
                 </div>
                 <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg text-xs">
                     <button
                         type="button"
                         onClick={() => setPeriodGraphMode('revenue')}
-                        className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${periodGraphMode === 'revenue' ? 'bg-white dark:bg-slate-900 text-emerald-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+                        style={periodGraphMode === 'revenue' ? { color: activeLabelColor } : undefined}
+                        className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${periodGraphMode === 'revenue' ? 'bg-white dark:bg-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
                     >
                         Revenue
                     </button>
                     <button
                         type="button"
                         onClick={() => setPeriodGraphMode('gallons')}
-                        className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${periodGraphMode === 'gallons' ? 'bg-white dark:bg-slate-900 text-sky-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
+                        style={periodGraphMode === 'gallons' ? { color: activeLabelColor } : undefined}
+                        className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer ${periodGraphMode === 'gallons' ? 'bg-white dark:bg-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}
                     >
                         Gallons
                     </button>
@@ -118,7 +162,11 @@ export default function PeriodComparisonCard({ monthlyGrowthData, weeklyGrowthDa
             </CardHeader>
             <CardContent className="p-4 pt-3 flex-1 flex flex-col w-full h-full">
                 <div className="flex-1 w-full h-full min-h-[280px] sm:min-h-[300px]">
-                    <Bar key={`comparison-bar-${periodGraphMode}`} data={periodComparisonBarData} options={periodComparisonBarOptions} />
+                    <Bar
+                        key={`comparison-bar-${periodGraphMode}-${themeColors.accentHex}`}
+                        data={periodComparisonBarData}
+                        options={periodComparisonBarOptions}
+                    />
                 </div>
             </CardContent>
         </Card>

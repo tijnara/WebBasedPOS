@@ -9,14 +9,14 @@
 }
 
 :root {
-    --primary: #6abf45;
-    --primary-hover: #5aa638;
-    --primary-soft: rgba(132, 204, 22, 0.16);
+    --primary: var(--store-accent, #6abf45);
+    --primary-hover: var(--store-accent-text, #5aa638);
+    --primary-soft: rgba(var(--store-accent-rgb, 106, 191, 69), 0.16);
 
     --secondary: #64748b;
     --secondary-hover: #475569;
-    --success: #10b981;
-    --success-hover: #059669;
+    --success: var(--store-accent, #10b981);
+    --success-hover: var(--store-accent-text, #059669);
     --warning: #f59e0b;
     --warning-hover: #d97706;
     --danger: #ef4444;
@@ -49,7 +49,7 @@
     --text-muted: #cbd5e1;
     --border: rgba(255, 255, 255, 0.12);
     --border-subtle: rgba(255, 255, 255, 0.08);
-    --primary-soft: rgba(132, 204, 22, 0.18);
+    --primary-soft: rgba(var(--store-accent-rgb, 106, 191, 69), 0.18);
 
     --shadow-sm: 0 6px 18px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     --shadow: 0 14px 34px -8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.09);
@@ -169,33 +169,48 @@ button:disabled {
 
 .btn--primary,
 .btn-apple-green,
-.btn-add-employee {
-    background: linear-gradient(135deg, rgba(132, 204, 22, 0.9) 0%, rgba(16, 185, 129, 0.84) 100%) !important;
+.btn-add-employee,
+.tenant-btn-primary {
+    background: linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.95) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.8) 100%) !important;
     color: #ffffff !important;
     border: 1px solid rgba(255, 255, 255, 0.45) !important;
-    box-shadow: 0 8px 20px -4px rgba(106, 191, 69, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    box-shadow: 0 8px 20px -4px rgba(var(--store-accent-rgb, 106, 191, 69), 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.48);
 }
 
 .btn--primary:hover:not(:disabled),
 .btn-apple-green:hover:not(:disabled),
-.btn-add-employee:hover:not(:disabled) {
-    filter: brightness(1.06);
+.btn-add-employee:hover:not(:disabled),
+.tenant-btn-primary:hover:not(:disabled) {
+    filter: brightness(0.96);
     transform: translateY(-1px);
-    box-shadow: 0 10px 24px -4px rgba(106, 191, 69, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.62);
+    box-shadow: 0 10px 24px -4px rgba(var(--store-accent-rgb, 106, 191, 69), 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.58);
 }
 
-.btn--soft {
-    background: var(--primary-soft);
-    color: #3f6212;
-    border: 1px solid rgba(132, 204, 22, 0.35);
+.btn--soft,
+.tenant-pill {
+    background: rgba(var(--store-accent-rgb, 106, 191, 69), 0.14);
+    color: var(--store-accent-text, #3f6212);
+    border: 1px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.35);
 }
 
-.dark .btn--soft {
-    color: #bef264;
+.dark .btn--soft,
+.dark .tenant-pill {
+    background: rgba(var(--store-accent-rgb, 106, 191, 69), 0.2);
+    color: var(--store-accent, #bef264);
+    border-color: rgba(var(--store-accent-rgb, 106, 191, 69), 0.42);
 }
 
-.btn--soft:hover:not(:disabled) {
-    background: rgba(132, 204, 22, 0.26);
+.btn--soft:hover:not(:disabled),
+.tenant-pill:hover {
+    background: rgba(var(--store-accent-rgb, 106, 191, 69), 0.24);
+}
+
+.tenant-link {
+    color: var(--store-accent-text, var(--store-accent, #6abf45));
+}
+
+.dark .tenant-link {
+    color: var(--store-accent, #6abf45);
 }
 
 .btn--secondary {
@@ -214,14 +229,14 @@ button:disabled {
 }
 
 .btn--success {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.9) 0%, rgba(5, 150, 105, 0.84) 100%);
+    background: linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.94) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.8) 100%);
     color: #ffffff;
     border: 1px solid rgba(255, 255, 255, 0.4);
-    box-shadow: 0 8px 18px -4px rgba(16, 185, 129, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    box-shadow: 0 8px 18px -4px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .btn--success:hover:not(:disabled) {
-    filter: brightness(1.06);
+    filter: brightness(0.96);
 }
 
 .btn--warning {
@@ -282,12 +297,12 @@ button:disabled {
 
 .btn--outline:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.88);
-    border-color: rgba(106, 191, 69, 0.45);
+    border-color: rgba(var(--store-accent-rgb, 106, 191, 69), 0.48);
 }
 
 .dark .btn--outline:hover:not(:disabled) {
     background: rgba(30, 41, 59, 0.78);
-    border-color: rgba(163, 230, 53, 0.4);
+    border-color: rgba(var(--store-accent-rgb, 106, 191, 69), 0.45);
     color: #ffffff;
 }
 
@@ -322,16 +337,16 @@ select.input {
 .input:focus,
 select.input:focus {
     background-color: rgba(255, 255, 255, 0.9);
-    border-color: var(--primary);
+    border-color: var(--store-accent, var(--primary));
     outline: none;
-    box-shadow: 0 0 0 3px rgba(106, 191, 69, 0.2);
+    box-shadow: 0 0 0 3px rgba(var(--store-accent-rgb, 106, 191, 69), 0.2);
 }
 
 .dark .input:focus,
 .dark select.input:focus {
     background-color: rgba(15, 23, 42, 0.82);
-    border-color: #a3e635;
-    box-shadow: 0 0 0 3px rgba(163, 230, 53, 0.18);
+    border-color: var(--store-accent, #a3e635);
+    box-shadow: 0 0 0 3px rgba(var(--store-accent-rgb, 106, 191, 69), 0.2);
 }
 
 select.input {
@@ -356,7 +371,7 @@ input[type="checkbox"] {
 }
 
 input[type="checkbox"]:focus {
-    box-shadow: 0 0 0 2px rgba(106, 191, 69, 0.25);
+    box-shadow: 0 0 0 2px rgba(var(--store-accent-rgb, 106, 191, 69), 0.25);
 }
 
 /* --- Layout Styles --- */
@@ -512,10 +527,14 @@ input[type="checkbox"]:focus {
 .live-clock .clock-ampm {
     font-size: 0.6rem;
     font-weight: 800;
-    color: var(--primary);
+    color: var(--store-accent-text, var(--store-accent, #6abf45));
     text-transform: uppercase;
     letter-spacing: 0.08em;
     margin-left: 0.2rem;
+}
+
+.dark .live-clock .clock-ampm {
+    color: var(--store-accent, #6abf45);
 }
 
 .live-clock .clock-date {
@@ -665,7 +684,7 @@ input[type="checkbox"]:focus {
 }
 
 .product-card:hover {
-    border-color: rgba(132, 204, 22, 0.65);
+    border-color: rgba(var(--store-accent-rgb, 106, 191, 69), 0.65);
     box-shadow: var(--shadow-md);
     transform: translateY(-2px);
 }
@@ -703,13 +722,13 @@ input[type="checkbox"]:focus {
 }
 
 .status-completed {
-    background-color: rgba(22, 163, 74, 0.16);
-    color: #15803d;
-    border: 1px solid rgba(22, 163, 74, 0.28);
+    background-color: rgba(var(--store-accent-rgb, 106, 191, 69), 0.16);
+    color: var(--store-accent-text, #15803d);
+    border: 1px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.32);
 }
 
 .dark .status-completed {
-    color: #4ade80;
+    color: var(--store-accent, #4ade80);
 }
 
 .status-refunded {
@@ -932,11 +951,11 @@ input[type="checkbox"]:focus {
     z-index: 1;
 }
 
-/* --- Sleek Emerald-Glass Scrollbars (Replaces Bright Purple) --- */
+/* --- Sleek Tenant-Glass Scrollbars --- */
 .modal-scrollbar,
 .menu-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: rgba(106, 191, 69, 0.45) rgba(148, 163, 184, 0.12);
+    scrollbar-color: rgba(var(--store-accent-rgb, 106, 191, 69), 0.45) rgba(148, 163, 184, 0.12);
 }
 
 .modal-scrollbar::-webkit-scrollbar,
@@ -953,18 +972,18 @@ input[type="checkbox"]:focus {
 
 .modal-scrollbar::-webkit-scrollbar-thumb,
 .menu-scrollbar::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, rgba(132, 204, 22, 0.65), rgba(16, 185, 129, 0.55));
+    background: linear-gradient(180deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.65), rgba(var(--store-accent-rgb, 106, 191, 69), 0.45));
     border-radius: 9999px;
 }
 
 .modal-scrollbar::-webkit-scrollbar-thumb:hover,
 .menu-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, rgba(132, 204, 22, 0.88), rgba(16, 185, 129, 0.78));
+    background: linear-gradient(180deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.88), rgba(var(--store-accent-rgb, 106, 191, 69), 0.72));
 }
 
 .dark .menu-scrollbar::-webkit-scrollbar-thumb,
 .dark .modal-scrollbar::-webkit-scrollbar-thumb {
-    background: rgba(132, 204, 22, 0.45) !important;
+    background: rgba(var(--store-accent-rgb, 106, 191, 69), 0.45) !important;
 }
 
 /* --- Mobile Cart Bar (Above TabBar) --- */
@@ -1033,9 +1052,9 @@ input[type="checkbox"]:focus {
 
 .dark .report-page table td [class*="bg-lime"],
 .dark .report-page table td [class*="bg-emerald"] {
-    background-color: rgba(6, 78, 59, 0.45) !important;
-    color: #4ade80 !important;
-    border: 1px solid rgba(5, 150, 105, 0.5) !important;
+    background-color: rgba(var(--store-accent-rgb, 106, 191, 69), 0.2) !important;
+    color: var(--store-accent, #4ade80) !important;
+    border: 1px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.45) !important;
 }
 
 .dark .report-page table td [class*="bg-rose"],
@@ -1166,7 +1185,11 @@ input[type="checkbox"]:focus {
 }
 
 .text-positive {
-    color: #8DB600;
+    color: var(--store-accent-text, var(--store-accent, #6abf45));
+}
+
+.dark .text-positive {
+    color: var(--store-accent, #6abf45);
 }
 
 .text-negative {

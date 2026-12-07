@@ -73,8 +73,15 @@ function BreakBulk({ products, onSuccess, isDemo }) {
     if (childProducts.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-12 sm:py-16 px-4 bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 transition-colors">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-lime-500/15 dark:bg-lime-950/50 text-[#8DB600] dark:text-lime-400 border border-lime-500/25 flex items-center justify-center mb-3">
-                    <Boxes className="h-5 w-5 sm:h-6 sm:w-6" />
+                <div
+                    style={{
+                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.3)',
+                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                    }}
+                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl border flex items-center justify-center mb-3"
+                >
+                    <Boxes className="h-5 w-5 sm:h-6 sm:w-6" style={{ color: 'var(--store-accent, #6abf45)' }} />
                 </div>
                 <h3 className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">No Convertible Bulk Products</h3>
                 <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 max-w-sm text-center">
@@ -87,8 +94,15 @@ function BreakBulk({ products, onSuccess, isDemo }) {
     return (
         <div className="space-y-2.5 sm:space-y-4 animate-in fade-in duration-200">
             <div className="glass-panel p-3 sm:p-4 rounded-xl sm:rounded-2xl flex items-start gap-3 transition-colors">
-                <div className="bg-lime-500/15 dark:bg-lime-400/15 p-2 sm:p-2.5 rounded-xl text-emerald-800 dark:text-lime-400 border border-lime-500/30 shrink-0">
-                    <Boxes className="w-4 h-4 sm:w-5 sm:h-5" />
+                <div
+                    style={{
+                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                    }}
+                    className="p-2 sm:p-2.5 rounded-xl border shrink-0"
+                >
+                    <Boxes className="w-4 h-4 sm:w-5 sm:h-5" style={{ color: 'var(--store-accent, #6abf45)' }} />
                 </div>
                 <div>
                     <h3 className="font-extrabold text-slate-900 dark:text-slate-100 text-xs sm:text-sm">Case Conversion &amp; Bulk Breaking</h3>
@@ -109,7 +123,14 @@ function BreakBulk({ products, onSuccess, isDemo }) {
                                 <div>
                                     <div className="flex justify-between items-start gap-2 mb-2">
                                         <h4 className="font-bold text-sm text-slate-900 dark:text-slate-100 leading-snug">{child.name}</h4>
-                                        <span className="text-[10px] font-black bg-lime-500/15 text-[#5f7d00] dark:text-lime-400 px-2 py-0.5 rounded-full whitespace-nowrap border border-lime-500/30">
+                                        <span
+                                            style={{
+                                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                                                color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                            }}
+                                            className="text-[10px] font-black px-2 py-0.5 rounded-full whitespace-nowrap border"
+                                        >
                                             x{child.conversion_rate} Units
                                         </span>
                                     </div>
@@ -124,7 +145,18 @@ function BreakBulk({ products, onSuccess, isDemo }) {
                                         </span>
                                         <div className="flex justify-between items-center gap-2">
                                             <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs truncate">{parent?.name || 'Unknown'}</span>
-                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${parent?.stock > 0 ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25' : 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/25'}`}>
+                                            <span
+                                                style={
+                                                    parent?.stock > 0
+                                                        ? {
+                                                            backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                                                            borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.28)',
+                                                            color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                                        }
+                                                        : undefined
+                                                }
+                                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${parent?.stock > 0 ? 'border' : 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/25'}`}
+                                            >
                                                 {parent?.stock || 0} cases left
                                             </span>
                                         </div>
@@ -400,8 +432,15 @@ export default function InventoryPage() {
             {/* Header & Main Toggle (Synced with <Boxes /> Sidebar Icon) */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 dark:border-lime-400/25 backdrop-blur-md text-emerald-800 dark:text-lime-400 flex items-center justify-center shrink-0 shadow-xs">
-                        <Boxes className="w-5 h-5 sm:w-5.5 sm:h-5.5" />
+                    <div
+                        style={{
+                            backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                            borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                            color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                        }}
+                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl border backdrop-blur-md flex items-center justify-center shrink-0 shadow-xs"
+                    >
+                        <Boxes className="w-5 h-5 sm:w-5.5 sm:h-5.5" style={{ color: 'var(--store-accent, #6abf45)' }} />
                     </div>
                     <div>
                         <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
@@ -420,9 +459,14 @@ export default function InventoryPage() {
                     <button
                         type="button"
                         onClick={() => { setViewMode('inventory'); setSearchTerm(''); }}
+                        style={
+                            viewMode === 'inventory'
+                                ? { color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }
+                                : undefined
+                        }
                         className={`flex-1 sm:flex-none px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                             viewMode === 'inventory'
-                                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                                ? 'bg-white dark:bg-slate-800 shadow-xs'
                                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                         }`}
                     >
@@ -431,9 +475,14 @@ export default function InventoryPage() {
                     <button
                         type="button"
                         onClick={() => { setViewMode('convert'); setSearchTerm(''); }}
+                        style={
+                            viewMode === 'convert'
+                                ? { color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }
+                                : undefined
+                        }
                         className={`flex-1 sm:flex-none px-4 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                             viewMode === 'convert'
-                                ? 'bg-white dark:bg-slate-800 text-[#8DB600] dark:text-lime-400 shadow-xs'
+                                ? 'bg-white dark:bg-slate-800 shadow-xs'
                                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                         }`}
                     >
@@ -451,18 +500,37 @@ export default function InventoryPage() {
                             <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Total SKUs</span>
                             <span className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100 block mt-0.5 truncate">{totalSKUs}</span>
                         </div>
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/12 dark:bg-lime-400/15 text-emerald-700 dark:text-lime-400 border border-emerald-500/20 dark:border-lime-400/20 flex items-center justify-center shrink-0">
-                            <Boxes className="w-4 h-4 sm:w-5 sm:h-5" />
+                        <div
+                            style={{
+                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.28)',
+                                color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                            }}
+                            className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center shrink-0"
+                        >
+                            <Boxes className="w-4 h-4 sm:w-5 sm:h-5" style={{ color: 'var(--store-accent, #6abf45)' }} />
                         </div>
                     </div>
 
                     <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0 transition-colors">
                         <div className="min-w-0">
                             <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Healthy / Service</span>
-                            <span className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 block mt-0.5 truncate">{healthyStockCount}</span>
+                            <span
+                                style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                className="text-lg sm:text-xl font-black block mt-0.5 truncate"
+                            >
+                                {healthyStockCount}
+                            </span>
                         </div>
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 flex items-center justify-center shrink-0">
-                            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                        <div
+                            style={{
+                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.3)',
+                                color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                            }}
+                            className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center shrink-0"
+                        >
+                            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" style={{ color: 'var(--store-accent, #6abf45)' }} />
                         </div>
                     </div>
 
@@ -533,20 +601,31 @@ export default function InventoryPage() {
                                 { id: 'all', label: 'All Items' },
                                 { id: 'low', label: 'Low Stock Only' },
                                 { id: 'out', label: 'Out of Stock' }
-                            ].map(filter => (
-                                <button
-                                    key={filter.id}
-                                    type="button"
-                                    onClick={() => setStatusFilter(filter.id)}
-                                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
-                                        statusFilter === filter.id
-                                            ? 'bg-emerald-700 dark:bg-lime-400 text-white dark:text-slate-950 shadow-xs'
-                                            : 'bg-white/60 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/10 hover:bg-white/85 dark:hover:bg-slate-700'
-                                    }`}
-                                >
-                                    {filter.label}
-                                </button>
-                            ))}
+                            ].map(filter => {
+                                const isFilterActive = statusFilter === filter.id;
+                                return (
+                                    <button
+                                        key={filter.id}
+                                        type="button"
+                                        onClick={() => setStatusFilter(filter.id)}
+                                        style={
+                                            isFilterActive
+                                                ? {
+                                                    backgroundColor: 'var(--store-accent, #6abf45)',
+                                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.5)',
+                                                }
+                                                : undefined
+                                        }
+                                        className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                                            isFilterActive
+                                                ? 'text-white shadow-xs border'
+                                                : 'bg-white/60 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border border-white/80 dark:border-white/10 hover:bg-white/85 dark:hover:bg-slate-700'
+                                        }`}
+                                    >
+                                        {filter.label}
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
 
@@ -591,7 +670,14 @@ export default function InventoryPage() {
                                             </div>
 
                                             {isService ? (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-500/15 border border-cyan-500/25 px-2 py-0.5 rounded-full shrink-0">
+                                                <span
+                                                    style={{
+                                                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.3)',
+                                                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                                    }}
+                                                    className="inline-flex items-center gap-1 text-[10px] font-bold border px-2 py-0.5 rounded-full shrink-0"
+                                                >
                                                     <InfinityIcon className="w-3 h-3" /> Service
                                                 </span>
                                             ) : isOut ? (
@@ -603,7 +689,14 @@ export default function InventoryPage() {
                                                     <AlertTriangle className="w-3 h-3" /> LOW
                                                 </span>
                                             ) : (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.5 rounded-full shrink-0">
+                                                <span
+                                                    style={{
+                                                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                                                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.3)',
+                                                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                                    }}
+                                                    className="inline-flex items-center gap-1 text-[10px] font-bold border px-2 py-0.5 rounded-full shrink-0"
+                                                >
                                                     <CheckCircle2 className="w-3 h-3" /> OK
                                                 </span>
                                             )}
@@ -723,7 +816,14 @@ export default function InventoryPage() {
                                                 </td>
                                                 <td className="px-4 py-3.5">
                                                     {isService ? (
-                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-500/15 border border-cyan-500/25 px-2.5 py-0.5 rounded-full">
+                                                        <span
+                                                            style={{
+                                                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.3)',
+                                                                color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                                            }}
+                                                            className="inline-flex items-center gap-1 text-[11px] font-bold border px-2.5 py-0.5 rounded-full"
+                                                        >
                                                             <InfinityIcon className="w-3 h-3" /> SERVICE
                                                         </span>
                                                     ) : isOut ? (
@@ -735,7 +835,14 @@ export default function InventoryPage() {
                                                             <AlertTriangle className="w-3 h-3" /> LOW
                                                         </span>
                                                     ) : (
-                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/25 px-2.5 py-0.5 rounded-full">
+                                                        <span
+                                                            style={{
+                                                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                                                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.3)',
+                                                                color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                                            }}
+                                                            className="inline-flex items-center gap-1 text-[11px] font-bold border px-2.5 py-0.5 rounded-full"
+                                                        >
                                                             <CheckCircle2 className="w-3 h-3" /> OK
                                                         </span>
                                                     )}
@@ -810,8 +917,15 @@ export default function InventoryPage() {
                 <DialogContent className="w-[95vw] sm:w-full max-w-md rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                            <div className="w-7 h-7 rounded-lg bg-lime-500/15 text-[#8DB600] dark:text-lime-400 border border-lime-500/30 flex items-center justify-center shrink-0">
-                                <Plus className="w-4 h-4 stroke-[3]" />
+                            <div
+                                style={{
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                                    color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                }}
+                                className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0"
+                            >
+                                <Plus className="w-4 h-4 stroke-[3]" style={{ color: 'var(--store-accent, #6abf45)' }} />
                             </div>
                             <span className="truncate">Restock Item: {restockModal.product?.name}</span>
                         </DialogTitle>
@@ -842,7 +956,7 @@ export default function InventoryPage() {
                                         key={val}
                                         type="button"
                                         onClick={() => setRestockModal(prev => ({ ...prev, qty: String(val) }))}
-                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/65 dark:bg-slate-800/75 border border-white/80 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-lime-500/15 hover:text-[#5f7d00] dark:hover:text-lime-400 transition-colors cursor-pointer"
+                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/65 dark:bg-slate-800/75 border border-white/80 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-white/90 transition-colors cursor-pointer"
                                     >
                                         +{val}
                                     </button>

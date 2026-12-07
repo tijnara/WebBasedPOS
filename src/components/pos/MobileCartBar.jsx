@@ -23,6 +23,19 @@ export default function MobileCartBar({
     const activeCustomer = selectedCustomer || currentCustomer;
     const hasItems = itemCount > 0 && totalQty > 0;
 
+    const tenantPrimaryStyle = {
+        background:
+            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+        boxShadow:
+            '0 8px 20px -4px rgba(var(--store-accent-rgb, 106, 191, 69), 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+    };
+
+    const tenantSoftBadgeStyle = {
+        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.16)',
+        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.38)',
+        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+    };
+
     useEffect(() => {
         if (!hasItems && confirmDelete) {
             setConfirmDelete(false);
@@ -128,15 +141,19 @@ export default function MobileCartBar({
                         className="flex items-center gap-2.5 cursor-pointer select-none min-w-0 flex-1 text-left active:scale-[0.99] transition-transform"
                     >
                         <div
+                            style={hasItems ? tenantSoftBadgeStyle : undefined}
                             className={`relative w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                                 hasItems
-                                    ? 'bg-lime-500/20 dark:bg-lime-400/15 text-emerald-800 dark:text-lime-400 border-lime-500/40'
+                                    ? ''
                                     : 'bg-white/65 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 border-white/85 dark:border-white/10'
                             }`}
                         >
                             <ShoppingBag className="w-4 h-4" />
                             {hasItems && (
-                                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gradient-to-br from-[#8DB600] to-emerald-500 text-white font-black text-[9.5px] flex items-center justify-center shadow-xs border border-white/50">
+                                <span
+                                    style={tenantPrimaryStyle}
+                                    className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-white font-black text-[9.5px] flex items-center justify-center shadow-xs border border-white/50"
+                                >
                                     {totalQty > 99 ? '99+' : totalQty}
                                 </span>
                             )}
@@ -149,7 +166,10 @@ export default function MobileCartBar({
                                         ? `${itemCount} ${itemCount === 1 ? 'Item' : 'Items'} (${totalQty} pcs)`
                                         : 'Current Order'}
                                 </span>
-                                <ChevronUp className="w-3.5 h-3.5 text-emerald-600 dark:text-lime-400 shrink-0" />
+                                <ChevronUp
+                                    className="w-3.5 h-3.5 shrink-0"
+                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                />
                             </div>
                             <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-semibold truncate">
                                 {hasItems
@@ -170,20 +190,11 @@ export default function MobileCartBar({
                         type="button"
                         disabled={isDemo}
                         onClick={onDirectCheckout}
-                        style={
-                            !isDemo
-                                ? {
-                                    background:
-                                        'linear-gradient(135deg, rgba(16, 185, 129, 0.94) 0%, rgba(132, 204, 22, 0.88) 100%)',
-                                    boxShadow:
-                                        '0 8px 20px -4px rgba(16, 185, 129, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.5)',
-                                }
-                                : undefined
-                        }
+                        style={!isDemo ? tenantPrimaryStyle : undefined}
                         className={`h-10 px-3.5 rounded-xl font-black text-xs sm:text-sm flex items-center gap-1.5 shrink-0 transition-all ${
                             isDemo
                                 ? 'bg-slate-200 dark:bg-white/10 text-slate-400 cursor-not-allowed'
-                                : 'text-white border border-white/45 active:scale-95 cursor-pointer hover:brightness-105'
+                                : 'text-white border border-white/45 active:scale-95 cursor-pointer hover:brightness-95'
                         }`}
                     >
                         <span className="font-mono">
@@ -195,7 +206,8 @@ export default function MobileCartBar({
                     <button
                         type="button"
                         onClick={onOpenCart}
-                        className="h-9 px-3 rounded-xl bg-white/65 dark:bg-white/[0.08] hover:bg-white/90 dark:hover:bg-white/15 border border-white/85 dark:border-white/12 text-xs font-extrabold text-emerald-800 dark:text-lime-300 shrink-0 active:scale-95 transition-all cursor-pointer"
+                        style={tenantSoftBadgeStyle}
+                        className="h-9 px-3 rounded-xl hover:brightness-95 border text-xs font-extrabold shrink-0 active:scale-95 transition-all cursor-pointer"
                     >
                         Order
                     </button>

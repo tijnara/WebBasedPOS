@@ -30,6 +30,19 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
     const [overridePrice, setOverridePrice] = useState('');
     const [overrideQuantity, setOverrideQuantity] = useState('1');
 
+    const tenantPillStyle = {
+        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
+        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+    };
+
+    const tenantSubmitStyle = {
+        background:
+            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+        boxShadow:
+            '0 8px 20px -4px rgba(var(--store-accent-rgb, 106, 191, 69), 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+    };
+
     useEffect(() => {
         if (isOpen) {
             setMode('unlisted');
@@ -180,8 +193,11 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                 {/* Header */}
                 <div className="px-5 py-4 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
                     <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2.5 tracking-tight">
-                        <div className="w-8 h-8 rounded-xl bg-lime-100 dark:bg-lime-950/60 border border-lime-200/80 dark:border-lime-800/60 text-[#659000] dark:text-lime-400 flex items-center justify-center shrink-0">
-                            <Sparkles className="w-4 h-4 stroke-[2.5]" />
+                        <div
+                            style={tenantPillStyle}
+                            className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                        >
+                            <Sparkles className="w-4 h-4 stroke-[2.5]" style={{ color: 'var(--store-accent, #6abf45)' }} />
                         </div>
                         <span>Custom Transaction Item</span>
                     </DialogTitle>
@@ -205,7 +221,10 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                                         : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 border border-transparent'
                                 }`}
                             >
-                                <Plus className="w-3.5 h-3.5 text-[#659000] dark:text-lime-400 shrink-0" />
+                                <Plus
+                                    className="w-3.5 h-3.5 shrink-0"
+                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                />
                                 <span className="truncate">Unlisted / Open Item</span>
                             </button>
                             <button
@@ -239,7 +258,7 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                                         onChange={(e) => setCustomName(e.target.value)}
                                         placeholder="e.g. Spare Bottle Faucet or Water Dispenser Tubing"
                                         required
-                                        className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500"
+                                        className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900"
                                         disabled={isDemo}
                                     />
                                 </div>
@@ -261,7 +280,8 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                                             onChange={(e) => setCustomPrice(e.target.value)}
                                             placeholder="0.00"
                                             required
-                                            className="h-10 mt-1 font-mono font-black text-sm text-[#659000] dark:text-lime-400 rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500"
+                                            style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                            className="h-10 mt-1 font-mono font-black text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900"
                                             disabled={isDemo}
                                         />
                                     </div>
@@ -280,7 +300,7 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                                             value={customQuantity}
                                             onChange={(e) => setCustomQuantity(e.target.value)}
                                             required
-                                            className="h-10 mt-1 font-mono font-bold text-sm text-slate-900 dark:text-slate-100 rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500"
+                                            className="h-10 mt-1 font-mono font-bold text-sm text-slate-900 dark:text-slate-100 rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:bg-white dark:focus:bg-slate-900"
                                             disabled={isDemo}
                                         />
                                     </div>
@@ -298,7 +318,7 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                                         value={customNote}
                                         onChange={(e) => setCustomNote(e.target.value)}
                                         placeholder="e.g. Requested by Walk-in Customer"
-                                        className="h-9 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500"
+                                        className="h-9 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900"
                                         disabled={isDemo}
                                     />
                                 </div>
@@ -318,7 +338,7 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                                     <Select
                                         id="existingProductSelect"
                                         ref={productSelectRef}
-                                        className="w-full h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500"
+                                        className="w-full h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-900"
                                         value={selectedProductId}
                                         onChange={(e) => handleExistingProductChange(e.target.value)}
                                         required
@@ -352,7 +372,7 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                                             onChange={(e) => setOverridePrice(e.target.value)}
                                             placeholder="0.00"
                                             required
-                                            className="h-10 mt-1 font-mono font-black text-sm text-blue-600 dark:text-sky-400 rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500"
+                                            className="h-10 mt-1 font-mono font-black text-sm text-blue-600 dark:text-sky-400 rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:bg-white dark:focus:bg-slate-900"
                                             disabled={isDemo}
                                         />
                                     </div>
@@ -371,7 +391,7 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                                             value={overrideQuantity}
                                             onChange={(e) => setOverrideQuantity(e.target.value)}
                                             required
-                                            className="h-10 mt-1 font-mono font-bold text-sm text-slate-900 dark:text-slate-100 rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500"
+                                            className="h-10 mt-1 font-mono font-bold text-sm text-slate-900 dark:text-slate-100 rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:bg-white dark:focus:bg-slate-900"
                                             disabled={isDemo}
                                         />
                                     </div>
@@ -393,7 +413,8 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                         <Button
                             type="submit"
                             variant="primary"
-                            className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer"
+                            style={!isDemo ? tenantSubmitStyle : undefined}
+                            className="h-10 px-6 rounded-xl text-white text-xs font-bold shadow-md hover:brightness-95 active:scale-95 transition-all cursor-pointer"
                             disabled={isDemo}
                         >
                             Add to Order

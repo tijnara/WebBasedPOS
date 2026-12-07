@@ -13,7 +13,6 @@ import {
     Menu
 } from 'lucide-react';
 
-const GOODLEDGER_BRAND_COLOR = '#6abf45';
 const PREV_TAB_STORAGE_KEY = 'goodledger_mobile_tab_prev_idx';
 
 export default function TabBar() {
@@ -341,7 +340,7 @@ export default function TabBar() {
                                             ? '-translate-y-0.5'
                                             : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-slate-200'
                                     }`}
-                                    style={isActive ? { color: 'var(--store-accent, #6abf45)' } : undefined}
+                                    style={isActive ? { color: 'var(--store-accent-text, var(--store-accent, #6abf45))' } : undefined}
                                 >
                                     <IconComponent
                                         className={`w-[19px] h-[19px] transition-all duration-200 ${
@@ -404,7 +403,7 @@ export default function TabBar() {
                                             e.currentTarget.onerror = null;
                                             e.currentTarget.src = '/logo-square.png';
                                         }}
-                                        style={{ borderColor: GOODLEDGER_BRAND_COLOR }}
+                                        style={{ borderColor: 'var(--store-accent, #6abf45)' }}
                                         className="w-[22px] h-[22px] object-contain select-none rounded-full drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.3)]"
                                     />
                                 </div>

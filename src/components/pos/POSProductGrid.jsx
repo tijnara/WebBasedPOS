@@ -53,6 +53,19 @@ const POSProductGrid = ({
                             setCurrentPage,
                             currentSale = {}
                         }) => {
+    const tenantActiveFillStyle = {
+        background:
+            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+        boxShadow:
+            '0 6px 14px -3px rgba(var(--store-accent-rgb, 106, 191, 69), 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+    };
+
+    const tenantSoftBadgeStyle = {
+        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
+        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+    };
+
     const isServiceItem = (p) => {
         if (!p) return false;
         if (p.is_custom || p.track_stock === false) return true;
@@ -94,10 +107,14 @@ const POSProductGrid = ({
                         <button
                             type="button"
                             onClick={openCustomSale}
-                            className="pos-product-card group relative flex flex-col items-center justify-center text-center p-3 sm:p-4 min-h-[164px] sm:min-h-[186px] rounded-2xl border-2 border-dashed border-emerald-600/35 dark:border-lime-400/30 hover:border-[#8DB600] dark:hover:border-lime-400 bg-white/45 dark:bg-slate-900/45 hover:bg-lime-500/12 dark:hover:bg-lime-400/10 backdrop-blur-xl transition-all duration-150 cursor-pointer active:scale-[0.98] select-none shadow-xs"
+                            style={{ borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.42)' }}
+                            className="pos-product-card group relative flex flex-col items-center justify-center text-center p-3 sm:p-4 min-h-[164px] sm:min-h-[186px] rounded-2xl border-2 border-dashed bg-white/45 dark:bg-slate-900/45 hover:bg-white/65 dark:hover:bg-slate-800/60 backdrop-blur-xl transition-all duration-150 cursor-pointer active:scale-[0.98] select-none shadow-xs"
                         >
-                            <div className="w-11 h-11 rounded-2xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/35 dark:border-lime-400/30 text-emerald-700 dark:text-lime-400 group-hover:scale-105 flex items-center justify-center mb-2.5 transition-all shadow-2xs">
-                                <Plus className="w-5 h-5 stroke-[2.5]" />
+                            <div
+                                style={tenantSoftBadgeStyle}
+                                className="w-11 h-11 rounded-2xl border group-hover:scale-105 flex items-center justify-center mb-2.5 transition-all shadow-2xs"
+                            >
+                                <Plus className="w-5 h-5 stroke-[2.5]" style={{ color: 'var(--store-accent, #6abf45)' }} />
                             </div>
                             <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 leading-snug">
                                 Open Sale • Custom Item (P)
@@ -129,12 +146,21 @@ const POSProductGrid = ({
                                     type="button"
                                     onClick={() => handleAdd(p)}
                                     disabled={isOutOfStock}
+                                    style={
+                                        !isOutOfStock && qtyInCart > 0
+                                            ? {
+                                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.12)',
+                                                borderColor: 'var(--store-accent, #6abf45)',
+                                                boxShadow: '0 0 0 1px rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)',
+                                            }
+                                            : undefined
+                                    }
                                     className={`pos-product-card text-left rounded-2xl border p-3 sm:p-3.5 flex flex-col justify-between relative group select-none backdrop-blur-xl transition-all duration-150 outline-none min-h-[164px] sm:min-h-[186px] ${
                                         isOutOfStock
                                             ? 'opacity-45 cursor-not-allowed border-white/50 dark:border-white/[0.06] bg-white/30 dark:bg-slate-950/35'
                                             : qtyInCart > 0
-                                                ? 'bg-lime-500/12 dark:bg-lime-400/10 border-[#8DB600] dark:border-lime-400 ring-1 ring-[#8DB600]/45 shadow-md active:scale-[0.98] cursor-pointer'
-                                                : 'bg-white/62 dark:bg-slate-900/52 hover:bg-white/82 dark:hover:bg-slate-800/65 border-white/85 dark:border-white/12 hover:border-[#8DB600] dark:hover:border-lime-400/60 shadow-xs hover:shadow-md active:scale-[0.98] cursor-pointer'
+                                                ? 'shadow-md active:scale-[0.98] cursor-pointer'
+                                                : 'bg-white/62 dark:bg-slate-900/52 hover:bg-white/82 dark:hover:bg-slate-800/65 border-white/85 dark:border-white/12 shadow-xs hover:shadow-md active:scale-[0.98] cursor-pointer'
                                     }`}
                                 >
                                     {/* Top Badges Row */}
@@ -146,14 +172,20 @@ const POSProductGrid = ({
                                                 </span>
                                             )}
                                             {qtyInCart > 0 && (
-                                                <span className="bg-gradient-to-r from-[#8DB600] to-emerald-500 text-white text-[9.5px] font-black px-2 py-0.5 rounded-full shadow-xs font-mono border border-white/35">
+                                                <span
+                                                    style={tenantActiveFillStyle}
+                                                    className="text-white text-[9.5px] font-black px-2 py-0.5 rounded-full shadow-xs font-mono border border-white/35"
+                                                >
                                                     {qtyInCart} in cart
                                                 </span>
                                             )}
                                         </div>
 
                                         {isService ? (
-                                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+                                            <span
+                                                style={tenantSoftBadgeStyle}
+                                                className="text-[10px] font-extrabold px-2 py-0.5 rounded-full border"
+                                            >
                                                 Available
                                             </span>
                                         ) : isOutOfStock ? (
@@ -178,22 +210,26 @@ const POSProductGrid = ({
                                             {p.category || 'GENERAL'}
                                         </span>
                                         <h4
-                                            className="font-extrabold text-xs sm:text-[13px] text-slate-900 dark:text-white line-clamp-1 leading-snug group-hover:text-[#5f7d00] dark:group-hover:text-lime-300 transition-colors"
+                                            className="font-extrabold text-xs sm:text-[13px] text-slate-900 dark:text-white line-clamp-1 leading-snug transition-colors"
                                             title={p.name}
                                         >
                                             {p.name}
                                         </h4>
 
                                         <div className="flex items-center justify-between pt-1 w-full">
-                                            <span className="text-xs sm:text-sm font-black font-mono text-[#659000] dark:text-lime-400 tracking-tight">
+                                            <span
+                                                style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                                className="text-xs sm:text-sm font-black font-mono tracking-tight"
+                                            >
                                                 {currency(p.price, { symbol: '₱' }).format()}
                                             </span>
 
                                             <span
+                                                style={qtyInCart > 0 ? tenantActiveFillStyle : undefined}
                                                 className={`w-6 h-6 sm:w-7 sm:h-7 rounded-xl flex items-center justify-center transition-all duration-150 shrink-0 ${
                                                     qtyInCart > 0
-                                                        ? 'bg-gradient-to-br from-[#8DB600] to-emerald-500 text-white border border-white/40 shadow-xs'
-                                                        : 'bg-white/75 dark:bg-white/10 border border-white/90 dark:border-white/15 text-slate-700 dark:text-slate-200 group-hover:bg-[#8DB600] group-hover:border-[#8DB600] group-hover:text-white'
+                                                        ? 'text-white border border-white/40 shadow-xs'
+                                                        : 'bg-white/75 dark:bg-white/10 border border-white/90 dark:border-white/15 text-slate-700 dark:text-slate-200'
                                                 }`}
                                             >
                                                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />

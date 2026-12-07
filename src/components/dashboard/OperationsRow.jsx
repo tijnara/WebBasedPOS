@@ -41,6 +41,18 @@ export default function OperationsRow() {
         return cleaned || 'Store';
     }, [businessSettings?.business_name, publicStore?.name, storePermissions?.name]);
 
+    const tenantIconBadgeStyle = {
+        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.3)',
+        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+    };
+
+    const tenantOkPillStyle = {
+        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
+        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+    };
+
     useEffect(() => {
         if (!user || user.isDemo) return;
 
@@ -377,8 +389,11 @@ export default function OperationsRow() {
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-emerald-500/12 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                                <Filter className="w-4 h-4 stroke-[2.2]" />
+                            <div
+                                style={tenantIconBadgeStyle}
+                                className="w-8 h-8 rounded-xl flex items-center justify-center border"
+                            >
+                                <Filter className="w-4 h-4 stroke-[2.2]" style={{ color: 'var(--store-accent, #6abf45)' }} />
                             </div>
                             <div>
                                 <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-none">
@@ -391,7 +406,8 @@ export default function OperationsRow() {
                         <button
                             type="button"
                             onClick={() => router.push('/maintenance')}
-                            className="text-[10px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-0.5 cursor-pointer"
+                            style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                            className="text-[10px] font-bold hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                         >
                             Manage <ChevronRight className="w-3 h-3" />
                         </button>
@@ -407,11 +423,14 @@ export default function OperationsRow() {
                                     {overdueFiltersCount} Overdue
                                 </span>
                             ) : (
-                                <span className={`text-[10px] font-black px-1.5 py-0.5 rounded border ${
-                                    minDaysLeft <= 7
-                                        ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/60'
-                                        : 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60'
-                                }`}>
+                                <span
+                                    style={minDaysLeft > 7 ? tenantOkPillStyle : undefined}
+                                    className={`text-[10px] font-black px-1.5 py-0.5 rounded border ${
+                                        minDaysLeft <= 7
+                                            ? 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/60'
+                                            : ''
+                                    }`}
+                                >
                                     {minDaysLeft} Days Left
                                 </span>
                             )}
@@ -437,14 +456,21 @@ export default function OperationsRow() {
                                     </div>
                                     <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden flex">
                                         <div
+                                            style={
+                                                !f.isOverdue && f.percentUsed < 85
+                                                    ? {
+                                                        width: `${f.percentUsed}%`,
+                                                        background: 'linear-gradient(90deg, var(--store-accent, #6abf45), rgba(var(--store-accent-rgb, 106, 191, 69), 0.72))',
+                                                    }
+                                                    : { width: `${f.percentUsed}%` }
+                                            }
                                             className={`h-full rounded-full transition-all duration-300 ${
                                                 f.isOverdue
                                                     ? 'bg-rose-500'
                                                     : f.percentUsed >= 85
                                                         ? 'bg-amber-500'
-                                                        : 'bg-gradient-to-r from-emerald-500 to-sky-500'
+                                                        : ''
                                             }`}
-                                            style={{ width: `${f.percentUsed}%` }}
                                         />
                                     </div>
                                 </div>
@@ -455,7 +481,7 @@ export default function OperationsRow() {
                     <div className="pt-2.5 mt-2.5 border-t border-slate-100 dark:border-slate-800">
                         <div className="flex items-center justify-between mb-1.5">
                             <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                                <Truck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                                <Truck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent, #6abf45)' }} />
                                 Vehicle Fleet Maintenance
                             </span>
                             {overdueVehiclesCount > 0 ? (
@@ -463,7 +489,10 @@ export default function OperationsRow() {
                                     {overdueVehiclesCount} Service Due
                                 </span>
                             ) : (
-                                <span className="text-[9px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                <span
+                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                    className="text-[9px] font-semibold"
+                                >
                                     Good Condition
                                 </span>
                             )}
@@ -489,20 +518,34 @@ export default function OperationsRow() {
                                         <div key={v.id || v.name} data-row-hover="true" className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                                             <div className="flex items-center justify-between text-[10px] mb-1">
                                                 <span className="font-bold text-slate-800 dark:text-slate-200 truncate pr-1">{v.name}</span>
-                                                <span className={`font-black shrink-0 ${
-                                                    v.isOverdue
-                                                        ? 'text-rose-600 dark:text-rose-400'
-                                                        : 'text-emerald-600 dark:text-emerald-400'
-                                                }`}>
+                                                <span
+                                                    style={
+                                                        !v.isOverdue
+                                                            ? { color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }
+                                                            : undefined
+                                                    }
+                                                    className={`font-black shrink-0 ${
+                                                        v.isOverdue
+                                                            ? 'text-rose-600 dark:text-rose-400'
+                                                            : ''
+                                                    }`}
+                                                >
                                                     {v.isOverdue ? 'Service Due' : `${v.daysLeft} days left`}
                                                 </span>
                                             </div>
                                             <div className="w-full bg-slate-200 dark:bg-slate-700 h-1 rounded-full overflow-hidden flex">
                                                 <div
+                                                    style={
+                                                        !v.isOverdue
+                                                            ? {
+                                                                width: `${v.percentPassed}%`,
+                                                                backgroundColor: 'var(--store-accent, #6abf45)',
+                                                            }
+                                                            : { width: `${v.percentPassed}%` }
+                                                    }
                                                     className={`h-full rounded-full transition-all duration-300 ${
-                                                        v.isOverdue ? 'bg-rose-500' : 'bg-sky-500'
+                                                        v.isOverdue ? 'bg-rose-500' : ''
                                                     }`}
-                                                    style={{ width: `${v.percentPassed}%` }}
                                                 />
                                             </div>
                                             <div className="flex justify-between items-center text-[9px] text-slate-400 mt-1">
@@ -522,11 +565,18 @@ export default function OperationsRow() {
                         <Wrench className="w-3 h-3 text-slate-400" />
                         Station Readiness
                     </span>
-                    <span className={`font-bold ${
-                        hasAnyIssue
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-emerald-600 dark:text-emerald-400'
-                    }`}>
+                    <span
+                        style={
+                            !hasAnyIssue
+                                ? { color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }
+                                : undefined
+                        }
+                        className={`font-bold ${
+                            hasAnyIssue
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : ''
+                        }`}
+                    >
                         {hasAnyIssue ? 'Attention Required' : 'All Good Condition'}
                     </span>
                 </div>
@@ -537,13 +587,16 @@ export default function OperationsRow() {
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-sky-500/12 dark:bg-sky-950/50 flex items-center justify-center text-sky-600 dark:text-sky-400 border border-sky-500/25">
-                                <Users className="w-4 h-4 stroke-[2.2]" />
+                            <div
+                                style={tenantIconBadgeStyle}
+                                className="w-8 h-8 rounded-xl flex items-center justify-center border"
+                            >
+                                <Users className="w-4 h-4 stroke-[2.2]" style={{ color: 'var(--store-accent, #6abf45)' }} />
                             </div>
                             <div>
                                 <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-none">
                                     Employee Debt to{' '}
-                                    <span className="px-1.5 py-0.5 rounded-md bg-sky-500/12 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300">
+                                    <span style={tenantOkPillStyle} className="px-1.5 py-0.5 rounded-md border">
                                         {activeStoreName}
                                     </span>
                                 </h4>
@@ -554,7 +607,8 @@ export default function OperationsRow() {
                         <button
                             type="button"
                             onClick={() => router.push('/debt-management')}
-                            className="text-[10px] font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400 inline-flex items-center gap-0.5 cursor-pointer"
+                            style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                            className="text-[10px] font-bold hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                         >
                             Manage <ChevronRight className="w-3 h-3" />
                         </button>
@@ -575,12 +629,26 @@ export default function OperationsRow() {
                             </span>
                         </div>
 
-                        <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50">
-                            <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 block tracking-wider">Total Paid</span>
+                        <div
+                            style={{
+                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.1)',
+                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.28)',
+                            }}
+                            className="p-2.5 rounded-xl border"
+                        >
+                            <span
+                                style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                className="text-[10px] font-bold uppercase block tracking-wider"
+                            >
+                                Total Paid
+                            </span>
                             {isDebtsLoading ? (
                                 <div className="h-6 w-20 bg-slate-100 dark:bg-slate-800 rounded animate-pulse mt-0.5" />
                             ) : (
-                                <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                                <div
+                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                    className="text-base sm:text-lg font-black mt-0.5"
+                                >
                                     ₱{Number(employeeDebtMetrics.totalPaid).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </div>
                             )}
@@ -599,7 +667,10 @@ export default function OperationsRow() {
                                 <div className="h-7 bg-slate-100 dark:bg-slate-800 rounded-lg animate-pulse" />
                             </div>
                         ) : !employeeDebtsList.length ? (
-                            <div className="py-3 text-center text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/30 rounded-xl border border-emerald-100 dark:border-emerald-800/50 flex items-center justify-center gap-1.5">
+                            <div
+                                style={tenantOkPillStyle}
+                                className="py-3 text-center text-xs font-semibold rounded-xl border flex items-center justify-center gap-1.5"
+                            >
                                 <CheckCircle2 className="w-4 h-4" />
                                 <span>All employee debts cleared!</span>
                             </div>
@@ -623,8 +694,9 @@ export default function OperationsRow() {
                                             <button
                                                 type="button"
                                                 onClick={() => handleApplyPayrollDeduction(emp)}
+                                                style={tenantOkPillStyle}
                                                 title={`Deduct ₱500 from ${emp.name}'s balance`}
-                                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-extrabold transition-colors cursor-pointer"
+                                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:brightness-95 border text-[10px] font-extrabold transition-all cursor-pointer"
                                             >
                                                 <MinusCircle className="w-3 h-3 shrink-0" />
                                                 <span>-₱500</span>
@@ -639,7 +711,7 @@ export default function OperationsRow() {
 
                 <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400">
                     <span>Salary Deductions: ₱500 Live</span>
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">Staff Advances</span>
+                    <span style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }} className="font-semibold">Staff Advances</span>
                 </div>
             </div>
 
@@ -648,8 +720,11 @@ export default function OperationsRow() {
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-emerald-500/12 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                                <UserPlus className="w-4 h-4 stroke-[2.2]" />
+                            <div
+                                style={tenantIconBadgeStyle}
+                                className="w-8 h-8 rounded-xl flex items-center justify-center border"
+                            >
+                                <UserPlus className="w-4 h-4 stroke-[2.2]" style={{ color: 'var(--store-accent, #6abf45)' }} />
                             </div>
                             <div>
                                 <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-none">
@@ -662,7 +737,8 @@ export default function OperationsRow() {
                         <button
                             type="button"
                             onClick={() => router.push('/customer-management')}
-                            className="text-[10px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-0.5 cursor-pointer"
+                            style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                            className="text-[10px] font-bold hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                         >
                             Manage <ChevronRight className="w-3 h-3" />
                         </button>
@@ -672,7 +748,10 @@ export default function OperationsRow() {
                         <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                             <span className="text-[10px] font-bold uppercase text-slate-400 block tracking-wider">Added This Month</span>
                             <div className="flex items-baseline gap-1 mt-0.5">
-                                <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
+                                <span
+                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                    className="text-xl font-black"
+                                >
                                     +{customerAnalytics?.thisMonthAdded || 0}
                                 </span>
                                 <span className="text-[10px] text-slate-400 font-semibold">clients</span>
@@ -726,7 +805,7 @@ export default function OperationsRow() {
 
                 <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400">
                     <span>Station CRM Database</span>
-                    <span className="font-semibold text-sky-600 dark:text-sky-400">Live Sync</span>
+                    <span style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }} className="font-semibold">Live Sync</span>
                 </div>
             </div>
         </div>

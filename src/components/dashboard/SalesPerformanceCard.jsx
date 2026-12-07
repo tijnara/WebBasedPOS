@@ -1,5 +1,5 @@
 // src/components/dashboard/SalesPerformanceCard.jsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import './chartSetup';
 import { Card, CardHeader, CardContent, Select } from '../ui';
@@ -9,8 +9,35 @@ const Line = dynamic(() => import('react-chartjs-2').then((mod) => mod.Line), {
     loading: () => <div className="flex items-center justify-center h-full text-slate-400 text-sm">Loading Line Chart...</div>
 });
 
+const FALLBACK_HEX = '#6abf45';
+const FALLBACK_RGB = '106, 191, 69';
+
+function readTenantLineColors() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+        return { accentHex: FALLBACK_HEX, rgbTuple: FALLBACK_RGB };
+    }
+    const styles = getComputedStyle(document.documentElement);
+    const accentHex = (styles.getPropertyValue('--store-accent') || '').trim() || FALLBACK_HEX;
+    const rgbTuple = (styles.getPropertyValue('--store-accent-rgb') || '').trim() || FALLBACK_RGB;
+    return { accentHex, rgbTuple };
+}
+
 export default function SalesPerformanceCard({ summaryData }) {
     const [salesView, setSalesView] = useState('Monthly');
+    const [lineColors, setLineColors] = useState(readTenantLineColors);
+
+    useEffect(() => {
+        setLineColors(readTenantLineColors());
+        if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+        const observer = new MutationObserver(() => {
+            setLineColors(readTenantLineColors());
+        });
+        observer.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['class', 'style'],
+        });
+        return () => observer.disconnect();
+    }, [salesView]);
 
     const lineChartData = useMemo(() => {
         if (!summaryData) return { labels: [], datasets: [] };
@@ -58,19 +85,19 @@ export default function SalesPerformanceCard({ summaryData }) {
                 {
                     label: `${salesView} Sales`,
                     data,
-                    borderColor: '#10b981',
-                    backgroundColor: 'rgba(14, 165, 233, 0.14)',
+                    borderColor: lineColors.accentHex,
+                    backgroundColor: `rgba(${lineColors.rgbTuple}, 0.16)`,
                     fill: true,
                     tension: 0.35,
                     pointBackgroundColor: '#ffffff',
-                    pointBorderColor: '#0284c7',
+                    pointBorderColor: lineColors.accentHex,
                     pointBorderWidth: 2,
                     pointRadius: 4,
                     pointHoverRadius: 6
                 }
             ]
         };
-    }, [summaryData, salesView]);
+    }, [summaryData, salesView, lineColors]);
 
     const lineChartOptions = {
         responsive: true,
@@ -129,7 +156,11 @@ export default function SalesPerformanceCard({ summaryData }) {
             </CardHeader>
             <CardContent className="p-4 pt-4 flex-1 flex flex-col w-full h-full">
                 <div className="flex-1 w-full h-full min-h-[280px] sm:min-h-[300px]">
-                    <Line key={`sales-line-${salesView}`} data={lineChartData} options={lineChartOptions} />
+                    <Line
+                        key={`sales-line-${salesView}-${lineColors.accentHex}`}
+                        data={lineChartData}
+                        options={lineChartOptions}
+                    />
                 </div>
             </CardContent>
         </Card>

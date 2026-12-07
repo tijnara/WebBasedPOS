@@ -292,8 +292,8 @@ export default function DashboardPage() {
                 }
                 .seaside-lift-card:hover {
                     transform: translateY(-3px);
-                    box-shadow: 0 16px 32px -10px rgba(2, 132, 199, 0.16),
-                    0 8px 14px -6px rgba(16, 185, 129, 0.14);
+                    box-shadow: 0 16px 32px -10px rgba(var(--store-accent-rgb, 106, 191, 69), 0.2),
+                    0 8px 14px -6px rgba(15, 23, 42, 0.12);
                 }
                 .seaside-hover-pill {
                     transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -381,12 +381,26 @@ export default function DashboardPage() {
                         className="seaside-lift-card glass-panel rounded-2xl p-2.5 sm:p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3"
                     >
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="seaside-hover-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 cursor-default">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span
+                                style={{
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                    color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
+                                }}
+                                className="seaside-hover-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border cursor-default"
+                            >
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent, #6abf45)' }} />
                                 <span>Shift Active • {todayOrdersCount} Orders Today</span>
                             </span>
 
-                            <span className="seaside-hover-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 cursor-default">
+                            <span
+                                style={{
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.1)',
+                                    color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.25)',
+                                }}
+                                className="seaside-hover-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border cursor-default"
+                            >
                                 <Wallet className="w-3 h-3 shrink-0" />
                                 <span>{formatPeso(liveCashDrawer)}</span>
                             </span>
@@ -408,9 +422,18 @@ export default function DashboardPage() {
                                             key={tab.id}
                                             type="button"
                                             onClick={() => setFocusSection(tab.id)}
+                                            style={
+                                                active
+                                                    ? {
+                                                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.16)',
+                                                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.42)',
+                                                    }
+                                                    : undefined
+                                            }
                                             className={`seaside-hover-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                                                 active
-                                                    ? 'bg-white dark:bg-slate-900 text-sky-700 dark:text-sky-300 shadow-2xs border border-sky-500/25'
+                                                    ? 'shadow-2xs border'
                                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                             }`}
                                         >
@@ -428,7 +451,7 @@ export default function DashboardPage() {
                                 onClick={handleExportSummary}
                                 className="seaside-hover-pill flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-white/80 dark:border-white/12 bg-white/60 hover:bg-white/85 dark:bg-slate-800/60 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer shadow-2xs"
                             >
-                                <Download className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                                <Download className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }} />
                                 <span>Export Summary</span>
                             </button>
 
@@ -436,11 +459,11 @@ export default function DashboardPage() {
                                 href="/pos"
                                 style={{
                                     background:
-                                        'linear-gradient(135deg, rgba(16, 185, 129, 0.92) 0%, rgba(132, 204, 22, 0.86) 100%)',
+                                        'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
                                     boxShadow:
-                                        '0 8px 20px -4px rgba(16, 185, 129, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+                                        '0 8px 20px -4px rgba(var(--store-accent-rgb, 106, 191, 69), 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
                                 }}
-                                className="seaside-hover-pill flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/40 hover:brightness-105 text-white text-xs font-extrabold"
+                                className="seaside-hover-pill flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/40 hover:brightness-95 text-white text-xs font-extrabold"
                             >
                                 <Plus className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
                                 <span>New POS Order</span>

@@ -46,6 +46,19 @@ const PaymentModal = ({
     const user = useStore((s) => s.user);
     const targetStoreId = Number(user?.store_id) || 1;
 
+    const tenantBannerStyle = {
+        background:
+            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+        boxShadow:
+            '0 10px 26px -6px rgba(var(--store-accent-rgb, 106, 191, 69), 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+    };
+
+    const tenantPillStyle = {
+        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
+        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+    };
+
     const lastCustomer = useMemo(() => {
         if (propLastCustomer) return propLastCustomer;
         if (typeof window === 'undefined') return null;
@@ -185,7 +198,10 @@ const PaymentModal = ({
                             <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 tracking-tight">
                                 Complete Sale
                             </h2>
-                            <span className="text-xs font-black font-mono text-[#5f7d00] dark:text-lime-400 bg-lime-500/15 dark:bg-lime-400/15 px-2.5 py-0.5 rounded-full border border-lime-500/30">
+                            <span
+                                style={tenantPillStyle}
+                                className="text-xs font-black font-mono px-2.5 py-0.5 rounded-full border"
+                            >
                                 {currency(subtotal, { symbol: '₱' }).format()}
                             </span>
                         </div>
@@ -197,16 +213,11 @@ const PaymentModal = ({
                         {/* Crystal Total Due Banner */}
                         <div
                             id="tour-pay-total-banner"
-                            style={{
-                                background:
-                                    'linear-gradient(135deg, rgba(16, 185, 129, 0.92) 0%, rgba(132, 204, 22, 0.86) 100%)',
-                                boxShadow:
-                                    '0 10px 26px -6px rgba(16, 185, 129, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
-                            }}
+                            style={tenantBannerStyle}
                             className="p-3.5 sm:p-4 rounded-2xl border border-white/45 text-white flex items-center justify-between shrink-0"
                         >
                             <div>
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-50/90 block">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-white/90 block">
                                     Total Amount Due
                                 </span>
                                 <span className="text-2xl sm:text-3xl font-black font-mono tracking-tight leading-tight">
@@ -214,7 +225,7 @@ const PaymentModal = ({
                                 </span>
                             </div>
                             <div className="text-right">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-50/90 block">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-white/90 block">
                                     Method
                                 </span>
                                 <span className="text-xs sm:text-sm font-extrabold bg-white/20 border border-white/35 px-2.5 py-1 rounded-xl inline-block backdrop-blur-xs">
@@ -257,7 +268,7 @@ const PaymentModal = ({
                                             value={searchTerm}
                                             onChange={(e) => setSearchTerm(e.target.value)}
                                             style={{ paddingLeft: '2.5rem', paddingRight: '2rem' }}
-                                            className="w-full h-10 text-xs py-2 bg-white/60 dark:bg-slate-950/55 backdrop-blur-md border border-white/85 dark:border-white/12 focus:bg-white/90 dark:focus:bg-slate-950/85 focus:ring-2 focus:ring-lime-500/20 focus:border-[#8DB600] dark:focus:border-lime-400 rounded-xl outline-none text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-all font-medium shadow-2xs"
+                                            className="w-full h-10 text-xs py-2 bg-white/60 dark:bg-slate-950/55 backdrop-blur-md border border-white/85 dark:border-white/12 focus:bg-white/90 dark:focus:bg-slate-950/85 focus:ring-2 rounded-xl outline-none text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-all font-medium shadow-2xs"
                                             ref={customerPaymentInputRef}
                                             autoComplete="off"
                                             disabled={isDemo}
@@ -293,7 +304,10 @@ const PaymentModal = ({
 
                                             {isSearchingCustomers ? (
                                                 <div className="p-3 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                                                    <span className="w-3.5 h-3.5 border-2 border-slate-300 dark:border-slate-600 border-t-emerald-500 rounded-full animate-spin" />
+                                                    <span
+                                                        style={{ borderTopColor: 'var(--store-accent, #6abf45)' }}
+                                                        className="w-3.5 h-3.5 border-2 border-slate-300 dark:border-slate-600 rounded-full animate-spin"
+                                                    />
                                                     Searching...
                                                 </div>
                                             ) : results.length > 0 ? (
@@ -301,7 +315,7 @@ const PaymentModal = ({
                                                     <button
                                                         key={customer.id}
                                                         type="button"
-                                                        className="w-full text-left py-2 px-3 hover:bg-emerald-500/12 dark:hover:bg-lime-400/10 transition-colors flex justify-between items-center group cursor-pointer"
+                                                        className="w-full text-left py-2 px-3 hover:bg-black/5 dark:hover:bg-white/[0.05] transition-colors flex justify-between items-center group cursor-pointer"
                                                         onClick={() => {
                                                             handleSelectCustomerInPayment(customer);
                                                             setSearchTerm('');
@@ -309,7 +323,7 @@ const PaymentModal = ({
                                                         disabled={isDemo}
                                                     >
                                                         <div className="flex flex-col min-w-0">
-                                                            <span className="font-bold text-xs text-slate-800 dark:text-slate-200 group-hover:text-emerald-700 dark:group-hover:text-lime-400 truncate">
+                                                            <span className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">
                                                                 {customer.name}
                                                             </span>
                                                             {customer.phone && (
@@ -318,7 +332,10 @@ const PaymentModal = ({
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <span className="text-[10px] font-bold text-emerald-700 dark:text-lime-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                        <span
+                                                            style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                                            className="text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity"
+                                                        >
                                                             Select
                                                         </span>
                                                     </button>
@@ -348,11 +365,17 @@ const PaymentModal = ({
                                 {/* Assigned Customer Glass Card */}
                                 <div className="p-3 rounded-2xl bg-white/55 dark:bg-white/[0.04] backdrop-blur-md border border-white/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
                                     <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="w-8 h-8 rounded-xl bg-lime-500/15 dark:bg-lime-400/15 border border-lime-500/30 text-emerald-800 dark:text-lime-300 flex items-center justify-center shrink-0">
+                                        <div
+                                            style={tenantPillStyle}
+                                            className="w-8 h-8 rounded-xl border flex items-center justify-center shrink-0"
+                                        >
                                             <UserIcon className="w-4 h-4" />
                                         </div>
                                         <div className="min-w-0">
-                                            <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-lime-400 block">
+                                            <span
+                                                style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                                className="text-[9px] font-bold uppercase tracking-wider block"
+                                            >
                                                 Assigned Customer
                                             </span>
                                             <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate block">
@@ -454,7 +477,7 @@ const PaymentModal = ({
                                                     value={amountReceived}
                                                     onChange={(e) => setAmountReceived(e.target.value)}
                                                     style={{ paddingLeft: '2.4rem' }}
-                                                    className="w-full h-11 pr-3 text-lg font-black font-mono text-slate-900 dark:text-slate-100 bg-white/65 dark:bg-slate-950/55 backdrop-blur-md border border-white/85 dark:border-white/12 focus:bg-white/90 dark:focus:bg-slate-950/85 focus:border-[#8DB600] dark:focus:border-lime-400 rounded-xl outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none transition-colors shadow-2xs"
+                                                    className="w-full h-11 pr-3 text-lg font-black font-mono text-slate-900 dark:text-slate-100 bg-white/65 dark:bg-slate-950/55 backdrop-blur-md border border-white/85 dark:border-white/12 focus:bg-white/90 dark:focus:bg-slate-950/85 rounded-xl outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none transition-colors shadow-2xs"
                                                     placeholder="0.00"
                                                     ref={inputRef}
                                                     disabled={isDemo}
@@ -491,9 +514,10 @@ const PaymentModal = ({
 
                                         {/* Frosted Change Due / Shortage Banner */}
                                         <div
+                                            style={isSufficientCash ? tenantPillStyle : undefined}
                                             className={`flex justify-between items-center py-2.5 px-3.5 sm:px-4 rounded-2xl border backdrop-blur-md transition-all ${
                                                 isSufficientCash
-                                                    ? 'bg-emerald-500/12 dark:bg-emerald-950/40 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+                                                    ? ''
                                                     : 'bg-rose-500/12 dark:bg-rose-950/40 border-rose-500/30 text-rose-800 dark:text-rose-300'
                                             }`}
                                         >
@@ -506,9 +530,10 @@ const PaymentModal = ({
                                                 </span>
                                             </div>
                                             <span
+                                                style={isSufficientCash ? { color: 'var(--store-accent-text, var(--store-accent, #6abf45))' } : undefined}
                                                 className={`text-xl sm:text-2xl font-black font-mono ${
                                                     isSufficientCash
-                                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                                        ? ''
                                                         : 'text-rose-600 dark:text-rose-400'
                                                 }`}
                                             >
@@ -532,7 +557,10 @@ const PaymentModal = ({
                                                         {currency(selectedCustomer.credit_balance || 0, { symbol: '₱' }).format()}
                                                     </span>
                                                 </div>
-                                                <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-bold">
+                                                <div
+                                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                                    className="flex justify-between font-bold"
+                                                >
                                                     <span>+ New Charge:</span>
                                                     <span className="font-mono">
                                                         {currency(subtotal, { symbol: '₱' }).format()}

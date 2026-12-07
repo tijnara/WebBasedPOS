@@ -25,8 +25,15 @@ function UnifiedPeriodCard({
             <div>
                 <div className="flex items-center justify-between gap-1.5 mb-2">
                     <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-emerald-500/12 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 shrink-0">
-                            <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        <div
+                            style={{
+                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.3)',
+                                color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                            }}
+                            className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center border shrink-0"
+                        >
+                            <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4" style={{ color: 'var(--store-accent, #6abf45)' }} />
                         </div>
                         <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 truncate">
                             {title}
@@ -35,9 +42,18 @@ function UnifiedPeriodCard({
 
                     {salesGrowth !== undefined && salesGrowth !== null && !isLoading && (
                         <div
+                            style={
+                                isSalesPositive
+                                    ? {
+                                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
+                                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    }
+                                    : undefined
+                            }
                             className={`inline-flex items-center gap-0.5 px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black border shrink-0 ${
                                 isSalesPositive
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                                    ? ''
                                     : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
                             }`}
                         >
@@ -59,14 +75,24 @@ function UnifiedPeriodCard({
 
                 <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-bold truncate">
-                        <Droplets className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                        <Droplets className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent, #6abf45)' }} />
                         <span className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-200">
                             {isLoading ? '...' : currentGallons}
                         </span>
                     </div>
 
                     {salesGrowthLabel !== undefined && salesGrowthLabel !== null && !isLoading && (
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${isGalPositive ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50' : 'text-rose-600 bg-rose-50 dark:bg-rose-950/50'}`}>
+                        <span
+                            style={
+                                isGalPositive
+                                    ? {
+                                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    }
+                                    : undefined
+                            }
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${isGalPositive ? '' : 'text-rose-600 bg-rose-50 dark:bg-rose-950/50'}`}
+                        >
                             {isGalPositive ? '↗' : '↘'} {Math.abs(salesGrowthLabel).toFixed(1)}%
                         </span>
                     )}
@@ -75,8 +101,15 @@ function UnifiedPeriodCard({
                 <div className="mt-2.5 space-y-1">
                     <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden flex">
                         <div
-                            className={`h-full rounded-full transition-all duration-500 ${isSalesPositive ? 'bg-gradient-to-r from-emerald-500 to-sky-500' : 'bg-amber-500'}`}
-                            style={{ width: `${paceRatio}%` }}
+                            style={
+                                isSalesPositive
+                                    ? {
+                                        width: `${paceRatio}%`,
+                                        background: 'linear-gradient(90deg, var(--store-accent, #6abf45), rgba(var(--store-accent-rgb, 106, 191, 69), 0.72))',
+                                    }
+                                    : { width: `${paceRatio}%` }
+                            }
+                            className={`h-full rounded-full transition-all duration-500 ${isSalesPositive ? '' : 'bg-amber-500'}`}
                         />
                     </div>
                     <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-semibold text-slate-400">
@@ -172,14 +205,22 @@ export default function KpiMatrix({
                         onQuickSaleRecord?.(25);
                     }
                 }}
+                style={{ borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.4)' }}
                 title="Click to record a ₱25 quick refill sale and update the live cash drawer"
-                className="seaside-lift-card bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border-2 border-emerald-500/35 dark:border-emerald-500/45 shadow-2xs flex flex-col justify-between cursor-pointer group"
+                className="seaside-lift-card bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border-2 shadow-2xs flex flex-col justify-between cursor-pointer group"
             >
                 <div>
                     <div className="flex items-center justify-between gap-1 mb-2">
                         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-emerald-500/15 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
-                                <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
+                            <div
+                                style={{
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.15)',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                                    color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                }}
+                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center border shrink-0"
+                            >
+                                <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" style={{ color: 'var(--store-accent, #6abf45)' }} />
                             </div>
                             <span className="text-[11px] sm:text-xs font-black text-slate-800 dark:text-slate-100 truncate">
                                 Today&apos;s Sales
@@ -187,12 +228,30 @@ export default function KpiMatrix({
                         </div>
 
                         {recentSalesPct !== null && !isTodayLoading ? (
-                            <div className={`inline-flex items-center gap-0.5 px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black border shrink-0 ${recentSalesPct >= 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800' : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'}`}>
+                            <div
+                                style={
+                                    recentSalesPct >= 0
+                                        ? {
+                                            backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                            borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
+                                            color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                        }
+                                        : undefined
+                                }
+                                className={`inline-flex items-center gap-0.5 px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black border shrink-0 ${recentSalesPct >= 0 ? '' : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'}`}
+                            >
                                 {recentSalesPct >= 0 ? <ArrowUpRight className="w-3 h-3 stroke-[2.5]" /> : <ArrowDownRight className="w-3 h-3 stroke-[2.5]" />}
                                 <span>{Math.abs(recentSalesPct)}%</span>
                             </div>
                         ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 shrink-0">
+                            <span
+                                style={{
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                                    color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0"
+                            >
                                 <PlusCircle className="w-3 h-3" />
                                 <span>+₱25</span>
                             </span>
@@ -218,7 +277,10 @@ export default function KpiMatrix({
                 </div>
 
                 <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[9px] sm:text-[10px] text-slate-400">
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                    <span
+                        style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                        className="font-semibold inline-flex items-center gap-1"
+                    >
                         <PlusCircle className="w-3 h-3" />
                         <span>
                             {liveCashDrawer !== undefined
@@ -226,7 +288,10 @@ export default function KpiMatrix({
                                 : 'Quick +₱25'}
                         </span>
                     </span>
-                    <span className="font-bold text-sky-600 dark:text-sky-400">
+                    <span
+                        style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                        className="font-bold"
+                    >
                         {isOrdersLoading ? '...' : `${todayOrdersCount} ${todayOrdersCount === 1 ? 'Order' : 'Orders'}`}
                     </span>
                 </div>
@@ -267,14 +332,28 @@ export default function KpiMatrix({
                 <div>
                     <div className="flex items-center justify-between gap-1 mb-2">
                         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-sky-500/12 dark:bg-sky-950/50 flex items-center justify-center text-sky-600 dark:text-sky-400 border border-sky-500/25 shrink-0">
-                                <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
+                            <div
+                                style={{
+                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.3)',
+                                    color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                }}
+                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center border shrink-0"
+                            >
+                                <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" style={{ color: 'var(--store-accent, #6abf45)' }} />
                             </div>
                             <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-200 truncate">
                                 Lifetime Sales
                             </span>
                         </div>
-                        <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 px-1.5 py-0.5 rounded-full border border-sky-200 dark:border-sky-800 shrink-0">
+                        <span
+                            style={{
+                                backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
+                                color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                            }}
+                            className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full border shrink-0"
+                        >
                             All-Time
                         </span>
                     </div>
@@ -299,7 +378,10 @@ export default function KpiMatrix({
 
                 <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[9px] sm:text-[10px] text-slate-400">
                     <span className="font-semibold text-slate-500 dark:text-slate-400">Containers Sold:</span>
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    <span
+                        style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                        className="font-bold"
+                    >
                         {isLifetimeContainersLoading ? '...' : `${Number(lifetimeContainers || 0).toLocaleString()} containers`}
                     </span>
                 </div>
