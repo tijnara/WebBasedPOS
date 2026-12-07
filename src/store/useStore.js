@@ -174,6 +174,14 @@ export const useStore = create(
             storage: createJSONStorage(() => localStorage),
             partialize: (state) => ({ user: state.user, darkMode: state.darkMode }),
             onRehydrateStorage: () => (state) => {
+                if (typeof window !== 'undefined' && state?.user) {
+                    try {
+                        localStorage.setItem('seaside_last_active_at', String(Date.now()));
+                        sessionStorage.setItem('pos_tab_initialized', 'true');
+                    } catch {
+                        // Ignore storage errors
+                    }
+                }
                 if (state && typeof state._setSessionLoaded === 'function') {
                     state._setSessionLoaded();
                 } else {

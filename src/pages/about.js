@@ -59,10 +59,13 @@ function RevealSection({ children, delay = 0 }) {
 
 export default function SeasideWaterLanding() {
     const { data: settings } = useSettings();
+    const user = useStore((s) => s.user);
     const darkMode = useStore((s) => s.darkMode);
     const toggleDarkMode = useStore((s) => s.toggleDarkMode);
     const router = useRouter();
     const [scrolled, setScrolled] = useState(false);
+
+    const staffPortalHref = user ? '/pos' : '/';
 
     useEffect(() => {
         const onScroll = () => setScrolled(window.scrollY > 20);
@@ -179,7 +182,7 @@ export default function SeasideWaterLanding() {
                         )}
 
                         <Link
-                            href="/"
+                            href={staffPortalHref}
                             style={{
                                 background:
                                     'linear-gradient(135deg, #8DB600 0%, #65a30d 55%, #0d9488 100%)',
