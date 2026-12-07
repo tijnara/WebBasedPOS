@@ -1,10 +1,11 @@
 // src/hooks/useScannedLogs.js
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 
 const PAGE_SIZE = 1000;
+const BASE_QUERY_KEY = 'scanned-sales-logs';
 
 function normalizeSnapshotItems(rawSnapshot) {
     if (Array.isArray(rawSnapshot)) return rawSnapshot;
@@ -17,6 +18,24 @@ function normalizeSnapshotItems(rawSnapshot) {
         }
     }
     return [];
+}
+
+function enrichScannedLogRow(log) {
+    const itemsSnapshot = normalizeSnapshotItems(log.items_snapshot);
+    const searchableText = [
+        log.scanned_by_name,
+        log.delivery_date,
+        ...itemsSnapshot.flatMap((item) => [item?.customer_name, item?.product_name])
+    ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+    return {
+        ...log,
+        items_snapshot: itemsSnapshot,
+        _searchIndex: searchableText
+    };
 }
 
 async function fetchAllScannedLogs({ startDate, endDate }) {
@@ -43,7 +62,9 @@ async function fetchAllScannedLogs({ startDate, endDate }) {
         if (error) throw error;
 
         if (data && data.length > 0) {
-            rows.push(...data);
+            for (let i = 0; i < data.length; i += 1) {
+                rows.push(enrichScannedLogRow(data[i]));
+            }
             if (data.length < PAGE_SIZE) {
                 hasMore = false;
             } else {
@@ -58,43 +79,27 @@ async function fetchAllScannedLogs({ startDate, endDate }) {
 }
 
 export function useScannedLogs({ startDate, endDate, searchTerm = '' } = {}) {
-    const isDemo = useStore((s) => s.user?.isDemo);
-    const cleanSearch = String(searchTerm || '').trim();
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const normalizedSearch = String(searchTerm || '').trim().toLowerCase();
 
     return useQuery({
-        queryKey: ['scanned-sales-logs', isDemo, startDate || '', endDate || '', cleanSearch],
+        queryKey: [BASE_QUERY_KEY, isDemo, startDate || '', endDate || ''],
         queryFn: async () => {
             if (isDemo) return [];
-
-            const rawRows = await fetchAllScannedLogs({ startDate, endDate });
-            const normalizedLogs = rawRows.map((log) => ({
-                ...log,
-                items_snapshot: normalizeSnapshotItems(log.items_snapshot)
-            }));
-
-            if (!cleanSearch) {
-                return normalizedLogs;
-            }
-
-            const term = cleanSearch.toLowerCase();
-            return normalizedLogs.filter((log) => {
-                const staffMatch = String(log.scanned_by_name || '').toLowerCase().includes(term);
-                const dateMatch = String(log.delivery_date || '').toLowerCase().includes(term);
-                const itemMatch = log.items_snapshot.some(
-                    (item) =>
-                        String(item?.customer_name || '').toLowerCase().includes(term) ||
-                        String(item?.product_name || '').toLowerCase().includes(term)
-                );
-                return staffMatch || dateMatch || itemMatch;
-            });
+            return fetchAllScannedLogs({ startDate, endDate });
         },
-        staleTime: 1000 * 60 * 2
+        select: (rows) => {
+            if (!normalizedSearch) return rows;
+            return rows.filter((log) => log._searchIndex.includes(normalizedSearch));
+        },
+        placeholderData: keepPreviousData,
+        staleTime: 1000 * 60 * 2,
+        gcTime: 1000 * 60 * 10
     });
 }
 
 export function useDeleteScannedLog() {
     const queryClient = useQueryClient();
-    const { addToast, user } = useStore();
 
     return useMutation({
         mutationFn: async (log) => {
@@ -117,8 +122,9 @@ export function useDeleteScannedLog() {
                 }
             }
 
+            const currentUser = useStore.getState().user;
             await logActivity({
-                user,
+                user: currentUser,
                 action: 'DELETE_SCANNED_LOG',
                 entity_type: 'SCANNED_LOG',
                 description: `Deleted scanned sheet #${log.id} (${log.delivery_date})`
@@ -127,15 +133,15 @@ export function useDeleteScannedLog() {
             return log.id;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['scanned-sales-logs'] });
-            addToast({
+            queryClient.invalidateQueries({ queryKey: [BASE_QUERY_KEY] });
+            useStore.getState().addToast({
                 title: 'Scan Record Deleted',
                 description: 'The saved scan image has been removed.',
                 variant: 'success'
             });
         },
         onError: (err) => {
-            addToast({
+            useStore.getState().addToast({
                 title: 'Deletion Failed',
                 description: err.message,
                 variant: 'destructive'
