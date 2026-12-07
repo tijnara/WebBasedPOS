@@ -1,10 +1,11 @@
 // src/components/Navbar.jsx
 import React, { useEffect, useState, useMemo } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { subHours } from 'date-fns';
 import currency from 'currency.js';
-import { Sun, Moon, LogOut, ChevronDown, Landmark, Receipt, TestTube, History, X, User, Images, Gamepad2 } from 'lucide-react';
+import { Sun, Moon, LogOut, ChevronDown, Landmark, Receipt, TestTube, History, X, User, Images, Gamepad2, Info } from 'lucide-react';
 
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
@@ -702,11 +703,18 @@ export default function Navbar() {
                     </div>
                 </div>
 
-                {/* Right Actions: Shift Indicator, Notifications & LiveClock */}
+                {/* Right Actions: Shift Indicator, About Link, Notifications & LiveClock */}
                 <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
                     {clientUser && (
-                        <div className="scale-90 origin-right shrink-0">
+                        <div className="flex items-center gap-1 scale-90 origin-right shrink-0">
                             <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                            <Link
+                                href="/about"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition-colors shrink-0"
+                            >
+                                <Info className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" />
+                                <span>About</span>
+                            </Link>
                         </div>
                     )}
 
@@ -829,8 +837,15 @@ export default function Navbar() {
                 className="hidden md:flex h-16 fixed top-0 left-64 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 z-30 items-center justify-end px-6 gap-5 shadow-xs transition-colors"
             >
                 {clientUser && (
-                    <div className="flex items-center">
+                    <div className="flex items-center gap-2.5">
                         <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                        <Link
+                            href="/about"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition-colors"
+                        >
+                            <Info className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                            <span>About</span>
+                        </Link>
                     </div>
                 )}
 
