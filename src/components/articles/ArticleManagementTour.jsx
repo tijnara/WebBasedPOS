@@ -1,5 +1,5 @@
 // src/components/articles/ArticleManagementTour.jsx
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
@@ -8,7 +8,7 @@ const ARTICLE_PAGE_TOUR_KEY = 'seaside_has_seen_article_management_tour';
 const ARTICLE_MODAL_TOUR_KEY = 'seaside_has_seen_article_modal_tour';
 
 function isElementVisible(el) {
-    if (!el) return false;
+    if (!el || typeof window === 'undefined') return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return (
@@ -54,20 +54,45 @@ function hasActiveLoadingUi() {
     return false;
 }
 
-function computeTargetRect(el, isInsideModal) {
+function findStepElement(step) {
+    if (!step || typeof document === 'undefined') return null;
+
+    if (step.id === 'am-intro') {
+        return (
+            document.getElementById('tour-article-modal-card') ||
+            document.getElementById('tour-article-modal-footer')?.closest('[class*="max-w-"]') ||
+            document.getElementById('tour-article-modal-meta')?.closest('[class*="max-w-"]') ||
+            null
+        );
+    }
+
+    if (step.id === 'a-list') {
+        const desktopTable = document.getElementById('tour-article-desktop-table');
+        if (isElementVisible(desktopTable)) return desktopTable;
+        const mobileList = document.getElementById('tour-article-mobile-list');
+        if (isElementVisible(mobileList)) return mobileList;
+        return null;
+    }
+
+    if (!step.targetId) return null;
+    const cleanId = String(step.targetId).replace(/^#/, '');
+    return document.getElementById(cleanId);
+}
+
+function computeTargetRect(el, step, isInsideModal) {
     if (!el || !isElementVisible(el) || typeof window === 'undefined') return null;
 
     const rect = el.getBoundingClientRect();
-    const pad = 6;
+    const pad = step?.id === 'am-intro' ? 4 : 6;
 
     let top = rect.top - pad;
     let left = rect.left - pad;
     let right = rect.right + pad;
     let bottom = rect.bottom + pad;
 
-    if (isInsideModal) {
+    if (isInsideModal && step?.id !== 'am-intro' && step?.id !== 'am-footer') {
         const scrollParent = el.closest('.overflow-y-auto');
-        if (scrollParent && el.id !== 'tour-article-modal-footer') {
+        if (scrollParent && !scrollParent.classList.contains('fixed')) {
             const spRect = scrollParent.getBoundingClientRect();
             top = Math.max(top, spRect.top + 4);
             bottom = Math.min(bottom, spRect.bottom - 4);
@@ -114,17 +139,30 @@ export default function ArticleManagementTour({
     }, []);
 
     const contextKey = useMemo(() => (isModalOpen ? 'modal' : 'page'), [isModalOpen]);
+    const prevContextRef = useRef(contextKey);
+
     const storageKey = useMemo(
         () => (contextKey === 'modal' ? ARTICLE_MODAL_TOUR_KEY : ARTICLE_PAGE_TOUR_KEY),
         [contextKey]
     );
 
-    const steps = useMemo(() => {
+    useEffect(() => {
+        if (prevContextRef.current !== contextKey) {
+            prevContextRef.current = contextKey;
+            setIsOpen(false);
+            setStepIndex(0);
+            setTargetRect(null);
+        }
+    }, [contextKey]);
+
+    const baseSteps = useMemo(() => {
         if (contextKey === 'modal') {
             return [
                 {
                     id: 'am-intro',
-                    targetId: null,
+                    targetId: 'tour-article-modal-card',
+                    centerPopover: true,
+                    isIntro: true,
                     title: isEditing ? '✏️ Edit Article Guide' : '📝 Write New Article Guide',
                     description: isEditing
                         ? 'Update the article title, slug, cover artwork, summary, body, or publish status—press Esc anytime to exit.'
@@ -134,7 +172,7 @@ export default function ArticleManagementTour({
                 {
                     id: 'am-meta-artwork',
                     targetId: 'tour-article-modal-meta',
-                    title: '1. Title, Slug, Topic Icon & Cover Artwork',
+                    title: 'Title, Slug, Topic Icon & Cover Artwork',
                     description:
                         'Enter the article title and URL slug, choose a topic icon, and upload a featured cover image.',
                     side: 'bottom'
@@ -142,7 +180,7 @@ export default function ArticleManagementTour({
                 {
                     id: 'am-body-publish',
                     targetId: 'tour-article-modal-body',
-                    title: '2. Summary, Body Content & Publish Toggle',
+                    title: 'Summary, Body Content & Publish Toggle',
                     description:
                         'Add a short summary, write the article body content, and toggle whether the article is Published Live.',
                     side: 'top'
@@ -150,7 +188,7 @@ export default function ArticleManagementTour({
                 {
                     id: 'am-footer',
                     targetId: 'tour-article-modal-footer',
-                    title: isEditing ? '3. Update or Cancel' : '3. Save Article or Cancel',
+                    title: isEditing ? 'Update or Cancel' : 'Save Article or Cancel',
                     description: isEditing
                         ? 'Click "Update Article" to save your edits, or "Cancel" to close.'
                         : 'Click "Save Article" to create the article, or "Cancel" to close.',
@@ -159,16 +197,12 @@ export default function ArticleManagementTour({
             ];
         }
 
-        const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
-        const listSelector =
-            isDesktop && isElementVisible(document.getElementById('tour-article-desktop-table'))
-                ? '#tour-article-desktop-table'
-                : '#tour-article-mobile-list';
-
         return [
             {
                 id: 'a-intro',
                 targetId: null,
+                centerPopover: true,
+                isIntro: true,
                 title: '📰 Resource Articles Guide',
                 description:
                     'Create, publish, search, and manage customer educational guides and station articles—press Esc anytime to exit.',
@@ -177,7 +211,7 @@ export default function ArticleManagementTour({
             {
                 id: 'a-new-btn',
                 targetId: 'tour-article-new-btn',
-                title: '1. Create a New Article',
+                title: 'Create a New Article',
                 description:
                     'Click "New Article" to open the editor modal and draft a new customer-facing post.',
                 side: 'bottom'
@@ -185,7 +219,7 @@ export default function ArticleManagementTour({
             {
                 id: 'a-kpis',
                 targetId: 'tour-article-kpis',
-                title: '2. Publishing & Coverage KPIs',
+                title: 'Publishing & Coverage KPIs',
                 description:
                     'Track total articles, published live count, drafts, and live coverage percentage.',
                 side: 'bottom'
@@ -193,21 +227,50 @@ export default function ArticleManagementTour({
             {
                 id: 'a-filters',
                 targetId: 'tour-article-filters',
-                title: '3. Search & Status Filters',
+                title: 'Search & Status Filters',
                 description:
                     'Press / to search by title, summary, or slug, and filter across All, Published, and Drafts.',
                 side: 'bottom'
             },
             {
                 id: 'a-list',
-                targetId: listSelector,
-                title: '4. Articles List & Actions',
+                targetId: 'tour-article-desktop-table',
+                title: 'Articles List & Actions',
                 description:
                     'Toggle publish status, copy the article URL slug, preview the live page, or edit/delete articles.',
                 side: 'top'
             }
         ];
     }, [contextKey, isEditing]);
+
+    const steps = useMemo(() => {
+        if (!isOpen || typeof document === 'undefined') {
+            let n = 0;
+            return baseSteps.map((s) => {
+                if (s.isIntro) return s;
+                n += 1;
+                return { ...s, title: `${n}. ${s.title}` };
+            });
+        }
+
+        const visible = baseSteps.filter((step) => {
+            if (step.isIntro) return true;
+            if (contextKey === 'modal') {
+                return Boolean(findStepElement(step));
+            }
+            return isElementVisible(findStepElement(step));
+        });
+
+        let num = 0;
+        return visible.map((step) => {
+            if (step.isIntro) return step;
+            num += 1;
+            return {
+                ...step,
+                title: `${num}. ${step.title}`
+            };
+        });
+    }, [baseSteps, isOpen, contextKey]);
 
     const closeTour = useCallback(() => {
         setIsOpen(false);
@@ -222,12 +285,6 @@ export default function ArticleManagementTour({
         setStepIndex(0);
         setIsOpen(true);
     }, []);
-
-    useEffect(() => {
-        if (isOpen && contextKey === 'modal' && !isModalOpen) {
-            setIsOpen(false);
-        }
-    }, [isOpen, contextKey, isModalOpen]);
 
     useEffect(() => {
         if (typeof window === 'undefined' || triggeredContexts[contextKey]) return;
@@ -281,16 +338,16 @@ export default function ArticleManagementTour({
         };
     }, [contextKey, storageKey, isArticlesLoading, isModalOpen, triggeredContexts]);
 
-    // Scroll each visible target to center on mobile and desktop, then re-measure
+    // Scroll each visible target to center on mobile and desktop, then measure spotlight box
     useEffect(() => {
         if (!isOpen || typeof window === 'undefined') {
             setTargetRect(null);
             return;
         }
 
-        const safeIdx = Math.min(stepIndex, steps.length - 1);
+        const safeIdx = Math.min(stepIndex, Math.max(0, steps.length - 1));
         const step = steps[safeIdx];
-        if (!step?.targetId) {
+        if (!step || (!step.targetId && step.id !== 'am-intro' && step.id !== 'a-list')) {
             setTargetRect(null);
             return;
         }
@@ -300,7 +357,7 @@ export default function ArticleManagementTour({
         let attempts = 0;
 
         const measureStepTarget = () => {
-            const currentEl = document.getElementById(step.targetId);
+            const currentEl = findStepElement(step);
             if (!currentEl || !isElementVisible(currentEl)) {
                 attempts += 1;
                 if (attempts < 16) {
@@ -310,14 +367,16 @@ export default function ArticleManagementTour({
                 return true;
             }
 
-            if (!hasScrolled) {
+            if (!hasScrolled && !step.isIntro && step.id !== 'am-footer') {
                 hasScrolled = true;
                 currentEl.scrollIntoView({ behavior: 'auto', block: 'center' });
             }
 
-            setTargetRect(computeTargetRect(currentEl, isInsideModal));
+            setTargetRect(computeTargetRect(currentEl, step, isInsideModal));
             return true;
         };
+
+        measureStepTarget();
 
         const retryTimer = setInterval(() => {
             if (measureStepTarget()) {
@@ -326,8 +385,8 @@ export default function ArticleManagementTour({
         }, 50);
 
         const t1 = setTimeout(() => {
-            const currentEl = document.getElementById(step.targetId);
-            if (currentEl && isElementVisible(currentEl)) {
+            const currentEl = findStepElement(step);
+            if (currentEl && isElementVisible(currentEl) && !step.isIntro && step.id !== 'am-footer') {
                 currentEl.scrollIntoView({ behavior: 'auto', block: 'center' });
             }
             measureStepTarget();
@@ -336,7 +395,7 @@ export default function ArticleManagementTour({
         const t2 = setTimeout(() => measureStepTarget(), 340);
 
         const onViewportChange = () => {
-            setTargetRect(computeTargetRect(document.getElementById(step.targetId), isInsideModal));
+            setTargetRect(computeTargetRect(findStepElement(step), step, isInsideModal));
         };
 
         window.addEventListener('resize', onViewportChange);
@@ -374,7 +433,7 @@ export default function ArticleManagementTour({
 
     if (!mounted) return null;
 
-    const safeIdx = Math.min(stepIndex, steps.length - 1);
+    const safeIdx = Math.min(stepIndex, Math.max(0, steps.length - 1));
     const currentStep = steps[safeIdx] || steps[0];
     const isLastStep = safeIdx === steps.length - 1;
     const isInsideModal = contextKey === 'modal';
@@ -385,7 +444,7 @@ export default function ArticleManagementTour({
         const vh = window.innerHeight;
         const width = Math.min(340, vw - 24);
 
-        if (!targetRect) {
+        if (!targetRect || currentStep?.centerPopover) {
             return {
                 top: '50%',
                 left: '50%',
@@ -423,36 +482,59 @@ export default function ArticleManagementTour({
 
     const popoverStyle = {
         ...getPopoverStyle(),
+        fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
         background: isDark
-            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(10, 16, 28, 0.99) 100%)'
-            : 'linear-gradient(155deg, #ffffff 0%, #f0fdf8 100%)',
+            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(10, 16, 28, 0.98) 100%)'
+            : 'linear-gradient(155deg, #ffffff 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.08) 100%)',
         color: isDark ? '#f1f5f9' : '#0f172a',
-        border: isDark
-            ? '1.5px solid rgba(163, 230, 53, 0.45)'
-            : '1.5px solid rgba(16, 185, 129, 0.35)',
+        border: '1.5px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)',
         boxShadow: isDark
-            ? '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 28px rgba(132, 204, 22, 0.2)'
+            ? '0 25px 50px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--store-accent-rgb, 106, 191, 69), 0.2)'
             : '0 22px 45px -12px rgba(15, 23, 42, 0.25)'
     };
 
+    const highlightBorderColor = isDark
+        ? 'var(--store-accent, #6abf45)'
+        : 'var(--store-accent-text, var(--store-accent, #6abf45))';
+
+    const dimColor = isDark ? 'rgba(2, 6, 23, 0.48)' : 'rgba(15, 23, 42, 0.34)';
+
     return createPortal(
         <>
+            <style jsx global>{`
+                .seaside-article-tour-overlay-root {
+                    background: transparent !important;
+                    background-color: transparent !important;
+                    background-image: none !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                }
+            `}</style>
+
             {!isOpen && (
                 <button
                     type="button"
                     onClick={openTour}
                     title="Replay Articles Guide"
                     aria-label="Replay Articles Guide"
-                    className={`fixed bottom-28 md:bottom-6 right-4 sm:right-6 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
+                    style={{
+                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.38)',
+                    }}
+                    className={`fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-6 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
                         isInsideModal ? 'z-[10001]' : 'z-40'
                     } ${
                         isDark
-                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] border-lime-400/35 text-slate-200 shadow-black/50'
-                            : 'bg-white/95 hover:bg-emerald-50 border-emerald-500/30 text-slate-700 shadow-teal-900/10'
+                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] text-slate-200 shadow-black/50'
+                            : 'bg-white/95 hover:bg-white text-slate-700 shadow-slate-900/10'
                     }`}
                 >
                     <HelpCircle
-                        className={`w-4 h-4 ${isDark ? 'text-lime-400' : 'text-emerald-600'}`}
+                        className="w-4 h-4"
+                        style={{
+                            color: isDark
+                                ? 'var(--store-accent, #6abf45)'
+                                : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                        }}
                     />
                     <span className="hidden sm:inline">
                         {isInsideModal ? 'Article Form Guide' : 'Articles Guide'}
@@ -462,16 +544,14 @@ export default function ArticleManagementTour({
 
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-[10000] pointer-events-auto"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={currentStep.title}
+                    className="seaside-article-tour-overlay-root fixed inset-0 z-[10000] pointer-events-auto"
+                    style={{ background: 'transparent', backgroundColor: 'transparent' }}
                 >
                     <div
                         onClick={closeTour}
                         className="fixed inset-0"
                         style={{
-                            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.48)'
+                            background: targetRect ? 'transparent' : dimColor
                         }}
                     />
 
@@ -483,31 +563,38 @@ export default function ArticleManagementTour({
                                 left: `${targetRect.left}px`,
                                 width: `${targetRect.width}px`,
                                 height: `${targetRect.height}px`,
-                                border: isDark ? '2px solid #a3e635' : '2px solid #10b981',
-                                boxShadow: isDark
-                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(163, 230, 53, 0.45)'
-                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(16, 185, 129, 0.35)'
+                                background: 'transparent',
+                                border: `2px solid ${highlightBorderColor}`,
+                                boxShadow: `0 0 0 9999px ${dimColor}, 0 0 22px rgba(var(--store-accent-rgb, 106, 191, 69), 0.4)`
                             }}
                         />
                     )}
 
                     <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={currentStep.title}
                         onClick={(e) => e.stopPropagation()}
                         style={popoverStyle}
                         className="fixed z-[10002] rounded-[22px] p-4 sm:p-5 backdrop-blur-xl transition-all duration-200"
                     >
                         <div className="flex items-start justify-between gap-2">
-                            <h3
+                            <div
+                                role="heading"
+                                aria-level={3}
                                 className="text-[15px] sm:text-base font-extrabold tracking-tight leading-snug"
-                                style={{ color: isDark ? '#ffffff' : '#0f172a' }}
+                                style={{
+                                    color: isDark ? '#ffffff' : '#0f172a',
+                                    textShadow: 'none'
+                                }}
                             >
                                 {currentStep.title}
-                            </h3>
+                            </div>
                             <button
                                 type="button"
                                 onClick={closeTour}
                                 aria-label="Close guide"
-                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0"
+                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0 hover:opacity-80"
                                 style={{ color: isDark ? '#94a3b8' : '#64748b' }}
                             >
                                 <X className="w-4 h-4" />
@@ -516,7 +603,10 @@ export default function ArticleManagementTour({
 
                         <p
                             className="text-xs sm:text-[13px] leading-relaxed mt-1.5"
-                            style={{ color: isDark ? '#cbd5e1' : '#475569' }}
+                            style={{
+                                color: isDark ? '#cbd5e1' : '#475569',
+                                textShadow: 'none'
+                            }}
                         >
                             {currentStep.description}
                         </p>
@@ -524,7 +614,12 @@ export default function ArticleManagementTour({
                         <div className="mt-4 flex items-center justify-between gap-2">
                             <span
                                 className="text-[11px] font-bold"
-                                style={{ color: isDark ? '#a3e635' : '#059669' }}
+                                style={{
+                                    color: isDark
+                                        ? 'var(--store-accent, #6abf45)'
+                                        : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    textShadow: 'none'
+                                }}
                             >
                                 {safeIdx + 1} of {steps.length}
                             </span>
@@ -542,7 +637,8 @@ export default function ArticleManagementTour({
                                             border: isDark
                                                 ? '1px solid rgba(148, 163, 184, 0.25)'
                                                 : '1px solid rgba(15, 23, 42, 0.14)',
-                                            color: isDark ? '#e2e8f0' : '#334155'
+                                            color: isDark ? '#e2e8f0' : '#334155',
+                                            textShadow: 'none'
                                         }}
                                     >
                                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -559,15 +655,18 @@ export default function ArticleManagementTour({
                                             setStepIndex((i) => Math.min(steps.length - 1, i + 1));
                                         }
                                     }}
-                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-105"
+                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-95"
                                     style={{
                                         background:
-                                            'linear-gradient(90deg, #84cc16 0%, #10b981 100%)',
-                                        color: '#052e16',
-                                        boxShadow: '0 4px 12px rgba(132, 204, 22, 0.35)'
+                                            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+                                        border: '1px solid rgba(255, 255, 255, 0.35)',
+                                        color: '#ffffff',
+                                        textShadow: 'none',
+                                        boxShadow:
+                                            '0 4px 12px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36)'
                                     }}
                                 >
-                                    <span>{isLastStep ? 'Got It' : 'Next →'}</span>
+                                    <span>{isLastStep ? 'Got It' : 'Next'}</span>
                                     {!isLastStep && <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />}
                                 </button>
                             </div>

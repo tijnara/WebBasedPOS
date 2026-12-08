@@ -7,7 +7,7 @@ import { useStore } from '../../store/useStore';
 const SALARY_TOUR_STORAGE_KEY = 'seaside_has_seen_salary_monitoring_tour';
 
 function isElementVisible(el) {
-    if (!el) return false;
+    if (!el || typeof window === 'undefined') return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return (
@@ -52,6 +52,12 @@ function hasActiveLoadingUi() {
     return false;
 }
 
+function findStepElement(step) {
+    if (!step?.targetId || typeof document === 'undefined') return null;
+    const cleanId = String(step.targetId).replace(/^#/, '');
+    return document.getElementById(cleanId);
+}
+
 function computeTargetRect(el) {
     if (!el || !isElementVisible(el) || typeof window === 'undefined') return null;
 
@@ -92,18 +98,29 @@ export default function SalaryMonitoringTour({
     const [stepIndex, setStepIndex] = useState(0);
     const [targetRect, setTargetRect] = useState(null);
     const [hasAutoTriggered, setHasAutoTriggered] = useState(false);
+    const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
+        typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+    );
 
     useEffect(() => {
         setMounted(true);
+        if (typeof window === 'undefined') return;
+
+        const handleResize = () => {
+            setIsDesktopViewport(window.innerWidth >= 1280);
+        };
+        handleResize();
+        window.addEventListener('resize', handleResize);
+        return () => window.removeEventListener('resize', handleResize);
     }, []);
 
     const steps = useMemo(() => {
-        const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1280;
-
         const allSteps = [
             {
                 id: 'sal-intro',
                 targetId: null,
+                centerPopover: true,
+                isIntro: true,
                 title: '💼 Salary Monitoring Guide',
                 description:
                     'Process payroll deductions, record manual salary payouts, manage staff profiles, and review payout history—press Esc anytime to exit.',
@@ -113,7 +130,7 @@ export default function SalaryMonitoringTour({
             {
                 id: 'sal-manage-staff',
                 targetId: 'tour-sal-manage-staff',
-                title: isDesktop ? '1. Manage Staff Profiles' : '1. Manage Staff Profiles',
+                title: 'Manage Staff Profiles',
                 description:
                     'Add or edit staff members, salary types (per day or per container), default pay rates, and container multipliers.',
                 side: 'bottom',
@@ -122,7 +139,7 @@ export default function SalaryMonitoringTour({
             {
                 id: 'sal-mobile-tabs',
                 targetId: 'tour-sal-mobile-tabs',
-                title: '2. Mobile View Switcher',
+                title: 'Mobile View Switcher',
                 description:
                     'Switch between "Process & Log" for deductions and manual payouts and "Payout History" for period records.',
                 side: 'bottom',
@@ -131,7 +148,7 @@ export default function SalaryMonitoringTour({
             {
                 id: 'sal-auto-payroll',
                 targetId: 'tour-sal-auto-payroll',
-                title: isDesktop ? '2. Automated Payroll Deductions' : '3. Automated Payroll Deductions',
+                title: 'Automated Payroll Deductions',
                 description:
                     'Select an employee and pay date to preview gross pay, active employee debt deductions, and net pay before synchronizing deductions.',
                 side: 'bottom',
@@ -140,7 +157,7 @@ export default function SalaryMonitoringTour({
             {
                 id: 'sal-manual-salary',
                 targetId: 'tour-sal-manual-salary',
-                title: isDesktop ? '3. Manual Salary Payout' : '4. Manual Salary Payout',
+                title: 'Manual Salary Payout',
                 description:
                     'Log manual salary payouts with daily container calculations, excess bonuses, payout date, and notes.',
                 side: 'bottom',
@@ -149,7 +166,7 @@ export default function SalaryMonitoringTour({
             {
                 id: 'sal-history',
                 targetId: 'tour-sal-history',
-                title: isDesktop ? '4. Payout History & Period Filter' : '5. Payout History & Period Filter',
+                title: 'Payout History & Period Filter',
                 description:
                     'Navigate semi-monthly periods or custom date ranges, filter by employee, and review grouped payout totals.',
                 side: 'top',
@@ -157,13 +174,29 @@ export default function SalaryMonitoringTour({
             }
         ];
 
-        return allSteps.filter((s) => {
-            if (s.id === 'sal-mobile-tabs') {
-                return !isDesktop && isElementVisible(document.getElementById('tour-sal-mobile-tabs'));
+        const filtered = allSteps.filter((step) => {
+            if (step.isIntro) return true;
+            if (step.id === 'sal-mobile-tabs') {
+                if (isDesktopViewport) return false;
+                if (typeof document === 'undefined') return true;
+                return isElementVisible(document.getElementById('tour-sal-mobile-tabs'));
+            }
+            if (isDesktopViewport && isOpen && typeof document !== 'undefined') {
+                return Boolean(findStepElement(step));
             }
             return true;
         });
-    }, [mobileTab]);
+
+        let num = 0;
+        return filtered.map((step) => {
+            if (step.isIntro) return step;
+            num += 1;
+            return {
+                ...step,
+                title: `${num}. ${step.title}`
+            };
+        });
+    }, [isDesktopViewport, isOpen]);
 
     const closeTour = useCallback(() => {
         setIsOpen(false);
@@ -245,14 +278,14 @@ export default function SalaryMonitoringTour({
         };
     }, [isDataLoading, hasAutoTriggered, isManageModalOpen]);
 
-    // Switch sub-tab when needed, scroll each visible target to center, and measure bounding box
+    // Switch sub-tab when needed, scroll each visible target to center, and measure spotlight box
     useEffect(() => {
         if (!isOpen || typeof window === 'undefined') {
             setTargetRect(null);
             return;
         }
 
-        const safeIdx = Math.min(stepIndex, steps.length - 1);
+        const safeIdx = Math.min(stepIndex, Math.max(0, steps.length - 1));
         const step = steps[safeIdx];
         if (!step) return;
 
@@ -270,17 +303,17 @@ export default function SalaryMonitoringTour({
         let attempts = 0;
 
         const measureStepTarget = () => {
-            const currentEl = document.getElementById(step.targetId);
+            const currentEl = findStepElement(step);
             if (!currentEl || !isElementVisible(currentEl)) {
                 attempts += 1;
-                if (attempts < 16) {
+                if (attempts < 20) {
                     return false;
                 }
                 setTargetRect(null);
                 return true;
             }
 
-            if (!hasScrolled) {
+            if (!hasScrolled && !step.isIntro) {
                 hasScrolled = true;
                 currentEl.scrollIntoView({ behavior: 'auto', block: 'center' });
             }
@@ -289,6 +322,8 @@ export default function SalaryMonitoringTour({
             return true;
         };
 
+        measureStepTarget();
+
         const retryTimer = setInterval(() => {
             if (measureStepTarget()) {
                 clearInterval(retryTimer);
@@ -296,8 +331,8 @@ export default function SalaryMonitoringTour({
         }, 50);
 
         const t1 = setTimeout(() => {
-            const currentEl = document.getElementById(step.targetId);
-            if (currentEl && isElementVisible(currentEl)) {
+            const currentEl = findStepElement(step);
+            if (currentEl && isElementVisible(currentEl) && !step.isIntro) {
                 currentEl.scrollIntoView({ behavior: 'auto', block: 'center' });
             }
             measureStepTarget();
@@ -306,7 +341,7 @@ export default function SalaryMonitoringTour({
         const t2 = setTimeout(() => measureStepTarget(), 340);
 
         const onViewportChange = () => {
-            setTargetRect(computeTargetRect(document.getElementById(step.targetId)));
+            setTargetRect(computeTargetRect(findStepElement(step)));
         };
 
         window.addEventListener('resize', onViewportChange);
@@ -344,7 +379,7 @@ export default function SalaryMonitoringTour({
 
     if (!mounted) return null;
 
-    const safeIdx = Math.min(stepIndex, steps.length - 1);
+    const safeIdx = Math.min(stepIndex, Math.max(0, steps.length - 1));
     const currentStep = steps[safeIdx] || steps[0];
     const isLastStep = safeIdx === steps.length - 1;
 
@@ -354,7 +389,7 @@ export default function SalaryMonitoringTour({
         const vh = window.innerHeight;
         const width = Math.min(340, vw - 24);
 
-        if (!targetRect) {
+        if (!targetRect || currentStep?.centerPopover) {
             return {
                 top: '50%',
                 left: '50%',
@@ -392,34 +427,58 @@ export default function SalaryMonitoringTour({
 
     const popoverStyle = {
         ...getPopoverStyle(),
+        fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
         background: isDark
-            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(10, 16, 28, 0.99) 100%)'
-            : 'linear-gradient(155deg, #ffffff 0%, #f0fdf8 100%)',
+            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(10, 16, 28, 0.98) 100%)'
+            : 'linear-gradient(155deg, #ffffff 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.08) 100%)',
         color: isDark ? '#f1f5f9' : '#0f172a',
-        border: isDark
-            ? '1.5px solid rgba(163, 230, 53, 0.45)'
-            : '1.5px solid rgba(16, 185, 129, 0.35)',
+        border: '1.5px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)',
         boxShadow: isDark
-            ? '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 28px rgba(132, 204, 22, 0.2)'
+            ? '0 25px 50px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--store-accent-rgb, 106, 191, 69), 0.2)'
             : '0 22px 45px -12px rgba(15, 23, 42, 0.25)'
     };
 
+    const highlightBorderColor = isDark
+        ? 'var(--store-accent, #6abf45)'
+        : 'var(--store-accent-text, var(--store-accent, #6abf45))';
+
+    // Single-layer translucent dim so underlying workspace remains clearly visible
+    const dimColor = isDark ? 'rgba(2, 6, 23, 0.48)' : 'rgba(15, 23, 42, 0.34)';
+
     return createPortal(
         <>
-            {!isOpen && (
+            <style jsx global>{`
+                .seaside-salary-tour-overlay-root {
+                    background: transparent !important;
+                    background-color: transparent !important;
+                    background-image: none !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                }
+            `}</style>
+
+            {!isOpen && !isManageModalOpen && (
                 <button
                     type="button"
                     onClick={openTour}
                     title="Replay Salary Guide"
                     aria-label="Replay Salary Guide"
-                    className={`fixed bottom-28 md:bottom-6 right-4 sm:right-6 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
+                    style={{
+                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.38)',
+                    }}
+                    className={`fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-6 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
                         isDark
-                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] border-lime-400/35 text-slate-200 shadow-black/50'
-                            : 'bg-white/95 hover:bg-emerald-50 border-emerald-500/30 text-slate-700 shadow-teal-900/10'
+                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] text-slate-200 shadow-black/50'
+                            : 'bg-white/95 hover:bg-white text-slate-700 shadow-slate-900/10'
                     }`}
                 >
                     <HelpCircle
-                        className={`w-4 h-4 ${isDark ? 'text-lime-400' : 'text-emerald-600'}`}
+                        className="w-4 h-4"
+                        style={{
+                            color: isDark
+                                ? 'var(--store-accent, #6abf45)'
+                                : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                        }}
                     />
                     <span className="hidden sm:inline">Salary Guide</span>
                 </button>
@@ -427,16 +486,15 @@ export default function SalaryMonitoringTour({
 
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-[10000] pointer-events-auto"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={currentStep.title}
+                    className="seaside-salary-tour-overlay-root fixed inset-0 z-[10000] pointer-events-auto"
+                    style={{ background: 'transparent', backgroundColor: 'transparent' }}
                 >
+                    {/* Click-catcher: transparent when targetRect draws the cutout shadow so spotlighted areas never double-darken */}
                     <div
                         onClick={closeTour}
                         className="fixed inset-0"
                         style={{
-                            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.48)'
+                            background: targetRect ? 'transparent' : dimColor
                         }}
                     />
 
@@ -448,31 +506,39 @@ export default function SalaryMonitoringTour({
                                 left: `${targetRect.left}px`,
                                 width: `${targetRect.width}px`,
                                 height: `${targetRect.height}px`,
-                                border: isDark ? '2px solid #a3e635' : '2px solid #10b981',
-                                boxShadow: isDark
-                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(163, 230, 53, 0.45)'
-                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(16, 185, 129, 0.35)'
+                                background: 'transparent',
+                                border: `2px solid ${highlightBorderColor}`,
+                                boxShadow: `0 0 0 9999px ${dimColor}, 0 0 22px rgba(var(--store-accent-rgb, 106, 191, 69), 0.4)`
                             }}
                         />
                     )}
 
+                    {/* Dialog role lives on the popover card itself, NOT on the full-screen wrapper */}
                     <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={currentStep.title}
                         onClick={(e) => e.stopPropagation()}
                         style={popoverStyle}
                         className="fixed z-[10002] rounded-[22px] p-4 sm:p-5 backdrop-blur-xl transition-all duration-200"
                     >
                         <div className="flex items-start justify-between gap-2">
-                            <h3
+                            <div
+                                role="heading"
+                                aria-level={3}
                                 className="text-[15px] sm:text-base font-extrabold tracking-tight leading-snug"
-                                style={{ color: isDark ? '#ffffff' : '#0f172a' }}
+                                style={{
+                                    color: isDark ? '#ffffff' : '#0f172a',
+                                    textShadow: 'none'
+                                }}
                             >
                                 {currentStep.title}
-                            </h3>
+                            </div>
                             <button
                                 type="button"
                                 onClick={closeTour}
                                 aria-label="Close guide"
-                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0"
+                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0 hover:opacity-80"
                                 style={{ color: isDark ? '#94a3b8' : '#64748b' }}
                             >
                                 <X className="w-4 h-4" />
@@ -481,7 +547,10 @@ export default function SalaryMonitoringTour({
 
                         <p
                             className="text-xs sm:text-[13px] leading-relaxed mt-1.5"
-                            style={{ color: isDark ? '#cbd5e1' : '#475569' }}
+                            style={{
+                                color: isDark ? '#cbd5e1' : '#475569',
+                                textShadow: 'none'
+                            }}
                         >
                             {currentStep.description}
                         </p>
@@ -489,7 +558,12 @@ export default function SalaryMonitoringTour({
                         <div className="mt-4 flex items-center justify-between gap-2">
                             <span
                                 className="text-[11px] font-bold"
-                                style={{ color: isDark ? '#a3e635' : '#059669' }}
+                                style={{
+                                    color: isDark
+                                        ? 'var(--store-accent, #6abf45)'
+                                        : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    textShadow: 'none'
+                                }}
                             >
                                 {safeIdx + 1} of {steps.length}
                             </span>
@@ -507,7 +581,8 @@ export default function SalaryMonitoringTour({
                                             border: isDark
                                                 ? '1px solid rgba(148, 163, 184, 0.25)'
                                                 : '1px solid rgba(15, 23, 42, 0.14)',
-                                            color: isDark ? '#e2e8f0' : '#334155'
+                                            color: isDark ? '#e2e8f0' : '#334155',
+                                            textShadow: 'none'
                                         }}
                                     >
                                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -524,15 +599,18 @@ export default function SalaryMonitoringTour({
                                             setStepIndex((i) => Math.min(steps.length - 1, i + 1));
                                         }
                                     }}
-                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-105"
+                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-95"
                                     style={{
                                         background:
-                                            'linear-gradient(90deg, #84cc16 0%, #10b981 100%)',
-                                        color: '#052e16',
-                                        boxShadow: '0 4px 12px rgba(132, 204, 22, 0.35)'
+                                            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+                                        border: '1px solid rgba(255, 255, 255, 0.35)',
+                                        color: '#ffffff',
+                                        textShadow: 'none',
+                                        boxShadow:
+                                            '0 4px 12px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36)'
                                     }}
                                 >
-                                    <span>{isLastStep ? 'Got It' : 'Next →'}</span>
+                                    <span>{isLastStep ? 'Got It' : 'Next'}</span>
                                     {!isLastStep && <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />}
                                 </button>
                             </div>

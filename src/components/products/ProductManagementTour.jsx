@@ -1,5 +1,5 @@
 // src/components/products/ProductManagementTour.jsx
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
@@ -8,7 +8,7 @@ const PROD_PAGE_TOUR_KEY = 'seaside_has_seen_product_management_tour';
 const PROD_MODAL_TOUR_KEY = 'seaside_has_seen_product_modal_tour';
 
 function isElementVisible(el) {
-    if (!el) return false;
+    if (!el || typeof window === 'undefined') return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return (
@@ -55,21 +55,46 @@ function hasActiveLoadingUi() {
     return false;
 }
 
-function computeTargetRect(el, isInsideModal) {
+function findStepElement(step) {
+    if (!step || typeof document === 'undefined') return null;
+
+    if (step.id === 'pm-intro') {
+        return (
+            document.getElementById('tour-prod-modal-card') ||
+            document.getElementById('tour-prod-modal-footer')?.closest('[class*="max-w-"]') ||
+            document.getElementById('tour-prod-modal-visual')?.closest('[class*="max-w-"]') ||
+            null
+        );
+    }
+
+    if (step.id === 'p-catalog') {
+        const desktopTable = document.getElementById('tour-prod-desktop-table');
+        if (isElementVisible(desktopTable)) return desktopTable;
+        const mobileList = document.getElementById('tour-prod-mobile-list');
+        if (isElementVisible(mobileList)) return mobileList;
+        return null;
+    }
+
+    if (!step.targetId) return null;
+    const cleanId = String(step.targetId).replace(/^#/, '');
+    return document.getElementById(cleanId);
+}
+
+function computeTargetRect(el, step, isInsideModal) {
     if (!el || !isElementVisible(el) || typeof window === 'undefined') return null;
 
     const rect = el.getBoundingClientRect();
-    const pad = 6;
+    const pad = step?.id === 'pm-intro' ? 4 : 6;
 
     let top = rect.top - pad;
     let left = rect.left - pad;
     let right = rect.right + pad;
     let bottom = rect.bottom + pad;
 
-    // If inside a scrollable modal body, clamp vertically to the visible scroll container
-    if (isInsideModal) {
+    // Clamp inner modal sections to the modal's scrollable body so highlights don't overlap sticky headers/footers
+    if (isInsideModal && step?.id !== 'pm-intro' && step?.id !== 'pm-footer') {
         const scrollParent = el.closest('.overflow-y-auto');
-        if (scrollParent && el.id !== 'tour-prod-modal-footer') {
+        if (scrollParent && !scrollParent.classList.contains('fixed')) {
             const spRect = scrollParent.getBoundingClientRect();
             top = Math.max(top, spRect.top + 4);
             bottom = Math.min(bottom, spRect.bottom - 4);
@@ -110,17 +135,31 @@ export default function ProductManagementTour({
     }, []);
 
     const contextKey = useMemo(() => (isModalOpen ? 'modal' : 'page'), [isModalOpen]);
+    const prevContextRef = useRef(contextKey);
+
     const storageKey = useMemo(
         () => (contextKey === 'modal' ? PROD_MODAL_TOUR_KEY : PROD_PAGE_TOUR_KEY),
         [contextKey]
     );
 
-    const steps = useMemo(() => {
+    // Reset active tour cleanly when switching between the page and Add/Edit Product modal
+    useEffect(() => {
+        if (prevContextRef.current !== contextKey) {
+            prevContextRef.current = contextKey;
+            setIsOpen(false);
+            setStepIndex(0);
+            setTargetRect(null);
+        }
+    }, [contextKey]);
+
+    const baseSteps = useMemo(() => {
         if (contextKey === 'modal') {
             return [
                 {
                     id: 'pm-intro',
-                    targetId: null,
+                    targetId: 'tour-prod-modal-card',
+                    centerPopover: true,
+                    isIntro: true,
                     title: isEditing ? '✏️ Edit Product Guide' : '➕ Add New Inventory Item Guide',
                     description: isEditing
                         ? 'Update the product visual, pricing, stock tracking, or bulk pack settings—press Esc anytime to exit.'
@@ -130,7 +169,7 @@ export default function ProductManagementTour({
                 {
                     id: 'pm-visual',
                     targetId: 'tour-prod-modal-visual',
-                    title: '1. Product Visual (3D Preset or Upload Photo)',
+                    title: 'Product Visual (3D Preset or Upload Photo)',
                     description:
                         'Select a 3D station preset (such as Purified Refill, Slim/Round Jug, or Bottled Water) or click "Upload Photo" for a uniform 400×400px image.',
                     side: 'bottom'
@@ -138,7 +177,7 @@ export default function ProductManagementTour({
                 {
                     id: 'pm-info-pricing',
                     targetId: 'tour-prod-modal-info-pricing',
-                    title: '2. Details & Pricing / Profit Margin',
+                    title: 'Details & Pricing / Profit Margin',
                     description:
                         'Enter Product Name, Category, and Barcode/SKU, then set Supplier Cost and Selling Price to preview live gross profit and margin.',
                     side: 'bottom'
@@ -146,7 +185,7 @@ export default function ProductManagementTour({
                 {
                     id: 'pm-stock-bulk',
                     targetId: 'tour-prod-modal-stock-bulk',
-                    title: '3. Stock & Tracking Mode + Bulk Pack',
+                    title: 'Stock & Tracking Mode + Bulk Pack',
                     description:
                         'Toggle "Track Physical Stock" for inventory items (or keep service mode for walk-in refills) and optionally set a parent pack and units per case.',
                     side: 'top'
@@ -154,7 +193,7 @@ export default function ProductManagementTour({
                 {
                     id: 'pm-footer',
                     targetId: 'tour-prod-modal-footer',
-                    title: isEditing ? '4. Update or Cancel' : '4. Create Product or Cancel',
+                    title: isEditing ? 'Update or Cancel' : 'Create Product or Cancel',
                     description: isEditing
                         ? 'Click "Update Product" to save your changes, or "Cancel" to close.'
                         : 'Click "Create Product" to save the new item to your POS catalog, or "Cancel" to close.',
@@ -163,16 +202,12 @@ export default function ProductManagementTour({
             ];
         }
 
-        const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
-        const catalogSelector =
-            isDesktop && isElementVisible(document.getElementById('tour-prod-desktop-table'))
-                ? '#tour-prod-desktop-table'
-                : '#tour-prod-mobile-list';
-
         return [
             {
                 id: 'p-intro',
                 targetId: null,
+                centerPopover: true,
+                isIntro: true,
                 title: '📦 Product Management Guide',
                 description:
                     'Manage refilling services, product visuals, stock levels, and POS visibility—press Esc anytime to exit.',
@@ -181,7 +216,7 @@ export default function ProductManagementTour({
             {
                 id: 'p-actions',
                 targetId: 'tour-prod-header-actions',
-                title: '1. Export CSV & Add Product',
+                title: 'Export CSV & Add Product',
                 description:
                     'Download a CSV snapshot of your catalog or click "+ Add Product" to create a new item.',
                 side: 'bottom'
@@ -189,7 +224,7 @@ export default function ProductManagementTour({
             {
                 id: 'p-kpis',
                 targetId: 'tour-prod-kpis',
-                title: '2. Catalog & Stock Summary',
+                title: 'Catalog & Stock Summary',
                 description:
                     'Quickly see total catalog items, items active in POS, hidden items, and low or out-of-stock products.',
                 side: 'bottom'
@@ -197,21 +232,51 @@ export default function ProductManagementTour({
             {
                 id: 'p-filters',
                 targetId: 'tour-prod-filters',
-                title: '3. Search & Category Filter',
+                title: 'Search & Category Filter',
                 description:
                     'Press / to search by product name or barcode, and filter the catalog by category.',
                 side: 'bottom'
             },
             {
                 id: 'p-catalog',
-                targetId: catalogSelector,
-                title: '4. Catalog & Quick Actions',
+                targetId: 'tour-prod-desktop-table',
+                title: 'Catalog & Quick Actions',
                 description:
                     'Jump to Inventory to restock, toggle POS visibility with the eye icon, edit details/visuals, or delete an item.',
                 side: 'top'
             }
         ];
     }, [contextKey, isEditing]);
+
+    const steps = useMemo(() => {
+        if (!isOpen || typeof document === 'undefined') {
+            let n = 0;
+            return baseSteps.map((s) => {
+                if (s.isIntro) return s;
+                n += 1;
+                return { ...s, title: `${n}. ${s.title}` };
+            });
+        }
+
+        const visible = baseSteps.filter((step) => {
+            if (step.isIntro) return true;
+            // In modal scroll containers, elements exist in DOM even if scrolled slightly out of view
+            if (contextKey === 'modal') {
+                return Boolean(findStepElement(step));
+            }
+            return isElementVisible(findStepElement(step));
+        });
+
+        let num = 0;
+        return visible.map((step) => {
+            if (step.isIntro) return step;
+            num += 1;
+            return {
+                ...step,
+                title: `${num}. ${step.title}`
+            };
+        });
+    }, [baseSteps, isOpen, contextKey]);
 
     const closeTour = useCallback(() => {
         setIsOpen(false);
@@ -226,12 +291,6 @@ export default function ProductManagementTour({
         setStepIndex(0);
         setIsOpen(true);
     }, []);
-
-    useEffect(() => {
-        if (isOpen && contextKey === 'modal' && !isModalOpen) {
-            setIsOpen(false);
-        }
-    }, [isOpen, contextKey, isModalOpen]);
 
     useEffect(() => {
         if (typeof window === 'undefined' || triggeredContexts[contextKey]) return;
@@ -285,16 +344,16 @@ export default function ProductManagementTour({
         };
     }, [contextKey, storageKey, isProductsLoading, isModalOpen, triggeredContexts]);
 
-    // Center each visible target step and re-measure target bounding box
+    // Center each visible target step and measure its spotlight cutout box
     useEffect(() => {
         if (!isOpen || typeof window === 'undefined') {
             setTargetRect(null);
             return;
         }
 
-        const safeIdx = Math.min(stepIndex, steps.length - 1);
+        const safeIdx = Math.min(stepIndex, Math.max(0, steps.length - 1));
         const step = steps[safeIdx];
-        if (!step?.targetId) {
+        if (!step || (!step.targetId && step.id !== 'pm-intro' && step.id !== 'p-catalog')) {
             setTargetRect(null);
             return;
         }
@@ -304,7 +363,7 @@ export default function ProductManagementTour({
         let attempts = 0;
 
         const measureStepTarget = () => {
-            const currentEl = document.getElementById(step.targetId);
+            const currentEl = findStepElement(step);
             if (!currentEl || !isElementVisible(currentEl)) {
                 attempts += 1;
                 if (attempts < 16) {
@@ -314,14 +373,16 @@ export default function ProductManagementTour({
                 return true;
             }
 
-            if (!hasScrolled) {
+            if (!hasScrolled && !step.isIntro && step.id !== 'pm-footer') {
                 hasScrolled = true;
                 currentEl.scrollIntoView({ behavior: 'auto', block: 'center' });
             }
 
-            setTargetRect(computeTargetRect(currentEl, isInsideModal));
+            setTargetRect(computeTargetRect(currentEl, step, isInsideModal));
             return true;
         };
+
+        measureStepTarget();
 
         const retryTimer = setInterval(() => {
             if (measureStepTarget()) {
@@ -330,8 +391,8 @@ export default function ProductManagementTour({
         }, 50);
 
         const t1 = setTimeout(() => {
-            const currentEl = document.getElementById(step.targetId);
-            if (currentEl && isElementVisible(currentEl)) {
+            const currentEl = findStepElement(step);
+            if (currentEl && isElementVisible(currentEl) && !step.isIntro && step.id !== 'pm-footer') {
                 currentEl.scrollIntoView({ behavior: 'auto', block: 'center' });
             }
             measureStepTarget();
@@ -340,7 +401,7 @@ export default function ProductManagementTour({
         const t2 = setTimeout(() => measureStepTarget(), 360);
 
         const onViewportChange = () => {
-            setTargetRect(computeTargetRect(document.getElementById(step.targetId), isInsideModal));
+            setTargetRect(computeTargetRect(findStepElement(step), step, isInsideModal));
         };
 
         window.addEventListener('resize', onViewportChange);
@@ -378,7 +439,7 @@ export default function ProductManagementTour({
 
     if (!mounted) return null;
 
-    const safeIdx = Math.min(stepIndex, steps.length - 1);
+    const safeIdx = Math.min(stepIndex, Math.max(0, steps.length - 1));
     const currentStep = steps[safeIdx] || steps[0];
     const isLastStep = safeIdx === steps.length - 1;
     const isInsideModal = contextKey === 'modal';
@@ -389,7 +450,7 @@ export default function ProductManagementTour({
         const vh = window.innerHeight;
         const width = Math.min(340, vw - 24);
 
-        if (!targetRect) {
+        if (!targetRect || currentStep?.centerPopover) {
             return {
                 top: '50%',
                 left: '50%',
@@ -427,36 +488,60 @@ export default function ProductManagementTour({
 
     const popoverStyle = {
         ...getPopoverStyle(),
+        fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
         background: isDark
-            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(10, 16, 28, 0.99) 100%)'
-            : 'linear-gradient(155deg, #ffffff 0%, #f0fdf8 100%)',
+            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(10, 16, 28, 0.98) 100%)'
+            : 'linear-gradient(155deg, #ffffff 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.08) 100%)',
         color: isDark ? '#f1f5f9' : '#0f172a',
-        border: isDark
-            ? '1.5px solid rgba(163, 230, 53, 0.45)'
-            : '1.5px solid rgba(16, 185, 129, 0.35)',
+        border: '1.5px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)',
         boxShadow: isDark
-            ? '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 28px rgba(132, 204, 22, 0.2)'
+            ? '0 25px 50px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--store-accent-rgb, 106, 191, 69), 0.2)'
             : '0 22px 45px -12px rgba(15, 23, 42, 0.25)'
     };
 
+    const highlightBorderColor = isDark
+        ? 'var(--store-accent, #6abf45)'
+        : 'var(--store-accent-text, var(--store-accent, #6abf45))';
+
+    // Single-layer translucent dim so underlying workspace/modal remains clearly visible
+    const dimColor = isDark ? 'rgba(2, 6, 23, 0.48)' : 'rgba(15, 23, 42, 0.34)';
+
     return createPortal(
         <>
+            <style jsx global>{`
+                .seaside-prod-tour-overlay-root {
+                    background: transparent !important;
+                    background-color: transparent !important;
+                    background-image: none !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                }
+            `}</style>
+
             {!isOpen && (
                 <button
                     type="button"
                     onClick={openTour}
                     title="Replay Product Guide"
                     aria-label="Replay Product Guide"
-                    className={`fixed bottom-28 md:bottom-6 right-4 sm:right-6 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
+                    style={{
+                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.38)',
+                    }}
+                    className={`fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-6 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
                         isInsideModal ? 'z-[10001]' : 'z-40'
                     } ${
                         isDark
-                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] border-lime-400/35 text-slate-200 shadow-black/50'
-                            : 'bg-white/95 hover:bg-emerald-50 border-emerald-500/30 text-slate-700 shadow-teal-900/10'
+                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] text-slate-200 shadow-black/50'
+                            : 'bg-white/95 hover:bg-white text-slate-700 shadow-slate-900/10'
                     }`}
                 >
                     <HelpCircle
-                        className={`w-4 h-4 ${isDark ? 'text-lime-400' : 'text-emerald-600'}`}
+                        className="w-4 h-4"
+                        style={{
+                            color: isDark
+                                ? 'var(--store-accent, #6abf45)'
+                                : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                        }}
                     />
                     <span className="hidden sm:inline">
                         {isInsideModal ? 'Product Form Guide' : 'Product Guide'}
@@ -466,16 +551,15 @@ export default function ProductManagementTour({
 
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-[10000] pointer-events-auto"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={currentStep.title}
+                    className="seaside-prod-tour-overlay-root fixed inset-0 z-[10000] pointer-events-auto"
+                    style={{ background: 'transparent', backgroundColor: 'transparent' }}
                 >
+                    {/* Click-catcher: transparent when targetRect draws the cutout shadow so spotlighted areas never double-darken */}
                     <div
                         onClick={closeTour}
                         className="fixed inset-0"
                         style={{
-                            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.48)'
+                            background: targetRect ? 'transparent' : dimColor
                         }}
                     />
 
@@ -487,31 +571,39 @@ export default function ProductManagementTour({
                                 left: `${targetRect.left}px`,
                                 width: `${targetRect.width}px`,
                                 height: `${targetRect.height}px`,
-                                border: isDark ? '2px solid #a3e635' : '2px solid #10b981',
-                                boxShadow: isDark
-                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(163, 230, 53, 0.45)'
-                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(16, 185, 129, 0.35)'
+                                background: 'transparent',
+                                border: `2px solid ${highlightBorderColor}`,
+                                boxShadow: `0 0 0 9999px ${dimColor}, 0 0 22px rgba(var(--store-accent-rgb, 106, 191, 69), 0.4)`
                             }}
                         />
                     )}
 
+                    {/* Dialog role lives on the popover card itself, NOT on the full-screen wrapper */}
                     <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={currentStep.title}
                         onClick={(e) => e.stopPropagation()}
                         style={popoverStyle}
                         className="fixed z-[10002] rounded-[22px] p-4 sm:p-5 backdrop-blur-xl transition-all duration-200"
                     >
                         <div className="flex items-start justify-between gap-2">
-                            <h3
+                            <div
+                                role="heading"
+                                aria-level={3}
                                 className="text-[15px] sm:text-base font-extrabold tracking-tight leading-snug"
-                                style={{ color: isDark ? '#ffffff' : '#0f172a' }}
+                                style={{
+                                    color: isDark ? '#ffffff' : '#0f172a',
+                                    textShadow: 'none'
+                                }}
                             >
                                 {currentStep.title}
-                            </h3>
+                            </div>
                             <button
                                 type="button"
                                 onClick={closeTour}
                                 aria-label="Close guide"
-                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0"
+                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0 hover:opacity-80"
                                 style={{ color: isDark ? '#94a3b8' : '#64748b' }}
                             >
                                 <X className="w-4 h-4" />
@@ -520,7 +612,10 @@ export default function ProductManagementTour({
 
                         <p
                             className="text-xs sm:text-[13px] leading-relaxed mt-1.5"
-                            style={{ color: isDark ? '#cbd5e1' : '#475569' }}
+                            style={{
+                                color: isDark ? '#cbd5e1' : '#475569',
+                                textShadow: 'none'
+                            }}
                         >
                             {currentStep.description}
                         </p>
@@ -528,7 +623,12 @@ export default function ProductManagementTour({
                         <div className="mt-4 flex items-center justify-between gap-2">
                             <span
                                 className="text-[11px] font-bold"
-                                style={{ color: isDark ? '#a3e635' : '#059669' }}
+                                style={{
+                                    color: isDark
+                                        ? 'var(--store-accent, #6abf45)'
+                                        : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    textShadow: 'none'
+                                }}
                             >
                                 {safeIdx + 1} of {steps.length}
                             </span>
@@ -546,7 +646,8 @@ export default function ProductManagementTour({
                                             border: isDark
                                                 ? '1px solid rgba(148, 163, 184, 0.25)'
                                                 : '1px solid rgba(15, 23, 42, 0.14)',
-                                            color: isDark ? '#e2e8f0' : '#334155'
+                                            color: isDark ? '#e2e8f0' : '#334155',
+                                            textShadow: 'none'
                                         }}
                                     >
                                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -563,15 +664,18 @@ export default function ProductManagementTour({
                                             setStepIndex((i) => Math.min(steps.length - 1, i + 1));
                                         }
                                     }}
-                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-105"
+                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-95"
                                     style={{
                                         background:
-                                            'linear-gradient(90deg, #84cc16 0%, #10b981 100%)',
-                                        color: '#052e16',
-                                        boxShadow: '0 4px 12px rgba(132, 204, 22, 0.35)'
+                                            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+                                        border: '1px solid rgba(255, 255, 255, 0.35)',
+                                        color: '#ffffff',
+                                        textShadow: 'none',
+                                        boxShadow:
+                                            '0 4px 12px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36)'
                                     }}
                                 >
-                                    <span>{isLastStep ? 'Got It' : 'Next →'}</span>
+                                    <span>{isLastStep ? 'Got It' : 'Next'}</span>
                                     {!isLastStep && <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />}
                                 </button>
                             </div>

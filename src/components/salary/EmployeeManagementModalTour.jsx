@@ -7,7 +7,7 @@ import { useStore } from '../../store/useStore';
 const EMP_MODAL_TOUR_STORAGE_KEY = 'seaside_has_seen_manage_employees_modal_tour';
 
 function isElementVisible(el) {
-    if (!el) return false;
+    if (!el || typeof window === 'undefined') return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return (
@@ -28,22 +28,41 @@ function resolveIsDark(storeDarkMode) {
     return false;
 }
 
-function computeModalTargetRect(el) {
+function findStepElement(step) {
+    if (!step || typeof document === 'undefined') return null;
+
+    if (step.id === 'emp-modal-intro') {
+        return (
+            document.getElementById('tour-emp-modal-card') ||
+            document.getElementById('tour-emp-modal-form')?.closest('[class*="max-w-"]') ||
+            document.getElementById('tour-emp-modal-list')?.closest('[class*="max-w-"]') ||
+            null
+        );
+    }
+
+    if (!step.targetId) return null;
+    const cleanId = String(step.targetId).replace(/^#/, '');
+    return document.getElementById(cleanId);
+}
+
+function computeModalTargetRect(el, step) {
     if (!el || !isElementVisible(el) || typeof window === 'undefined') return null;
 
     const rect = el.getBoundingClientRect();
-    const pad = 6;
+    const pad = step?.id === 'emp-modal-intro' ? 4 : 6;
 
     let top = rect.top - pad;
     let left = rect.left - pad;
     let right = rect.right + pad;
     let bottom = rect.bottom + pad;
 
-    const scrollParent = el.closest('.overflow-y-auto');
-    if (scrollParent) {
-        const spRect = scrollParent.getBoundingClientRect();
-        top = Math.max(top, spRect.top + 4);
-        bottom = Math.min(bottom, spRect.bottom - 4);
+    if (step?.id !== 'emp-modal-intro') {
+        const scrollParent = el.closest('.overflow-y-auto');
+        if (scrollParent && !scrollParent.classList.contains('fixed')) {
+            const spRect = scrollParent.getBoundingClientRect();
+            top = Math.max(top, spRect.top + 4);
+            bottom = Math.min(bottom, spRect.bottom - 4);
+        }
     }
 
     const clampedTop = Math.max(8, top);
@@ -81,11 +100,13 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
         setMounted(true);
     }, []);
 
-    const steps = useMemo(
+    const baseSteps = useMemo(
         () => [
             {
                 id: 'emp-modal-intro',
-                targetId: null,
+                targetId: 'tour-emp-modal-card',
+                centerPopover: true,
+                isIntro: true,
                 title: '👥 Manage Employees Guide',
                 description:
                     'Add or edit staff profiles, configure daily or per-container pay rates, and manage registered employees—press Esc anytime to exit.',
@@ -94,7 +115,7 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
             {
                 id: 'emp-modal-form',
                 targetId: 'tour-emp-modal-form',
-                title: '1. Add or Edit Employee',
+                title: 'Add or Edit Employee',
                 description:
                     'Enter the employee name, choose Per Day or Per Container salary structure, set the rate or multiplier, and save.',
                 side: 'bottom'
@@ -102,7 +123,7 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
             {
                 id: 'emp-modal-list',
                 targetId: 'tour-emp-modal-list',
-                title: '2. Registered Employees List',
+                title: 'Registered Employees List',
                 description:
                     'Review registered staff along with their salary structure, edit details, or remove a staff profile.',
                 side: 'top'
@@ -110,6 +131,32 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
         ],
         []
     );
+
+    const steps = useMemo(() => {
+        if (!isOpen || typeof document === 'undefined') {
+            let n = 0;
+            return baseSteps.map((s) => {
+                if (s.isIntro) return s;
+                n += 1;
+                return { ...s, title: `${n}. ${s.title}` };
+            });
+        }
+
+        const visible = baseSteps.filter((step) => {
+            if (step.isIntro) return true;
+            return isElementVisible(findStepElement(step));
+        });
+
+        let num = 0;
+        return visible.map((step) => {
+            if (step.isIntro) return step;
+            num += 1;
+            return {
+                ...step,
+                title: `${num}. ${step.title}`
+            };
+        });
+    }, [baseSteps, isOpen]);
 
     const closeTour = useCallback(() => {
         setIsOpen(false);
@@ -127,8 +174,10 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
     }, [isModalOpen]);
 
     useEffect(() => {
-        if (!isModalOpen && isOpen) {
-            setIsOpen(false);
+        if (!isModalOpen) {
+            if (isOpen) setIsOpen(false);
+            setStepIndex(0);
+            setTargetRect(null);
         }
     }, [isModalOpen, isOpen]);
 
@@ -159,16 +208,16 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
         return () => clearTimeout(timer);
     }, [isModalOpen, hasAutoTriggered]);
 
-    // Scroll each visible target to center on mobile and desktop, then re-measure
+    // Scroll each visible target to center on mobile and desktop, then measure spotlight box
     useEffect(() => {
         if (!isOpen || typeof window === 'undefined') {
             setTargetRect(null);
             return;
         }
 
-        const safeIdx = Math.min(stepIndex, steps.length - 1);
+        const safeIdx = Math.min(stepIndex, Math.max(0, steps.length - 1));
         const step = steps[safeIdx];
-        if (!step?.targetId) {
+        if (!step || (!step.targetId && step.id !== 'emp-modal-intro')) {
             setTargetRect(null);
             return;
         }
@@ -177,7 +226,7 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
         let attempts = 0;
 
         const measureStepTarget = () => {
-            const currentEl = document.getElementById(step.targetId);
+            const currentEl = findStepElement(step);
             if (!currentEl || !isElementVisible(currentEl)) {
                 attempts += 1;
                 if (attempts < 16) {
@@ -187,14 +236,16 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
                 return true;
             }
 
-            if (!hasScrolled) {
+            if (!hasScrolled && !step.isIntro) {
                 hasScrolled = true;
                 currentEl.scrollIntoView({ behavior: 'auto', block: 'center' });
             }
 
-            setTargetRect(computeModalTargetRect(currentEl));
+            setTargetRect(computeModalTargetRect(currentEl, step));
             return true;
         };
+
+        measureStepTarget();
 
         const retryTimer = setInterval(() => {
             if (measureStepTarget()) {
@@ -203,8 +254,8 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
         }, 50);
 
         const t1 = setTimeout(() => {
-            const currentEl = document.getElementById(step.targetId);
-            if (currentEl && isElementVisible(currentEl)) {
+            const currentEl = findStepElement(step);
+            if (currentEl && isElementVisible(currentEl) && !step.isIntro) {
                 currentEl.scrollIntoView({ behavior: 'auto', block: 'center' });
             }
             measureStepTarget();
@@ -213,7 +264,7 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
         const t2 = setTimeout(() => measureStepTarget(), 340);
 
         const onViewportChange = () => {
-            setTargetRect(computeModalTargetRect(document.getElementById(step.targetId)));
+            setTargetRect(computeModalTargetRect(findStepElement(step), step));
         };
 
         window.addEventListener('resize', onViewportChange);
@@ -251,7 +302,7 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
 
     if (!mounted || !isModalOpen) return null;
 
-    const safeIdx = Math.min(stepIndex, steps.length - 1);
+    const safeIdx = Math.min(stepIndex, Math.max(0, steps.length - 1));
     const currentStep = steps[safeIdx] || steps[0];
     const isLastStep = safeIdx === steps.length - 1;
 
@@ -261,7 +312,7 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
         const vh = window.innerHeight;
         const width = Math.min(340, vw - 24);
 
-        if (!targetRect) {
+        if (!targetRect || currentStep?.centerPopover) {
             return {
                 top: '50%',
                 left: '50%',
@@ -299,34 +350,58 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
 
     const popoverStyle = {
         ...getPopoverStyle(),
+        fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
         background: isDark
-            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(10, 16, 28, 0.99) 100%)'
-            : 'linear-gradient(155deg, #ffffff 0%, #f0fdf8 100%)',
+            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(10, 16, 28, 0.98) 100%)'
+            : 'linear-gradient(155deg, #ffffff 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.08) 100%)',
         color: isDark ? '#f1f5f9' : '#0f172a',
-        border: isDark
-            ? '1.5px solid rgba(163, 230, 53, 0.45)'
-            : '1.5px solid rgba(16, 185, 129, 0.35)',
+        border: '1.5px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)',
         boxShadow: isDark
-            ? '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 28px rgba(132, 204, 22, 0.2)'
+            ? '0 25px 50px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--store-accent-rgb, 106, 191, 69), 0.2)'
             : '0 22px 45px -12px rgba(15, 23, 42, 0.25)'
     };
 
+    const highlightBorderColor = isDark
+        ? 'var(--store-accent, #6abf45)'
+        : 'var(--store-accent-text, var(--store-accent, #6abf45))';
+
+    // Single-layer dim outside the spotlight cutout (never double-stacks over the modal)
+    const dimColor = isDark ? 'rgba(2, 6, 23, 0.46)' : 'rgba(15, 23, 42, 0.34)';
+
     return createPortal(
         <>
+            <style jsx global>{`
+                .seaside-emp-modal-tour-overlay-root {
+                    background: transparent !important;
+                    background-color: transparent !important;
+                    background-image: none !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                }
+            `}</style>
+
             {!isOpen && (
                 <button
                     type="button"
                     onClick={openTour}
                     title="Replay Staff Modal Guide"
                     aria-label="Replay Staff Modal Guide"
-                    className={`fixed bottom-28 md:bottom-6 right-4 sm:right-6 z-[10001] flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
+                    style={{
+                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.38)',
+                    }}
+                    className={`fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-6 z-[10001] flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
                         isDark
-                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] border-lime-400/35 text-slate-200 shadow-black/50'
-                            : 'bg-white/95 hover:bg-emerald-50 border-emerald-500/30 text-slate-700 shadow-teal-900/10'
+                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] text-slate-200 shadow-black/50'
+                            : 'bg-white/95 hover:bg-white text-slate-700 shadow-slate-900/10'
                     }`}
                 >
                     <HelpCircle
-                        className={`w-4 h-4 ${isDark ? 'text-lime-400' : 'text-emerald-600'}`}
+                        className="w-4 h-4"
+                        style={{
+                            color: isDark
+                                ? 'var(--store-accent, #6abf45)'
+                                : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                        }}
                     />
                     <span className="hidden sm:inline">Staff Modal Guide</span>
                 </button>
@@ -334,16 +409,14 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
 
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-[10000] pointer-events-auto"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={currentStep.title}
+                    className="seaside-emp-modal-tour-overlay-root fixed inset-0 z-[10000] pointer-events-auto"
+                    style={{ background: 'transparent', backgroundColor: 'transparent' }}
                 >
                     <div
                         onClick={closeTour}
                         className="fixed inset-0"
                         style={{
-                            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.48)'
+                            background: targetRect ? 'transparent' : dimColor
                         }}
                     />
 
@@ -355,31 +428,38 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
                                 left: `${targetRect.left}px`,
                                 width: `${targetRect.width}px`,
                                 height: `${targetRect.height}px`,
-                                border: isDark ? '2px solid #a3e635' : '2px solid #10b981',
-                                boxShadow: isDark
-                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(163, 230, 53, 0.45)'
-                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(16, 185, 129, 0.35)'
+                                background: 'transparent',
+                                border: `2px solid ${highlightBorderColor}`,
+                                boxShadow: `0 0 0 9999px ${dimColor}, 0 0 22px rgba(var(--store-accent-rgb, 106, 191, 69), 0.4)`
                             }}
                         />
                     )}
 
                     <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={currentStep.title}
                         onClick={(e) => e.stopPropagation()}
                         style={popoverStyle}
                         className="fixed z-[10002] rounded-[22px] p-4 sm:p-5 backdrop-blur-xl transition-all duration-200"
                     >
                         <div className="flex items-start justify-between gap-2">
-                            <h3
+                            <div
+                                role="heading"
+                                aria-level={3}
                                 className="text-[15px] sm:text-base font-extrabold tracking-tight leading-snug"
-                                style={{ color: isDark ? '#ffffff' : '#0f172a' }}
+                                style={{
+                                    color: isDark ? '#ffffff' : '#0f172a',
+                                    textShadow: 'none'
+                                }}
                             >
                                 {currentStep.title}
-                            </h3>
+                            </div>
                             <button
                                 type="button"
                                 onClick={closeTour}
                                 aria-label="Close guide"
-                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0"
+                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0 hover:opacity-80"
                                 style={{ color: isDark ? '#94a3b8' : '#64748b' }}
                             >
                                 <X className="w-4 h-4" />
@@ -388,7 +468,10 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
 
                         <p
                             className="text-xs sm:text-[13px] leading-relaxed mt-1.5"
-                            style={{ color: isDark ? '#cbd5e1' : '#475569' }}
+                            style={{
+                                color: isDark ? '#cbd5e1' : '#475569',
+                                textShadow: 'none'
+                            }}
                         >
                             {currentStep.description}
                         </p>
@@ -396,7 +479,12 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
                         <div className="mt-4 flex items-center justify-between gap-2">
                             <span
                                 className="text-[11px] font-bold"
-                                style={{ color: isDark ? '#a3e635' : '#059669' }}
+                                style={{
+                                    color: isDark
+                                        ? 'var(--store-accent, #6abf45)'
+                                        : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    textShadow: 'none'
+                                }}
                             >
                                 {safeIdx + 1} of {steps.length}
                             </span>
@@ -414,7 +502,8 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
                                             border: isDark
                                                 ? '1px solid rgba(148, 163, 184, 0.25)'
                                                 : '1px solid rgba(15, 23, 42, 0.14)',
-                                            color: isDark ? '#e2e8f0' : '#334155'
+                                            color: isDark ? '#e2e8f0' : '#334155',
+                                            textShadow: 'none'
                                         }}
                                     >
                                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -431,15 +520,18 @@ export default function EmployeeManagementModalTour({ isModalOpen = false }) {
                                             setStepIndex((i) => Math.min(steps.length - 1, i + 1));
                                         }
                                     }}
-                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-105"
+                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-95"
                                     style={{
                                         background:
-                                            'linear-gradient(90deg, #84cc16 0%, #10b981 100%)',
-                                        color: '#052e16',
-                                        boxShadow: '0 4px 12px rgba(132, 204, 22, 0.35)'
+                                            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+                                        border: '1px solid rgba(255, 255, 255, 0.35)',
+                                        color: '#ffffff',
+                                        textShadow: 'none',
+                                        boxShadow:
+                                            '0 4px 12px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36)'
                                     }}
                                 >
-                                    <span>{isLastStep ? 'Got It' : 'Next →'}</span>
+                                    <span>{isLastStep ? 'Got It' : 'Next'}</span>
                                     {!isLastStep && <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />}
                                 </button>
                             </div>
