@@ -1,5 +1,6 @@
 // src/pages/api/scan-sales-list.js
 import { GoogleGenAI } from '@google/genai';
+import { createClient } from '@supabase/supabase-js';
 
 export const config = {
     maxDuration: 60,
@@ -10,54 +11,48 @@ export const config = {
     },
 };
 
-const MODEL_CANDIDATES = [
-    'gemini-3.1-flash-lite',
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-];
+const GEMINI_SCAN_MODEL = process.env.GEMINI_SCAN_MODEL || 'gemini-3.1-flash-lite';
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function getServerSupabase() {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key =
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) return null;
 
-function isTransientOverload(err) {
-    const code = err?.status || err?.code || err?.error?.code;
-    const statusText = String(err?.statusText || err?.error?.status || err?.message || '');
-    return (
-        code === 503 ||
-        code === 429 ||
-        code === 'UNAVAILABLE' ||
-        code === 'RESOURCE_EXHAUSTED' ||
-        statusText.includes('503') ||
-        statusText.includes('429') ||
-        statusText.includes('UNAVAILABLE') ||
-        statusText.includes('high demand') ||
-        statusText.includes('RESOURCE_EXHAUSTED')
-    );
+    return createClient(url, key, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+        },
+    });
 }
 
-async function generateWithFallback(ai, contents, config) {
-    let lastError = null;
+async function logServerGeminiUsage({
+                                        storeId = 1,
+                                        staffId = null,
+                                        staffName = null,
+                                        model = GEMINI_SCAN_MODEL,
+                                        statusCode = 200,
+                                        totalTokens = 0,
+                                        retryAfterSec = null,
+                                    } = {}) {
+    try {
+        const supabase = getServerSupabase();
+        if (!supabase) return;
 
-    for (const model of MODEL_CANDIDATES) {
-        for (let attempt = 0; attempt < 2; attempt++) {
-            try {
-                return await ai.models.generateContent({
-                    model,
-                    contents,
-                    ...(config ? { config } : {}),
-                });
-            } catch (err) {
-                lastError = err;
-                if (!isTransientOverload(err)) {
-                    throw err;
-                }
-                if (attempt === 0) {
-                    await sleep(750);
-                }
-            }
-        }
+        await supabase.from('gemini_api_usage').insert({
+            store_id: Number(storeId) || 1,
+            scanned_by_id: staffId ? Number(staffId) : null,
+            scanned_by_name: staffName || null,
+            model,
+            status_code: statusCode,
+            total_tokens: Number(totalTokens) || 0,
+            retry_after_sec: retryAfterSec ? Number(retryAfterSec) : null,
+        });
+    } catch {
+        // Non-blocking: scanning continues even if gemini_api_usage table is not created yet
     }
-
-    throw lastError;
 }
 
 // Universal parser: parses pipe-separated lines, markdown tables, or JSON
@@ -143,13 +138,20 @@ export default async function handler(req, res) {
         return res.status(500).json({ error: 'GEMINI_API_KEY environment variable is not configured.' });
     }
 
+    const {
+        imageBase64,
+        mimeType = 'image/jpeg',
+        products = [],
+        storeId = 1,
+        staffId = null,
+        staffName = null,
+    } = req.body || {};
+
+    if (!imageBase64) {
+        return res.status(400).json({ error: 'Missing image data' });
+    }
+
     try {
-        const { imageBase64, mimeType = 'image/jpeg', products = [] } = req.body;
-
-        if (!imageBase64) {
-            return res.status(400).json({ error: 'Missing image data' });
-        }
-
         const ai = new GoogleGenAI({ apiKey });
 
         const prompt = `
@@ -196,22 +198,84 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
 
         const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
 
-        const contents = [
-            {
-                role: 'user',
-                parts: [
-                    { text: prompt },
-                    { inlineData: { mimeType, data: cleanBase64 } }
-                ]
+        let response;
+        try {
+            response = await ai.models.generateContent({
+                model: GEMINI_SCAN_MODEL,
+                contents: [
+                    {
+                        role: 'user',
+                        parts: [
+                            { text: prompt },
+                            { inlineData: { mimeType, data: cleanBase64 } }
+                        ]
+                    }
+                ],
+                config: {
+                    temperature: 0.1,
+                    maxOutputTokens: 2500
+                }
+            });
+        } catch (geminiErr) {
+            const errMsg = String(geminiErr?.message || geminiErr || '');
+            const errStatus = Number(geminiErr?.status || geminiErr?.code || geminiErr?.error?.code) || 500;
+            const isRateLimited =
+                errStatus === 429 ||
+                /429|RESOURCE_EXHAUSTED|quota|rate limit|too many requests/i.test(errMsg);
+
+            if (isRateLimited) {
+                const isDailyQuota =
+                    /PerDay|RequestsPerDay|daily/i.test(errMsg) &&
+                    !/PerMinute/i.test(errMsg);
+                const retryMatch =
+                    errMsg.match(/retry in\s+(\d+(?:\.\d+)?)\s*s/i) ||
+                    errMsg.match(/"retryDelay"\s*:\s*"(\d+)(?:\.\d+)?s"/i);
+                const retryAfterSec = retryMatch
+                    ? Math.max(1, Math.ceil(parseFloat(retryMatch[1])))
+                    : isDailyQuota
+                        ? 3600
+                        : 60;
+
+                await logServerGeminiUsage({
+                    storeId,
+                    staffId,
+                    staffName,
+                    model: isDailyQuota ? `${GEMINI_SCAN_MODEL}:rpd` : GEMINI_SCAN_MODEL,
+                    statusCode: 429,
+                    totalTokens: 0,
+                    retryAfterSec,
+                });
+
+                const friendlyError = isDailyQuota
+                    ? 'Daily Gemini scan upload limit reached for today. Quota resets at 4:00 PM Manila Time.'
+                    : `Scan speed limit reached. Please wait ${retryAfterSec}s before scanning another sheet.`;
+
+                return res.status(429).json({
+                    error: friendlyError,
+                    rateLimited: true,
+                    quotaType: isDailyQuota ? 'RPD' : 'RPM',
+                    retryAfterSec,
+                });
             }
-        ];
 
-        const config = {
-            temperature: 0.1,
-            maxOutputTokens: 2500
-        };
+            throw geminiErr;
+        }
 
-        const response = await generateWithFallback(ai, contents, config);
+        // Record successful Gemini API call immediately (counts toward daily RPD even if text parsing fails below)
+        const usageMeta = response?.usageMetadata || {};
+        const promptTokens = Number(usageMeta.promptTokenCount) || 0;
+        const outputTokens = Number(usageMeta.candidatesTokenCount) || 0;
+        const totalTokens = Number(usageMeta.totalTokenCount) || (promptTokens + outputTokens);
+
+        await logServerGeminiUsage({
+            storeId,
+            staffId,
+            staffName,
+            model: GEMINI_SCAN_MODEL,
+            statusCode: 200,
+            totalTokens,
+            retryAfterSec: null,
+        });
 
         const rawText = response.text || '';
         const rawRows = parseOcrOutput(rawText);
@@ -257,7 +321,16 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
             };
         });
 
-        return res.status(200).json({ success: true, data: safeData });
+        return res.status(200).json({
+            success: true,
+            data: safeData,
+            usage: {
+                model: GEMINI_SCAN_MODEL,
+                promptTokens,
+                outputTokens,
+                totalTokens,
+            },
+        });
     } catch (err) {
         console.error('Scan sales list error:', err);
         return res.status(500).json({ error: err.message || 'Failed to analyze sales image' });

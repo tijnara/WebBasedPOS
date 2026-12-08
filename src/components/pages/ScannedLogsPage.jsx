@@ -1,23 +1,37 @@
 // src/components/pages/ScannedLogsPage.jsx
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, startTransition } from 'react';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import currency from 'currency.js';
 import { useScannedLogs, useDeleteScannedLog } from '../../hooks/useScannedLogs';
 import { useStore } from '../../store/useStore';
-import { isSameStoreAdmin } from '../../utils/storePermissions';
 import { Button, Input } from '../ui';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
 import {
     Images, Search, Calendar, CalendarRange, Eye, Trash2, ArrowLeft,
     Receipt, User, Package, Maximize2, Minimize2, X, RotateCcw,
-    FileText, ZoomIn, ZoomOut, ChevronDown
+    FileText, ZoomIn, ZoomOut, ChevronDown, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import ScannedLogsProductTour from '../scanned-logs/ScannedLogsProductTour';
+import DailyScanQuotaBadge from '../scanned-logs/DailyScanQuotaBadge';
 
 const MANILA_TIME_ZONE = 'Asia/Manila';
+const MONTHS_PER_PAGE = 2;
 
-function createThrottledSetter(setter, delay = 200) {
+const manilaDateFormatter =
+    typeof Intl !== 'undefined'
+        ? new Intl.DateTimeFormat('en-CA', {
+            timeZone: MANILA_TIME_ZONE,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        })
+        : null;
+
+const formatPeso = (val) =>
+    currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
+
+function createThrottledSetter(setter, delay = 150) {
     let lastCall = 0;
     let timerId = null;
     let latestValue = '';
@@ -61,16 +75,10 @@ function toManilaDateStr(rawDate) {
     const parsed = new Date(str);
     if (Number.isNaN(parsed.getTime())) return null;
 
-    try {
-        return new Intl.DateTimeFormat('en-CA', {
-            timeZone: MANILA_TIME_ZONE,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit'
-        }).format(parsed);
-    } catch {
-        return format(parsed, 'yyyy-MM-dd');
+    if (manilaDateFormatter) {
+        return manilaDateFormatter.format(parsed);
     }
+    return format(parsed, 'yyyy-MM-dd');
 }
 
 function getMondaySundayBounds(dateStr) {
@@ -123,6 +131,48 @@ function getManilaWeekMeta(rawDeliveryDate, currentWeekStartStr, lastWeekStartSt
         label,
         relativeTag
     };
+}
+
+function getManilaMonthMeta(weekStartStr, fallbackDateStr) {
+    const sourceDate = weekStartStr || fallbackDateStr;
+    if (!sourceDate || !/^\d{4}-\d{2}-\d{2}$/.test(sourceDate)) {
+        return {
+            monthKey: 'unknown',
+            monthLabel: 'Unknown Month'
+        };
+    }
+
+    const monthKey = sourceDate.slice(0, 7);
+    const monthDateObj = new Date(`${monthKey}-01T12:00:00+08:00`);
+    return {
+        monthKey,
+        monthLabel: format(monthDateObj, 'MMMM yyyy')
+    };
+}
+
+function buildPageWindow(currentPage, totalPages) {
+    if (totalPages <= 7) {
+        return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+
+    const pages = [1];
+    const windowStart = Math.max(2, currentPage - 1);
+    const windowEnd = Math.min(totalPages - 1, currentPage + 1);
+
+    if (windowStart > 2) {
+        pages.push('ellipsis-left');
+    }
+
+    for (let p = windowStart; p <= windowEnd; p += 1) {
+        pages.push(p);
+    }
+
+    if (windowEnd < totalPages - 1) {
+        pages.push('ellipsis-right');
+    }
+
+    pages.push(totalPages);
+    return pages;
 }
 
 function ScannedLogComparisonView({
@@ -265,7 +315,7 @@ function ScannedLogComparisonView({
                                     </div>
 
                                     <span className="text-xs sm:text-sm font-black font-mono text-[#659000] dark:text-lime-400 shrink-0">
-                                        {currency(amount, { symbol: '₱' }).format()}
+                                        {formatPeso(amount)}
                                     </span>
                                 </div>
                             );
@@ -279,10 +329,12 @@ function ScannedLogComparisonView({
 
 export default function ScannedLogsPage() {
     const user = useStore((s) => s.user);
-    const addToast = useStore((s) => s.addToast);
-    const isDemo = Boolean(user?.isDemo);
-
-    const isStoreAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
+    const isAdmin = useMemo(() => {
+        if (!user) return false;
+        if (user.isAdmin || user.is_admin || user.isSuperAdmin) return true;
+        const role = String(user.role?.name || user.role || user.position || '').toLowerCase();
+        return ['admin', 'administrator', 'owner', 'superadmin', 'manager'].some((k) => role.includes(k));
+    }, [user]);
 
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -292,31 +344,42 @@ export default function ScannedLogsPage() {
     const [lightboxOpen, setLightboxOpen] = useState(false);
     const [zoomLevel, setZoomLevel] = useState(1);
     const [collapsedWeeks, setCollapsedWeeks] = useState({});
+    const [currentMonthPage, setCurrentMonthPage] = useState(1);
 
+    const galleryTopRef = useRef(null);
+    const hasInitializedCurrentWeekCollapseRef = useRef(false);
     const throttledSearchRef = useRef(null);
+
     useEffect(() => {
         throttledSearchRef.current = createThrottledSetter((val) => {
-            setSearchTerm(val);
-        }, 200);
+            startTransition(() => {
+                setSearchTerm(val);
+            });
+        }, 150);
 
         return () => {
             throttledSearchRef.current?.cancel();
         };
     }, []);
 
-    const handleSearchChange = (e) => {
+    useEffect(() => {
+        setCurrentMonthPage(1);
+    }, [searchTerm, startDate, endDate]);
+
+    const handleSearchChange = useCallback((e) => {
         const nextVal = e.target.value;
         setSearchInput(nextVal);
         throttledSearchRef.current?.(nextVal);
-    };
+    }, []);
 
-    const handleClearAllFilters = () => {
+    const handleClearAllFilters = useCallback(() => {
         throttledSearchRef.current?.cancel();
         setStartDate('');
         setEndDate('');
         setSearchInput('');
         setSearchTerm('');
-    };
+        setCurrentMonthPage(1);
+    }, []);
 
     const { data: logs = [], isLoading } = useScannedLogs({
         startDate: startDate || undefined,
@@ -326,13 +389,10 @@ export default function ScannedLogsPage() {
 
     const deleteLogMutation = useDeleteScannedLog();
 
-    const totalArchivedSales = useMemo(
-        () => logs.reduce((sum, item) => sum + (Number(item.total_amount) || 0), 0),
-        [logs]
-    );
-
-    const weeklyGroups = useMemo(() => {
-        if (!Array.isArray(logs) || logs.length === 0) return [];
+    const { totalArchivedSales, monthlyGroups } = useMemo(() => {
+        if (!Array.isArray(logs) || logs.length === 0) {
+            return { totalArchivedSales: 0, monthlyGroups: [] };
+        }
 
         const todayManilaStr = toManilaDateStr(new Date()) || format(new Date(), 'yyyy-MM-dd');
         const { weekStartStr: currentWeekStartStr } = getMondaySundayBounds(todayManilaStr);
@@ -341,65 +401,129 @@ export default function ScannedLogsPage() {
             .toISOString()
             .slice(0, 10);
 
+        let totalSales = 0;
         const groupsMap = new Map();
 
-        logs.forEach((log) => {
+        for (let i = 0; i < logs.length; i += 1) {
+            const log = logs[i];
+            const amt = Number(log.total_amount) || 0;
+            totalSales += amt;
+
             const meta = getManilaWeekMeta(
                 log.delivery_date,
                 currentWeekStartStr,
                 lastWeekStartStr
             );
 
-            if (!groupsMap.has(meta.key)) {
-                groupsMap.set(meta.key, {
+            let group = groupsMap.get(meta.key);
+            if (!group) {
+                group = {
                     ...meta,
                     items: [],
                     totalAmount: 0
-                });
+                };
+                groupsMap.set(meta.key, group);
             }
 
-            const group = groupsMap.get(meta.key);
             group.items.push(log);
-            group.totalAmount += Number(log.total_amount) || 0;
-        });
+            group.totalAmount += amt;
+        }
 
-        const sortedGroups = Array.from(groupsMap.values()).sort((a, b) => {
+        const sortedWeeks = Array.from(groupsMap.values()).sort((a, b) => {
             if (a.key === 'unknown') return 1;
             if (b.key === 'unknown') return -1;
             return b.weekStartStr.localeCompare(a.weekStartStr);
         });
 
-        sortedGroups.forEach((group) => {
-            group.items.sort((a, b) => {
+        const monthsMap = new Map();
+
+        for (let i = 0; i < sortedWeeks.length; i += 1) {
+            const weekGroup = sortedWeeks[i];
+            weekGroup.items.sort((a, b) => {
                 const dateA = toManilaDateStr(a.delivery_date) || '';
                 const dateB = toManilaDateStr(b.delivery_date) || '';
                 if (dateB !== dateA) return dateB.localeCompare(dateA);
                 return Number(b.id || 0) - Number(a.id || 0);
             });
+
+            const firstLogDate = weekGroup.items[0]?.delivery_date
+                ? toManilaDateStr(weekGroup.items[0].delivery_date)
+                : null;
+            const { monthKey, monthLabel } = getManilaMonthMeta(
+                weekGroup.weekStartStr,
+                firstLogDate
+            );
+
+            let monthEntry = monthsMap.get(monthKey);
+            if (!monthEntry) {
+                monthEntry = {
+                    monthKey,
+                    monthLabel,
+                    weeks: [],
+                    totalSheets: 0,
+                    totalAmount: 0
+                };
+                monthsMap.set(monthKey, monthEntry);
+            }
+
+            monthEntry.weeks.push(weekGroup);
+            monthEntry.totalSheets += weekGroup.items.length;
+            monthEntry.totalAmount += weekGroup.totalAmount;
+        }
+
+        const sortedMonths = Array.from(monthsMap.values()).sort((a, b) => {
+            if (a.monthKey === 'unknown') return 1;
+            if (b.monthKey === 'unknown') return -1;
+            return b.monthKey.localeCompare(a.monthKey);
         });
 
-        return sortedGroups;
+        return { totalArchivedSales: totalSales, monthlyGroups: sortedMonths };
     }, [logs]);
 
-    const toggleWeekCollapse = (weekKey) => {
+    useEffect(() => {
+        if (hasInitializedCurrentWeekCollapseRef.current || monthlyGroups.length === 0) return;
+        hasInitializedCurrentWeekCollapseRef.current = true;
+
+        const initialCollapsed = {};
+        for (let m = 0; m < monthlyGroups.length; m += 1) {
+            const weeks = monthlyGroups[m].weeks;
+            for (let w = 0; w < weeks.length; w += 1) {
+                initialCollapsed[weeks[w].key] = weeks[w].relativeTag === 'This Week';
+            }
+        }
+        setCollapsedWeeks(initialCollapsed);
+    }, [monthlyGroups]);
+
+    const totalMonthPages = Math.max(1, Math.ceil(monthlyGroups.length / MONTHS_PER_PAGE));
+    const safeMonthPage = Math.min(currentMonthPage, totalMonthPages);
+
+    const paginatedMonths = useMemo(() => {
+        const startIdx = (safeMonthPage - 1) * MONTHS_PER_PAGE;
+        return monthlyGroups.slice(startIdx, startIdx + MONTHS_PER_PAGE);
+    }, [monthlyGroups, safeMonthPage]);
+
+    const pageWindow = useMemo(
+        () => buildPageWindow(safeMonthPage, totalMonthPages),
+        [safeMonthPage, totalMonthPages]
+    );
+
+    const goToMonthPage = useCallback((nextPage) => {
+        const clamped = Math.min(Math.max(1, nextPage), totalMonthPages);
+        startTransition(() => {
+            setCurrentMonthPage(clamped);
+        });
+        galleryTopRef.current?.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+    }, [totalMonthPages]);
+
+    const toggleWeekCollapse = useCallback((weekKey) => {
         setCollapsedWeeks((prev) => ({
             ...prev,
             [weekKey]: !prev[weekKey]
         }));
-    };
-
-    const canDeleteLog = (log) => !isDemo && isSameStoreAdmin(user, log);
+    }, []);
 
     const handleDelete = async (e, log) => {
         e.stopPropagation();
-        if (!canDeleteLog(log)) {
-            addToast({
-                title: 'View-Only Access',
-                description: 'Only this store owner’s administrator can delete scanned pictures.',
-                variant: 'destructive'
-            });
-            return;
-        }
         if (!confirm(`Delete scanned sheet from ${log.delivery_date}? (Note: Recorded sales transactions will remain in Reports.)`)) {
             return;
         }
@@ -429,8 +553,11 @@ export default function ScannedLogsPage() {
         : '';
 
     const sheetSummarySubtitle = selectedLog
-        ? `${currency(selectedLog.total_amount, { symbol: '₱' }).format()} • ${selectedLog.scanned_by_name || 'Staff'}`
+        ? `${formatPeso(selectedLog.total_amount)} • ${selectedLog.scanned_by_name || 'Staff'}`
         : '';
+
+    const rangeStartMonth = (safeMonthPage - 1) * MONTHS_PER_PAGE + 1;
+    const rangeEndMonth = Math.min(monthlyGroups.length, safeMonthPage * MONTHS_PER_PAGE);
 
     return (
         <div className="scanned-logs-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-6 space-y-2.5 sm:space-y-6 transition-colors pb-28 md:pb-8">
@@ -451,7 +578,7 @@ export default function ScannedLogsPage() {
                 }
             `}</style>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-0.5 sm:px-0">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-0.5 sm:px-0">
                 <div>
                     <div className="flex items-center gap-2 mb-1">
                         <Link
@@ -465,27 +592,37 @@ export default function ScannedLogsPage() {
                         Scanned Delivery Sheets
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                        {isStoreAdmin
-                            ? 'Archive of handwritten sheets scanned in POS grouped weekly (Monday to Sunday). Store admin can delete sheets.'
-                            : 'View-only archive of handwritten sheets scanned in POS grouped weekly (Monday to Sunday).'}
+                        Archive of all handwritten sheets scanned in POS grouped weekly (Monday to Sunday).
                     </p>
                 </div>
 
-                <div
-                    id="tour-scanned-summary"
-                    className="flex items-center gap-2.5 bg-white dark:bg-slate-900 p-3 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs"
-                >
-                    <Images className="w-5 h-5 text-[#8DB600]" />
-                    <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Archived Sheets ({weeklyGroups.length} {weeklyGroups.length === 1 ? 'week' : 'weeks'})
-                        </span>
-                        <span className="text-sm font-black text-slate-900 dark:text-white">
-                            {logs.length} {logs.length === 1 ? 'sheet' : 'sheets'}{' '}
-                            <span className="font-mono text-[#5f7d00] dark:text-lime-400 font-bold ml-1">
-                                ({currency(totalArchivedSales, { symbol: '₱' }).format()})
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+                    {/* Live Daily Gemini Upload Limit & Availability Indicator */}
+                    <DailyScanQuotaBadge variant="card" />
+
+                    {/* Archived Sheets Summary Card */}
+                    <div
+                        id="tour-scanned-summary"
+                        className="flex items-center gap-2.5 bg-white dark:bg-slate-900 p-3 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs"
+                    >
+                        <Images
+                            className="w-5 h-5 shrink-0"
+                            style={{ color: 'var(--store-accent, #8DB600)' }}
+                        />
+                        <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                Archived Sheets ({monthlyGroups.length} {monthlyGroups.length === 1 ? 'month' : 'months'})
                             </span>
-                        </span>
+                            <span className="text-sm font-black text-slate-900 dark:text-white">
+                                {logs.length} {logs.length === 1 ? 'sheet' : 'sheets'}{' '}
+                                <span
+                                    style={{ color: 'var(--store-accent-text, #5f7d00)' }}
+                                    className="font-mono dark:text-lime-400 font-bold ml-1"
+                                >
+                                    ({formatPeso(totalArchivedSales)})
+                                </span>
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -569,6 +706,8 @@ export default function ScannedLogsPage() {
                 )}
             </div>
 
+            <div ref={galleryTopRef} />
+
             {isLoading ? (
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
                     <InlineWaterLoader text="Loading scanned delivery sheets..." variant="neon-ring" />
@@ -582,125 +721,250 @@ export default function ScannedLogsPage() {
                     </p>
                 </div>
             ) : (
-                <div id="tour-scanned-gallery" className="space-y-4 sm:space-y-6">
-                    {weeklyGroups.map((group) => {
-                        const isCollapsed = Boolean(collapsedWeeks[group.key]);
+                <div id="tour-scanned-gallery" className="space-y-6 sm:space-y-8">
+                    {paginatedMonths.map((monthEntry) => (
+                        <div key={monthEntry.monthKey} className="space-y-3 sm:space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight">
+                                    {monthEntry.monthLabel}
+                                </h2>
+                                <div className="flex items-center gap-2 text-xs">
+                                    <span className="font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                        {monthEntry.totalSheets} {monthEntry.totalSheets === 1 ? 'sheet' : 'sheets'}
+                                    </span>
+                                    <span className="font-mono font-black text-[#5f7d00] dark:text-lime-400">
+                                        {formatPeso(monthEntry.totalAmount)}
+                                    </span>
+                                </div>
+                            </div>
 
-                        return (
-                            <section
-                                key={group.key}
-                                className="bg-white/70 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs"
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => toggleWeekCollapse(group.key)}
-                                    aria-expanded={!isCollapsed}
-                                    className="w-full px-3.5 sm:px-5 py-3 bg-white dark:bg-slate-900 hover:bg-slate-50/90 dark:hover:bg-slate-800/80 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-left transition-colors cursor-pointer"
-                                >
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="w-8 h-8 rounded-xl bg-lime-50 dark:bg-lime-950/60 border border-lime-200/80 dark:border-lime-800/60 flex items-center justify-center shrink-0">
-                                            <CalendarRange className="w-4 h-4 text-[#5f7d00] dark:text-lime-400" />
-                                        </div>
-                                        <div className="min-w-0">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                                                    {group.label}
-                                                </h2>
-                                                {group.relativeTag && (
-                                                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-lime-100 dark:bg-lime-950/80 text-[#5f7d00] dark:text-lime-400 border border-lime-200 dark:border-lime-800/70">
-                                                        {group.relativeTag}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
-                                                Weekly Group • Monday to Sunday
-                                            </span>
-                                        </div>
-                                    </div>
+                            <div className="space-y-4 sm:space-y-6">
+                                {monthEntry.weeks.map((group) => {
+                                    const isCollapsed = Boolean(collapsedWeeks[group.key]);
 
-                                    <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
-                                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                            {group.items.length} {group.items.length === 1 ? 'sheet' : 'sheets'}
-                                        </span>
-                                        <span className="text-xs sm:text-sm font-black font-mono text-[#5f7d00] dark:text-lime-400">
-                                            {currency(group.totalAmount, { symbol: '₱' }).format()}
-                                        </span>
-                                        <ChevronDown
-                                            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
-                                                isCollapsed ? '-rotate-90' : 'rotate-0'
-                                            }`}
-                                        />
-                                    </div>
-                                </button>
-
-                                {!isCollapsed && (
-                                    <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-                                        {group.items.map((log) => {
-                                            const allowDeleteThisLog = canDeleteLog(log);
-
-                                            return (
-                                                <div
-                                                    key={log.id}
-                                                    onClick={() => {
-                                                        setSelectedLog(log);
-                                                        setZoomLevel(1);
-                                                    }}
-                                                    className="bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden hover:shadow-md transition-all cursor-pointer flex flex-col group"
-                                                >
-                                                    <div className="relative h-48 sm:h-56 bg-slate-950 overflow-hidden flex items-center justify-center">
-                                                        <img
-                                                            src={log.image_url}
-                                                            alt={`Scanned sheet ${log.delivery_date}`}
-                                                            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
-                                                        />
-                                                        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent pointer-events-none" />
-                                                        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 bg-slate-900/85 backdrop-blur-md text-white text-[11px] font-bold px-2 py-1 rounded-full border border-white/10 shadow-sm">
-                                                            <Calendar className="w-3 h-3 text-[#8DB600]" />
-                                                            <span>
-                                                                {log.delivery_date
-                                                                    ? format(new Date(`${log.delivery_date}T00:00:00+08:00`), 'EEE, MMM d, yyyy')
-                                                                    : 'Unknown Date'}
-                                                            </span>
-                                                        </div>
-                                                        {allowDeleteThisLog && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => handleDelete(e, log)}
-                                                                className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-rose-600/90 hover:bg-rose-600 text-white shadow-sm opacity-90 hover:opacity-100 transition-opacity cursor-pointer border border-white/20"
-                                                                title="Delete scan image"
-                                                            >
-                                                                <Trash2 className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        )}
-                                                        <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-white">
-                                                            <span className="text-sm font-black font-mono">
-                                                                {currency(log.total_amount, { symbol: '₱' }).format()}
-                                                            </span>
-                                                            <span className="text-[11px] font-bold bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-md border border-white/20">
-                                                                {log.items_count || log.items_snapshot?.length || 0} orders
-                                                            </span>
-                                                        </div>
+                                    return (
+                                        <section
+                                            key={group.key}
+                                            className="bg-white/70 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs"
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleWeekCollapse(group.key)}
+                                                aria-expanded={!isCollapsed}
+                                                className="w-full px-3.5 sm:px-5 py-3 bg-white dark:bg-slate-900 hover:bg-slate-50/90 dark:hover:bg-slate-800/80 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+                                            >
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <div className="w-8 h-8 rounded-xl bg-lime-50 dark:bg-lime-950/60 border border-lime-200/80 dark:border-lime-800/60 flex items-center justify-center shrink-0">
+                                                        <CalendarRange className="w-4 h-4 text-[#5f7d00] dark:text-lime-400" />
                                                     </div>
-
-                                                    <div className="p-3 sm:p-3.5 flex items-center justify-between text-xs border-t border-slate-100 dark:border-slate-800">
-                                                        <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 truncate">
-                                                            <User className="w-3.5 h-3.5 shrink-0" />
-                                                            <span className="truncate">
-                                                                Scanned by <strong className="text-slate-700 dark:text-slate-200">{log.scanned_by_name || 'Staff'}</strong>
-                                                            </span>
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 tracking-tight">
+                                                                {group.label}
+                                                            </h3>
+                                                            {group.relativeTag && (
+                                                                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-lime-100 dark:bg-lime-950/80 text-[#5f7d00] dark:text-lime-400 border border-lime-200 dark:border-lime-800/70">
+                                                                    {group.relativeTag}
+                                                                </span>
+                                                            )}
                                                         </div>
-                                                        <span className="text-[#5f7d00] dark:text-lime-400 font-bold flex items-center gap-1 shrink-0">
-                                                            <Eye className="w-3.5 h-3.5" /> View
+                                                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+                                                            Weekly Group • Monday to Sunday
                                                         </span>
                                                     </div>
                                                 </div>
+
+                                                <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
+                                                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                                        {group.items.length} {group.items.length === 1 ? 'sheet' : 'sheets'}
+                                                    </span>
+                                                    <span className="text-xs sm:text-sm font-black font-mono text-[#5f7d00] dark:text-lime-400">
+                                                        {formatPeso(group.totalAmount)}
+                                                    </span>
+                                                    <ChevronDown
+                                                        className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
+                                                            isCollapsed ? '-rotate-90' : 'rotate-0'
+                                                        }`}
+                                                    />
+                                                </div>
+                                            </button>
+
+                                            {!isCollapsed && (
+                                                <div className="p-2.5 sm:p-3.5 space-y-2">
+                                                    {group.items.map((log) => (
+                                                        <div
+                                                            key={log.id}
+                                                            onClick={() => {
+                                                                setSelectedLog(log);
+                                                                setZoomLevel(1);
+                                                            }}
+                                                            className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 hover:border-[#8DB600]/60 dark:hover:border-lime-500/50 hover:bg-slate-50/70 dark:hover:bg-slate-800/60 transition-colors cursor-pointer px-3 py-2.5 flex items-center justify-between gap-3 group"
+                                                        >
+                                                            <div className="flex items-center gap-3 min-w-0">
+                                                                <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-slate-950 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
+                                                                    <img
+                                                                        src={log.image_url}
+                                                                        alt={`Scanned sheet ${log.delivery_date}`}
+                                                                        loading="lazy"
+                                                                        decoding="async"
+                                                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-150"
+                                                                    />
+                                                                </div>
+
+                                                                <div className="min-w-0 space-y-0.5">
+                                                                    <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                                                                        <Calendar className="w-3.5 h-3.5 text-[#8DB600] shrink-0" />
+                                                                        <span className="truncate">
+                                                                            {log.delivery_date
+                                                                                ? format(new Date(`${log.delivery_date}T00:00:00+08:00`), 'EEE, MMM d, yyyy')
+                                                                                : 'Unknown Date'}
+                                                                        </span>
+                                                                    </div>
+
+                                                                    <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                                                        <span className="inline-flex items-center gap-1 truncate">
+                                                                            <User className="w-3 h-3 shrink-0" />
+                                                                            <span className="truncate">
+                                                                                Scanned by <strong className="text-slate-700 dark:text-slate-200">{log.scanned_by_name || 'Staff'}</strong>
+                                                                            </span>
+                                                                        </span>
+                                                                        <span className="text-slate-300 dark:text-slate-700">•</span>
+                                                                        <span className="font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                                                                            {log.items_count || log.items_snapshot?.length || 0} orders
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                                                                <span className="text-xs sm:text-sm font-black font-mono text-[#5f7d00] dark:text-lime-400">
+                                                                    {formatPeso(log.total_amount)}
+                                                                </span>
+
+                                                                <span className="hidden sm:inline-flex text-xs text-[#5f7d00] dark:text-lime-400 font-bold items-center gap-1 px-2.5 py-1 rounded-lg bg-lime-50/80 dark:bg-lime-950/50 border border-lime-200/70 dark:border-lime-800/60">
+                                                                    <Eye className="w-3.5 h-3.5" /> View
+                                                                </span>
+
+                                                                {isAdmin && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => handleDelete(e, log)}
+                                                                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                                                        title="Delete scan image"
+                                                                        aria-label="Delete scan image"
+                                                                    >
+                                                                        <Trash2 className="w-4 h-4" />
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </section>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ))}
+
+                    {totalMonthPages > 1 && (
+                        <nav
+                            aria-label="Monthly archive pagination"
+                            className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-slate-900 px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs"
+                        >
+                            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                <span>
+                                    Months <strong className="text-slate-900 dark:text-slate-100">{rangeStartMonth}–{rangeEndMonth}</strong> of{' '}
+                                    <strong className="text-slate-900 dark:text-slate-100">{monthlyGroups.length}</strong>
+                                </span>
+                                <span className="text-slate-300 dark:text-slate-700">•</span>
+                                <span>
+                                    Page <strong className="text-slate-900 dark:text-slate-100">{safeMonthPage}</strong> of{' '}
+                                    <strong className="text-slate-900 dark:text-slate-100">{totalMonthPages}</strong>
+                                </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => goToMonthPage(safeMonthPage - 1)}
+                                    disabled={safeMonthPage <= 1}
+                                    aria-label="Previous month page"
+                                    className="h-8 px-2.5 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                    <ChevronLeft className="w-3.5 h-3.5" />
+                                    <span>Prev</span>
+                                </Button>
+
+                                <div className="flex items-center gap-1">
+                                    {pageWindow.map((item) => {
+                                        if (typeof item === 'string') {
+                                            return (
+                                                <span
+                                                    key={item}
+                                                    className="h-8 min-w-[24px] px-1 inline-flex items-center justify-center text-xs font-bold text-slate-400 select-none"
+                                                >
+                                                    …
+                                                </span>
                                             );
-                                        })}
-                                    </div>
-                                )}
-                            </section>
-                        );
-                    })}
+                                        }
+
+                                        const isCurrent = item === safeMonthPage;
+                                        return (
+                                            <button
+                                                key={item}
+                                                type="button"
+                                                onClick={() => goToMonthPage(item)}
+                                                aria-label={`Go to page ${item}`}
+                                                aria-current={isCurrent ? 'page' : undefined}
+                                                className={`h-8 min-w-[32px] px-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                                                    isCurrent
+                                                        ? 'bg-[#8DB600] text-white shadow-2xs'
+                                                        : 'bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                                }`}
+                                            >
+                                                {item}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => goToMonthPage(safeMonthPage + 1)}
+                                    disabled={safeMonthPage >= totalMonthPages}
+                                    aria-label="Next month page"
+                                    className="h-8 px-2.5 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                    <span>Next</span>
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                </Button>
+
+                                <label className="sr-only" htmlFor="scanned-logs-month-select">
+                                    Jump to month
+                                </label>
+                                <select
+                                    id="scanned-logs-month-select"
+                                    value={safeMonthPage}
+                                    onChange={(e) => goToMonthPage(Number(e.target.value))}
+                                    className="h-8 ml-1 px-2.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer outline-none focus:border-[#8DB600]"
+                                >
+                                    {Array.from({ length: totalMonthPages }, (_, idx) => {
+                                        const pageNum = idx + 1;
+                                        const firstMonth = monthlyGroups[(pageNum - 1) * MONTHS_PER_PAGE]?.monthLabel;
+                                        return (
+                                            <option key={pageNum} value={pageNum}>
+                                                P.{pageNum}{firstMonth ? ` • ${firstMonth}` : ''}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                            </div>
+                        </nav>
+                    )}
                 </div>
             )}
 
@@ -721,7 +985,7 @@ export default function ScannedLogsPage() {
                                 </h3>
                                 <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                                     Recorded {selectedLog.items_count || extractedItems.length} transactions totaling{' '}
-                                    {currency(selectedLog.total_amount, { symbol: '₱' }).format()} • Uploaded by{' '}
+                                    {formatPeso(selectedLog.total_amount)} • Uploaded by{' '}
                                     {selectedLog.scanned_by_name || 'Staff'}
                                 </p>
                             </div>
@@ -830,7 +1094,7 @@ export default function ScannedLogsPage() {
             <ScannedLogsProductTour
                 isLogsLoading={isLoading}
                 hasLogs={logs.length > 0}
-                isAdmin={isStoreAdmin}
+                isAdmin={isAdmin}
             />
         </div>
     );

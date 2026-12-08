@@ -4,15 +4,15 @@ import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
-const SCAN_TOUR_STORAGE_KEY = 'goodledger_has_seen_scan_list_tour';
+const SCAN_TOUR_STORAGE_KEY = 'seaside_has_seen_scan_list_tour';
 
 const SCAN_TOUR_STEPS = [
     {
         id: 'intro',
         targetId: null,
-        title: 'Scan Sales Sheet Guide',
+        title: '📷 Scan Sales Sheet Guide',
         description:
-            'Extract handwritten or printed delivery logs, match customer accounts, and archive the sheet photo. Press Esc anytime to close.',
+            'Extract handwritten or printed delivery logs with AI, link customers, and save the sheet photo—press Esc anytime to exit.',
         side: 'bottom'
     },
     {
@@ -20,23 +20,23 @@ const SCAN_TOUR_STEPS = [
         targetId: 'tour-scan-delivery-date',
         title: '1. Delivery Date',
         description:
-            'Set the delivery date for these orders before scanning so recorded sales and archived sheets match the right day.',
+            'Select the delivery date these scanned orders belong to before saving them to sales history.',
         side: 'bottom'
     },
     {
         id: 'sub-tabs',
         targetId: 'tour-scan-sub-tabs',
-        title: '2. Scan New Sheet vs. Saved Images',
+        title: '2. Scan New Sheet, Quota & Saved Images',
         description:
-            'Use Scan New Sheet to transcribe a photo, or open Saved Scan Images / the archive page to review past sheets.',
+            'Switch between "Scan New Sheet" and "Saved Scan Images", check remaining daily scan uploads, or jump to the full archive.',
         side: 'bottom'
     },
     {
         id: 'capture-zone',
         targetId: 'tour-scan-capture-zone',
-        title: '3. Take Photo, Upload, or Try Sample',
+        title: '3. Take Photo or Upload Image',
         description:
-            'Take or upload a clear, flat photo with aligned customer names, quantities, and amounts—or use View Accepted Sample Photo / Try Sample Sheet first.',
+            'Use "Take Photo" with your camera or "Upload Image" from your device to transcribe rows automatically (respecting daily and 1-minute scan limits).',
         side: 'bottom'
     },
     {
@@ -44,7 +44,7 @@ const SCAN_TOUR_STEPS = [
         targetId: 'tour-scan-save-bar',
         title: '4. Save Sales & Scan Image',
         description:
-            'Review the extracted rows, customer links, quantities, and Cash/Utang tags, then save to record sales and archive the sheet.',
+            'Once rows are reviewed, click Save to record the sales, update credit/stock, and archive the scan image.',
         side: 'top'
     }
 ];
@@ -267,15 +267,17 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         ...getPopoverStyle(),
         background: isDark
             ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(10, 16, 28, 0.99) 100%)'
-            : 'linear-gradient(155deg, #ffffff 0%, #f0fdf8 100%)',
+            : 'linear-gradient(155deg, #ffffff 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.08) 100%)',
         color: isDark ? '#f1f5f9' : '#0f172a',
-        border: isDark
-            ? '1.5px solid rgba(163, 230, 53, 0.45)'
-            : '1.5px solid rgba(16, 185, 129, 0.35)',
+        border: '1.5px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.42)',
         boxShadow: isDark
-            ? '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 28px rgba(132, 204, 22, 0.2)'
+            ? '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 28px rgba(var(--store-accent-rgb, 106, 191, 69), 0.22)'
             : '0 22px 45px -12px rgba(15, 23, 42, 0.25)'
     };
+
+    const highlightBorderColor = isDark
+        ? 'var(--store-accent, #6abf45)'
+        : 'var(--store-accent-text, var(--store-accent, #6abf45))';
 
     return createPortal(
         <>
@@ -285,14 +287,22 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
                     onClick={openTour}
                     title="Replay Scan Guide"
                     aria-label="Replay Scan Guide"
-                    className={`fixed bottom-28 md:bottom-6 right-4 sm:right-6 z-[10001] flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
+                    style={{
+                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.38)',
+                    }}
+                    className={`fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-6 z-[10001] flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
                         isDark
-                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] border-lime-400/35 text-slate-200 shadow-black/50'
-                            : 'bg-white/95 hover:bg-emerald-50 border-emerald-500/30 text-slate-700 shadow-teal-900/10'
+                            ? 'bg-[#0f172a]/90 hover:bg-[#162238] text-slate-200 shadow-black/50'
+                            : 'bg-white/95 hover:bg-white text-slate-700 shadow-slate-900/10'
                     }`}
                 >
                     <HelpCircle
-                        className={`w-4 h-4 ${isDark ? 'text-lime-400' : 'text-emerald-600'}`}
+                        className="w-4 h-4"
+                        style={{
+                            color: isDark
+                                ? 'var(--store-accent, #6abf45)'
+                                : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                        }}
                     />
                     <span className="hidden sm:inline">Scan Guide</span>
                 </button>
@@ -321,10 +331,10 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
                                 left: `${targetRect.left}px`,
                                 width: `${targetRect.width}px`,
                                 height: `${targetRect.height}px`,
-                                border: isDark ? '2px solid #a3e635' : '2px solid #10b981',
+                                border: `2px solid ${highlightBorderColor}`,
                                 boxShadow: isDark
-                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(163, 230, 53, 0.45)'
-                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(16, 185, 129, 0.35)'
+                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)'
+                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36)'
                             }}
                         />
                     )}
@@ -362,7 +372,11 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
                         <div className="mt-4 flex items-center justify-between gap-2">
                             <span
                                 className="text-[11px] font-bold"
-                                style={{ color: isDark ? '#a3e635' : '#059669' }}
+                                style={{
+                                    color: isDark
+                                        ? 'var(--store-accent, #6abf45)'
+                                        : 'var(--store-accent-text, var(--store-accent, #6abf45))'
+                                }}
                             >
                                 {stepIndex + 1} of {SCAN_TOUR_STEPS.length}
                             </span>
@@ -399,12 +413,14 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
                                             );
                                         }
                                     }}
-                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-105"
+                                    className="px-3 py-1.5 rounded-[10px] text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer transition-all hover:brightness-95"
                                     style={{
                                         background:
-                                            'linear-gradient(90deg, #84cc16 0%, #10b981 100%)',
-                                        color: '#052e16',
-                                        boxShadow: '0 4px 12px rgba(132, 204, 22, 0.35)'
+                                            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+                                        border: '1px solid rgba(255, 255, 255, 0.35)',
+                                        color: '#ffffff',
+                                        boxShadow:
+                                            '0 4px 12px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36)'
                                     }}
                                 >
                                     <span>{isLastStep ? 'Got It' : 'Next →'}</span>

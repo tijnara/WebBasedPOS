@@ -94,37 +94,61 @@ export default function ScannedLogsProductTour({ isLogsLoading = false, hasLogs 
                 popover: {
                     title: '🗂️ Scanned Delivery Sheets Guide',
                     description:
-                        'Browse archived handwritten delivery sheets, filter by customer or date, and inspect extracted orders—press Esc anytime to exit.',
-                    align: 'center'
-                }
-            },
-            {
-                element: '#tour-scanned-summary',
-                popover: {
-                    title: '1. Archived Sheets Summary',
-                    description:
-                        'Shows the total count of archived delivery sheets and their combined peso value.',
-                    side: 'bottom',
-                    align: 'end'
-                }
-            },
-            {
-                element: '#tour-scanned-filters',
-                popover: {
-                    title: '2. Search & Delivery Date Filters',
-                    description:
-                        'Search by customer name, product, or staff, or filter sheets by Delivery Date From and To.',
-                    side: 'bottom',
+                        'Monitor your daily AI scan upload quota, browse archived handwritten delivery sheets, and inspect extracted orders—press Esc anytime to exit.',
                     align: 'center'
                 }
             }
         ];
 
+        let stepNum = 1;
+
+        if (isElementVisible(document.getElementById('tour-scanned-quota'))) {
+            steps.push({
+                element: '#tour-scanned-quota',
+                popover: {
+                    title: `${stepNum}. Daily Gemini Scan Uploads`,
+                    description:
+                        'Tracks remaining AI photo scan uploads for the day, 1-minute burst speed (RPM), and the exact Manila Time (PHT) daily reset countdown.',
+                    side: 'bottom',
+                    align: 'end'
+                }
+            });
+            stepNum += 1;
+        }
+
+        if (isElementVisible(document.getElementById('tour-scanned-summary'))) {
+            steps.push({
+                element: '#tour-scanned-summary',
+                popover: {
+                    title: `${stepNum}. Archived Sheets Summary`,
+                    description:
+                        'Shows the total count of archived delivery sheets across active months and their combined peso value.',
+                    side: 'bottom',
+                    align: 'end'
+                }
+            });
+            stepNum += 1;
+        }
+
+        if (isElementVisible(document.getElementById('tour-scanned-filters'))) {
+            steps.push({
+                element: '#tour-scanned-filters',
+                popover: {
+                    title: `${stepNum}. Search & Delivery Date Filters`,
+                    description:
+                        'Search by customer name, product, payment type, or staff, or filter sheets by Delivery Date From and To.',
+                    side: 'bottom',
+                    align: 'center'
+                }
+            });
+            stepNum += 1;
+        }
+
         if (hasLogs && isElementVisible(document.getElementById('tour-scanned-gallery'))) {
             steps.push({
                 element: '#tour-scanned-gallery',
                 popover: {
-                    title: '3. Sheet Cards & Split Inspection',
+                    title: `${stepNum}. Sheet Cards & Split Inspection`,
                     description: isAdmin
                         ? 'Tap any card to open the side-by-side photo and extracted orders viewer (with full-screen zoom), or use the trash icon to remove a sheet.'
                         : 'Tap any card to inspect the scanned sheet alongside its extracted orders, and toggle full screen or zoom when needed.',
@@ -251,7 +275,7 @@ export default function ScannedLogsProductTour({ isLogsLoading = false, hasLogs 
         <>
             <style jsx global>{`
                 .driver-popover.seaside-driver-popover {
-                    font-family: 'Plus Jakarta Sans', sans-serif;
+                    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
                     border-radius: 22px;
                     padding: 18px 20px;
                     max-width: min(340px, calc(100vw - 24px));
@@ -262,8 +286,9 @@ export default function ScannedLogsProductTour({ isLogsLoading = false, hasLogs 
                 .driver-popover.seaside-scanned-logs-tour.dark-tour {
                     background: linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(10, 16, 28, 0.99) 100%) !important;
                     color: #f1f5f9 !important;
-                    border: 1.5px solid rgba(163, 230, 53, 0.45) !important;
-                    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.88), 0 0 28px rgba(132, 204, 22, 0.2) !important;
+                    border: 1.5px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.48) !important;
+                    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.88),
+                    0 0 28px rgba(var(--store-accent-rgb, 106, 191, 69), 0.22) !important;
                 }
                 html.dark .driver-popover.seaside-scanned-logs-tour .driver-popover-title,
                 .driver-popover.seaside-scanned-logs-tour.dark-tour .driver-popover-title {
@@ -283,7 +308,7 @@ export default function ScannedLogsProductTour({ isLogsLoading = false, hasLogs 
                 .driver-popover.seaside-scanned-logs-tour.dark-tour .driver-popover-progress-text {
                     font-size: 11px;
                     font-weight: 700;
-                    color: #a3e635 !important;
+                    color: var(--store-accent, #a3e635) !important;
                 }
                 html.dark .driver-popover.seaside-scanned-logs-tour .driver-popover-close-btn,
                 .driver-popover.seaside-scanned-logs-tour.dark-tour .driver-popover-close-btn {
@@ -311,9 +336,13 @@ export default function ScannedLogsProductTour({ isLogsLoading = false, hasLogs 
                 }
 
                 html:not(.dark) .driver-popover.seaside-scanned-logs-tour.light-tour {
-                    background: linear-gradient(155deg, #ffffff 0%, #f0fdf8 100%) !important;
+                    background: linear-gradient(
+                            155deg,
+                            #ffffff 0%,
+                            rgba(var(--store-accent-rgb, 106, 191, 69), 0.08) 100%
+                    ) !important;
                     color: #0f172a !important;
-                    border: 1.5px solid rgba(16, 185, 129, 0.35) !important;
+                    border: 1.5px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.38) !important;
                     box-shadow: 0 22px 45px -12px rgba(15, 23, 42, 0.25) !important;
                 }
                 html:not(.dark) .driver-popover.seaside-scanned-logs-tour.light-tour .driver-popover-title {
@@ -330,7 +359,7 @@ export default function ScannedLogsProductTour({ isLogsLoading = false, hasLogs 
                 html:not(.dark) .driver-popover.seaside-scanned-logs-tour.light-tour .driver-popover-progress-text {
                     font-size: 11px;
                     font-weight: 800;
-                    color: #059669 !important;
+                    color: var(--store-accent-text, var(--store-accent, #059669)) !important;
                 }
 
                 .driver-popover.seaside-driver-popover .driver-popover-footer {
@@ -352,13 +381,17 @@ export default function ScannedLogsProductTour({ isLogsLoading = false, hasLogs 
                     font-size: 12px;
                     font-weight: 800;
                     text-shadow: none;
-                    background: linear-gradient(90deg, #84cc16 0%, #10b981 100%);
-                    border: none;
-                    color: #052e16;
-                    box-shadow: 0 4px 12px rgba(132, 204, 22, 0.35);
+                    background: linear-gradient(
+                            135deg,
+                            rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%,
+                            rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%
+                    ) !important;
+                    border: 1px solid rgba(255, 255, 255, 0.35) !important;
+                    color: #ffffff !important;
+                    box-shadow: 0 4px 12px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36) !important;
                 }
                 .driver-popover.seaside-driver-popover .driver-popover-next-btn:hover {
-                    filter: brightness(1.06);
+                    filter: brightness(0.96);
                 }
             `}</style>
 
@@ -367,14 +400,22 @@ export default function ScannedLogsProductTour({ isLogsLoading = false, hasLogs 
                 onClick={launchTour}
                 title="Replay Archive Guide"
                 aria-label="Replay Archive Guide"
-                className={`fixed bottom-28 md:bottom-6 right-4 sm:right-6 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
+                style={{
+                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.38)',
+                }}
+                className={`fixed bottom-[calc(6.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 sm:right-6 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold backdrop-blur-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${
                     isDark
-                        ? 'bg-[#0f172a]/90 hover:bg-[#162238] border-lime-400/35 text-slate-200 shadow-black/50'
-                        : 'bg-white/95 hover:bg-emerald-50 border-emerald-500/30 text-slate-700 shadow-teal-900/10'
+                        ? 'bg-[#0f172a]/90 hover:bg-[#162238] text-slate-200 shadow-black/50'
+                        : 'bg-white/95 hover:bg-white text-slate-700 shadow-slate-900/10'
                 }`}
             >
                 <HelpCircle
-                    className={`w-4 h-4 ${isDark ? 'text-lime-400' : 'text-emerald-600'}`}
+                    className="w-4 h-4"
+                    style={{
+                        color: isDark
+                            ? 'var(--store-accent, #a3e635)'
+                            : 'var(--store-accent-text, var(--store-accent, #059669))',
+                    }}
                 />
                 <span className="hidden sm:inline">Archive Guide</span>
             </button>
