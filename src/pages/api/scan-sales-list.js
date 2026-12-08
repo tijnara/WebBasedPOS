@@ -12,6 +12,11 @@ export const config = {
 };
 
 const GEMINI_SCAN_MODEL = process.env.GEMINI_SCAN_MODEL || 'gemini-3.1-flash-lite';
+const FALLBACK_SCAN_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'].filter(
+    (m) => m !== GEMINI_SCAN_MODEL
+);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function getServerSupabase() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -26,6 +31,42 @@ function getServerSupabase() {
             autoRefreshToken: false,
         },
     });
+}
+
+function parseErrorDetails(err) {
+    const rawMsg = String(err?.message || err || '').trim();
+    let statusCode = Number(err?.status || err?.code || err?.error?.code) || 0;
+    let parsedMessage = rawMsg;
+    let parsedStatus = String(err?.statusText || err?.error?.status || '');
+
+    const jsonStart = rawMsg.indexOf('{');
+    if (jsonStart !== -1) {
+        try {
+            const parsed = JSON.parse(rawMsg.slice(jsonStart));
+            const errObj = parsed?.error || parsed;
+            if (errObj?.code) statusCode = Number(errObj.code) || statusCode;
+            if (errObj?.status) parsedStatus = String(errObj.status);
+            if (errObj?.message) parsedMessage = String(errObj.message);
+        } catch {
+            // Keep raw message if not JSON
+        }
+    }
+
+    return {
+        rawMsg,
+        statusCode,
+        parsedStatus,
+        parsedMessage: parsedMessage || 'Failed to analyze sales image',
+    };
+}
+
+function isTransientOverloadError({ rawMsg, statusCode, parsedStatus }) {
+    return (
+        statusCode === 503 ||
+        statusCode === 500 ||
+        parsedStatus === 'UNAVAILABLE' ||
+        /503|UNAVAILABLE|high demand|overloaded|try again later|temporarily unavailable/i.test(rawMsg)
+    );
 }
 
 async function logServerGeminiUsage({
@@ -197,68 +238,106 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
 `;
 
         const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+        const contents = [
+            {
+                role: 'user',
+                parts: [
+                    { text: prompt },
+                    { inlineData: { mimeType, data: cleanBase64 } }
+                ]
+            }
+        ];
 
-        let response;
-        try {
-            response = await ai.models.generateContent({
-                model: GEMINI_SCAN_MODEL,
-                contents: [
-                    {
-                        role: 'user',
-                        parts: [
-                            { text: prompt },
-                            { inlineData: { mimeType, data: cleanBase64 } }
-                        ]
-                    }
-                ],
-                config: {
-                    temperature: 0.1,
-                    maxOutputTokens: 2500
-                }
-            });
-        } catch (geminiErr) {
-            const errMsg = String(geminiErr?.message || geminiErr || '');
-            const errStatus = Number(geminiErr?.status || geminiErr?.code || geminiErr?.error?.code) || 500;
-            const isRateLimited =
-                errStatus === 429 ||
-                /429|RESOURCE_EXHAUSTED|quota|rate limit|too many requests/i.test(errMsg);
+        // Try primary model (with 1 quick retry on 503), then fall back if primary is overloaded
+        const candidateModels = [
+            { model: GEMINI_SCAN_MODEL, delayBeforeMs: 0 },
+            { model: GEMINI_SCAN_MODEL, delayBeforeMs: 900 },
+            ...FALLBACK_SCAN_MODELS.map((m, idx) => ({
+                model: m,
+                delayBeforeMs: 600 + idx * 500
+            }))
+        ];
 
-            if (isRateLimited) {
-                const isDailyQuota =
-                    /PerDay|RequestsPerDay|daily/i.test(errMsg) &&
-                    !/PerMinute/i.test(errMsg);
-                const retryMatch =
-                    errMsg.match(/retry in\s+(\d+(?:\.\d+)?)\s*s/i) ||
-                    errMsg.match(/"retryDelay"\s*:\s*"(\d+)(?:\.\d+)?s"/i);
-                const retryAfterSec = retryMatch
-                    ? Math.max(1, Math.ceil(parseFloat(retryMatch[1])))
-                    : isDailyQuota
-                        ? 3600
-                        : 60;
+        let response = null;
+        let usedModel = GEMINI_SCAN_MODEL;
+        let lastErrorInfo = null;
 
-                await logServerGeminiUsage({
-                    storeId,
-                    staffId,
-                    staffName,
-                    model: isDailyQuota ? `${GEMINI_SCAN_MODEL}:rpd` : GEMINI_SCAN_MODEL,
-                    statusCode: 429,
-                    totalTokens: 0,
-                    retryAfterSec,
-                });
-
-                const friendlyError = isDailyQuota
-                    ? 'Daily Gemini scan upload limit reached for today. Quota resets at 4:00 PM Manila Time.'
-                    : `Scan speed limit reached. Please wait ${retryAfterSec}s before scanning another sheet.`;
-
-                return res.status(429).json({
-                    error: friendlyError,
-                    rateLimited: true,
-                    quotaType: isDailyQuota ? 'RPD' : 'RPM',
-                    retryAfterSec,
-                });
+        for (let i = 0; i < candidateModels.length; i += 1) {
+            const attempt = candidateModels[i];
+            if (attempt.delayBeforeMs > 0) {
+                await sleep(attempt.delayBeforeMs);
             }
 
-            throw geminiErr;
+            try {
+                response = await ai.models.generateContent({
+                    model: attempt.model,
+                    contents,
+                    config: {
+                        temperature: 0.1,
+                        maxOutputTokens: 2500
+                    }
+                });
+                usedModel = attempt.model;
+                break;
+            } catch (geminiErr) {
+                const info = parseErrorDetails(geminiErr);
+                lastErrorInfo = info;
+
+                const isRateLimited =
+                    info.statusCode === 429 ||
+                    info.parsedStatus === 'RESOURCE_EXHAUSTED' ||
+                    /429|RESOURCE_EXHAUSTED|quota|rate limit|too many requests/i.test(info.rawMsg);
+
+                if (isRateLimited) {
+                    const isDailyQuota =
+                        /PerDay|RequestsPerDay|daily/i.test(info.rawMsg) &&
+                        !/PerMinute/i.test(info.rawMsg);
+                    const retryMatch =
+                        info.rawMsg.match(/retry in\s+(\d+(?:\.\d+)?)\s*s/i) ||
+                        info.rawMsg.match(/"retryDelay"\s*:\s*"(\d+)(?:\.\d+)?s"/i);
+                    const retryAfterSec = retryMatch
+                        ? Math.max(1, Math.ceil(parseFloat(retryMatch[1])))
+                        : isDailyQuota
+                            ? 3600
+                            : 60;
+
+                    await logServerGeminiUsage({
+                        storeId,
+                        staffId,
+                        staffName,
+                        model: isDailyQuota ? `${attempt.model}:rpd` : attempt.model,
+                        statusCode: 429,
+                        totalTokens: 0,
+                        retryAfterSec,
+                    });
+
+                    const friendlyError = isDailyQuota
+                        ? 'Daily Gemini scan upload limit reached for today. Quota resets at 4:00 PM Manila Time.'
+                        : `Scan speed limit reached. Please wait ${retryAfterSec}s before scanning another sheet.`;
+
+                    return res.status(429).json({
+                        error: friendlyError,
+                        rateLimited: true,
+                        quotaType: isDailyQuota ? 'RPD' : 'RPM',
+                        retryAfterSec,
+                    });
+                }
+
+                // If 503/UNAVAILABLE on primary model, continue to retry or fallback model
+                if (isTransientOverloadError(info) && i < candidateModels.length - 1) {
+                    console.warn(`Transient Gemini overload on ${attempt.model} (attempt ${i + 1}): ${info.parsedMessage}`);
+                    continue;
+                }
+
+                if (isTransientOverloadError(info)) {
+                    return res.status(503).json({
+                        error: 'Gemini AI is temporarily experiencing high demand. Please tap Retry Scan in a moment.',
+                        serviceBusy: true,
+                    });
+                }
+
+                return res.status(500).json({ error: info.parsedMessage });
+            }
         }
 
         // Record successful Gemini API call immediately (counts toward daily RPD even if text parsing fails below)
@@ -271,13 +350,13 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
             storeId,
             staffId,
             staffName,
-            model: GEMINI_SCAN_MODEL,
+            model: usedModel,
             statusCode: 200,
             totalTokens,
             retryAfterSec: null,
         });
 
-        const rawText = response.text || '';
+        const rawText = response?.text || '';
         const rawRows = parseOcrOutput(rawText);
 
         // Match unit prices and catalog products
@@ -325,14 +404,15 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
             success: true,
             data: safeData,
             usage: {
-                model: GEMINI_SCAN_MODEL,
+                model: usedModel,
                 promptTokens,
                 outputTokens,
                 totalTokens,
             },
         });
     } catch (err) {
-        console.error('Scan sales list error:', err);
-        return res.status(500).json({ error: err.message || 'Failed to analyze sales image' });
+        const info = parseErrorDetails(err);
+        console.error('Scan sales list error:', info.parsedMessage);
+        return res.status(500).json({ error: info.parsedMessage });
     }
 }
