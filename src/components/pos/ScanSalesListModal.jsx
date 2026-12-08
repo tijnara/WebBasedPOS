@@ -47,6 +47,25 @@ const getManilaTimeStr = (date = new Date()) => {
     }
 };
 
+const extractReadableErrorMessage = (rawErr) => {
+    const text = typeof rawErr === 'string'
+        ? rawErr
+        : rawErr?.error?.message || rawErr?.message || 'Failed to extract sales';
+
+    const trimmed = String(text).trim();
+    const jsonStart = trimmed.indexOf('{');
+    if (jsonStart !== -1) {
+        try {
+            const parsed = JSON.parse(trimmed.slice(jsonStart));
+            const nested = parsed?.error?.message || parsed?.message;
+            if (nested) return String(nested);
+        } catch {
+            // Keep original text if not valid JSON
+        }
+    }
+    return trimmed || 'Failed to extract sales';
+};
+
 const compressImage = (file, maxDimension = 1200, quality = 0.8) => {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -354,8 +373,9 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
         } catch (err) {
             console.error(err);
             setIsAnalyzing(false);
-            setErrorMessage(err.message || 'Failed to read image.');
-            addToast({ title: 'Image Error', description: 'Failed to process image.', variant: 'destructive' });
+            const msg = extractReadableErrorMessage(err);
+            setErrorMessage(msg);
+            addToast({ title: 'Image Error', description: msg, variant: 'destructive' });
         }
     };
 
@@ -397,7 +417,14 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                         setCooldownSec(waitSec);
                     }
                 }
-                throw new Error(result.error || 'Failed to extract sales');
+                const msg = extractReadableErrorMessage(result?.error || result);
+                setErrorMessage(msg);
+                addToast({
+                    title: res.status === 503 ? 'AI Model Busy' : 'Scan Error',
+                    description: msg,
+                    variant: 'destructive'
+                });
+                return;
             }
 
             const rawData = result.data || [];
@@ -430,8 +457,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 addToast({ title: 'No entries detected', description: msg, variant: 'warning' });
             }
         } catch (err) {
-            console.error(err);
-            const msg = err.message || 'Failed to scan image.';
+            const msg = extractReadableErrorMessage(err);
             setErrorMessage(msg);
             addToast({ title: 'Scan Error', description: msg, variant: 'destructive' });
         } finally {
