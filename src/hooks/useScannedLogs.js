@@ -7,6 +7,8 @@ import { logActivity } from './useActivityLogs';
 const PAGE_SIZE = 1000;
 const BASE_QUERY_KEY = 'scanned-sales-logs';
 
+let storeIdColumnSupported = true;
+
 function normalizeSnapshotItems(rawSnapshot) {
     if (Array.isArray(rawSnapshot)) return rawSnapshot;
     if (typeof rawSnapshot === 'string' && rawSnapshot.trim()) {
@@ -25,7 +27,12 @@ function enrichScannedLogRow(log) {
     const searchableText = [
         log.scanned_by_name,
         log.delivery_date,
-        ...itemsSnapshot.flatMap((item) => [item?.customer_name, item?.product_name])
+        ...itemsSnapshot.flatMap((item) => [
+            item?.customer_name || item?.customer || item?.name,
+            item?.product_name || item?.item_name || item?.product,
+            item?.payment_method,
+            item?.payment_method === 'Credit' ? 'utang' : 'cash'
+        ])
     ]
         .filter(Boolean)
         .join(' ')
@@ -33,15 +40,19 @@ function enrichScannedLogRow(log) {
 
     return {
         ...log,
+        items_count: Number(log.items_count) || itemsSnapshot.length,
         items_snapshot: itemsSnapshot,
         _searchIndex: searchableText
     };
 }
 
-async function fetchAllScannedLogs({ startDate, endDate }) {
+async function fetchAllScannedLogs({ storeId, filterByStore, startDate, endDate }) {
     let from = 0;
     let hasMore = true;
     const rows = [];
+
+    const cleanStart = typeof startDate === 'string' ? startDate.trim() : '';
+    const cleanEnd = typeof endDate === 'string' ? endDate.trim() : '';
 
     while (hasMore) {
         let query = supabase
@@ -51,15 +62,32 @@ async function fetchAllScannedLogs({ startDate, endDate }) {
             .order('created_at', { ascending: false })
             .range(from, from + PAGE_SIZE - 1);
 
-        if (startDate) {
-            query = query.gte('delivery_date', startDate);
+        if (filterByStore && storeIdColumnSupported) {
+            query = query.eq('store_id', storeId);
         }
-        if (endDate) {
-            query = query.lte('delivery_date', endDate);
+        if (cleanStart) {
+            query = query.gte('delivery_date', cleanStart);
+        }
+        if (cleanEnd) {
+            query = query.lte('delivery_date', cleanEnd);
         }
 
         const { data, error } = await query;
-        if (error) throw error;
+
+        if (error) {
+            const missingStoreCol =
+                filterByStore &&
+                storeIdColumnSupported &&
+                (error.code === '42703' ||
+                    error.code === 'PGRST204' ||
+                    String(error.message || '').includes('store_id'));
+
+            if (missingStoreCol) {
+                storeIdColumnSupported = false;
+                continue;
+            }
+            throw error;
+        }
 
         if (data && data.length > 0) {
             for (let i = 0; i < data.length; i += 1) {
@@ -79,14 +107,28 @@ async function fetchAllScannedLogs({ startDate, endDate }) {
 }
 
 export function useScannedLogs({ startDate, endDate, searchTerm = '' } = {}) {
-    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
+    const hasExplicitStore = Boolean(user?.store_id);
+    const storeId = Number(user?.store_id) || 1;
     const normalizedSearch = String(searchTerm || '').trim().toLowerCase();
 
     return useQuery({
-        queryKey: [BASE_QUERY_KEY, isDemo, startDate || '', endDate || ''],
+        queryKey: [
+            BASE_QUERY_KEY,
+            hasExplicitStore ? storeId : 'default',
+            isDemo,
+            startDate || '',
+            endDate || ''
+        ],
         queryFn: async () => {
             if (isDemo) return [];
-            return fetchAllScannedLogs({ startDate, endDate });
+            return fetchAllScannedLogs({
+                storeId,
+                filterByStore: hasExplicitStore,
+                startDate,
+                endDate
+            });
         },
         select: (rows) => {
             if (!normalizedSearch) return rows;
@@ -103,11 +145,17 @@ export function useDeleteScannedLog() {
 
     return useMutation({
         mutationFn: async (log) => {
-            const { error } = await supabase
+            const currentUser = useStore.getState().user;
+            let deleteQuery = supabase
                 .from('scanned_sales_logs')
                 .delete()
                 .eq('id', log.id);
 
+            if (currentUser?.store_id && storeIdColumnSupported && log?.store_id) {
+                deleteQuery = deleteQuery.eq('store_id', Number(currentUser.store_id));
+            }
+
+            const { error } = await deleteQuery;
             if (error) throw error;
 
             if (log.image_url && log.image_url.includes('/scanned-sheets/')) {
@@ -122,7 +170,6 @@ export function useDeleteScannedLog() {
                 }
             }
 
-            const currentUser = useStore.getState().user;
             await logActivity({
                 user: currentUser,
                 action: 'DELETE_SCANNED_LOG',
@@ -134,6 +181,8 @@ export function useDeleteScannedLog() {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [BASE_QUERY_KEY] });
+            queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             useStore.getState().addToast({
                 title: 'Scan Record Deleted',
                 description: 'The saved scan image has been removed.',

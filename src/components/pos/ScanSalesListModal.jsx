@@ -4,16 +4,47 @@ import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import {
     Camera, Trash2, Check, Loader2, FileImage, Plus, Calendar,
-    UserCheck, UserPlus, Images, ExternalLink, Eye, X
+    UserCheck, UserPlus, Images, ExternalLink, Eye, X,
+    Clock, RotateCw, Ban, AlertTriangle
 } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import { useSaveCustomerEntry } from '../../hooks/useCustomerMutations';
 import { useScannedLogs } from '../../hooks/useScannedLogs';
+import { useScanQuota } from '../../hooks/useScanQuota';
+import { useSettings } from '../../hooks/useSettings';
 import { logActivity } from '../../hooks/useActivityLogs';
 import { format } from 'date-fns';
 import currency from 'currency.js';
+import DailyScanQuotaBadge from '../scanned-logs/DailyScanQuotaBadge';
 import ScanSalesListTour from './ScanSalesListTour';
+
+const getManilaTodayStr = () => {
+    try {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(new Date());
+    } catch {
+        return format(new Date(), 'yyyy-MM-dd');
+    }
+};
+
+const getManilaTimeStr = (date = new Date()) => {
+    try {
+        return new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Asia/Manila',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        }).format(date);
+    } catch {
+        return format(date, 'HH:mm:ss');
+    }
+};
 
 const compressImage = (file, maxDimension = 1200, quality = 0.8) => {
     return new Promise((resolve, reject) => {
@@ -118,6 +149,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     const queryClient = useQueryClient();
     const { user, addToast } = useStore();
     const saveCustomerEntry = useSaveCustomerEntry();
+    const { data: businessSettings } = useSettings();
+    const { data: scanQuota } = useScanQuota();
+    const { data: savedLogs = [], isLoading: isLoadingLogs } = useScannedLogs();
+
+    const targetStoreId = Number(user?.store_id) || 1;
+    const modalLogo = businessSettings?.logo_url || '/seaside.png';
 
     const [modalTab, setModalTab] = useState('scan'); // 'scan' | 'history'
     const [previewLog, setPreviewLog] = useState(null);
@@ -127,43 +164,125 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
+    const [cooldownSec, setCooldownSec] = useState(0);
+    const [dailyExhaustedLocal, setDailyExhaustedLocal] = useState(false);
 
-    const [deliveryDate, setDeliveryDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+    const [deliveryDate, setDeliveryDate] = useState(getManilaTodayStr);
 
     const cameraInputRef = useRef(null);
     const uploadInputRef = useRef(null);
 
-    const { data: savedLogs = [], isLoading: isLoadingLogs } = useScannedLogs();
-
+    // Sync background 429 cooldown from useScanQuota when modal opens or quota refreshes
     useEffect(() => {
         if (!isOpen) return;
+        const quotaCooldown = Number(scanQuota?.cooldownSeconds) || 0;
+        if (quotaCooldown > 0) {
+            setCooldownSec((prev) => Math.max(prev, quotaCooldown));
+        }
+        if (scanQuota && !scanQuota.exhaustedByGoogle429 && scanQuota.remainingToday > 0) {
+            setDailyExhaustedLocal(false);
+        }
+    }, [isOpen, scanQuota]);
+
+    // Live 1-second 429 countdown ticker
+    useEffect(() => {
+        if (!isOpen || cooldownSec <= 0) return;
+
+        const timer = setInterval(() => {
+            setCooldownSec((prev) => {
+                if (prev <= 1) {
+                    queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+
+        return () => clearInterval(timer);
+    }, [isOpen, cooldownSec > 0, queryClient]);
+
+    // Fetch store-scoped customers with safe schema fallback
+    useEffect(() => {
+        if (!isOpen) return;
+        let cancelled = false;
+
         const fetchCustomers = async () => {
             try {
-                const { data, error } = await supabase
+                let query = supabase
                     .from('customers')
                     .select('id, name, credit_balance, phone, address')
                     .order('name');
-                if (!error && data) {
+
+                if (user?.store_id) {
+                    query = query.eq('store_id', targetStoreId);
+                }
+
+                let { data, error } = await query;
+
+                if (error && String(error.message || '').includes('store_id')) {
+                    const fallback = await supabase
+                        .from('customers')
+                        .select('id, name, credit_balance, phone, address')
+                        .order('name');
+                    data = fallback.data;
+                    error = fallback.error;
+                }
+
+                if (!cancelled && !error && data) {
                     setCustomers(data);
                 }
             } catch (err) {
                 console.error('Error fetching customers:', err);
             }
         };
+
         fetchCustomers();
-    }, [isOpen]);
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, targetStoreId, user?.store_id]);
 
     if (!isOpen) return null;
+
+    const isDailyExhausted = dailyExhaustedLocal || Boolean(scanQuota?.exhaustedByGoogle429);
+    const isScanBlocked = isAnalyzing || isSaving || isDailyExhausted || cooldownSec > 0;
 
     const grandTotal = parsedItems.reduce((sum, item) => sum + (Number(item.total_amount) || 0), 0);
     const totalCreditAmount = parsedItems
         .filter(item => item.payment_method === 'Credit')
         .reduce((sum, item) => sum + (Number(item.total_amount) || 0), 0);
 
+    const tenantPrimaryBtnStyle = {
+        background:
+            'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.84) 100%)',
+        boxShadow:
+            '0 8px 18px -4px rgba(var(--store-accent-rgb, 106, 191, 69), 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.42)',
+    };
+
+    const tenantSoftPillStyle = {
+        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
+        color: 'var(--store-accent-text, var(--store-accent, #059669))',
+    };
+
     const handleFileChange = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         e.target.value = '';
+
+        if (isDailyExhausted) {
+            const msg = `Daily scan limit reached. Quota resets at ${scanQuota?.manilaResetTime || '4:00 PM'} PHT.`;
+            setErrorMessage(msg);
+            addToast({ title: 'Daily Limit Reached', description: msg, variant: 'destructive' });
+            return;
+        }
+
+        if (cooldownSec > 0) {
+            const msg = `Please wait ${cooldownSec}s for the 1-minute speed cooldown to finish.`;
+            setErrorMessage(msg);
+            addToast({ title: 'Cooldown Active', description: msg, variant: 'warning' });
+            return;
+        }
 
         try {
             setErrorMessage('');
@@ -183,13 +302,21 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     };
 
     const processImage = async (base64String) => {
+        if (!base64String) return;
+
         try {
+            setErrorMessage('');
+            setIsAnalyzing(true);
+
             const res = await fetch('/api/scan-sales-list', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     imageBase64: base64String,
                     mimeType: 'image/jpeg',
+                    storeId: targetStoreId,
+                    staffId: user?.id || null,
+                    staffName: user?.name || 'Staff',
                     products: products.map(p => ({
                         id: p.id,
                         name: p.name,
@@ -199,7 +326,21 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             });
 
             const result = await res.json();
-            if (!res.ok) throw new Error(result.error || 'Failed to extract sales');
+
+            // Refresh live quota gauge immediately after every Gemini API attempt
+            queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+
+            if (!res.ok) {
+                if (res.status === 429 || result?.rateLimited) {
+                    if (result?.quotaType === 'RPD') {
+                        setDailyExhaustedLocal(true);
+                    } else {
+                        const waitSec = Math.max(1, Number(result?.retryAfterSec) || 60);
+                        setCooldownSec(waitSec);
+                    }
+                }
+                throw new Error(result.error || 'Failed to extract sales');
+            }
 
             const rawData = result.data || [];
 
@@ -322,23 +463,33 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             payment_method: item.payment_method || 'Cash'
         }));
 
-        const { error: logErr } = await supabase
+        const logPayload = {
+            ...(user?.store_id ? { store_id: targetStoreId } : {}),
+            image_url: finalImageUrl,
+            delivery_date: targetDate,
+            items_count: parsedItems.length,
+            total_amount: grandTotal,
+            items_snapshot: snapshot,
+            scanned_by: user?.id || null,
+            scanned_by_name: user?.name || 'Staff',
+            created_at: manilaIso
+        };
+
+        let { error: logErr } = await supabase
             .from('scanned_sales_logs')
-            .insert([{
-                image_url: finalImageUrl,
-                delivery_date: targetDate,
-                items_count: parsedItems.length,
-                total_amount: grandTotal,
-                items_snapshot: snapshot,
-                scanned_by: user?.id || null,
-                scanned_by_name: user?.name || 'Staff',
-                created_at: manilaIso
-            }]);
+            .insert([logPayload]);
+
+        if (logErr && (logErr.code === 'PGRST204' || String(logErr.message || '').includes('store_id'))) {
+            const { store_id, ...legacyLogPayload } = logPayload;
+            const retry = await supabase.from('scanned_sales_logs').insert([legacyLogPayload]);
+            logErr = retry.error;
+        }
 
         if (logErr) {
             console.warn('Could not save scanned sheet archive:', logErr.message);
         } else {
             queryClient.invalidateQueries({ queryKey: ['scanned-sales-logs'] });
+            queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
         }
     };
 
@@ -352,9 +503,9 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
         try {
             const now = new Date();
-            const timeOfDay = format(now, 'HH:mm:ss');
-            const targetDate = deliveryDate || format(now, 'yyyy-MM-dd');
-            const manilaIso = `${targetDate}T${timeOfDay}+08:00`;
+            const timeOfDay = getManilaTimeStr(now);
+            const targetDate = deliveryDate || getManilaTodayStr();
+            const manilaIso = new Date(`${targetDate}T${timeOfDay}+08:00`).toISOString();
 
             const defaultCatalogProduct = products.find(p => p.name?.toLowerCase().includes('refill')) || products[0];
 
@@ -401,6 +552,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 }
 
                 const salePayload = {
+                    ...(user?.store_id ? { store_id: targetStoreId } : {}),
                     customername: customerName,
                     totalamount: total,
                     paymentmethod: item.payment_method || 'Cash',
@@ -419,11 +571,23 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     .select('id')
                     .single();
 
-                if (saleErr && saleErr.code === 'PGRST204') {
-                    delete salePayload.customerid;
+                if (saleErr && (saleErr.code === 'PGRST204' || String(saleErr.message || '').includes('store_id'))) {
+                    if (String(saleErr.message || '').includes('store_id')) {
+                        delete salePayload.store_id;
+                    } else {
+                        delete salePayload.customerid;
+                    }
                     const retry = await supabase.from('sales').insert([salePayload]).select('id').single();
                     saleData = retry.data;
                     saleErr = retry.error;
+                }
+
+                if (saleErr && saleErr.code === 'PGRST204') {
+                    delete salePayload.customerid;
+                    delete salePayload.store_id;
+                    const retry2 = await supabase.from('sales').insert([salePayload]).select('id').single();
+                    saleData = retry2.data;
+                    saleErr = retry2.error;
                 }
 
                 if (saleErr) throw saleErr;
@@ -533,18 +697,32 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     };
 
     return (
-        <div className="fixed inset-0 bg-black/60 z-[120] flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[120] flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800 transition-colors">
 
-                {/* Header */}
-                <div className="bg-emerald-600 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                {/* Header (Styled with Store Owner Accent) */}
+                <div
+                    style={{
+                        background:
+                            'linear-gradient(135deg, var(--store-accent, #059669) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.88) 100%)',
+                    }}
+                    className="text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0"
+                >
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-sm overflow-hidden shrink-0">
-                            <img src="/seaside.png" alt="Seaside Logo" className="w-full h-full object-contain" />
+                            <img
+                                src={modalLogo}
+                                alt="Store Logo"
+                                onError={(e) => {
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.src = '/logo-square.png';
+                                }}
+                                className="w-full h-full object-contain"
+                            />
                         </div>
                         <div>
                             <h2 className="text-base font-bold leading-tight tracking-tight">Scan Sales Sheet / Log</h2>
-                            <p className="text-[11px] text-emerald-100 font-medium">AI extracts orders &amp; saves sheet photos automatically</p>
+                            <p className="text-[11px] text-white/85 font-medium">AI extracts orders &amp; saves sheet photos automatically</p>
                         </div>
                     </div>
 
@@ -552,11 +730,11 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                         {modalTab === 'scan' && (
                             <div
                                 id="tour-scan-delivery-date"
-                                className="flex items-center gap-2 bg-emerald-700/90 hover:bg-emerald-700 border border-emerald-500/60 rounded-xl px-2.5 py-1 text-xs shadow-inner transition-colors"
+                                className="flex items-center gap-2 bg-black/20 hover:bg-black/25 border border-white/25 rounded-xl px-2.5 py-1 text-xs shadow-inner transition-colors"
                             >
-                                <Calendar className="w-3.5 h-3.5 text-emerald-200 shrink-0" />
+                                <Calendar className="w-3.5 h-3.5 text-white/85 shrink-0" />
                                 <div className="flex flex-col">
-                                    <label className="text-[9px] uppercase tracking-wider font-bold text-emerald-200 leading-none">
+                                    <label className="text-[9px] uppercase tracking-wider font-bold text-white/80 leading-none">
                                         Delivery Date
                                     </label>
                                     <input
@@ -570,9 +748,10 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                         )}
 
                         <button
+                            type="button"
                             onClick={onClose}
                             disabled={isSaving}
-                            className="text-white/80 hover:text-white text-lg font-bold p-1 leading-none transition-colors cursor-pointer"
+                            className="text-white/85 hover:text-white text-lg font-bold p-1 leading-none transition-colors cursor-pointer"
                             title="Close modal"
                         >
                             ✕
@@ -580,10 +759,10 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     </div>
                 </div>
 
-                {/* Modal Sub-Navigation Tabs */}
+                {/* Modal Sub-Navigation Tabs + Live Quota Pill */}
                 <div
                     id="tour-scan-sub-tabs"
-                    className="px-5 pt-3 pb-2 bg-slate-50 dark:bg-slate-850 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2"
+                    className="px-5 pt-3 pb-2.5 bg-slate-50 dark:bg-slate-850 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5"
                 >
                     <div className="flex bg-slate-200/70 dark:bg-slate-800 p-1 rounded-xl">
                         <button
@@ -595,7 +774,10 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
-                            <Camera className="w-3.5 h-3.5 text-emerald-600" />
+                            <Camera
+                                className="w-3.5 h-3.5"
+                                style={{ color: 'var(--store-accent, #059669)' }}
+                            />
                             <span>Scan New Sheet</span>
                         </button>
                         <button
@@ -607,28 +789,75 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
-                            <Images className="w-3.5 h-3.5 text-emerald-600" />
+                            <Images
+                                className="w-3.5 h-3.5"
+                                style={{ color: 'var(--store-accent, #059669)' }}
+                            />
                             <span>Saved Scan Images ({savedLogs.length})</span>
                         </button>
                     </div>
 
-                    <Link
-                        href="/scanned-logs"
-                        onClick={onClose}
-                        className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1"
-                    >
-                        <span>Open Full Archive Page</span>
-                        <ExternalLink className="w-3 h-3" />
-                    </Link>
+                    <div className="flex items-center gap-2.5 ml-auto">
+                        <DailyScanQuotaBadge variant="compact" />
+
+                        <Link
+                            href="/scanned-logs"
+                            onClick={onClose}
+                            style={{ color: 'var(--store-accent-text, var(--store-accent, #059669))' }}
+                            className="text-xs font-bold dark:text-lime-400 hover:underline flex items-center gap-1 shrink-0"
+                        >
+                            <span className="hidden sm:inline">Open Full Archive</span>
+                            <span className="sm:hidden">Archive</span>
+                            <ExternalLink className="w-3 h-3" />
+                        </Link>
+                    </div>
                 </div>
 
                 {/* TAB 1: SCAN NEW SHEET */}
                 {modalTab === 'scan' && (
                     <>
                         <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-                            {errorMessage && (
+                            {/* Daily Quota Exhausted Banner (RPD 429) */}
+                            {isDailyExhausted && (
+                                <div className="p-3.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 rounded-xl text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2.5">
+                                    <Ban className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                                    <div className="space-y-0.5">
+                                        <p className="font-extrabold">
+                                            Daily Gemini Scan Limit Reached
+                                        </p>
+                                        <p className="text-[11px] text-rose-700/90 dark:text-rose-300/90">
+                                            All free daily scan uploads have been used across this project. New uploads unlock at{' '}
+                                            <strong>{scanQuota?.manilaResetTime || '4:00 PM'} PHT</strong>
+                                            {scanQuota?.countdownText ? ` (in ${scanQuota.countdownText})` : ''}.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Live 1-Minute Rate Limit Countdown Banner (RPM 429) */}
+                            {!isDailyExhausted && cooldownSec > 0 && (
+                                <div className="p-3.5 bg-amber-50 dark:bg-amber-950/45 border border-amber-200 dark:border-amber-800/70 rounded-xl text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-pulse shrink-0" />
+                                        <div className="min-w-0">
+                                            <p className="font-extrabold">
+                                                1-Minute Scan Speed Limit Active
+                                            </p>
+                                            <p className="text-[11px] text-amber-700 dark:text-amber-300/90">
+                                                Next photo upload unlocks automatically when the timer finishes.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 font-mono font-black text-sm text-amber-800 dark:text-amber-300 shrink-0">
+                                        {cooldownSec}s
+                                    </span>
+                                </div>
+                            )}
+
+                            {/* Standard Error Alert (Hidden when covered by dedicated 429 banners above unless non-quota error) */}
+                            {errorMessage && !isDailyExhausted && cooldownSec <= 0 && (
                                 <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-xl text-xs text-red-700 dark:text-red-400 flex items-center gap-2">
-                                    <span>⚠️</span>
+                                    <AlertTriangle className="w-4 h-4 shrink-0" />
                                     <span className="font-medium">{errorMessage}</span>
                                 </div>
                             )}
@@ -636,7 +865,11 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                             {!imagePreview && (
                                 <div
                                     id="tour-scan-capture-zone"
-                                    className="border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 rounded-2xl p-6 sm:p-8 text-center transition-colors bg-slate-50/50 dark:bg-slate-800/50"
+                                    className={`border-2 border-dashed rounded-2xl p-6 sm:p-8 text-center transition-colors ${
+                                        isScanBlocked
+                                            ? 'border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-800/30 opacity-80'
+                                            : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50'
+                                    }`}
                                 >
                                     <input
                                         ref={cameraInputRef}
@@ -644,6 +877,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                         accept="image/*"
                                         capture="environment"
                                         className="hidden"
+                                        disabled={isScanBlocked}
                                         onChange={handleFileChange}
                                     />
                                     <input
@@ -651,13 +885,24 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                         type="file"
                                         accept="image/*"
                                         className="hidden"
+                                        disabled={isScanBlocked}
                                         onChange={handleFileChange}
                                     />
 
                                     <div className="w-16 h-16 bg-white dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-sm border border-slate-100 dark:border-slate-700 p-2 overflow-hidden">
-                                        <img src="/seaside.png" alt="Seaside Logo" className="w-full h-full object-contain" />
+                                        <img
+                                            src={modalLogo}
+                                            alt="Store Logo"
+                                            onError={(e) => {
+                                                e.currentTarget.onerror = null;
+                                                e.currentTarget.src = '/logo-square.png';
+                                            }}
+                                            className="w-full h-full object-contain"
+                                        />
                                     </div>
-                                    <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm mb-1">Scan or Upload Delivery Log</h3>
+                                    <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm mb-1">
+                                        Scan or Upload Delivery Log
+                                    </h3>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 max-w-sm mx-auto">
                                         Point your camera at a notebook list or upload a photo to auto-record orders, sync inventory, and archive the sheet image.
                                     </p>
@@ -665,53 +910,104 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                     <div className="flex flex-col sm:flex-row justify-center gap-3">
                                         <button
                                             type="button"
+                                            disabled={isScanBlocked}
                                             onClick={() => cameraInputRef.current?.click()}
-                                            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+                                            style={!isScanBlocked ? tenantPrimaryBtnStyle : undefined}
+                                            className="px-4 py-2.5 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm hover:brightness-95 transition-all active:scale-95 cursor-pointer"
                                         >
-                                            <Camera className="w-4 h-4" /> Take Photo
+                                            <Camera className="w-4 h-4" />
+                                            <span>
+                                                {cooldownSec > 0
+                                                    ? `Wait ${cooldownSec}s...`
+                                                    : isDailyExhausted
+                                                        ? 'Daily Limit Reached'
+                                                        : 'Take Photo'}
+                                            </span>
                                         </button>
                                         <button
                                             type="button"
+                                            disabled={isScanBlocked}
                                             onClick={() => uploadInputRef.current?.click()}
-                                            className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+                                            className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
                                         >
-                                            <FileImage className="w-4 h-4 text-emerald-600 dark:text-emerald-500" /> Upload Image
+                                            <FileImage
+                                                className="w-4 h-4"
+                                                style={{ color: 'var(--store-accent, #059669)' }}
+                                            />
+                                            <span>
+                                                {cooldownSec > 0 ? `Locked (${cooldownSec}s)` : 'Upload Image'}
+                                            </span>
                                         </button>
                                     </div>
                                 </div>
                             )}
 
                             {imagePreview && (
-                                <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
-                                    <div className="flex items-center gap-3">
-                                        <img src={imagePreview} alt="Log preview" className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700" />
-                                        <div>
-                                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                                                {isAnalyzing ? 'Analyzing photo...' : `Extracted ${parsedItems.length} transactions`}
+                                <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <img
+                                            src={imagePreview}
+                                            alt="Log preview"
+                                            className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
+                                        />
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                                {isAnalyzing
+                                                    ? 'Analyzing photo...'
+                                                    : parsedItems.length > 0
+                                                        ? `Extracted ${parsedItems.length} transactions`
+                                                        : 'Photo ready to scan'}
                                             </p>
-                                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                {isAnalyzing ? 'Reading handwriting & linking customer accounts' : 'Photo will be saved to Scanned Logs upon confirmation'}
+                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                                {isAnalyzing
+                                                    ? 'Reading handwriting & linking customer accounts'
+                                                    : parsedItems.length > 0
+                                                        ? 'Photo will be saved to Scanned Logs upon confirmation'
+                                                        : cooldownSec > 0
+                                                            ? `Cooldown active — you can retry this photo in ${cooldownSec}s`
+                                                            : 'Tap Retry Scan to re-analyze without taking a new photo'}
                                             </p>
                                         </div>
                                     </div>
-                                    <button
-                                        type="button"
-                                        disabled={isAnalyzing || isSaving}
-                                        onClick={() => {
-                                            setImagePreview(null);
-                                            setParsedItems([]);
-                                            setErrorMessage('');
-                                        }}
-                                        className="text-xs text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 font-bold px-2 py-1 transition-colors cursor-pointer"
-                                    >
-                                        Retake
-                                    </button>
+
+                                    <div className="flex items-center gap-2 ml-auto shrink-0">
+                                        {!isAnalyzing && parsedItems.length === 0 && !isDailyExhausted && (
+                                            <button
+                                                type="button"
+                                                disabled={cooldownSec > 0 || isSaving}
+                                                onClick={() => processImage(imagePreview)}
+                                                style={cooldownSec <= 0 ? tenantSoftPillStyle : undefined}
+                                                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+                                            >
+                                                <RotateCw className="w-3.5 h-3.5" />
+                                                <span>
+                                                    {cooldownSec > 0 ? `Retry in ${cooldownSec}s` : 'Retry Scan'}
+                                                </span>
+                                            </button>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            disabled={isAnalyzing || isSaving}
+                                            onClick={() => {
+                                                setImagePreview(null);
+                                                setParsedItems([]);
+                                                setErrorMessage('');
+                                            }}
+                                            className="text-xs text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 font-bold px-2 py-1 transition-colors cursor-pointer"
+                                        >
+                                            Retake
+                                        </button>
+                                    </div>
                                 </div>
                             )}
 
                             {isAnalyzing && (
                                 <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
-                                    <Loader2 className="w-8 h-8 text-emerald-600 dark:text-emerald-500 animate-spin" />
+                                    <Loader2
+                                        className="w-8 h-8 animate-spin"
+                                        style={{ color: 'var(--store-accent, #059669)' }}
+                                    />
                                     <p className="text-sm font-bold text-slate-700 dark:text-slate-200">AI is parsing the delivery log...</p>
                                     <p className="text-xs text-slate-400 dark:text-slate-500">Transcribing names, matching products &amp; checking registered customers</p>
                                 </div>
@@ -727,7 +1023,15 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                     Utang: <strong>{currency(totalCreditAmount, { symbol: '₱' }).format()}</strong>
                                                 </span>
                                             )}
-                                            <span>Total: <strong className="text-emerald-700 dark:text-emerald-400 font-bold text-sm">{currency(grandTotal, { symbol: '₱' }).format()}</strong></span>
+                                            <span>
+                                                Total:{' '}
+                                                <strong
+                                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #047857))' }}
+                                                    className="dark:text-lime-400 font-bold text-sm"
+                                                >
+                                                    {currency(grandTotal, { symbol: '₱' }).format()}
+                                                </strong>
+                                            </span>
                                         </div>
                                     </div>
 
@@ -746,7 +1050,10 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                         <div className="flex items-center justify-between mb-0.5">
                                                             <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider">Customer</label>
                                                             {item.customer_id ? (
-                                                                <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-0.5">
+                                                                <span
+                                                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #059669))' }}
+                                                                    className="text-[9px] dark:text-lime-400 font-bold flex items-center gap-0.5"
+                                                                >
                                                                     <UserCheck className="w-3 h-3" /> Linked
                                                                 </span>
                                                             ) : isUnlinkedNewCustomer ? (
@@ -760,12 +1067,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                             value={item.customer_name}
                                                             onChange={(e) => updateItem(idx, 'customer_name', e.target.value)}
                                                             placeholder="Name on paper"
-                                                            className="w-full text-xs font-bold text-slate-800 dark:text-slate-100 bg-transparent border-b border-slate-200 dark:border-slate-700 focus:border-emerald-500 dark:focus:border-emerald-500 outline-none pb-0.5 placeholder:font-normal"
+                                                            className="w-full text-xs font-bold text-slate-800 dark:text-slate-100 bg-transparent border-b border-slate-200 dark:border-slate-700 outline-none pb-0.5 placeholder:font-normal"
                                                         />
                                                         <select
                                                             value={item.customer_id || ''}
                                                             onChange={(e) => updateItem(idx, 'customer_id', e.target.value)}
-                                                            className="w-full text-[10px] mt-1 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5 outline-none focus:border-emerald-500 dark:focus:border-emerald-500 truncate cursor-pointer"
+                                                            className="w-full text-[10px] mt-1 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5 outline-none truncate cursor-pointer"
                                                         >
                                                             <option value="" className="bg-white dark:bg-slate-900 font-bold text-slate-800 dark:text-white">
                                                                 {isUnlinkedNewCustomer ? "✨ [+ Create New Customer]" : "-- Unlinked / Walk-in --"}
@@ -785,7 +1092,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                         <select
                                                             value={item.product_id || ''}
                                                             onChange={(e) => {
-                                                                const pid = parseInt(e.target.value);
+                                                                const pid = parseInt(e.target.value, 10);
                                                                 const prod = products.find(p => p.id === pid);
                                                                 if (prod) {
                                                                     updateItem(idx, 'product_id', prod.id);
@@ -793,7 +1100,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                                     updateItem(idx, 'unit_price', Number(prod.price) || 0);
                                                                 }
                                                             }}
-                                                            className="w-full text-xs font-semibold text-slate-700 dark:text-slate-200 bg-transparent border-b border-slate-200 dark:border-slate-700 focus:border-emerald-500 dark:focus:border-emerald-500 outline-none pb-0.5 truncate cursor-pointer"
+                                                            className="w-full text-xs font-semibold text-slate-700 dark:text-slate-200 bg-transparent border-b border-slate-200 dark:border-slate-700 outline-none pb-0.5 truncate cursor-pointer"
                                                         >
                                                             {products.map(p => (
                                                                 <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900">{p.name}</option>
@@ -808,7 +1115,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                             min="1"
                                                             value={item.quantity}
                                                             onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
-                                                            className="w-full text-xs font-black text-slate-800 dark:text-slate-100 text-center bg-slate-50 dark:bg-slate-800 rounded py-1 border border-slate-200 dark:border-slate-700 outline-none focus:border-emerald-500 dark:focus:border-emerald-500"
+                                                            className="w-full text-xs font-black text-slate-800 dark:text-slate-100 text-center bg-slate-50 dark:bg-slate-800 rounded py-1 border border-slate-200 dark:border-slate-700 outline-none"
                                                         />
                                                     </div>
 
@@ -817,10 +1124,11 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                         <button
                                                             type="button"
                                                             onClick={() => updateItem(idx, 'payment_method', isCredit ? 'Cash' : 'Credit')}
+                                                            style={!isCredit ? tenantSoftPillStyle : undefined}
                                                             className={`w-full text-[10px] font-bold py-1 px-1.5 rounded-lg border transition-all cursor-pointer ${
                                                                 isCredit
                                                                     ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-800/60 hover:bg-amber-200 dark:hover:bg-amber-950'
-                                                                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
+                                                                    : 'dark:text-lime-300 hover:brightness-95'
                                                             }`}
                                                         >
                                                             {isCredit ? 'Utang' : 'Cash (pd)'}
@@ -829,7 +1137,14 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
                                                     <div className="w-16 text-right pr-1">
                                                         <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Total</label>
-                                                        <span className={`text-xs font-black font-mono ${isCredit ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                                                        <span
+                                                            style={
+                                                                !isCredit
+                                                                    ? { color: 'var(--store-accent-text, var(--store-accent, #059669))' }
+                                                                    : undefined
+                                                            }
+                                                            className={`text-xs font-black font-mono ${isCredit ? 'text-amber-700 dark:text-amber-400' : 'dark:text-lime-400'}`}
+                                                        >
                                                             ₱{Number(item.total_amount || 0).toFixed(0)}
                                                         </span>
                                                     </div>
@@ -851,7 +1166,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                         <button
                                             type="button"
                                             onClick={handleAddNewItem}
-                                            className="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/60 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
+                                            style={tenantSoftPillStyle}
+                                            className="text-xs font-bold dark:text-lime-300 hover:brightness-95 border px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
                                         >
                                             <Plus className="w-3.5 h-3.5" /> Add Customer Row
                                         </button>
@@ -877,7 +1193,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                 type="button"
                                 onClick={handleConfirmAndRecord}
                                 disabled={isSaving || isAnalyzing || parsedItems.length === 0}
-                                className="flex-1 max-w-xs px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
+                                style={
+                                    !isSaving && !isAnalyzing && parsedItems.length > 0
+                                        ? tenantPrimaryBtnStyle
+                                        : undefined
+                                }
+                                className="flex-1 max-w-xs px-4 py-2.5 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-md hover:brightness-95 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
                             >
                                 {isSaving ? (
                                     <>
@@ -944,7 +1265,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                             <button
                                                 type="button"
                                                 onClick={() => setPreviewLog(log)}
-                                                className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 font-bold text-[11px] hover:bg-emerald-100 cursor-pointer"
+                                                style={tenantSoftPillStyle}
+                                                className="px-2.5 py-1.5 rounded-lg dark:text-lime-300 border font-bold text-[11px] hover:brightness-95 cursor-pointer"
                                             >
                                                 Inspect
                                             </button>

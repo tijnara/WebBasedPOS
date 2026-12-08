@@ -1,5 +1,6 @@
 // src/pages/api/scan-sales-list.js
 import { GoogleGenAI } from '@google/genai';
+import { createClient } from '@supabase/supabase-js';
 
 export const config = {
     maxDuration: 60,
@@ -9,6 +10,50 @@ export const config = {
         },
     },
 };
+
+const GEMINI_SCAN_MODEL = process.env.GEMINI_SCAN_MODEL || 'gemini-3.1-flash-lite';
+
+function getServerSupabase() {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key =
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) return null;
+
+    return createClient(url, key, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+        },
+    });
+}
+
+async function logServerGeminiUsage({
+                                        storeId = 1,
+                                        staffId = null,
+                                        staffName = null,
+                                        model = GEMINI_SCAN_MODEL,
+                                        statusCode = 200,
+                                        totalTokens = 0,
+                                        retryAfterSec = null,
+                                    } = {}) {
+    try {
+        const supabase = getServerSupabase();
+        if (!supabase) return;
+
+        await supabase.from('gemini_api_usage').insert({
+            store_id: Number(storeId) || 1,
+            scanned_by_id: staffId ? Number(staffId) : null,
+            scanned_by_name: staffName || null,
+            model,
+            status_code: statusCode,
+            total_tokens: Number(totalTokens) || 0,
+            retry_after_sec: retryAfterSec ? Number(retryAfterSec) : null,
+        });
+    } catch {
+        // Non-blocking: scanning continues even if gemini_api_usage table is not created yet
+    }
+}
 
 // Universal parser: parses pipe-separated lines, markdown tables, or JSON
 function parseOcrOutput(rawText) {
@@ -75,7 +120,6 @@ function parseOcrOutput(rawText) {
 
     // Guard against phantom first-row "Walk-in" if the second row is the actual first customer
     if (results.length > 1 && results[0].name.toLowerCase() === 'walk-in' && results[1].name.toLowerCase() !== 'walk-in') {
-        // If there's a phantom Walk-in at row 0, merge or remove the ghost header row
         results.shift();
     }
 
@@ -94,13 +138,20 @@ export default async function handler(req, res) {
         return res.status(500).json({ error: 'GEMINI_API_KEY environment variable is not configured.' });
     }
 
+    const {
+        imageBase64,
+        mimeType = 'image/jpeg',
+        products = [],
+        storeId = 1,
+        staffId = null,
+        staffName = null,
+    } = req.body || {};
+
+    if (!imageBase64) {
+        return res.status(400).json({ error: 'Missing image data' });
+    }
+
     try {
-        const { imageBase64, mimeType = 'image/jpeg', products = [] } = req.body;
-
-        if (!imageBase64) {
-            return res.status(400).json({ error: 'Missing image data' });
-        }
-
         const ai = new GoogleGenAI({ apiKey });
 
         const prompt = `
@@ -115,28 +166,28 @@ COLUMN STRUCTURE:
 
 CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
 1. DATE HEADER IS NOT A TRANSACTION:
-   - At the top, text like "Feb 13" is ONLY the date of the notebook page. Completely ignore it.
-   - DO NOT create a transaction row for the date header.
+  - At the top, text like "Feb 13" is ONLY the date of the notebook page. Completely ignore it.
+  - DO NOT create a transaction row for the date header.
 
 2. DO NOT INVENT A "Walk-in" ROW AT THE TOP:
-   - The first numbers on the right (e.g., "2" and "50") belong to the FIRST customer name written on the left (e.g., "Danny").
-   - Even if the first numbers sit slightly higher on the paper than the word "Danny", they are part of Danny's order.
-   - Row 1 MUST BE the first customer name (e.g., "Danny | 2 | 50 | pd").
-   - NEVER start the list with "Walk-in".
+- The first numbers on the right (e.g., "2" and "50") belong to the FIRST customer name written on the left (e.g., "Danny").
+  - Even if the first numbers sit slightly higher on the paper than the word "Danny", they are part of Danny's order.
+  - Row 1 MUST BE the first customer name (e.g., "Danny | 2 | 50 | pd").
+  - NEVER start the list with "Walk-in".
 
 3. SEQUENTIAL 1-TO-1 COLUMN PAIRING:
    Match the N-th customer name on the left with the N-th quantity/total on the right:
-   - 1st customer (e.g., Danny) -> 1st numbers (2, 50, pd)
-   - 2nd customer (e.g., Gaslin) -> 2nd numbers (11, 220, pd)
-   - 3rd customer (e.g., Ramos) -> 3rd numbers (12, 240, pd)
-   - 4th customer (e.g., JCA) -> 4th numbers (5, 100, pd)
-   - 5th customer (e.g., Myra) -> 5th numbers (8, 160, pd)
-   - 6th customer (e.g., Japon) -> 6th numbers (12, 240, pd)
-   - 7th customer (e.g., Coria) -> 7th numbers (1, 20, pd)
-   - 8th customer (e.g., Doro) -> 8th numbers (9, 180, pd)
-   - 9th customer (e.g., Isidra) -> 9th numbers (5, 100, pd)
-   - 10th customer (e.g., Medy) -> 10th numbers (5, 100, pd)
-   - 11th customer (e.g., Cecila) -> 11th numbers (3, 60, pd)
+- 1st customer (e.g., Danny) -> 1st numbers (2, 50, pd)
+- 2nd customer (e.g., Gaslin) -> 2nd numbers (11, 220, pd)
+- 3rd customer (e.g., Ramos) -> 3rd numbers (12, 240, pd)
+- 4th customer (e.g., JCA) -> 4th numbers (5, 100, pd)
+- 5th customer (e.g., Myra) -> 5th numbers (8, 160, pd)
+- 6th customer (e.g., Japon) -> 6th numbers (12, 240, pd)
+- 7th customer (e.g., Coria) -> 7th numbers (1, 20, pd)
+- 8th customer (e.g., Doro) -> 8th numbers (9, 180, pd)
+- 9th customer (e.g., Isidra) -> 9th numbers (5, 100, pd)
+- 10th customer (e.g., Medy) -> 10th numbers (5, 100, pd)
+- 11th customer (e.g., Cecila) -> 11th numbers (3, 60, pd)
 
 4. OUTPUT FORMAT:
    Return ONLY lines separated by pipes (|) in this exact format:
@@ -147,21 +198,83 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
 
         const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
 
-        const response = await ai.models.generateContent({
-            model: 'gemini-3.1-flash-lite',
-            contents: [
-                {
-                    role: 'user',
-                    parts: [
-                        { text: prompt },
-                        { inlineData: { mimeType, data: cleanBase64 } }
-                    ]
+        let response;
+        try {
+            response = await ai.models.generateContent({
+                model: GEMINI_SCAN_MODEL,
+                contents: [
+                    {
+                        role: 'user',
+                        parts: [
+                            { text: prompt },
+                            { inlineData: { mimeType, data: cleanBase64 } }
+                        ]
+                    }
+                ],
+                config: {
+                    temperature: 0.1,
+                    maxOutputTokens: 2500
                 }
-            ],
-            config: {
-                temperature: 0.1,
-                maxOutputTokens: 2500
+            });
+        } catch (geminiErr) {
+            const errMsg = String(geminiErr?.message || geminiErr || '');
+            const errStatus = Number(geminiErr?.status || geminiErr?.code || geminiErr?.error?.code) || 500;
+            const isRateLimited =
+                errStatus === 429 ||
+                /429|RESOURCE_EXHAUSTED|quota|rate limit|too many requests/i.test(errMsg);
+
+            if (isRateLimited) {
+                const isDailyQuota =
+                    /PerDay|RequestsPerDay|daily/i.test(errMsg) &&
+                    !/PerMinute/i.test(errMsg);
+                const retryMatch =
+                    errMsg.match(/retry in\s+(\d+(?:\.\d+)?)\s*s/i) ||
+                    errMsg.match(/"retryDelay"\s*:\s*"(\d+)(?:\.\d+)?s"/i);
+                const retryAfterSec = retryMatch
+                    ? Math.max(1, Math.ceil(parseFloat(retryMatch[1])))
+                    : isDailyQuota
+                        ? 3600
+                        : 60;
+
+                await logServerGeminiUsage({
+                    storeId,
+                    staffId,
+                    staffName,
+                    model: isDailyQuota ? `${GEMINI_SCAN_MODEL}:rpd` : GEMINI_SCAN_MODEL,
+                    statusCode: 429,
+                    totalTokens: 0,
+                    retryAfterSec,
+                });
+
+                const friendlyError = isDailyQuota
+                    ? 'Daily Gemini scan upload limit reached for today. Quota resets at 4:00 PM Manila Time.'
+                    : `Scan speed limit reached. Please wait ${retryAfterSec}s before scanning another sheet.`;
+
+                return res.status(429).json({
+                    error: friendlyError,
+                    rateLimited: true,
+                    quotaType: isDailyQuota ? 'RPD' : 'RPM',
+                    retryAfterSec,
+                });
             }
+
+            throw geminiErr;
+        }
+
+        // Record successful Gemini API call immediately (counts toward daily RPD even if text parsing fails below)
+        const usageMeta = response?.usageMetadata || {};
+        const promptTokens = Number(usageMeta.promptTokenCount) || 0;
+        const outputTokens = Number(usageMeta.candidatesTokenCount) || 0;
+        const totalTokens = Number(usageMeta.totalTokenCount) || (promptTokens + outputTokens);
+
+        await logServerGeminiUsage({
+            storeId,
+            staffId,
+            staffName,
+            model: GEMINI_SCAN_MODEL,
+            statusCode: 200,
+            totalTokens,
+            retryAfterSec: null,
         });
 
         const rawText = response.text || '';
@@ -208,7 +321,16 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
             };
         });
 
-        return res.status(200).json({ success: true, data: safeData });
+        return res.status(200).json({
+            success: true,
+            data: safeData,
+            usage: {
+                model: GEMINI_SCAN_MODEL,
+                promptTokens,
+                outputTokens,
+                totalTokens,
+            },
+        });
     } catch (err) {
         console.error('Scan sales list error:', err);
         return res.status(500).json({ error: err.message || 'Failed to analyze sales image' });

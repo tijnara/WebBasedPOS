@@ -13,6 +13,7 @@ import {
     FileText, ZoomIn, ZoomOut, ChevronDown, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import ScannedLogsProductTour from '../scanned-logs/ScannedLogsProductTour';
+import DailyScanQuotaBadge from '../scanned-logs/DailyScanQuotaBadge';
 
 const MANILA_TIME_ZONE = 'Asia/Manila';
 const MONTHS_PER_PAGE = 2;
@@ -577,7 +578,7 @@ export default function ScannedLogsPage() {
                 }
             `}</style>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-0.5 sm:px-0">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-0.5 sm:px-0">
                 <div>
                     <div className="flex items-center gap-2 mb-1">
                         <Link
@@ -595,21 +596,33 @@ export default function ScannedLogsPage() {
                     </p>
                 </div>
 
-                <div
-                    id="tour-scanned-summary"
-                    className="flex items-center gap-2.5 bg-white dark:bg-slate-900 p-3 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs"
-                >
-                    <Images className="w-5 h-5 text-[#8DB600]" />
-                    <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Archived Sheets ({monthlyGroups.length} {monthlyGroups.length === 1 ? 'month' : 'months'})
-                        </span>
-                        <span className="text-sm font-black text-slate-900 dark:text-white">
-                            {logs.length} {logs.length === 1 ? 'sheet' : 'sheets'}{' '}
-                            <span className="font-mono text-[#5f7d00] dark:text-lime-400 font-bold ml-1">
-                                ({formatPeso(totalArchivedSales)})
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+                    {/* Live Daily Gemini Upload Limit & Availability Indicator */}
+                    <DailyScanQuotaBadge variant="card" />
+
+                    {/* Archived Sheets Summary Card */}
+                    <div
+                        id="tour-scanned-summary"
+                        className="flex items-center gap-2.5 bg-white dark:bg-slate-900 p-3 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs"
+                    >
+                        <Images
+                            className="w-5 h-5 shrink-0"
+                            style={{ color: 'var(--store-accent, #8DB600)' }}
+                        />
+                        <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                Archived Sheets ({monthlyGroups.length} {monthlyGroups.length === 1 ? 'month' : 'months'})
                             </span>
-                        </span>
+                            <span className="text-sm font-black text-slate-900 dark:text-white">
+                                {logs.length} {logs.length === 1 ? 'sheet' : 'sheets'}{' '}
+                                <span
+                                    style={{ color: 'var(--store-accent-text, #5f7d00)' }}
+                                    className="font-mono dark:text-lime-400 font-bold ml-1"
+                                >
+                                    ({formatPeso(totalArchivedSales)})
+                                </span>
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>

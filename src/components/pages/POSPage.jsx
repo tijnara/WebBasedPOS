@@ -11,6 +11,7 @@ import { Button } from '../ui';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { usePOSModals } from '../../hooks/usePOSModals';
 import { usePOSCheckout, getLocalDateString, getLocalTimeString } from '../../hooks/usePOSCheckout';
+import { useScanQuota } from '../../hooks/useScanQuota';
 import { DEBOUNCE_DELAY_MS, DEFAULT_ITEMS_PER_PAGE, CUSTOMER_SEARCH_LIMIT } from '../../config/constants';
 
 import {
@@ -31,10 +32,12 @@ import EditCartItemModal from '../pos/EditCartItemModal';
 import BarcodeScannerModal from '../pos/BarcodeScannerModal';
 import ScanSalesListModal from '../pos/ScanSalesListModal';
 import POSProductTour from '../pos/POSProductTour';
+import DailyScanQuotaBadge from '../scanned-logs/DailyScanQuotaBadge';
 import { supabase } from '../../lib/supabaseClient';
 
 export default function POSPage() {
     const queryClient = useQueryClient();
+    const { data: scanQuota } = useScanQuota();
 
     useEffect(() => {
         const originalBodyOverflow = document.body.style.overflow;
@@ -558,6 +561,29 @@ export default function POSPage() {
     };
 
     const handleOpenScanList = () => {
+        if (scanQuota?.exhaustedByGoogle429) {
+            addToast({
+                title: 'Daily Scan Limit Reached',
+                description: `All daily Gemini scan uploads have been used. Quota resets at ${scanQuota.manilaResetTime} PHT (${scanQuota.countdownText}).`,
+                variant: 'destructive',
+            });
+            return;
+        }
+
+        if (scanQuota?.isLimitReached) {
+            addToast({
+                title: 'Daily Quota Warning',
+                description: `Daily scan quota (${scanQuota.usedToday}/${scanQuota.dailyLimit}) reached. Uploads may be rate-limited until ${scanQuota.manilaResetTime} PHT.`,
+                variant: 'warning',
+            });
+        } else if (scanQuota?.isMinuteThrottled && scanQuota?.cooldownSeconds > 0) {
+            addToast({
+                title: '1-Minute Speed Limit Cooldown',
+                description: `Please wait ~${scanQuota.cooldownSeconds}s before starting the next image scan.`,
+                variant: 'warning',
+            });
+        }
+
         setIsScanSalesModalOpen(true);
         logActivity({
             user,
@@ -641,16 +667,28 @@ export default function POSPage() {
                         </button>
                     </div>
 
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleOpenScanList}
-                        className="h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50 font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-                        title="Scan Sales List"
-                    >
-                        <ScanLine className="w-3.5 h-3.5 shrink-0" />
-                        <span>Scan List</span>
-                    </Button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <DailyScanQuotaBadge variant="compact" />
+
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleOpenScanList}
+                            className={`h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                                scanQuota?.exhaustedByGoogle429
+                                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 opacity-75'
+                                    : 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50'
+                            }`}
+                            title={
+                                scanQuota
+                                    ? `Scan Sales List (${scanQuota.remainingToday}/${scanQuota.dailyLimit} daily uploads left)`
+                                    : 'Scan Sales List'
+                            }
+                        >
+                            <ScanLine className="w-3.5 h-3.5 shrink-0" />
+                            <span>Scan List</span>
+                        </Button>
+                    </div>
                 </div>
 
                 <div
@@ -853,7 +891,7 @@ export default function POSPage() {
                     onClose={closeEditItem}
                     item={currentSale[editItemKey]}
                     onSave={(updatedItem) => {
-                        const isCustom = updatedItem.is_custom || updatedItem.track_stock === false || String(updatedItem.productId || updatedItem.id).startsWith('custom_');
+                        const isCustom = updatedItem.is_custom || updatedItem.track_stock === false || String(updatedItem.productId || item.id).startsWith('custom_');
                         if (!isCustom) {
                             const product = products.find(p => p.id === updatedItem.productId);
                             const stock = product ? (product.stock ?? product.stock_quantity) : null;
@@ -880,9 +918,14 @@ export default function POSPage() {
 
             <ScanSalesListModal
                 isOpen={isScanSalesModalOpen}
-                onClose={() => setIsScanSalesModalOpen(false)}
+                onClose={() => {
+                    setIsScanSalesModalOpen(false);
+                    queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+                }}
                 products={products}
                 onSuccess={() => {
+                    queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+                    queryClient.invalidateQueries({ queryKey: ['scanned-sales-logs'] });
                     queryClient.invalidateQueries({ queryKey: ['products'] });
                     queryClient.invalidateQueries({ queryKey: ['sales'] });
                     queryClient.invalidateQueries({ queryKey: ['daily-sales'] });
