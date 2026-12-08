@@ -1,5 +1,6 @@
 // src/components/pos/ScanSalesListModal.jsx
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -156,6 +157,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     const targetStoreId = Number(user?.store_id) || 1;
     const modalLogo = businessSettings?.logo_url || '/seaside.png';
 
+    const [mounted, setMounted] = useState(false);
     const [modalTab, setModalTab] = useState('scan'); // 'scan' | 'history'
     const [previewLog, setPreviewLog] = useState(null);
     const [imagePreview, setImagePreview] = useState(null);
@@ -171,6 +173,28 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
     const cameraInputRef = useRef(null);
     const uploadInputRef = useRef(null);
+    const customersRef = useRef([]);
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
+
+    useEffect(() => {
+        customersRef.current = customers;
+    }, [customers]);
+
+    // Refresh delivery date & transient UI state when modal opens with no unsaved draft
+    useEffect(() => {
+        if (!isOpen) {
+            setPreviewLog(null);
+            return;
+        }
+        if (!imagePreview && parsedItems.length === 0) {
+            setDeliveryDate(getManilaTodayStr());
+            setErrorMessage('');
+            setModalTab('scan');
+        }
+    }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Sync background 429 cooldown from useScanQuota when modal opens or quota refreshes
     useEffect(() => {
@@ -229,6 +253,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 }
 
                 if (!cancelled && !error && data) {
+                    customersRef.current = data;
                     setCustomers(data);
                 }
             } catch (err) {
@@ -242,7 +267,33 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
         };
     }, [isOpen, targetStoreId, user?.store_id]);
 
-    if (!isOpen) return null;
+    // Keyboard Escape support (yields automatically to ScanSalesListTour capture listener)
+    useEffect(() => {
+        if (!isOpen) return;
+
+        const handleKeyDown = (e) => {
+            if (e.key !== 'Escape') return;
+            if (document.querySelector('.seaside-scan-tour-overlay-root')) return;
+
+            if (previewLog) {
+                e.preventDefault();
+                e.stopPropagation();
+                setPreviewLog(null);
+                return;
+            }
+
+            if (!isSaving && !isAnalyzing) {
+                e.preventDefault();
+                e.stopPropagation();
+                onClose?.();
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, previewLog, isSaving, isAnalyzing, onClose]);
+
+    if (!isOpen || !mounted || typeof document === 'undefined') return null;
 
     const isDailyExhausted = dailyExhaustedLocal || Boolean(scanQuota?.exhaustedByGoogle429);
     const isScanBlocked = isAnalyzing || isSaving || isDailyExhausted || cooldownSec > 0;
@@ -263,6 +314,13 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
         backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
         borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.34)',
         color: 'var(--store-accent-text, var(--store-accent, #059669))',
+    };
+
+    const resetDraftState = () => {
+        setImagePreview(null);
+        setParsedItems([]);
+        setErrorMessage('');
+        setPreviewLog(null);
     };
 
     const handleFileChange = async (e) => {
@@ -343,9 +401,10 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             }
 
             const rawData = result.data || [];
+            const latestCustomers = customersRef.current;
 
             const enrichedData = rawData.map(item => {
-                const matched = matchCustomerAccount(item.customer_name, customers);
+                const matched = matchCustomerAccount(item.customer_name, latestCustomers);
                 return {
                     ...item,
                     customer_id: matched?.id || null,
@@ -437,7 +496,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
         try {
             const blob = dataUrlToBlob(imagePreview);
-            const filePath = `${targetDate}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+            const storePrefix = targetStoreId > 1 ? `store_${targetStoreId}/` : '';
+            const filePath = `${storePrefix}${targetDate}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
             const { error: uploadErr } = await supabase.storage
                 .from('scanned-sheets')
                 .upload(filePath, blob, { contentType: 'image/jpeg', upsert: false });
@@ -508,6 +568,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             const manilaIso = new Date(`${targetDate}T${timeOfDay}+08:00`).toISOString();
 
             const defaultCatalogProduct = products.find(p => p.name?.toLowerCase().includes('refill')) || products[0];
+            const latestCustomers = customersRef.current;
 
             const customerCreditIncrements = {};
             const stockDeductions = {};
@@ -529,7 +590,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     if (newlyCreatedCustomers[cleanName]) {
                         finalCustomerId = newlyCreatedCustomers[cleanName];
                     } else {
-                        const existingMatch = matchCustomerAccount(customerName, customers);
+                        const existingMatch = matchCustomerAccount(customerName, latestCustomers);
                         if (existingMatch) {
                             const mergeRes = await saveCustomerEntry.mutateAsync({
                                 mode: 'existing',
@@ -621,7 +682,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             // Update credit balances
             for (const [custIdStr, addedCredit] of Object.entries(customerCreditIncrements)) {
                 const custId = Number(custIdStr);
-                const currentCustomer = customers.find(c => c.id === custId);
+                const currentCustomer = latestCustomers.find(c => c.id === custId);
                 const currentBalance = Number(currentCustomer?.credit_balance || 0);
                 const newBalance = currentBalance + addedCredit;
 
@@ -686,6 +747,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 variant: 'success'
             });
 
+            resetDraftState();
             if (onSuccess) onSuccess();
             onClose();
         } catch (err) {
@@ -696,656 +758,670 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
         }
     };
 
-    return (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[120] flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800 transition-colors">
-
-                {/* Header (Styled with Store Owner Accent) */}
+    return createPortal(
+        <>
+            <div
+                className="fixed inset-0 bg-black/55 backdrop-blur-xs z-[120] flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+                onClick={() => {
+                    if (!isSaving && !isAnalyzing) onClose?.();
+                }}
+            >
                 <div
-                    style={{
-                        background:
-                            'linear-gradient(135deg, var(--store-accent, #059669) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.88) 100%)',
-                    }}
-                    className="text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0"
+                    id="tour-scan-modal-card"
+                    onClick={(e) => e.stopPropagation()}
+                    className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800 transition-colors"
                 >
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-sm overflow-hidden shrink-0">
-                            <img
-                                src={modalLogo}
-                                alt="Store Logo"
-                                onError={(e) => {
-                                    e.currentTarget.onerror = null;
-                                    e.currentTarget.src = '/logo-square.png';
-                                }}
-                                className="w-full h-full object-contain"
-                            />
-                        </div>
-                        <div>
-                            <h2 className="text-base font-bold leading-tight tracking-tight">Scan Sales Sheet / Log</h2>
-                            <p className="text-[11px] text-white/85 font-medium">AI extracts orders &amp; saves sheet photos automatically</p>
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2.5 self-end sm:self-auto ml-auto">
-                        {modalTab === 'scan' && (
-                            <div
-                                id="tour-scan-delivery-date"
-                                className="flex items-center gap-2 bg-black/20 hover:bg-black/25 border border-white/25 rounded-xl px-2.5 py-1 text-xs shadow-inner transition-colors"
-                            >
-                                <Calendar className="w-3.5 h-3.5 text-white/85 shrink-0" />
-                                <div className="flex flex-col">
-                                    <label className="text-[9px] uppercase tracking-wider font-bold text-white/80 leading-none">
-                                        Delivery Date
-                                    </label>
-                                    <input
-                                        type="date"
-                                        value={deliveryDate}
-                                        onChange={(e) => setDeliveryDate(e.target.value)}
-                                        className="bg-transparent text-white font-bold text-xs outline-none cursor-pointer [color-scheme:dark] py-0.5"
-                                    />
-                                </div>
+                    {/* Header (Styled with Store Owner Accent) */}
+                    <div
+                        style={{
+                            background:
+                                'linear-gradient(135deg, var(--store-accent, #059669) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.88) 100%)',
+                        }}
+                        className="text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0"
+                    >
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-sm overflow-hidden shrink-0">
+                                <img
+                                    src={modalLogo}
+                                    alt="Store Logo"
+                                    onError={(e) => {
+                                        e.currentTarget.onerror = null;
+                                        e.currentTarget.src = '/logo-square.png';
+                                    }}
+                                    className="w-full h-full object-contain"
+                                />
                             </div>
-                        )}
-
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            disabled={isSaving}
-                            className="text-white/85 hover:text-white text-lg font-bold p-1 leading-none transition-colors cursor-pointer"
-                            title="Close modal"
-                        >
-                            ✕
-                        </button>
-                    </div>
-                </div>
-
-                {/* Modal Sub-Navigation Tabs + Live Quota Pill */}
-                <div
-                    id="tour-scan-sub-tabs"
-                    className="px-5 pt-3 pb-2.5 bg-slate-50 dark:bg-slate-850 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5"
-                >
-                    <div className="flex bg-slate-200/70 dark:bg-slate-800 p-1 rounded-xl">
-                        <button
-                            type="button"
-                            onClick={() => setModalTab('scan')}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                                modalTab === 'scan'
-                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                            }`}
-                        >
-                            <Camera
-                                className="w-3.5 h-3.5"
-                                style={{ color: 'var(--store-accent, #059669)' }}
-                            />
-                            <span>Scan New Sheet</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setModalTab('history')}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                                modalTab === 'history'
-                                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                            }`}
-                        >
-                            <Images
-                                className="w-3.5 h-3.5"
-                                style={{ color: 'var(--store-accent, #059669)' }}
-                            />
-                            <span>Saved Scan Images ({savedLogs.length})</span>
-                        </button>
-                    </div>
-
-                    <div className="flex items-center gap-2.5 ml-auto">
-                        <DailyScanQuotaBadge variant="compact" />
-
-                        <Link
-                            href="/scanned-logs"
-                            onClick={onClose}
-                            style={{ color: 'var(--store-accent-text, var(--store-accent, #059669))' }}
-                            className="text-xs font-bold dark:text-lime-400 hover:underline flex items-center gap-1 shrink-0"
-                        >
-                            <span className="hidden sm:inline">Open Full Archive</span>
-                            <span className="sm:hidden">Archive</span>
-                            <ExternalLink className="w-3 h-3" />
-                        </Link>
-                    </div>
-                </div>
-
-                {/* TAB 1: SCAN NEW SHEET */}
-                {modalTab === 'scan' && (
-                    <>
-                        <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-                            {/* Daily Quota Exhausted Banner (RPD 429) */}
-                            {isDailyExhausted && (
-                                <div className="p-3.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 rounded-xl text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2.5">
-                                    <Ban className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                                    <div className="space-y-0.5">
-                                        <p className="font-extrabold">
-                                            Daily Gemini Scan Limit Reached
-                                        </p>
-                                        <p className="text-[11px] text-rose-700/90 dark:text-rose-300/90">
-                                            All free daily scan uploads have been used across this project. New uploads unlock at{' '}
-                                            <strong>{scanQuota?.manilaResetTime || '4:00 PM'} PHT</strong>
-                                            {scanQuota?.countdownText ? ` (in ${scanQuota.countdownText})` : ''}.
-                                        </p>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Live 1-Minute Rate Limit Countdown Banner (RPM 429) */}
-                            {!isDailyExhausted && cooldownSec > 0 && (
-                                <div className="p-3.5 bg-amber-50 dark:bg-amber-950/45 border border-amber-200 dark:border-amber-800/70 rounded-xl text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                        <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-pulse shrink-0" />
-                                        <div className="min-w-0">
-                                            <p className="font-extrabold">
-                                                1-Minute Scan Speed Limit Active
-                                            </p>
-                                            <p className="text-[11px] text-amber-700 dark:text-amber-300/90">
-                                                Next photo upload unlocks automatically when the timer finishes.
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 font-mono font-black text-sm text-amber-800 dark:text-amber-300 shrink-0">
-                                        {cooldownSec}s
-                                    </span>
-                                </div>
-                            )}
-
-                            {/* Standard Error Alert (Hidden when covered by dedicated 429 banners above unless non-quota error) */}
-                            {errorMessage && !isDailyExhausted && cooldownSec <= 0 && (
-                                <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-xl text-xs text-red-700 dark:text-red-400 flex items-center gap-2">
-                                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                                    <span className="font-medium">{errorMessage}</span>
-                                </div>
-                            )}
-
-                            {!imagePreview && (
-                                <div
-                                    id="tour-scan-capture-zone"
-                                    className={`border-2 border-dashed rounded-2xl p-6 sm:p-8 text-center transition-colors ${
-                                        isScanBlocked
-                                            ? 'border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-800/30 opacity-80'
-                                            : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50'
-                                    }`}
-                                >
-                                    <input
-                                        ref={cameraInputRef}
-                                        type="file"
-                                        accept="image/*"
-                                        capture="environment"
-                                        className="hidden"
-                                        disabled={isScanBlocked}
-                                        onChange={handleFileChange}
-                                    />
-                                    <input
-                                        ref={uploadInputRef}
-                                        type="file"
-                                        accept="image/*"
-                                        className="hidden"
-                                        disabled={isScanBlocked}
-                                        onChange={handleFileChange}
-                                    />
-
-                                    <div className="w-16 h-16 bg-white dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-sm border border-slate-100 dark:border-slate-700 p-2 overflow-hidden">
-                                        <img
-                                            src={modalLogo}
-                                            alt="Store Logo"
-                                            onError={(e) => {
-                                                e.currentTarget.onerror = null;
-                                                e.currentTarget.src = '/logo-square.png';
-                                            }}
-                                            className="w-full h-full object-contain"
-                                        />
-                                    </div>
-                                    <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm mb-1">
-                                        Scan or Upload Delivery Log
-                                    </h3>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 max-w-sm mx-auto">
-                                        Point your camera at a notebook list or upload a photo to auto-record orders, sync inventory, and archive the sheet image.
-                                    </p>
-
-                                    <div className="flex flex-col sm:flex-row justify-center gap-3">
-                                        <button
-                                            type="button"
-                                            disabled={isScanBlocked}
-                                            onClick={() => cameraInputRef.current?.click()}
-                                            style={!isScanBlocked ? tenantPrimaryBtnStyle : undefined}
-                                            className="px-4 py-2.5 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm hover:brightness-95 transition-all active:scale-95 cursor-pointer"
-                                        >
-                                            <Camera className="w-4 h-4" />
-                                            <span>
-                                                {cooldownSec > 0
-                                                    ? `Wait ${cooldownSec}s...`
-                                                    : isDailyExhausted
-                                                        ? 'Daily Limit Reached'
-                                                        : 'Take Photo'}
-                                            </span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled={isScanBlocked}
-                                            onClick={() => uploadInputRef.current?.click()}
-                                            className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
-                                        >
-                                            <FileImage
-                                                className="w-4 h-4"
-                                                style={{ color: 'var(--store-accent, #059669)' }}
-                                            />
-                                            <span>
-                                                {cooldownSec > 0 ? `Locked (${cooldownSec}s)` : 'Upload Image'}
-                                            </span>
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-
-                            {imagePreview && (
-                                <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <img
-                                            src={imagePreview}
-                                            alt="Log preview"
-                                            className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
-                                        />
-                                        <div className="min-w-0">
-                                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                                                {isAnalyzing
-                                                    ? 'Analyzing photo...'
-                                                    : parsedItems.length > 0
-                                                        ? `Extracted ${parsedItems.length} transactions`
-                                                        : 'Photo ready to scan'}
-                                            </p>
-                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                                {isAnalyzing
-                                                    ? 'Reading handwriting & linking customer accounts'
-                                                    : parsedItems.length > 0
-                                                        ? 'Photo will be saved to Scanned Logs upon confirmation'
-                                                        : cooldownSec > 0
-                                                            ? `Cooldown active — you can retry this photo in ${cooldownSec}s`
-                                                            : 'Tap Retry Scan to re-analyze without taking a new photo'}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex items-center gap-2 ml-auto shrink-0">
-                                        {!isAnalyzing && parsedItems.length === 0 && !isDailyExhausted && (
-                                            <button
-                                                type="button"
-                                                disabled={cooldownSec > 0 || isSaving}
-                                                onClick={() => processImage(imagePreview)}
-                                                style={cooldownSec <= 0 ? tenantSoftPillStyle : undefined}
-                                                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
-                                            >
-                                                <RotateCw className="w-3.5 h-3.5" />
-                                                <span>
-                                                    {cooldownSec > 0 ? `Retry in ${cooldownSec}s` : 'Retry Scan'}
-                                                </span>
-                                            </button>
-                                        )}
-
-                                        <button
-                                            type="button"
-                                            disabled={isAnalyzing || isSaving}
-                                            onClick={() => {
-                                                setImagePreview(null);
-                                                setParsedItems([]);
-                                                setErrorMessage('');
-                                            }}
-                                            className="text-xs text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 font-bold px-2 py-1 transition-colors cursor-pointer"
-                                        >
-                                            Retake
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-
-                            {isAnalyzing && (
-                                <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
-                                    <Loader2
-                                        className="w-8 h-8 animate-spin"
-                                        style={{ color: 'var(--store-accent, #059669)' }}
-                                    />
-                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">AI is parsing the delivery log...</p>
-                                    <p className="text-xs text-slate-400 dark:text-slate-500">Transcribing names, matching products &amp; checking registered customers</p>
-                                </div>
-                            )}
-
-                            {!isAnalyzing && parsedItems.length > 0 && (
-                                <div className="space-y-3 animate-in fade-in duration-200">
-                                    <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1 gap-2">
-                                        <span className="font-bold uppercase tracking-wider">Review &amp; Edit Items</span>
-                                        <div className="flex items-center gap-3">
-                                            {totalCreditAmount > 0 && (
-                                                <span className="text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 px-2 py-0.5 rounded-md font-semibold">
-                                                    Utang: <strong>{currency(totalCreditAmount, { symbol: '₱' }).format()}</strong>
-                                                </span>
-                                            )}
-                                            <span>
-                                                Total:{' '}
-                                                <strong
-                                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #047857))' }}
-                                                    className="dark:text-lime-400 font-bold text-sm"
-                                                >
-                                                    {currency(grandTotal, { symbol: '₱' }).format()}
-                                                </strong>
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900">
-                                        {parsedItems.map((item, idx) => {
-                                            const isCredit = item.payment_method === 'Credit';
-                                            const isUnlinkedNewCustomer = !item.customer_id && item.customer_name && item.customer_name.toLowerCase() !== 'walk-in' && item.customer_name !== '';
-
-                                            return (
-                                                <div key={idx} className="p-3 flex flex-wrap sm:flex-nowrap items-center gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
-                                                    <div className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] font-bold flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700 shadow-2xs">
-                                                        {idx + 1}
-                                                    </div>
-
-                                                    <div className="flex-1 min-w-[150px]">
-                                                        <div className="flex items-center justify-between mb-0.5">
-                                                            <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider">Customer</label>
-                                                            {item.customer_id ? (
-                                                                <span
-                                                                    style={{ color: 'var(--store-accent-text, var(--store-accent, #059669))' }}
-                                                                    className="text-[9px] dark:text-lime-400 font-bold flex items-center gap-0.5"
-                                                                >
-                                                                    <UserCheck className="w-3 h-3" /> Linked
-                                                                </span>
-                                                            ) : isUnlinkedNewCustomer ? (
-                                                                <span className="text-[9px] text-blue-500 dark:text-blue-400 font-bold flex items-center gap-0.5">
-                                                                    <UserPlus className="w-3 h-3" /> Auto-Add
-                                                                </span>
-                                                            ) : null}
-                                                        </div>
-                                                        <input
-                                                            type="text"
-                                                            value={item.customer_name}
-                                                            onChange={(e) => updateItem(idx, 'customer_name', e.target.value)}
-                                                            placeholder="Name on paper"
-                                                            className="w-full text-xs font-bold text-slate-800 dark:text-slate-100 bg-transparent border-b border-slate-200 dark:border-slate-700 outline-none pb-0.5 placeholder:font-normal"
-                                                        />
-                                                        <select
-                                                            value={item.customer_id || ''}
-                                                            onChange={(e) => updateItem(idx, 'customer_id', e.target.value)}
-                                                            className="w-full text-[10px] mt-1 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5 outline-none truncate cursor-pointer"
-                                                        >
-                                                            <option value="" className="bg-white dark:bg-slate-900 font-bold text-slate-800 dark:text-white">
-                                                                {isUnlinkedNewCustomer ? "✨ [+ Create New Customer]" : "-- Unlinked / Walk-in --"}
-                                                            </option>
-                                                            <optgroup label="🔗 Merge / Link to Existing:">
-                                                                {customers.map(c => (
-                                                                    <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900">
-                                                                        {c.name} {Number(c.credit_balance) > 0 ? `(Debt: ₱${c.credit_balance})` : ''}
-                                                                    </option>
-                                                                ))}
-                                                            </optgroup>
-                                                        </select>
-                                                    </div>
-
-                                                    <div className="w-36 min-w-[120px]">
-                                                        <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Product</label>
-                                                        <select
-                                                            value={item.product_id || ''}
-                                                            onChange={(e) => {
-                                                                const pid = parseInt(e.target.value, 10);
-                                                                const prod = products.find(p => p.id === pid);
-                                                                if (prod) {
-                                                                    updateItem(idx, 'product_id', prod.id);
-                                                                    updateItem(idx, 'product_name', prod.name);
-                                                                    updateItem(idx, 'unit_price', Number(prod.price) || 0);
-                                                                }
-                                                            }}
-                                                            className="w-full text-xs font-semibold text-slate-700 dark:text-slate-200 bg-transparent border-b border-slate-200 dark:border-slate-700 outline-none pb-0.5 truncate cursor-pointer"
-                                                        >
-                                                            {products.map(p => (
-                                                                <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900">{p.name}</option>
-                                                            ))}
-                                                        </select>
-                                                    </div>
-
-                                                    <div className="w-14 text-center">
-                                                        <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Qty</label>
-                                                        <input
-                                                            type="number"
-                                                            min="1"
-                                                            value={item.quantity}
-                                                            onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
-                                                            className="w-full text-xs font-black text-slate-800 dark:text-slate-100 text-center bg-slate-50 dark:bg-slate-800 rounded py-1 border border-slate-200 dark:border-slate-700 outline-none"
-                                                        />
-                                                    </div>
-
-                                                    <div className="w-20 text-center">
-                                                        <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Payment</label>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => updateItem(idx, 'payment_method', isCredit ? 'Cash' : 'Credit')}
-                                                            style={!isCredit ? tenantSoftPillStyle : undefined}
-                                                            className={`w-full text-[10px] font-bold py-1 px-1.5 rounded-lg border transition-all cursor-pointer ${
-                                                                isCredit
-                                                                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-800/60 hover:bg-amber-200 dark:hover:bg-amber-950'
-                                                                    : 'dark:text-lime-300 hover:brightness-95'
-                                                            }`}
-                                                        >
-                                                            {isCredit ? 'Utang' : 'Cash (pd)'}
-                                                        </button>
-                                                    </div>
-
-                                                    <div className="w-16 text-right pr-1">
-                                                        <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Total</label>
-                                                        <span
-                                                            style={
-                                                                !isCredit
-                                                                    ? { color: 'var(--store-accent-text, var(--store-accent, #059669))' }
-                                                                    : undefined
-                                                            }
-                                                            className={`text-xs font-black font-mono ${isCredit ? 'text-amber-700 dark:text-amber-400' : 'dark:text-lime-400'}`}
-                                                        >
-                                                            ₱{Number(item.total_amount || 0).toFixed(0)}
-                                                        </span>
-                                                    </div>
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removeItem(idx)}
-                                                        className="p-1.5 text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition-colors ml-1 cursor-pointer"
-                                                        title="Remove entry"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-
-                                    <div className="flex justify-end pt-1">
-                                        <button
-                                            type="button"
-                                            onClick={handleAddNewItem}
-                                            style={tenantSoftPillStyle}
-                                            className="text-xs font-bold dark:text-lime-300 hover:brightness-95 border px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
-                                        >
-                                            <Plus className="w-3.5 h-3.5" /> Add Customer Row
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
+                            <div>
+                                <h2 className="text-base font-bold leading-tight tracking-tight">Scan Sales Sheet / Log</h2>
+                                <p className="text-[11px] text-white/85 font-medium">AI extracts orders &amp; saves sheet photos automatically</p>
+                            </div>
                         </div>
 
-                        <div
-                            id="tour-scan-save-bar"
-                            className="p-4 bg-slate-50 dark:bg-slate-900/95 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 transition-colors"
-                        >
+                        <div className="flex items-center gap-2.5 self-end sm:self-auto ml-auto">
+                            {modalTab === 'scan' && (
+                                <div
+                                    id="tour-scan-delivery-date"
+                                    className="flex items-center gap-2 bg-black/20 hover:bg-black/25 border border-white/25 rounded-xl px-2.5 py-1 text-xs shadow-inner transition-colors"
+                                >
+                                    <Calendar className="w-3.5 h-3.5 text-white/85 shrink-0" />
+                                    <div className="flex flex-col">
+                                        <label className="text-[9px] uppercase tracking-wider font-bold text-white/80 leading-none">
+                                            Delivery Date
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={deliveryDate}
+                                            onChange={(e) => setDeliveryDate(e.target.value)}
+                                            className="bg-transparent text-white font-bold text-xs outline-none cursor-pointer [color-scheme:dark] py-0.5"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
                             <button
                                 type="button"
                                 onClick={onClose}
                                 disabled={isSaving}
-                                className="px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                className="text-white/85 hover:text-white text-lg font-bold p-1 leading-none transition-colors cursor-pointer"
+                                title="Close modal"
                             >
-                                Cancel
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={handleConfirmAndRecord}
-                                disabled={isSaving || isAnalyzing || parsedItems.length === 0}
-                                style={
-                                    !isSaving && !isAnalyzing && parsedItems.length > 0
-                                        ? tenantPrimaryBtnStyle
-                                        : undefined
-                                }
-                                className="flex-1 max-w-xs px-4 py-2.5 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-md hover:brightness-95 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
-                            >
-                                {isSaving ? (
-                                    <>
-                                        <Loader2 className="w-4 h-4 animate-spin" /> Saving Sales &amp; Image...
-                                    </>
-                                ) : (
-                                    <>
-                                        <Check className="w-4 h-4" /> Save {parsedItems.length} Sales ({currency(grandTotal, { symbol: '₱' }).format()})
-                                    </>
-                                )}
+                                ✕
                             </button>
                         </div>
-                    </>
-                )}
+                    </div>
 
-                {/* TAB 2: SAVED SCAN IMAGES */}
-                {modalTab === 'history' && (
-                    <div className="p-5 max-h-[72vh] overflow-y-auto space-y-4">
-                        {isLoadingLogs ? (
-                            <div className="py-12 text-center text-xs font-semibold text-slate-400">
-                                Loading saved scan images...
-                            </div>
-                        ) : savedLogs.length === 0 ? (
-                            <div className="py-12 text-center bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-800">
-                                <Images className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">No saved scan sheets yet</p>
-                                <p className="text-xs text-slate-400 mt-1">Photos used in Scan Sales Sheet will automatically appear here.</p>
-                            </div>
-                        ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                {savedLogs.map((log) => (
-                                    <div
-                                        key={log.id}
-                                        className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-slate-800/50 shadow-2xs flex flex-col"
-                                    >
-                                        <div
-                                            onClick={() => setPreviewLog(log)}
-                                            className="relative h-40 bg-slate-100 dark:bg-slate-900 overflow-hidden group cursor-pointer"
-                                        >
-                                            <img
-                                                src={log.image_url}
-                                                alt={`Delivery log ${log.delivery_date}`}
-                                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                                            />
-                                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-                                                <span className="opacity-0 group-hover:opacity-100 bg-white/95 text-slate-900 text-xs font-bold px-3 py-1.5 rounded-full shadow-md flex items-center gap-1.5 transition-opacity">
-                                                    <Eye className="w-3.5 h-3.5" /> View Full Sheet
-                                                </span>
-                                            </div>
-                                            <span className="absolute top-2.5 left-2.5 bg-slate-900/80 text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
-                                                {log.delivery_date ? format(new Date(`${log.delivery_date}T00:00:00+08:00`), 'MMM d, yyyy') : '—'}
-                                            </span>
+                    {/* Modal Sub-Navigation Tabs + Live Quota Pill */}
+                    <div
+                        id="tour-scan-sub-tabs"
+                        className="px-5 pt-3 pb-2.5 bg-slate-50 dark:bg-slate-850 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5"
+                    >
+                        <div className="flex bg-slate-200/70 dark:bg-slate-800 p-1 rounded-xl">
+                            <button
+                                type="button"
+                                onClick={() => setModalTab('scan')}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                                    modalTab === 'scan'
+                                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                }`}
+                            >
+                                <Camera
+                                    className="w-3.5 h-3.5"
+                                    style={{ color: 'var(--store-accent, #059669)' }}
+                                />
+                                <span>Scan New Sheet</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setModalTab('history')}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                                    modalTab === 'history'
+                                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                }`}
+                            >
+                                <Images
+                                    className="w-3.5 h-3.5"
+                                    style={{ color: 'var(--store-accent, #059669)' }}
+                                />
+                                <span>Saved Scan Images ({savedLogs.length})</span>
+                            </button>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 ml-auto">
+                            <DailyScanQuotaBadge variant="compact" />
+
+                            <Link
+                                href="/scanned-logs"
+                                onClick={onClose}
+                                style={{ color: 'var(--store-accent-text, var(--store-accent, #059669))' }}
+                                className="text-xs font-bold hover:underline flex items-center gap-1 shrink-0"
+                            >
+                                <span className="hidden sm:inline">Open Full Archive</span>
+                                <span className="sm:hidden">Archive</span>
+                                <ExternalLink className="w-3 h-3" />
+                            </Link>
+                        </div>
+                    </div>
+
+                    {/* TAB 1: SCAN NEW SHEET */}
+                    {modalTab === 'scan' && (
+                        <>
+                            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+                                {/* Daily Quota Exhausted Banner (RPD 429) */}
+                                {isDailyExhausted && (
+                                    <div className="p-3.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 rounded-xl text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2.5">
+                                        <Ban className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                                        <div className="space-y-0.5">
+                                            <p className="font-extrabold">
+                                                Daily Gemini Scan Limit Reached
+                                            </p>
+                                            <p className="text-[11px] text-rose-700/90 dark:text-rose-300/90">
+                                                All free daily scan uploads have been used across this project. New uploads unlock at{' '}
+                                                <strong>{scanQuota?.manilaResetTime || '4:00 PM'} PHT</strong>
+                                                {scanQuota?.countdownText ? ` (in ${scanQuota.countdownText})` : ''}.
+                                            </p>
                                         </div>
+                                    </div>
+                                )}
 
-                                        <div className="p-3 flex items-center justify-between text-xs">
-                                            <div>
-                                                <div className="font-bold text-slate-800 dark:text-slate-100">
-                                                    {log.items_count} orders • {currency(log.total_amount, { symbol: '₱' }).format()}
-                                                </div>
-                                                <div className="text-[11px] text-slate-400">
-                                                    By {log.scanned_by_name || 'Staff'}
-                                                </div>
+                                {/* Live 1-Minute Rate Limit Countdown Banner (RPM 429) */}
+                                {!isDailyExhausted && cooldownSec > 0 && (
+                                    <div className="p-3.5 bg-amber-50 dark:bg-amber-950/45 border border-amber-200 dark:border-amber-800/70 rounded-xl text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-pulse shrink-0" />
+                                            <div className="min-w-0">
+                                                <p className="font-extrabold">
+                                                    1-Minute Scan Speed Limit Active
+                                                </p>
+                                                <p className="text-[11px] text-amber-700 dark:text-amber-300/90">
+                                                    Next photo upload unlocks automatically when the timer finishes.
+                                                </p>
                                             </div>
+                                        </div>
+                                        <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 font-mono font-black text-sm text-amber-800 dark:text-amber-300 shrink-0">
+                                            {cooldownSec}s
+                                        </span>
+                                    </div>
+                                )}
+
+                                {/* Standard Error Alert */}
+                                {errorMessage && !isDailyExhausted && cooldownSec <= 0 && (
+                                    <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-xl text-xs text-red-700 dark:text-red-400 flex items-center gap-2">
+                                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                                        <span className="font-medium">{errorMessage}</span>
+                                    </div>
+                                )}
+
+                                {!imagePreview && (
+                                    <div
+                                        id="tour-scan-capture-zone"
+                                        className={`border-2 border-dashed rounded-2xl p-6 sm:p-8 text-center transition-colors ${
+                                            isScanBlocked
+                                                ? 'border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-800/30 opacity-80'
+                                                : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50'
+                                        }`}
+                                    >
+                                        <input
+                                            ref={cameraInputRef}
+                                            type="file"
+                                            accept="image/*"
+                                            capture="environment"
+                                            className="hidden"
+                                            disabled={isScanBlocked}
+                                            onChange={handleFileChange}
+                                        />
+                                        <input
+                                            ref={uploadInputRef}
+                                            type="file"
+                                            accept="image/*"
+                                            className="hidden"
+                                            disabled={isScanBlocked}
+                                            onChange={handleFileChange}
+                                        />
+
+                                        <div className="w-16 h-16 bg-white dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-sm border border-slate-100 dark:border-slate-700 p-2 overflow-hidden">
+                                            <img
+                                                src={modalLogo}
+                                                alt="Store Logo"
+                                                onError={(e) => {
+                                                    e.currentTarget.onerror = null;
+                                                    e.currentTarget.src = '/logo-square.png';
+                                                }}
+                                                className="w-full h-full object-contain"
+                                            />
+                                        </div>
+                                        <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm mb-1">
+                                            Scan or Upload Delivery Log
+                                        </h3>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 max-w-sm mx-auto">
+                                            Point your camera at a notebook list or upload a photo to auto-record orders, sync inventory, and archive the sheet image.
+                                        </p>
+
+                                        <div className="flex flex-col sm:flex-row justify-center gap-3">
                                             <button
                                                 type="button"
-                                                onClick={() => setPreviewLog(log)}
-                                                style={tenantSoftPillStyle}
-                                                className="px-2.5 py-1.5 rounded-lg dark:text-lime-300 border font-bold text-[11px] hover:brightness-95 cursor-pointer"
+                                                disabled={isScanBlocked}
+                                                onClick={() => cameraInputRef.current?.click()}
+                                                style={!isScanBlocked ? tenantPrimaryBtnStyle : undefined}
+                                                className="px-4 py-2.5 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm hover:brightness-95 transition-all active:scale-95 cursor-pointer"
                                             >
-                                                Inspect
+                                                <Camera className="w-4 h-4" />
+                                                <span>
+                                                    {cooldownSec > 0
+                                                        ? `Wait ${cooldownSec}s...`
+                                                        : isDailyExhausted
+                                                            ? 'Daily Limit Reached'
+                                                            : 'Take Photo'}
+                                                </span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={isScanBlocked}
+                                                onClick={() => uploadInputRef.current?.click()}
+                                                className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+                                            >
+                                                <FileImage
+                                                    className="w-4 h-4"
+                                                    style={{ color: 'var(--store-accent, #059669)' }}
+                                                />
+                                                <span>
+                                                    {cooldownSec > 0 ? `Locked (${cooldownSec}s)` : 'Upload Image'}
+                                                </span>
                                             </button>
                                         </div>
                                     </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
+                                )}
 
-                {/* Lightbox Modal for Full-Screen Image Inspection */}
-                {previewLog && (
-                    <div className="fixed inset-0 bg-black/80 z-[140] flex items-center justify-center p-4" onClick={() => setPreviewLog(null)}>
-                        <div
-                            className="bg-white dark:bg-slate-900 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-700"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                                <div>
-                                    <h4 className="text-sm font-black text-slate-900 dark:text-white">
-                                        Delivery Log — {previewLog.delivery_date}
-                                    </h4>
-                                    <p className="text-xs text-slate-500">
-                                        {previewLog.items_count} items ({currency(previewLog.total_amount, { symbol: '₱' }).format()}) • Scanned by {previewLog.scanned_by_name || 'Staff'}
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setPreviewLog(null)}
-                                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            </div>
-                            <div className="p-4 overflow-y-auto space-y-4">
-                                <img
-                                    src={previewLog.image_url}
-                                    alt="Full scanned sheet"
-                                    className="w-full max-h-[55vh] object-contain rounded-xl bg-slate-950"
-                                />
-                                {Array.isArray(previewLog.items_snapshot) && previewLog.items_snapshot.length > 0 && (
-                                    <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                                        <table className="w-full text-xs">
-                                            <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 font-bold">
-                                            <tr>
-                                                <th className="px-3 py-2 text-left">Customer</th>
-                                                <th className="px-3 py-2 text-left">Product</th>
-                                                <th className="px-3 py-2 text-center">Qty</th>
-                                                <th className="px-3 py-2 text-center">Payment</th>
-                                                <th className="px-3 py-2 text-right">Total</th>
-                                            </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                            {previewLog.items_snapshot.map((row, i) => (
-                                                <tr key={i}>
-                                                    <td className="px-3 py-1.5 font-bold">{row.customer_name}</td>
-                                                    <td className="px-3 py-1.5">{row.product_name}</td>
-                                                    <td className="px-3 py-1.5 text-center">{row.quantity}</td>
-                                                    <td className="px-3 py-1.5 text-center">{row.payment_method}</td>
-                                                    <td className="px-3 py-1.5 text-right font-mono font-bold">
-                                                        {currency(row.total_amount, { symbol: '₱' }).format()}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                            </tbody>
-                                        </table>
+                                {imagePreview && (
+                                    <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <img
+                                                src={imagePreview}
+                                                alt="Log preview"
+                                                className="w-12 h-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
+                                            />
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                                    {isAnalyzing
+                                                        ? 'Analyzing photo...'
+                                                        : parsedItems.length > 0
+                                                            ? `Extracted ${parsedItems.length} transactions`
+                                                            : 'Photo ready to scan'}
+                                                </p>
+                                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                                    {isAnalyzing
+                                                        ? 'Reading handwriting & linking customer accounts'
+                                                        : parsedItems.length > 0
+                                                            ? 'Photo will be saved to Scanned Logs upon confirmation'
+                                                            : cooldownSec > 0
+                                                                ? `Cooldown active — you can retry this photo in ${cooldownSec}s`
+                                                                : 'Tap Retry Scan to re-analyze without taking a new photo'}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-2 ml-auto shrink-0">
+                                            {!isAnalyzing && parsedItems.length === 0 && !isDailyExhausted && (
+                                                <button
+                                                    type="button"
+                                                    disabled={cooldownSec > 0 || isSaving}
+                                                    onClick={() => processImage(imagePreview)}
+                                                    style={cooldownSec <= 0 ? tenantSoftPillStyle : undefined}
+                                                    className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+                                                >
+                                                    <RotateCw className="w-3.5 h-3.5" />
+                                                    <span>
+                                                        {cooldownSec > 0 ? `Retry in ${cooldownSec}s` : 'Retry Scan'}
+                                                    </span>
+                                                </button>
+                                            )}
+
+                                            <button
+                                                type="button"
+                                                disabled={isAnalyzing || isSaving}
+                                                onClick={() => {
+                                                    setImagePreview(null);
+                                                    setParsedItems([]);
+                                                    setErrorMessage('');
+                                                }}
+                                                className="text-xs text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 font-bold px-2 py-1 transition-colors cursor-pointer"
+                                            >
+                                                Retake
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {isAnalyzing && (
+                                    <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
+                                        <Loader2
+                                            className="w-8 h-8 animate-spin"
+                                            style={{ color: 'var(--store-accent, #059669)' }}
+                                        />
+                                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">AI is parsing the delivery log...</p>
+                                        <p className="text-xs text-slate-400 dark:text-slate-500">Transcribing names, matching products &amp; checking registered customers</p>
+                                    </div>
+                                )}
+
+                                {!isAnalyzing && parsedItems.length > 0 && (
+                                    <div className="space-y-3 animate-in fade-in duration-200">
+                                        <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1 gap-2">
+                                            <span className="font-bold uppercase tracking-wider">Review &amp; Edit Items</span>
+                                            <div className="flex items-center gap-3">
+                                                {totalCreditAmount > 0 && (
+                                                    <span className="text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 px-2 py-0.5 rounded-md font-semibold">
+                                                        Utang: <strong>{currency(totalCreditAmount, { symbol: '₱' }).format()}</strong>
+                                                    </span>
+                                                )}
+                                                <span>
+                                                    Total:{' '}
+                                                    <strong
+                                                        style={{ color: 'var(--store-accent-text, var(--store-accent, #047857))' }}
+                                                        className="font-bold text-sm"
+                                                    >
+                                                        {currency(grandTotal, { symbol: '₱' }).format()}
+                                                    </strong>
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900">
+                                            {parsedItems.map((item, idx) => {
+                                                const isCredit = item.payment_method === 'Credit';
+                                                const isUnlinkedNewCustomer = !item.customer_id && item.customer_name && item.customer_name.toLowerCase() !== 'walk-in' && item.customer_name !== '';
+
+                                                return (
+                                                    <div key={idx} className="p-3 flex flex-wrap sm:flex-nowrap items-center gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
+                                                        <div className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] font-bold flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700 shadow-2xs">
+                                                            {idx + 1}
+                                                        </div>
+
+                                                        <div className="flex-1 min-w-[150px]">
+                                                            <div className="flex items-center justify-between mb-0.5">
+                                                                <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider">Customer</label>
+                                                                {item.customer_id ? (
+                                                                    <span
+                                                                        style={{ color: 'var(--store-accent-text, var(--store-accent, #059669))' }}
+                                                                        className="text-[9px] font-bold flex items-center gap-0.5"
+                                                                    >
+                                                                        <UserCheck className="w-3 h-3" /> Linked
+                                                                    </span>
+                                                                ) : isUnlinkedNewCustomer ? (
+                                                                    <span className="text-[9px] text-blue-500 dark:text-blue-400 font-bold flex items-center gap-0.5">
+                                                                        <UserPlus className="w-3 h-3" /> Auto-Add
+                                                                    </span>
+                                                                ) : null}
+                                                            </div>
+                                                            <input
+                                                                type="text"
+                                                                value={item.customer_name}
+                                                                onChange={(e) => updateItem(idx, 'customer_name', e.target.value)}
+                                                                placeholder="Name on paper"
+                                                                className="w-full text-xs font-bold text-slate-800 dark:text-slate-100 bg-transparent border-b border-slate-200 dark:border-slate-700 outline-none pb-0.5 placeholder:font-normal"
+                                                            />
+                                                            <select
+                                                                value={item.customer_id || ''}
+                                                                onChange={(e) => updateItem(idx, 'customer_id', e.target.value)}
+                                                                className="w-full text-[10px] mt-1 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5 outline-none truncate cursor-pointer"
+                                                            >
+                                                                <option value="" className="bg-white dark:bg-slate-900 font-bold text-slate-800 dark:text-white">
+                                                                    {isUnlinkedNewCustomer ? "✨ [+ Create New Customer]" : "-- Unlinked / Walk-in --"}
+                                                                </option>
+                                                                <optgroup label="🔗 Merge / Link to Existing:">
+                                                                    {customers.map(c => (
+                                                                        <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900">
+                                                                            {c.name} {Number(c.credit_balance) > 0 ? `(Debt: ₱${c.credit_balance})` : ''}
+                                                                        </option>
+                                                                    ))}
+                                                                </optgroup>
+                                                            </select>
+                                                        </div>
+
+                                                        <div className="w-36 min-w-[120px]">
+                                                            <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Product</label>
+                                                            <select
+                                                                value={item.product_id || ''}
+                                                                onChange={(e) => {
+                                                                    const pid = parseInt(e.target.value, 10);
+                                                                    const prod = products.find(p => p.id === pid);
+                                                                    if (prod) {
+                                                                        updateItem(idx, 'product_id', prod.id);
+                                                                        updateItem(idx, 'product_name', prod.name);
+                                                                        updateItem(idx, 'unit_price', Number(prod.price) || 0);
+                                                                    }
+                                                                }}
+                                                                className="w-full text-xs font-semibold text-slate-700 dark:text-slate-200 bg-transparent border-b border-slate-200 dark:border-slate-700 outline-none pb-0.5 truncate cursor-pointer"
+                                                            >
+                                                                {products.map(p => (
+                                                                    <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900">{p.name}</option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
+
+                                                        <div className="w-14 text-center">
+                                                            <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Qty</label>
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                value={item.quantity}
+                                                                onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
+                                                                className="w-full text-xs font-black text-slate-800 dark:text-slate-100 text-center bg-slate-50 dark:bg-slate-800 rounded py-1 border border-slate-200 dark:border-slate-700 outline-none"
+                                                            />
+                                                        </div>
+
+                                                        <div className="w-20 text-center">
+                                                            <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Payment</label>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => updateItem(idx, 'payment_method', isCredit ? 'Cash' : 'Credit')}
+                                                                style={!isCredit ? tenantSoftPillStyle : undefined}
+                                                                className={`w-full text-[10px] font-bold py-1 px-1.5 rounded-lg border transition-all cursor-pointer ${
+                                                                    isCredit
+                                                                        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-400 border-amber-300 dark:border-amber-800/60 hover:bg-amber-200 dark:hover:bg-amber-950'
+                                                                        : 'hover:brightness-95'
+                                                                }`}
+                                                            >
+                                                                {isCredit ? 'Utang' : 'Cash (pd)'}
+                                                            </button>
+                                                        </div>
+
+                                                        <div className="w-16 text-right pr-1">
+                                                            <label className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block mb-0.5">Total</label>
+                                                            <span
+                                                                style={
+                                                                    !isCredit
+                                                                        ? { color: 'var(--store-accent-text, var(--store-accent, #059669))' }
+                                                                        : undefined
+                                                                }
+                                                                className={`text-xs font-black font-mono ${isCredit ? 'text-amber-700 dark:text-amber-400' : ''}`}
+                                                            >
+                                                                ₱{Number(item.total_amount || 0).toFixed(0)}
+                                                            </span>
+                                                        </div>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeItem(idx)}
+                                                            className="p-1.5 text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition-colors ml-1 cursor-pointer"
+                                                            title="Remove entry"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+
+                                        <div className="flex justify-end pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={handleAddNewItem}
+                                                style={tenantSoftPillStyle}
+                                                className="text-xs font-bold hover:brightness-95 border px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" /> Add Customer Row
+                                            </button>
+                                        </div>
                                     </div>
                                 )}
                             </div>
+
+                            <div
+                                id="tour-scan-save-bar"
+                                className="p-4 bg-slate-50 dark:bg-slate-900/95 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 transition-colors"
+                            >
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    disabled={isSaving}
+                                    className="px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={handleConfirmAndRecord}
+                                    disabled={isSaving || isAnalyzing || parsedItems.length === 0}
+                                    style={
+                                        !isSaving && !isAnalyzing && parsedItems.length > 0
+                                            ? tenantPrimaryBtnStyle
+                                            : undefined
+                                    }
+                                    className="flex-1 max-w-xs px-4 py-2.5 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-md hover:brightness-95 flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
+                                >
+                                    {isSaving ? (
+                                        <>
+                                            <Loader2 className="w-4 h-4 animate-spin" /> Saving Sales &amp; Image...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Check className="w-4 h-4" /> Save {parsedItems.length} Sales ({currency(grandTotal, { symbol: '₱' }).format()})
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </>
+                    )}
+
+                    {/* TAB 2: SAVED SCAN IMAGES */}
+                    {modalTab === 'history' && (
+                        <div className="p-5 max-h-[72vh] overflow-y-auto space-y-4">
+                            {isLoadingLogs ? (
+                                <div className="py-12 text-center text-xs font-semibold text-slate-400">
+                                    Loading saved scan images...
+                                </div>
+                            ) : savedLogs.length === 0 ? (
+                                <div className="py-12 text-center bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+                                    <Images className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">No saved scan sheets yet</p>
+                                    <p className="text-xs text-slate-400 mt-1">Photos used in Scan Sales Sheet will automatically appear here.</p>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                    {savedLogs.map((log) => (
+                                        <div
+                                            key={log.id}
+                                            className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-slate-800/50 shadow-2xs flex flex-col"
+                                        >
+                                            <div
+                                                onClick={() => setPreviewLog(log)}
+                                                className="relative h-40 bg-slate-100 dark:bg-slate-900 overflow-hidden group cursor-pointer"
+                                            >
+                                                <img
+                                                    src={log.image_url}
+                                                    alt={`Delivery log ${log.delivery_date}`}
+                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                                />
+                                                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                                                    <span className="opacity-0 group-hover:opacity-100 bg-white/95 text-slate-900 text-xs font-bold px-3 py-1.5 rounded-full shadow-md flex items-center gap-1.5 transition-opacity">
+                                                        <Eye className="w-3.5 h-3.5" /> View Full Sheet
+                                                    </span>
+                                                </div>
+                                                <span className="absolute top-2.5 left-2.5 bg-slate-900/80 text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
+                                                    {log.delivery_date ? format(new Date(`${log.delivery_date}T00:00:00+08:00`), 'MMM d, yyyy') : '—'}
+                                                </span>
+                                            </div>
+
+                                            <div className="p-3 flex items-center justify-between text-xs">
+                                                <div>
+                                                    <div className="font-bold text-slate-800 dark:text-slate-100">
+                                                        {log.items_count} orders • {currency(log.total_amount, { symbol: '₱' }).format()}
+                                                    </div>
+                                                    <div className="text-[11px] text-slate-400">
+                                                        By {log.scanned_by_name || 'Staff'}
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPreviewLog(log)}
+                                                    style={tenantSoftPillStyle}
+                                                    className="px-2.5 py-1.5 rounded-lg border font-bold text-[11px] hover:brightness-95 cursor-pointer"
+                                                >
+                                                    Inspect
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            {/* Lightbox Modal for Full-Screen Image Inspection (Outside transformed card so fixed covers viewport) */}
+            {previewLog && (
+                <div
+                    className="fixed inset-0 bg-black/80 z-[140] flex items-center justify-center p-4"
+                    onClick={() => setPreviewLog(null)}
+                >
+                    <div
+                        className="bg-white dark:bg-slate-900 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col border border-slate-700 shadow-2xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                            <div>
+                                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                                    Delivery Log — {previewLog.delivery_date}
+                                </h4>
+                                <p className="text-xs text-slate-500">
+                                    {previewLog.items_count} items ({currency(previewLog.total_amount, { symbol: '₱' }).format()}) • Scanned by {previewLog.scanned_by_name || 'Staff'}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setPreviewLog(null)}
+                                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                        <div className="p-4 overflow-y-auto space-y-4">
+                            <img
+                                src={previewLog.image_url}
+                                alt="Full scanned sheet"
+                                className="w-full max-h-[55vh] object-contain rounded-xl bg-slate-950"
+                            />
+                            {Array.isArray(previewLog.items_snapshot) && previewLog.items_snapshot.length > 0 && (
+                                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                                    <table className="w-full text-xs">
+                                        <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 font-bold">
+                                        <tr>
+                                            <th className="px-3 py-2 text-left">Customer</th>
+                                            <th className="px-3 py-2 text-left">Product</th>
+                                            <th className="px-3 py-2 text-center">Qty</th>
+                                            <th className="px-3 py-2 text-center">Payment</th>
+                                            <th className="px-3 py-2 text-right">Total</th>
+                                        </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                        {previewLog.items_snapshot.map((row, i) => (
+                                            <tr key={i}>
+                                                <td className="px-3 py-1.5 font-bold">{row.customer_name}</td>
+                                                <td className="px-3 py-1.5">{row.product_name}</td>
+                                                <td className="px-3 py-1.5 text-center">{row.quantity}</td>
+                                                <td className="px-3 py-1.5 text-center">{row.payment_method}</td>
+                                                <td className="px-3 py-1.5 text-right font-mono font-bold">
+                                                    {currency(row.total_amount, { symbol: '₱' }).format()}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
                         </div>
                     </div>
-                )}
+                </div>
+            )}
 
-                <ScanSalesListTour
-                    isModalOpen={isOpen}
-                    isBusy={isAnalyzing || isSaving}
-                />
-            </div>
-        </div>
+            <ScanSalesListTour
+                isModalOpen={isOpen}
+                isBusy={isAnalyzing || isSaving || Boolean(previewLog)}
+            />
+        </>,
+        document.body
     );
 }

@@ -1,15 +1,16 @@
 // src/components/pos/ScanSalesListTour.jsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
 const SCAN_TOUR_STORAGE_KEY = 'seaside_has_seen_scan_list_tour';
 
-const SCAN_TOUR_STEPS = [
+const BASE_SCAN_TOUR_STEPS = [
     {
         id: 'intro',
-        targetId: null,
+        targetId: 'tour-scan-modal-card',
+        centerPopover: true,
         title: '📷 Scan Sales Sheet Guide',
         description:
             'Extract handwritten or printed delivery logs with AI, link customers, and save the sheet photo—press Esc anytime to exit.',
@@ -18,7 +19,7 @@ const SCAN_TOUR_STEPS = [
     {
         id: 'delivery-date',
         targetId: 'tour-scan-delivery-date',
-        title: '1. Delivery Date',
+        title: 'Delivery Date',
         description:
             'Select the delivery date these scanned orders belong to before saving them to sales history.',
         side: 'bottom'
@@ -26,7 +27,7 @@ const SCAN_TOUR_STEPS = [
     {
         id: 'sub-tabs',
         targetId: 'tour-scan-sub-tabs',
-        title: '2. Scan New Sheet, Quota & Saved Images',
+        title: 'Scan New Sheet, Quota & Saved Images',
         description:
             'Switch between "Scan New Sheet" and "Saved Scan Images", check remaining daily scan uploads, or jump to the full archive.',
         side: 'bottom'
@@ -34,15 +35,15 @@ const SCAN_TOUR_STEPS = [
     {
         id: 'capture-zone',
         targetId: 'tour-scan-capture-zone',
-        title: '3. Take Photo or Upload Image',
+        title: 'Take Photo or Upload Image',
         description:
-            'Use "Take Photo" with your camera or "Upload Image" from your device to transcribe rows automatically (respecting daily and 1-minute scan limits).',
+            'Use "Take Photo" with your camera or "Upload Image" from your device to transcribe rows automatically.',
         side: 'bottom'
     },
     {
         id: 'save-bar',
         targetId: 'tour-scan-save-bar',
-        title: '4. Save Sales & Scan Image',
+        title: 'Save Sales & Scan Image',
         description:
             'Once rows are reviewed, click Save to record the sales, update credit/stock, and archive the scan image.',
         side: 'top'
@@ -50,7 +51,7 @@ const SCAN_TOUR_STEPS = [
 ];
 
 function isElementVisible(el) {
-    if (!el) return false;
+    if (!el || typeof window === 'undefined') return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return (
@@ -60,6 +61,18 @@ function isElementVisible(el) {
         rect.width > 0 &&
         rect.height > 0
     );
+}
+
+function findStepElement(step) {
+    if (!step || typeof document === 'undefined') return null;
+    if (step.id === 'intro') {
+        return (
+            document.getElementById('tour-scan-modal-card') ||
+            document.getElementById('tour-scan-sub-tabs')?.parentElement ||
+            null
+        );
+    }
+    return step.targetId ? document.getElementById(step.targetId) : null;
 }
 
 function resolveIsDark(storeDarkMode) {
@@ -85,6 +98,26 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         setMounted(true);
     }, []);
 
+    const activeSteps = useMemo(() => {
+        if (!isOpen || typeof document === 'undefined') return BASE_SCAN_TOUR_STEPS;
+
+        const visible = BASE_SCAN_TOUR_STEPS.filter((step) => {
+            if (step.id === 'intro') return true;
+            const el = findStepElement(step);
+            return isElementVisible(el);
+        });
+
+        let num = 0;
+        return visible.map((step) => {
+            if (step.id === 'intro') return step;
+            num += 1;
+            return {
+                ...step,
+                title: `${num}. ${step.title}`
+            };
+        });
+    }, [isOpen]);
+
     const closeTour = useCallback(() => {
         setIsOpen(false);
         try {
@@ -106,7 +139,7 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         }
     }, [isModalOpen, isOpen]);
 
-    // Auto-launch once on first time opening ScanSalesListModal after UI/loading settles
+    // Auto-launch once on first time opening ScanSalesListModal after UI settles
     useEffect(() => {
         if (!isModalOpen || hasAutoTriggered || isBusy || typeof window === 'undefined') return;
 
@@ -134,45 +167,42 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         return () => clearTimeout(timer);
     }, [isModalOpen, hasAutoTriggered, isBusy]);
 
-    // Measure current step target and scroll into view when needed on mobile/desktop
+    // Measure active target element for clear spotlight cutout
     useEffect(() => {
         if (!isOpen || typeof window === 'undefined') {
             setTargetRect(null);
             return;
         }
 
-        const step = SCAN_TOUR_STEPS[stepIndex];
-        if (!step?.targetId) {
-            setTargetRect(null);
-            return;
-        }
+        const step = activeSteps[stepIndex] || activeSteps[0];
+        const el = findStepElement(step);
 
-        const el = document.getElementById(step.targetId);
         if (!el || !isElementVisible(el)) {
             setTargetRect(null);
             return;
         }
 
-        if (step.id !== 'save-bar') {
+        if (step.id !== 'save-bar' && step.id !== 'intro') {
             el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
 
         const updateRect = () => {
-            const currentEl = document.getElementById(step.targetId);
+            const currentEl = findStepElement(step);
             if (!currentEl || !isElementVisible(currentEl)) {
                 setTargetRect(null);
                 return;
             }
             const rect = currentEl.getBoundingClientRect();
-            const pad = 6;
+            const pad = step.id === 'intro' ? 4 : 6;
             setTargetRect({
-                top: Math.max(8, rect.top - pad),
-                left: Math.max(8, rect.left - pad),
-                width: Math.min(window.innerWidth - 16, rect.width + pad * 2),
-                height: Math.min(window.innerHeight - 16, rect.height + pad * 2)
+                top: Math.max(6, rect.top - pad),
+                left: Math.max(6, rect.left - pad),
+                width: Math.min(window.innerWidth - 12, rect.width + pad * 2),
+                height: Math.min(window.innerHeight - 12, rect.height + pad * 2)
             });
         };
 
+        updateRect();
         const t1 = setTimeout(updateRect, 60);
         const t2 = setTimeout(updateRect, 240);
 
@@ -185,7 +215,7 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
             window.removeEventListener('resize', updateRect);
             window.removeEventListener('scroll', updateRect, true);
         };
-    }, [isOpen, stepIndex]);
+    }, [isOpen, stepIndex, activeSteps]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -198,7 +228,7 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
             } else if (e.key === 'ArrowRight') {
                 e.preventDefault();
                 setStepIndex((prev) =>
-                    prev < SCAN_TOUR_STEPS.length - 1 ? prev + 1 : prev
+                    prev < activeSteps.length - 1 ? prev + 1 : prev
                 );
             } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
@@ -208,12 +238,13 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
 
         window.addEventListener('keydown', handleKeyDown, true);
         return () => window.removeEventListener('keydown', handleKeyDown, true);
-    }, [isOpen, closeTour]);
+    }, [isOpen, closeTour, activeSteps.length]);
 
     if (!mounted || !isModalOpen) return null;
 
-    const currentStep = SCAN_TOUR_STEPS[stepIndex] || SCAN_TOUR_STEPS[0];
-    const isLastStep = stepIndex === SCAN_TOUR_STEPS.length - 1;
+    const safeIndex = Math.min(stepIndex, Math.max(0, activeSteps.length - 1));
+    const currentStep = activeSteps[safeIndex] || activeSteps[0];
+    const isLastStep = safeIndex === activeSteps.length - 1;
 
     const getPopoverStyle = () => {
         if (typeof window === 'undefined') return {};
@@ -221,7 +252,7 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         const vh = window.innerHeight;
         const width = Math.min(340, vw - 24);
 
-        if (!targetRect) {
+        if (!targetRect || currentStep.centerPopover) {
             return {
                 top: '50%',
                 left: '50%',
@@ -265,13 +296,14 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
 
     const popoverStyle = {
         ...getPopoverStyle(),
+        fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
         background: isDark
-            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(10, 16, 28, 0.99) 100%)'
+            ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(10, 16, 28, 0.98) 100%)'
             : 'linear-gradient(155deg, #ffffff 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.08) 100%)',
         color: isDark ? '#f1f5f9' : '#0f172a',
-        border: '1.5px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.42)',
+        border: '1.5px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)',
         boxShadow: isDark
-            ? '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 28px rgba(var(--store-accent-rgb, 106, 191, 69), 0.22)'
+            ? '0 25px 50px -12px rgba(0, 0, 0, 0.85), 0 0 24px rgba(var(--store-accent-rgb, 106, 191, 69), 0.2)'
             : '0 22px 45px -12px rgba(15, 23, 42, 0.25)'
     };
 
@@ -279,8 +311,21 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         ? 'var(--store-accent, #6abf45)'
         : 'var(--store-accent-text, var(--store-accent, #6abf45))';
 
+    // Single-layer dim outside the spotlight cutout (never double-stacks over the modal)
+    const dimColor = isDark ? 'rgba(2, 6, 23, 0.46)' : 'rgba(15, 23, 42, 0.34)';
+
     return createPortal(
         <>
+            <style jsx global>{`
+                .seaside-scan-tour-overlay-root {
+                    background: transparent !important;
+                    background-color: transparent !important;
+                    background-image: none !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                }
+            `}</style>
+
             {!isOpen && (
                 <button
                     type="button"
@@ -310,16 +355,15 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
 
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-[10000] pointer-events-auto"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Scan Sales Sheet Guide"
+                    className="seaside-scan-tour-overlay-root fixed inset-0 z-[10000] pointer-events-auto"
+                    style={{ background: 'transparent', backgroundColor: 'transparent' }}
                 >
+                    {/* Click-catcher: transparent whenever targetRect provides the cutout shadow so the spotlighted area stays 100% bright */}
                     <div
                         onClick={closeTour}
                         className="fixed inset-0"
                         style={{
-                            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.48)'
+                            background: targetRect ? 'transparent' : dimColor
                         }}
                     />
 
@@ -331,31 +375,39 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
                                 left: `${targetRect.left}px`,
                                 width: `${targetRect.width}px`,
                                 height: `${targetRect.height}px`,
+                                background: 'transparent',
                                 border: `2px solid ${highlightBorderColor}`,
-                                boxShadow: isDark
-                                    ? '0 0 0 9999px rgba(2, 6, 23, 0.72), 0 0 24px rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)'
-                                    : '0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 22px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36)'
+                                boxShadow: `0 0 0 9999px ${dimColor}, 0 0 22px rgba(var(--store-accent-rgb, 106, 191, 69), 0.4)`
                             }}
                         />
                     )}
 
+                    {/* Dialog role lives on the popover card itself, NOT on the full-screen wrapper */}
                     <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Scan Sales Sheet Guide"
                         onClick={(e) => e.stopPropagation()}
                         style={popoverStyle}
                         className="fixed z-[10002] rounded-[22px] p-4 sm:p-5 backdrop-blur-xl transition-all duration-200"
                     >
                         <div className="flex items-start justify-between gap-2">
-                            <h3
+                            <div
+                                role="heading"
+                                aria-level={3}
                                 className="text-[15px] sm:text-base font-extrabold tracking-tight leading-snug"
-                                style={{ color: isDark ? '#ffffff' : '#0f172a' }}
+                                style={{
+                                    color: isDark ? '#ffffff' : '#0f172a',
+                                    textShadow: 'none'
+                                }}
                             >
                                 {currentStep.title}
-                            </h3>
+                            </div>
                             <button
                                 type="button"
                                 onClick={closeTour}
                                 aria-label="Close guide"
-                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0"
+                                className="p-1 rounded-lg transition-colors cursor-pointer shrink-0 hover:opacity-80"
                                 style={{ color: isDark ? '#94a3b8' : '#64748b' }}
                             >
                                 <X className="w-4 h-4" />
@@ -364,7 +416,10 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
 
                         <p
                             className="text-xs sm:text-[13px] leading-relaxed mt-1.5"
-                            style={{ color: isDark ? '#cbd5e1' : '#475569' }}
+                            style={{
+                                color: isDark ? '#cbd5e1' : '#475569',
+                                textShadow: 'none'
+                            }}
                         >
                             {currentStep.description}
                         </p>
@@ -375,14 +430,15 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
                                 style={{
                                     color: isDark
                                         ? 'var(--store-accent, #6abf45)'
-                                        : 'var(--store-accent-text, var(--store-accent, #6abf45))'
+                                        : 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    textShadow: 'none'
                                 }}
                             >
-                                {stepIndex + 1} of {SCAN_TOUR_STEPS.length}
+                                {safeIndex + 1} of {activeSteps.length}
                             </span>
 
                             <div className="flex items-center gap-1.5">
-                                {stepIndex > 0 && (
+                                {safeIndex > 0 && (
                                     <button
                                         type="button"
                                         onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
@@ -394,7 +450,8 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
                                             border: isDark
                                                 ? '1px solid rgba(148, 163, 184, 0.25)'
                                                 : '1px solid rgba(15, 23, 42, 0.14)',
-                                            color: isDark ? '#e2e8f0' : '#334155'
+                                            color: isDark ? '#e2e8f0' : '#334155',
+                                            textShadow: 'none'
                                         }}
                                     >
                                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -409,7 +466,7 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
                                             closeTour();
                                         } else {
                                             setStepIndex((i) =>
-                                                Math.min(SCAN_TOUR_STEPS.length - 1, i + 1)
+                                                Math.min(activeSteps.length - 1, i + 1)
                                             );
                                         }
                                     }}
@@ -419,11 +476,12 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
                                             'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
                                         border: '1px solid rgba(255, 255, 255, 0.35)',
                                         color: '#ffffff',
+                                        textShadow: 'none',
                                         boxShadow:
                                             '0 4px 12px rgba(var(--store-accent-rgb, 106, 191, 69), 0.36)'
                                     }}
                                 >
-                                    <span>{isLastStep ? 'Got It' : 'Next →'}</span>
+                                    <span>{isLastStep ? 'Got It' : 'Next'}</span>
                                     {!isLastStep && <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />}
                                 </button>
                             </div>
