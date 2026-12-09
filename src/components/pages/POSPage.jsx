@@ -604,8 +604,14 @@ export default function POSPage() {
         isScanSalesModalOpen;
 
     return (
-        <div className="pos-page flex flex-col md:flex-row gap-2.5 h-full max-h-full w-full overflow-hidden p-1.5 md:p-2.5 bg-slate-100 dark:bg-[#0b111e] box-border">
+        <div className="pos-page relative flex flex-col md:flex-row gap-3 h-full max-h-full w-full overflow-hidden p-1.5 md:p-2 bg-transparent box-border">
             <style jsx global>{`
+                /* Ensure POSPage.css never paints a solid gray/navy sheet over the glass backdrop */
+                .pos-page {
+                    background: transparent !important;
+                    background-color: transparent !important;
+                }
+
                 .pos-page .category-scroll-container,
                 .pos-page .no-scrollbar {
                     -ms-overflow-style: none !important;
@@ -617,15 +623,83 @@ export default function POSPage() {
                     width: 0 !important;
                     height: 0 !important;
                 }
+
+                /* Floating Frosted Glass Islands for Catalog & Cart */
+                html:not(.dark) .pos-page .pos-glass-island,
+                html:not(.dark) .pos-page #tour-pos-cart-panel > div {
+                    background: linear-gradient(
+                            155deg,
+                            rgba(255, 255, 255, 0.56) 0%,
+                            rgba(255, 255, 255, 0.34) 100%
+                    ) !important;
+                    backdrop-filter: blur(28px) saturate(190%) !important;
+                    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+                    border: 1px solid rgba(255, 255, 255, 0.86) !important;
+                    border-radius: 24px !important;
+                    box-shadow:
+                            0 20px 46px -14px rgba(15, 23, 42, 0.1),
+                            0 0 28px -14px rgba(var(--store-accent-rgb, 106, 191, 69), 0.18),
+                            inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
+                }
+
+                .dark .pos-page .pos-glass-island,
+                .dark .pos-page #tour-pos-cart-panel > div {
+                    background: linear-gradient(
+                            160deg,
+                            rgba(21, 25, 35, 0.68) 0%,
+                            rgba(12, 15, 22, 0.56) 100%
+                    ) !important;
+                    backdrop-filter: blur(30px) saturate(185%) !important;
+                    -webkit-backdrop-filter: blur(30px) saturate(185%) !important;
+                    border: 1px solid rgba(255, 255, 255, 0.095) !important;
+                    border-radius: 24px !important;
+                    box-shadow:
+                            0 26px 56px -14px rgba(0, 0, 0, 0.72),
+                            0 0 34px -16px rgba(var(--store-accent-rgb, 106, 191, 69), 0.2),
+                            inset 0 1px 0 rgba(255, 255, 255, 0.13) !important;
+                }
+
+                /* Prevent inner POSCart sections from stacking opaque white/navy backgrounds */
+                html:not(.dark) .pos-page #tour-pos-cart-panel > div > div[class*="bg-white"],
+                html:not(.dark) .pos-page #tour-pos-cart-panel > div > div[class*="bg-slate-50"] {
+                    background: rgba(255, 255, 255, 0.26) !important;
+                }
+                .dark .pos-page #tour-pos-cart-panel > div > div[class*="dark:bg-"] {
+                    background: rgba(255, 255, 255, 0.025) !important;
+                }
             `}</style>
 
-            <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#111827] rounded-2xl shadow-2xs border border-slate-200 dark:border-slate-800 overflow-hidden relative z-10 h-full max-h-full min-h-0">
+            {/* Ambient Bokeh Refraction Orbs Behind Floating Glass Panes */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+            >
+                <div
+                    style={{
+                        background:
+                            'radial-gradient(circle, rgba(var(--store-accent-rgb, 106, 191, 69), 0.24) 0%, transparent 68%)',
+                    }}
+                    className="absolute -top-20 left-[8%] w-96 h-96 rounded-full blur-3xl opacity-80 dark:opacity-65"
+                />
+                <div
+                    style={{
+                        background:
+                            'radial-gradient(circle, rgba(var(--store-accent-rgb, 106, 191, 69), 0.2) 0%, transparent 70%)',
+                    }}
+                    className="absolute -bottom-24 right-[10%] w-[26rem] h-[26rem] rounded-full blur-3xl opacity-75 dark:opacity-55"
+                />
+            </div>
+
+            {/* LEFT CATALOG GLASS ISLAND */}
+            <div className="pos-glass-island flex-1 flex flex-col min-w-0 rounded-[24px] overflow-hidden relative z-10 h-full max-h-full min-h-0">
                 <div
                     id="tour-pos-search-bar"
-                    className="p-2.5 sm:p-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2 bg-white dark:bg-[#111827] shrink-0"
+                    className="p-2.5 sm:p-3 border-b border-white/65 dark:border-white/[0.08] flex items-center gap-2 bg-white/25 dark:bg-white/[0.02] shrink-0"
                 >
                     <div className="relative flex-1 flex items-center group min-w-0">
-                        <Search className="w-4 h-4 absolute left-3 text-slate-400 group-focus-within:text-emerald-500 transition-colors pointer-events-none z-10" />
+                        <Search
+                            className="w-4 h-4 absolute left-3 text-slate-400 transition-colors pointer-events-none z-10"
+                        />
                         <input
                             ref={productSearchInputRef}
                             type="text"
@@ -636,7 +710,7 @@ export default function POSPage() {
                                 paddingLeft: '2.25rem',
                                 paddingRight: searchTerm ? '4.25rem' : '2.75rem'
                             }}
-                            className="w-full h-9 sm:h-10 rounded-xl bg-slate-50 dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none"
+                            className="w-full h-9 sm:h-10 rounded-xl bg-white/60 dark:bg-black/25 backdrop-blur-md border border-white/85 dark:border-white/[0.1] focus:bg-white/90 dark:focus:bg-black/45 transition-all font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none shadow-2xs"
                         />
 
                         {searchTerm ? (
@@ -652,7 +726,7 @@ export default function POSPage() {
                                 <X className="w-3.5 h-3.5" />
                             </button>
                         ) : (
-                            <kbd className="hidden md:inline-flex items-center justify-center absolute right-9 px-1.5 py-0.5 text-[9.5px] font-mono font-bold text-slate-400 bg-slate-200/70 dark:bg-slate-800 border border-slate-300/70 dark:border-slate-700 rounded pointer-events-none">
+                            <kbd className="hidden md:inline-flex items-center justify-center absolute right-9 px-1.5 py-0.5 text-[9.5px] font-mono font-bold text-slate-400 bg-white/70 dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/[0.1] rounded pointer-events-none">
                                 /
                             </kbd>
                         )}
@@ -660,7 +734,7 @@ export default function POSPage() {
                         <button
                             type="button"
                             onClick={handleCameraButtonClick}
-                            className="absolute right-1.5 p-1.5 text-slate-400 hover:text-emerald-500 hover:bg-slate-200/60 dark:hover:bg-slate-800 rounded-lg transition-colors outline-none z-10 cursor-pointer"
+                            className="absolute right-1.5 p-1.5 text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/10 rounded-lg transition-colors outline-none z-10 cursor-pointer"
                             title="Open Camera Scanner"
                         >
                             <ScanLine className="w-4 h-4" />
@@ -674,10 +748,19 @@ export default function POSPage() {
                             type="button"
                             variant="outline"
                             onClick={handleOpenScanList}
-                            className={`h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                            style={
+                                !scanQuota?.exhaustedByGoogle429
+                                    ? {
+                                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
+                                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.36)',
+                                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    }
+                                    : undefined
+                            }
+                            className={`h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer backdrop-blur-md ${
                                 scanQuota?.exhaustedByGoogle429
-                                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 opacity-75'
-                                    : 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50'
+                                    ? 'bg-rose-500/12 border-rose-400/35 text-rose-700 dark:text-rose-300 opacity-80'
+                                    : 'hover:brightness-95'
                             }`}
                             title={
                                 scanQuota
@@ -693,7 +776,7 @@ export default function POSPage() {
 
                 <div
                     id="tour-pos-categories-hotkeys"
-                    className="px-2.5 sm:px-3 py-2 border-b border-slate-100 dark:border-slate-800/90 flex flex-col gap-2 shrink-0 bg-slate-50/50 dark:bg-[#111827]"
+                    className="px-2.5 sm:px-3 py-2 border-b border-white/60 dark:border-white/[0.07] flex flex-col gap-2 shrink-0 bg-white/15 dark:bg-white/[0.012]"
                 >
                     <div className="category-scroll-container flex items-center gap-1.5 overflow-x-auto w-full">
                         {availableCategories.map((cat) => {
@@ -703,10 +786,20 @@ export default function POSPage() {
                                     key={cat}
                                     type="button"
                                     onClick={() => { setCategoryFilter(cat); setCurrentPage(1); }}
+                                    style={
+                                        isActive
+                                            ? {
+                                                background:
+                                                    'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.95) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
+                                                boxShadow:
+                                                    '0 6px 16px -4px rgba(var(--store-accent-rgb, 106, 191, 69), 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+                                            }
+                                            : undefined
+                                    }
                                     className={`flex-shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all select-none cursor-pointer ${
                                         isActive
-                                            ? 'bg-[#8DB600] text-white shadow-2xs'
-                                            : 'bg-white dark:bg-[#1a2333] border border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                            ? 'text-white border border-white/40'
+                                            : 'bg-white/55 dark:bg-white/[0.05] backdrop-blur-md border border-white/80 dark:border-white/[0.09] text-slate-600 dark:text-slate-300 hover:bg-white/85 dark:hover:bg-white/[0.1]'
                                     }`}
                                 >
                                     {cat}
@@ -715,9 +808,9 @@ export default function POSPage() {
                         })}
                     </div>
 
-                    <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 border-t border-slate-100 dark:border-slate-800/70">
-                        <div className="flex items-center gap-1 pr-1.5 text-slate-400 shrink-0">
-                            <img src="/seasidelogo_.png" alt="Seaside" className="w-3.5 h-3.5 object-contain" />
+                    <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-white/50 dark:border-white/[0.06]">
+                        <div className="flex items-center gap-1 pr-1.5 text-slate-500 dark:text-slate-400 shrink-0">
+                            <img src="/logo-square.png" alt="Quick" className="w-3.5 h-3.5 object-contain rounded-xs" />
                             <span className="text-[10px] font-bold uppercase tracking-wider">QUICK</span>
                         </div>
 
@@ -737,32 +830,43 @@ export default function POSPage() {
                                         handleAdd(prod);
                                         addToast({ title: 'Quick Add', description: `${prod.name} added.`, variant: 'success' });
                                     }}
-                                    className="flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500/60 rounded-lg text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-all flex-shrink-0 active:scale-95 group cursor-pointer"
+                                    className="flex items-center gap-1.5 px-2.5 py-1 bg-white/60 dark:bg-white/[0.05] hover:bg-white/85 dark:hover:bg-white/[0.1] backdrop-blur-md border border-white/80 dark:border-white/[0.09] rounded-lg text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-all flex-shrink-0 active:scale-95 group cursor-pointer"
                                 >
-                                    <kbd className="flex min-w-[15px] h-4 items-center justify-center bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded text-[9px] text-slate-600 dark:text-slate-300 font-bold">
+                                    <kbd className="flex min-w-[15px] h-4 items-center justify-center bg-white/80 dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/[0.12] rounded text-[9px] text-slate-600 dark:text-slate-300 font-bold">
                                         {key}
                                     </kbd>
                                     <span className="truncate max-w-[130px]">{prod.name}</span>
-                                    <span className="text-[#659000] dark:text-emerald-400 font-black font-mono">
+                                    <span
+                                        style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
+                                        className="font-black font-mono"
+                                    >
                                         ₱{Number(prod.price).toFixed(2)}
                                     </span>
                                 </button>
                             );
                         })}
 
-                        <div className="hidden xl:flex items-center gap-2.5 ml-auto text-[10.5px] text-slate-400 font-medium shrink-0">
+                        <div className="hidden xl:flex items-center gap-2.5 ml-auto text-[10.5px] text-slate-500 dark:text-slate-400 font-medium shrink-0">
                             <span className="flex items-center gap-1">
                                 <Keyboard className="w-3 h-3 text-slate-500" />
-                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F1</kbd> Search
+                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/[0.09] px-1 rounded text-[9px]">F1</kbd> Search
                             </span>
                             <span className="flex items-center gap-1">
-                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F2</kbd> Cust
+                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/[0.09] px-1 rounded text-[9px]">F2</kbd> Cust
                             </span>
                             <span className="flex items-center gap-1">
-                                <kbd className="font-mono font-bold text-[#5f7d00] dark:text-emerald-400 bg-lime-100 dark:bg-emerald-950/60 px-1 rounded text-[9px]">F3</kbd> Custom
+                                <kbd
+                                    style={{
+                                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.16)',
+                                        color: 'var(--store-accent-text, var(--store-accent, #6abf45))',
+                                    }}
+                                    className="font-mono font-bold px-1 rounded text-[9px]"
+                                >
+                                    F3
+                                </kbd> Custom
                             </span>
                             <span className="flex items-center gap-1">
-                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F4</kbd> Pay
+                                <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-white/70 dark:bg-white/[0.08] border border-white/80 dark:border-white/[0.09] px-1 rounded text-[9px]">F4</kbd> Pay
                             </span>
                         </div>
                     </div>
@@ -770,7 +874,7 @@ export default function POSPage() {
 
                 <div
                     id="tour-pos-product-grid"
-                    className="pos-product-scroll-area flex-1 p-2.5 sm:p-3.5 pb-36 md:pb-3.5 bg-slate-50/50 dark:bg-[#0e1525] relative min-h-0 overflow-y-auto"
+                    className="pos-product-scroll-area flex-1 p-2.5 sm:p-3.5 pb-36 md:pb-3.5 bg-transparent relative min-h-0 overflow-y-auto"
                 >
                     {isLoadingProducts ? (
                         <InlineWaterLoader text="Loading products..." variant="neon-ring" />
@@ -789,6 +893,7 @@ export default function POSPage() {
                 </div>
             </div>
 
+            {/* RIGHT CURRENT ORDER GLASS ISLAND */}
             <div
                 id="tour-pos-cart-panel"
                 className="hidden md:flex w-full md:w-[340px] lg:w-[385px] xl:w-[410px] flex-shrink-0 flex-col h-full max-h-full z-10 min-h-0"
@@ -891,7 +996,11 @@ export default function POSPage() {
                     onClose={closeEditItem}
                     item={currentSale[editItemKey]}
                     onSave={(updatedItem) => {
-                        const isCustom = updatedItem.is_custom || updatedItem.track_stock === false || String(updatedItem.productId || item.id).startsWith('custom_');
+                        const fallbackId = updatedItem.productId || updatedItem.id || currentSale[editItemKey]?.id;
+                        const isCustom =
+                            updatedItem.is_custom ||
+                            updatedItem.track_stock === false ||
+                            String(fallbackId).startsWith('custom_');
                         if (!isCustom) {
                             const product = products.find(p => p.id === updatedItem.productId);
                             const stock = product ? (product.stock ?? product.stock_quantity) : null;
