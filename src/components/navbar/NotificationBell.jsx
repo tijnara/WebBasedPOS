@@ -13,11 +13,14 @@ import {
     Truck,
     PackageX,
     Megaphone,
-    HelpCircle
+    HelpCircle,
+    Store
 } from 'lucide-react';
 
 export default function NotificationBell({
                                              isAdmin,
+                                             isSystemOwner = false,
+                                             pendingStores = [],
                                              waterTestAlert = null,
                                              filterAlerts = [],
                                              vehicleAlerts = [],
@@ -42,7 +45,6 @@ export default function NotificationBell({
 
     useEffect(() => {
         const handleClickOutside = (e) => {
-            // Keep dropdown open while interacting with the portal tour overlay/buttons
             if (isTourOpen || e.target?.closest?.('[data-notif-tour="true"]')) {
                 return;
             }
@@ -115,6 +117,41 @@ export default function NotificationBell({
                 id={`tour-notif-feed-${idPrefix}`}
                 className="max-h-[70vh] sm:max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"
             >
+                {/* 0. Pending Store Activations (Super Admin id = 1 Only) */}
+                {isSystemOwner && pendingStores.length > 0 && (
+                    <>
+                        <div className="bg-amber-50/90 dark:bg-amber-950/40 px-3.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center justify-between">
+                            <span>Store Activations</span>
+                            <span>{pendingStores.length}</span>
+                        </div>
+                        {pendingStores.slice(0, 4).map((st) => (
+                            <div
+                                key={`pending-store-${st.id}`}
+                                onClick={() => {
+                                    setIsOpen(false);
+                                    router.push('/owner/add-store');
+                                }}
+                                className="p-3 flex items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer bg-amber-50/15"
+                            >
+                                <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 border border-amber-200 dark:border-amber-800">
+                                    <Store className="w-4 h-4" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                                        {st.name} <span className="font-mono text-[10px] text-slate-400">#{st.id}</span>
+                                    </p>
+                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                        {st.slug ? `/?store=${st.slug} • Awaiting activation` : 'Awaiting activation'}
+                                    </p>
+                                </div>
+                                <span className="text-[9px] font-black text-amber-900 bg-amber-200/90 dark:bg-amber-900/70 dark:text-amber-200 border border-amber-300 dark:border-amber-700 px-1.5 py-0.5 rounded shrink-0">
+                                    Activate
+                                </span>
+                            </div>
+                        ))}
+                    </>
+                )}
+
                 {/* 1. Water Test Schedule (Staff & Admin) */}
                 {waterTestAlert && (
                     <>
@@ -427,6 +464,18 @@ export default function NotificationBell({
                 id={`tour-notif-footer-${idPrefix}`}
                 className="p-2 bg-slate-50/80 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1 text-xs"
             >
+                {isSystemOwner && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setIsOpen(false);
+                            router.push('/owner/add-store');
+                        }}
+                        className="py-1 px-2 text-[11px] font-bold text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
+                    >
+                        Stores ({pendingStores.length})
+                    </button>
+                )}
                 <button
                     type="button"
                     onClick={() => {

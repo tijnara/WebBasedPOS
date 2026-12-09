@@ -205,7 +205,6 @@ function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = 
             : 'left-0 md:left-64'
         : 'left-0';
 
-    // Hide on mobile (<768px) whenever the floating mobile TabBar is visible so it never peeks behind it
     const visibilityClass = hideOnMobile ? 'hidden md:block' : 'block';
 
     return (
@@ -282,9 +281,84 @@ function RealtimeSyncManager() {
     return null;
 }
 
+function StoreApprovalPrompt({ user, isPublicOrConsole }) {
+    const [approvedStoreName, setApprovedStoreName] = useState('');
+    const [storageKey, setStorageKey] = useState('');
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const storeId = Number(user?.store_id) || 0;
+        if (!user || user.isDemo || storeId <= 1 || isPublicOrConsole) {
+            setApprovedStoreName('');
+            setStorageKey('');
+            return;
+        }
+
+        const key = `store_approved_prompt_${storeId}`;
+        try {
+            if (localStorage.getItem(key) === 'true') {
+                setStorageKey(key);
+                setApprovedStoreName(user?.store_name || `Store #${storeId}`);
+                supabase
+                    .from('stores')
+                    .select('name')
+                    .eq('id', storeId)
+                    .maybeSingle()
+                    .then(({ data }) => {
+                        if (data?.name) setApprovedStoreName(data.name);
+                    })
+                    .catch(() => {});
+            }
+        } catch {
+            // Ignore storage errors
+        }
+    }, [user, isPublicOrConsole]);
+
+    const handleDismiss = () => {
+        if (typeof window !== 'undefined' && storageKey) {
+            try {
+                localStorage.removeItem(storageKey);
+            } catch {
+                // Ignore storage errors
+            }
+        }
+        setApprovedStoreName('');
+        setStorageKey('');
+    };
+
+    if (!approvedStoreName) return null;
+
+    return (
+        <div className="fixed inset-0 z-[9998] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-extrabold">
+                    <span>Store Request Approved</span>
+                </div>
+                <h2 className="text-lg font-black text-slate-900 dark:text-white">
+                    {approvedStoreName} is now active!
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Your store registration request has been approved by the GoodLedger System Owner. Your workspace is ready for daily operations.
+                </p>
+                <div className="flex justify-end pt-1">
+                    <button
+                        type="button"
+                        onClick={handleDismiss}
+                        style={{ backgroundColor: 'var(--store-accent, #6abf45)' }}
+                        className="px-4 py-2 rounded-xl text-slate-950 text-xs font-black cursor-pointer hover:brightness-105 transition-all"
+                    >
+                        Continue to Workspace
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 function StoreRouteAccessGuard() {
     const router = useRouter();
     const user = useStore((s) => s.user);
+    const logout = useStore((s) => s.logout);
     const sessionLoaded = useStore((s) => s.sessionLoaded);
     const addToast = useStore((s) => s.addToast);
 
@@ -302,6 +376,37 @@ function StoreRouteAccessGuard() {
 
     const currentGuardKey = `${cleanPath}|${slugParam}|${userStoreId}|${isSysOwner ? 1 : 0}`;
     const [verifiedKey, setVerifiedKey] = useState(null);
+
+    // Block active sessions on stores that are inactive or awaiting activation
+    useEffect(() => {
+        if (!sessionLoaded || !user || user.isDemo || isSysOwner || userStoreId <= 1) return;
+        if (isPublicRoute(router.pathname)) return;
+
+        let cancelled = false;
+        (async () => {
+            const { data } = await supabase
+                .from('stores')
+                .select('id, is_active')
+                .eq('id', userStoreId)
+                .maybeSingle();
+
+            if (cancelled) return;
+
+            if (!data || data.is_active === false) {
+                addToast?.({
+                    title: 'Store Workspace Inactive',
+                    description: 'This store is awaiting payment verification or System Owner activation.',
+                    variant: 'warning',
+                });
+                await Promise.resolve(logout ? logout() : useStore.setState({ user: null }));
+                router.replace('/');
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [sessionLoaded, user, isSysOwner, userStoreId, router.pathname, logout, addToast, router]);
 
     useEffect(() => {
         if (!router.isReady || !sessionLoaded) return;
@@ -1170,6 +1275,7 @@ export default function App({ Component, pageProps }) {
                 onResolvedColor={handleResolvedTheme}
             />
             <StoreRouteAccessGuard />
+            <StoreApprovalPrompt user={user} isPublicOrConsole={publicPage || standaloneConsole} />
             {enableStaffRealtime && <RealtimeSyncManager />}
             <HydrationBoundary state={pageProps.dehydratedState}>
                 <Head>

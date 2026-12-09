@@ -1,5 +1,5 @@
 // src/components/owner/LiveStorefrontPreview.jsx
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
     Building2,
     RotateCcw,
@@ -13,6 +13,16 @@ import {
     Smartphone,
 } from 'lucide-react';
 import { ALL_STORE_PAGE_PATHS } from '../../hooks/useStores';
+
+function isLightHex(hex) {
+    const clean = String(hex || '').trim();
+    if (!/^#[0-9A-Fa-f]{6}$/.test(clean)) return true;
+    const r = parseInt(clean.slice(1, 3), 16) / 255;
+    const g = parseInt(clean.slice(3, 5), 16) / 255;
+    const b = parseInt(clean.slice(5, 7), 16) / 255;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 0.45;
+}
 
 export default function LiveStorefrontPreview({
                                                   form,
@@ -29,14 +39,35 @@ export default function LiveStorefrontPreview({
                                               }) {
     const [viewportMode, setViewportMode] = useState('desktop');
 
-    const checklist = [
-        { label: 'Store Name & Slug', done: Boolean(form.storeName.trim() && form.slug.trim()) },
-        { label: 'Owner Name', done: Boolean(form.adminName.trim()) },
-        { label: 'Owner Email', done: Boolean(form.adminEmail.trim()) },
-        { label: 'Initial Password', done: Boolean(form.adminPassword) },
-    ];
+    const enabledPagesCount = Array.isArray(form?.allowedPages)
+        ? form.allowedPages.length
+        : ALL_STORE_PAGE_PATHS.length;
+
+    const checklist = useMemo(
+        () => [
+            {
+                label: 'Store Name & Slug',
+                done: Boolean(form?.storeName?.trim() && form?.slug?.trim()),
+            },
+            {
+                label: 'Owner Name',
+                done: Boolean(form?.adminName?.trim()),
+            },
+            {
+                label: 'Owner Email',
+                done: Boolean(form?.adminEmail?.trim()),
+            },
+            {
+                label: 'Initial Password',
+                done: Boolean(form?.adminPassword),
+            },
+        ],
+        [form?.storeName, form?.slug, form?.adminName, form?.adminEmail, form?.adminPassword]
+    );
+
     const completedCount = checklist.filter((item) => item.done).length;
     const isAllReady = completedCount === checklist.length;
+    const ctaTextClass = isLightHex(safeBrandColor) ? 'text-slate-950' : 'text-white';
 
     return (
         <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
@@ -90,7 +121,7 @@ export default function LiveStorefrontPreview({
                     >
                         <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
                             <span className="truncate">
-                                {form.slug ? `/?store=${form.slug}` : '/?store=slug'}
+                                {form?.slug ? `/?store=${form.slug}` : '/?store=slug'}
                             </span>
                             <span
                                 style={{
@@ -150,7 +181,7 @@ export default function LiveStorefrontPreview({
                         </div>
 
                         <div className="pt-2 space-y-1.5 text-[11px] text-slate-400 border-t border-slate-800/80">
-                            {form.physicalAddress && (
+                            {form?.physicalAddress && (
                                 <div className="flex items-center gap-1.5 truncate">
                                     <MapPin
                                         className="w-3.5 h-3.5 shrink-0"
@@ -164,7 +195,7 @@ export default function LiveStorefrontPreview({
                                     className="w-3.5 h-3.5 shrink-0 mt-0.5"
                                     style={{ color: safeBrandColor }}
                                 />
-                                <span className="line-clamp-2">{form.businessHours}</span>
+                                <span className="line-clamp-2">{form?.businessHours}</span>
                             </div>
                             <div className="flex items-center gap-1.5">
                                 <LayoutGrid
@@ -172,14 +203,14 @@ export default function LiveStorefrontPreview({
                                     style={{ color: safeBrandColor }}
                                 />
                                 <span className="tabular-nums">
-                                    {form.allowedPages.length} of {ALL_STORE_PAGE_PATHS.length} workspace modules enabled
+                                    {enabledPagesCount} of {ALL_STORE_PAGE_PATHS.length} workspace modules enabled
                                 </span>
                             </div>
                         </div>
 
                         <div className="pt-1">
                             <div
-                                className="w-full py-2 rounded-xl text-center text-xs font-black text-slate-950 shadow-md select-none"
+                                className={`w-full py-2 rounded-xl text-center text-xs font-black ${ctaTextClass} shadow-md select-none`}
                                 style={{ backgroundColor: safeBrandColor }}
                             >
                                 Order Water Delivery
@@ -240,7 +271,7 @@ export default function LiveStorefrontPreview({
                                 ? '0 10px 25px -6px rgba(var(--store-accent-rgb, 106, 191, 69), 0.45)'
                                 : undefined,
                         }}
-                        className="w-full h-11 inline-flex items-center justify-center gap-2 px-5 rounded-xl hover:opacity-95 disabled:opacity-50 text-slate-950 font-black text-sm transition-all active:scale-[0.99] cursor-pointer"
+                        className={`w-full h-11 inline-flex items-center justify-center gap-2 px-5 rounded-xl hover:opacity-95 disabled:opacity-50 ${ctaTextClass} font-black text-sm transition-all active:scale-[0.99] cursor-pointer`}
                     >
                         <Building2 className="w-4 h-4" />
                         <span>

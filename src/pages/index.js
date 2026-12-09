@@ -1,12 +1,14 @@
 // src/pages/index.js
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useStore } from '../store/useStore';
 import { usePublicStore } from '../hooks/usePublicStore';
 import { useSettings } from '../hooks/useSettings';
 import { login, register as registerAccount } from '../lib/api';
+import { supabase } from '../lib/supabaseClient';
 
+import GoodLedgerSaasLanding from '../components/landing/GoodLedgerSaasLanding';
 import LandingBackground from '../components/landing/LandingBackground';
 import LandingNavbar from '../components/landing/LandingNavbar';
 import LandingHero from '../components/landing/LandingHero';
@@ -14,8 +16,6 @@ import VoltAuthCard from '../components/landing/VoltAuthCard';
 import LandingGlobalStyles from '../components/landing/LandingGlobalStyles';
 import ForgotPasswordModal from '../components/landing/ForgotPasswordModal';
 import LandingProductTour from '../components/landing/LandingProductTour';
-
-const APPLE_GREEN_HEX = '#6abf45';
 
 function isSystemOwner(userPayload) {
     if (!userPayload || userPayload.isDemo) return false;
@@ -85,8 +85,19 @@ function StaticLandingFallback() {
 
 export default function GoodLedgerLanding() {
     const router = useRouter();
-    const hasExplicitSlug = typeof router.query.store === 'string' && router.query.store.trim().length > 0;
-    const storeSlug = hasExplicitSlug ? router.query.store.trim() : undefined;
+    const [urlStoreSlug, setUrlStoreSlug] = useState('');
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const param = new URLSearchParams(window.location.search).get('store');
+        setUrlStoreSlug(param ? param.trim() : '');
+    }, [router.asPath]);
+
+    const querySlug =
+        typeof router.query.store === 'string' ? router.query.store.trim() : '';
+    const effectiveSlug = querySlug || urlStoreSlug;
+    const hasExplicitSlug = effectiveSlug.length > 0;
+    const storeSlug = hasExplicitSlug ? effectiveSlug : undefined;
 
     const { data: store } = usePublicStore(storeSlug);
     const settingsStoreId = hasExplicitSlug ? (store?.id ?? null) : (store?.id ?? undefined);
@@ -95,7 +106,7 @@ export default function GoodLedgerLanding() {
     const resolvedStoreId = hasExplicitSlug
         ? (store?.id ? Number(store.id) : null)
         : (Number(store?.id || settings?.store_id) || 1);
-    const isMainPlatformStore = resolvedStoreId === 1;
+    const isMainPlatformStore = !hasExplicitSlug && resolvedStoreId === 1;
 
     const businessName = isMainPlatformStore
         ? 'GoodLedger'
@@ -136,6 +147,7 @@ export default function GoodLedgerLanding() {
             router.prefetch?.(`/about?store=${encodeURIComponent(storeSlug)}`)?.catch(() => {});
         }
         router.prefetch?.('/pos')?.catch(() => {});
+        router.prefetch?.('/register-store')?.catch(() => {});
         router.prefetch?.('/owner/add-store')?.catch(() => {});
     }, [router, storeSlug]);
 
@@ -232,6 +244,28 @@ export default function GoodLedgerLanding() {
 
             const authenticatedUser = result?.user || (result?.id ? result : null);
             if (authenticatedUser && authenticatedUser.id) {
+                const userStoreId = Number(authenticatedUser.store_id) || 1;
+
+                // Ensure non-System-Owner stores are active before entering /pos
+                if (userStoreId !== 1) {
+                    const { data: storeRow } = await supabase
+                        .from('stores')
+                        .select('id, name, is_active')
+                        .eq('id', userStoreId)
+                        .maybeSingle();
+
+                    if (!storeRow || storeRow.is_active === false) {
+                        setPendingApprovalInfo({
+                            identifier: data.email.trim(),
+                            title: 'Store Awaiting Payment & Activation',
+                            message:
+                                'Your store workspace is currently inactive. Please complete subscription payment and await GoodLedger System Owner activation before accessing POS.'
+                        });
+                        setIsLoggingIn(false);
+                        return;
+                    }
+                }
+
                 await completeLoginAndNavigate({
                     ...authenticatedUser,
                     isDemo: false
@@ -299,18 +333,82 @@ export default function GoodLedgerLanding() {
         const prefillEmail = identifier.includes('@') ? identifier : '';
         setContactPrefill({
             email: prefillEmail,
-            message: `Hello Admin, I recently registered my staff account (${identifier || 'Staff'}) and would like to request access approval for ${businessName}.`,
+            message: `Hello Admin, I recently registered my account (${identifier || 'Staff'}) and would like to request payment verification / store activation for ${businessName}.`,
             focus: prefillEmail ? 'message' : 'email',
             nonce: Date.now()
         });
         setActiveCard('contact');
     };
 
-    const switchCard = (nextCard) => {
+    const switchCard = useCallback((nextCard) => {
         setActiveCard(nextCard);
         setAuthError(null);
         setRegError(null);
-    };
+    }, []);
+
+    const handleFocusSaasSignIn = useCallback(() => {
+        switchCard('login');
+        if (typeof document !== 'undefined') {
+            const el = document.getElementById('goodledger-signin-section');
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+    }, [switchCard]);
+
+    const authCardElement = (
+        <VoltAuthCard
+            activeCard={activeCard}
+            onSwitchCard={switchCard}
+            onLogin={handleLogin}
+            onDemoLogin={handleDemoLogin}
+            isDemoLoading={isDemoLoading}
+            isLoggingIn={isLoggingIn}
+            authError={authError}
+            pendingApprovalInfo={pendingApprovalInfo}
+            onDismissPending={() => setPendingApprovalInfo(null)}
+            onNotifyAdmin={handleRequestApprovalFollowUp}
+            onForgotPassword={handleOpenForgotPassword}
+            onSignUp={handleSignUp}
+            regError={regError}
+            businessName={businessName}
+            businessHours={businessHours}
+            physicalAddress={physicalAddress}
+            facebookLink={facebookLink}
+            contactPrefill={contactPrefill}
+            isDarkMode={darkMode}
+            storeId={resolvedStoreId ?? 1}
+        />
+    );
+
+    if (!hasExplicitSlug) {
+        return (
+            <>
+                <Head>
+                    <title>GoodLedger | POS, AI Sheet Scanner &amp; Station Operations SaaS</title>
+                    <link rel="icon" href="/logo-square.png" />
+                    <meta
+                        name="description"
+                        content="All-in-one multi-tenant POS, AI handwritten delivery log scanner, utang ledger, and filtration maintenance SaaS for water refilling stations and retail."
+                    />
+                </Head>
+
+                <GoodLedgerSaasLanding
+                    authCard={authCardElement}
+                    onOpenSignIn={handleFocusSaasSignIn}
+                    onTryDemo={handleDemoLogin}
+                />
+
+                <ForgotPasswordModal
+                    isOpen={forgotOpen}
+                    onClose={() => setForgotOpen(false)}
+                    initialEmail={forgotInitialEmail}
+                />
+
+                <LandingGlobalStyles />
+            </>
+        );
+    }
 
     return (
         <div className="seaside-landing-shell min-h-[100dvh] bg-[#070d18] bg-gradient-to-br from-[#f3fae6] via-[#ecfdf5] to-[#e0f2fe] dark:from-[#060b13] dark:via-[#08101c] dark:to-[#060b13] relative overflow-x-hidden font-sans text-slate-800 dark:text-slate-100 flex flex-col justify-between perspective-wrapper transition-colors duration-300">
@@ -318,12 +416,6 @@ export default function GoodLedgerLanding() {
                 <title>{`${businessName} | Welcome`}</title>
                 <link rel="icon" href={logoUrl} />
                 <meta name="description" content={`${businessName} Enterprise Management System`} />
-                <link rel="preconnect" href="https://fonts.googleapis.com" />
-                <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-                <link
-                    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
-                    rel="stylesheet"
-                />
             </Head>
 
             <style jsx global>{`
@@ -367,28 +459,7 @@ export default function GoodLedgerLanding() {
                     </div>
 
                     <div className="seaside-volt-mobile-fit w-full flex justify-center lg:justify-end">
-                        <VoltAuthCard
-                            activeCard={activeCard}
-                            onSwitchCard={switchCard}
-                            onLogin={handleLogin}
-                            onDemoLogin={handleDemoLogin}
-                            isDemoLoading={isDemoLoading}
-                            isLoggingIn={isLoggingIn}
-                            authError={authError}
-                            pendingApprovalInfo={pendingApprovalInfo}
-                            onDismissPending={() => setPendingApprovalInfo(null)}
-                            onNotifyAdmin={handleRequestApprovalFollowUp}
-                            onForgotPassword={handleOpenForgotPassword}
-                            onSignUp={handleSignUp}
-                            regError={regError}
-                            businessName={businessName}
-                            businessHours={businessHours}
-                            physicalAddress={physicalAddress}
-                            facebookLink={facebookLink}
-                            contactPrefill={contactPrefill}
-                            isDarkMode={darkMode}
-                            storeId={resolvedStoreId ?? 1}
-                        />
+                        {authCardElement}
                     </div>
                 </div>
             </main>

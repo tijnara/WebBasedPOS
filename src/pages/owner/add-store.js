@@ -17,6 +17,8 @@ import {
     Clock,
     Palette,
     KeyRound,
+    AlertTriangle,
+    Mail,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import {
@@ -27,6 +29,7 @@ import {
     useUpdateStoreStaffAccount,
     useToggleStoreStatus,
     useUpdateStoreAllowedPages,
+    useDeleteStores,
     ALL_STORE_PAGE_PATHS,
 } from '../../hooks/useStores';
 import {
@@ -44,6 +47,7 @@ import StoreBrandingSection from '../../components/owner/StoreBrandingSection';
 import OperatingHoursSection from '../../components/owner/OperatingHoursSection';
 import AllowedPagesSelector from '../../components/owner/AllowedPagesSelector';
 import LiveStorefrontPreview from '../../components/owner/LiveStorefrontPreview';
+import OwnerEmailsSection from '../../components/owner/OwnerEmailsSection';
 import RegisteredStoresDirectory from '../../components/owner/RegisteredStoresDirectory';
 import StoreFullDetailsModal from '../../components/owner/StoreFullDetailsModal';
 import EditStorePagesModal from '../../components/owner/EditStorePagesModal';
@@ -196,13 +200,13 @@ function TenantKpiStrip({ total, active, inactive }) {
             <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 flex items-center justify-between shadow-lg hover:border-slate-700/80 transition-colors">
                 <div>
                     <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                        Suspended
+                        Pending / Suspended
                     </span>
                     <span className="text-2xl font-black text-slate-300 mt-1 block tabular-nums">
                         {inactive}
                     </span>
                     <span className="text-[11px] text-slate-500 mt-0.5 block">
-                        Temporarily paused
+                        Awaiting activation or paused
                     </span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-slate-800/90 text-slate-400 border border-slate-700/60 flex items-center justify-center shrink-0">
@@ -233,6 +237,7 @@ export default function SystemOwnerAddStorePage() {
 
     const [storeSearch, setStoreSearch] = useState('');
     const [storeStatusFilter, setStoreStatusFilter] = useState('all');
+    const [selectedStoreIds, setSelectedStoreIds] = useState([]);
 
     const [selectedStoreId, setSelectedStoreId] = useState(null);
     const [editingStore, setEditingStore] = useState(null);
@@ -245,6 +250,7 @@ export default function SystemOwnerAddStorePage() {
     const updateStaffAccount = useUpdateStoreStaffAccount();
     const toggleStatus = useToggleStoreStatus();
     const updateAllowedPages = useUpdateStoreAllowedPages();
+    const deleteStores = useDeleteStores();
 
     const [schedule, setSchedule] = useState(() => createDefaultSchedule());
     const [form, setForm] = useState(INITIAL_FORM);
@@ -279,6 +285,11 @@ export default function SystemOwnerAddStorePage() {
     const selectedStore = useMemo(
         () => stores.find((s) => Number(s.id) === Number(selectedStoreId)) || null,
         [stores, selectedStoreId]
+    );
+
+    const pendingActivationStores = useMemo(
+        () => stores.filter((s) => Number(s.id) > 1 && !s.is_active),
+        [stores]
     );
 
     const storeMetrics = useMemo(() => {
@@ -418,6 +429,54 @@ export default function SystemOwnerAddStorePage() {
         setTimeout(() => setCopiedStoreSlug(null), 2000);
     };
 
+    const handleToggleStoreActivation = (vars) => {
+        toggleStatus.mutate({
+            ...vars,
+            store_id: vars?.id,
+            isadmin: true,
+        });
+    };
+
+    const handleToggleSelectStore = (id) => {
+        const numId = Number(id);
+        if (numId === 1) return;
+        setSelectedStoreIds((prev) =>
+            prev.includes(numId) ? prev.filter((item) => item !== numId) : [...prev, numId]
+        );
+    };
+
+    const handleToggleSelectAll = (selectableIds = []) => {
+        const ids = selectableIds.map(Number).filter((id) => id > 1);
+        const allChecked = ids.length > 0 && ids.every((id) => selectedStoreIds.includes(id));
+        if (allChecked) {
+            setSelectedStoreIds((prev) => prev.filter((id) => !ids.includes(id)));
+        } else {
+            setSelectedStoreIds((prev) => Array.from(new Set([...prev, ...ids])));
+        }
+    };
+
+    const handleDeleteSelectedStores = async () => {
+        const idsToDelete = selectedStoreIds.filter((id) => Number(id) > 1);
+        if (idsToDelete.length === 0) return;
+        if (
+            typeof window !== 'undefined' &&
+            !window.confirm(
+                `Delete ${idsToDelete.length} selected store${idsToDelete.length === 1 ? '' : 's'}? This permanently removes their store and user records.`
+            )
+        ) {
+            return;
+        }
+        try {
+            await deleteStores.mutateAsync(idsToDelete);
+            setSelectedStoreIds((prev) => prev.filter((id) => !idsToDelete.includes(id)));
+            if (selectedStoreId && idsToDelete.includes(Number(selectedStoreId))) {
+                setSelectedStoreId(null);
+            }
+        } catch {
+            // Toast handled by useDeleteStores
+        }
+    };
+
     const handleResetForm = () => {
         const resetSchedule = createDefaultSchedule();
         setSchedule(resetSchedule);
@@ -476,13 +535,25 @@ export default function SystemOwnerAddStorePage() {
         setEditingAllowedPages(initialPages);
     };
 
-    const handleSaveStorePermissions = async () => {
+    const handleSaveStorePermissions = async (payloadOrPages) => {
         if (!editingStore) return;
+        const isObjectPayload =
+            payloadOrPages && typeof payloadOrPages === 'object' && !Array.isArray(payloadOrPages);
+        const nextPages = isObjectPayload
+            ? payloadOrPages.allowedPages
+            : (payloadOrPages || editingAllowedPages);
+
         try {
             await updateAllowedPages.mutateAsync({
                 id: editingStore.id,
                 storeName: editingStore.name,
-                allowedPages: editingAllowedPages,
+                allowedPages: nextPages,
+                ...(isObjectPayload
+                    ? {
+                        subscriptionTier: payloadOrPages.subscriptionTier,
+                        dailyScanLimit: payloadOrPages.dailyScanLimit,
+                    }
+                    : {}),
             });
             setEditingStore(null);
         } catch {
@@ -512,7 +583,6 @@ export default function SystemOwnerAddStorePage() {
 
     return (
         <div className="owner-console-page min-h-screen bg-slate-950 text-slate-100 relative">
-            {/* Subtle Ambient Brand Glow */}
             <div
                 aria-hidden="true"
                 style={{
@@ -534,6 +604,10 @@ export default function SystemOwnerAddStorePage() {
                 }
                 .app:has(.owner-console-page) > footer span {
                     color: inherit;
+                }
+                #registered-stores-directory button,
+                #registered-stores-directory a {
+                    white-space: nowrap !important;
                 }
                 .owner-modal-scroll {
                     scrollbar-width: thin;
@@ -563,13 +637,51 @@ export default function SystemOwnerAddStorePage() {
             />
 
             <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 pb-16">
+                {pendingActivationStores.length > 0 && (
+                    <div className="rounded-2xl bg-amber-500/12 border border-amber-400/35 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+                        <div className="flex items-start sm:items-center gap-3 min-w-0">
+                            <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-400/35 flex items-center justify-center shrink-0">
+                                <AlertTriangle className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-xs sm:text-sm font-black text-amber-200">
+                                    {pendingActivationStores.length} Store
+                                    {pendingActivationStores.length === 1 ? '' : 's'} Pending Activation
+                                </p>
+                                <p className="text-[11px] text-amber-100/80 truncate">
+                                    {pendingActivationStores
+                                        .slice(0, 3)
+                                        .map((s) => `${s.name} (#${s.id})`)
+                                        .join(', ')}
+                                    {pendingActivationStores.length > 3
+                                        ? ` +${pendingActivationStores.length - 3} more`
+                                        : ''}{' '}
+                                    — verify payment and activate to unlock POS.
+                                </p>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setStoreStatusFilter('inactive');
+                                document
+                                    .getElementById('registered-stores-directory')
+                                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            className="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                            Review Pending ({pendingActivationStores.length})
+                        </button>
+                    </div>
+                )}
+
                 <TenantKpiStrip
                     total={storeMetrics.total}
                     active={storeMetrics.active}
                     inactive={storeMetrics.inactive}
                 />
 
-                {/* Modern Command & Step Jump Bar */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-900/85 border border-slate-800/90 rounded-2xl px-4 py-3 shadow-lg">
                     <div className="flex items-center gap-2 flex-wrap">
                         <a
@@ -617,6 +729,13 @@ export default function SystemOwnerAddStorePage() {
                                 <LayoutGrid className="w-3 h-3" />
                                 <span>Pages</span>
                             </a>
+                            <a
+                                href="#section-emails"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-800/80 hover:text-white transition-colors"
+                            >
+                                <Mail className="w-3 h-3" />
+                                <span>Emails</span>
+                            </a>
                         </div>
                     </div>
 
@@ -655,7 +774,6 @@ export default function SystemOwnerAddStorePage() {
                     className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start scroll-mt-20"
                 >
                     <div className="lg:col-span-8 space-y-6">
-                        {/* Setup Readiness Progress Bar */}
                         <div className="bg-slate-900/85 border border-slate-800/90 rounded-2xl px-4 sm:px-5 py-3.5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="space-y-0.5">
                                 <div className="flex items-center gap-2">
@@ -788,6 +906,8 @@ export default function SystemOwnerAddStorePage() {
                     />
                 </form>
 
+                <OwnerEmailsSection />
+
                 <div id="registered-stores-directory" className="scroll-mt-20">
                     <RegisteredStoresDirectory
                         stores={filteredStores}
@@ -800,8 +920,13 @@ export default function SystemOwnerAddStorePage() {
                         onCopyStoreUrl={handleCopyStoreUrl}
                         onSelectStore={(id) => setSelectedStoreId(id)}
                         onOpenEditPages={(s) => openEditPermissionsModal(s)}
-                        onToggleStatus={(vars) => toggleStatus.mutate(vars)}
+                        onToggleStatus={handleToggleStoreActivation}
                         isTogglingStatus={toggleStatus.isPending}
+                        selectedStoreIds={selectedStoreIds}
+                        onToggleSelectStore={handleToggleSelectStore}
+                        onToggleSelectAll={handleToggleSelectAll}
+                        onDeleteSelected={handleDeleteSelectedStores}
+                        isDeleting={deleteStores.isPending}
                     />
                 </div>
             </div>
@@ -812,7 +937,7 @@ export default function SystemOwnerAddStorePage() {
                     allStores={stores}
                     onClose={() => setSelectedStoreId(null)}
                     onEditPages={(s) => openEditPermissionsModal(s)}
-                    onToggleStatus={(vars) => toggleStatus.mutate(vars)}
+                    onToggleStatus={handleToggleStoreActivation}
                     isTogglingStatus={toggleStatus.isPending}
                     onCopyStoreUrl={handleCopyStoreUrl}
                     onSaveStoreDetails={(payload) => updateStoreDetails.mutateAsync(payload)}

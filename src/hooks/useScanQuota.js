@@ -2,12 +2,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import {
+    FREE_TIER_DAILY_SCAN_LIMIT,
+    PAID_TIER_DAILY_SCAN_LIMIT,
+    normalizeSubscriptionTier,
+    resolveDailyScanLimit,
+} from './useStores';
 
-// Matches gemini-3.1-flash-lite Free Tier defaults (500 RPD / 15 RPM) unless overridden in .env.local
-const DEFAULT_DAILY_LIMIT = Number(process.env.NEXT_PUBLIC_GEMINI_DAILY_LIMIT) || 500;
 const DEFAULT_RPM_LIMIT = Number(process.env.NEXT_PUBLIC_GEMINI_RPM_LIMIT) || 15;
 
 let usageTableUnavailable = false;
+let storeTierColumnsUnavailable = false;
 
 function parseGmtOffset(tzName = 'GMT-08:00') {
     const match = String(tzName).match(/([+-])(\d{1,2})(?::?(\d{2}))?/);
@@ -56,6 +61,60 @@ export function getGeminiQuotaWindow(now = new Date()) {
     };
 }
 
+async function fetchStoreScanQuotaConfig(storeId) {
+    if (Number(storeId) === 1) {
+        return {
+            subscriptionTier: 'paid',
+            isFreeTier: false,
+            dailyLimit: PAID_TIER_DAILY_SCAN_LIMIT,
+        };
+    }
+
+    if (storeTierColumnsUnavailable) {
+        const { data } = await supabase
+            .from('stores')
+            .select('id')
+            .eq('id', storeId)
+            .maybeSingle();
+        const fallbackTier = data ? 'paid' : 'free';
+        return {
+            subscriptionTier: fallbackTier,
+            isFreeTier: fallbackTier === 'free',
+            dailyLimit: resolveDailyScanLimit(fallbackTier, null, storeId),
+        };
+    }
+
+    const { data, error } = await supabase
+        .from('stores')
+        .select('id, subscription_tier, daily_scan_limit')
+        .eq('id', storeId)
+        .maybeSingle();
+
+    if (error) {
+        const msg = String(error.message || '');
+        if (msg.includes('subscription_tier') || msg.includes('daily_scan_limit')) {
+            storeTierColumnsUnavailable = true;
+            return {
+                subscriptionTier: 'paid',
+                isFreeTier: false,
+                dailyLimit: PAID_TIER_DAILY_SCAN_LIMIT,
+            };
+        }
+    }
+
+    const tier = normalizeSubscriptionTier(data?.subscription_tier, storeId);
+    const customLimit =
+        data?.daily_scan_limit != null && Number(data.daily_scan_limit) > 0
+            ? Number(data.daily_scan_limit)
+            : null;
+
+    return {
+        subscriptionTier: tier,
+        isFreeTier: tier === 'free',
+        dailyLimit: resolveDailyScanLimit(tier, customLimit, storeId),
+    };
+}
+
 export function useScanQuota() {
     const user = useStore((s) => s.user);
     const isDemo = Boolean(user?.isDemo);
@@ -66,13 +125,17 @@ export function useScanQuota() {
         queryFn: async () => {
             const now = new Date();
             const windowMeta = getGeminiQuotaWindow(now);
-            const dailyLimit = DEFAULT_DAILY_LIMIT;
             const rpmLimit = DEFAULT_RPM_LIMIT;
 
             if (isDemo) {
+                const dailyLimit = PAID_TIER_DAILY_SCAN_LIMIT;
                 const demoUsed = 13;
                 return {
+                    subscriptionTier: 'paid',
+                    isFreeTier: false,
                     dailyLimit,
+                    freeTierLimit: FREE_TIER_DAILY_SCAN_LIMIT,
+                    paidTierLimit: PAID_TIER_DAILY_SCAN_LIMIT,
                     rpmLimit,
                     usedToday: demoUsed,
                     remainingToday: Math.max(0, dailyLimit - demoUsed),
@@ -89,13 +152,21 @@ export function useScanQuota() {
                 };
             }
 
+            const { subscriptionTier, isFreeTier, dailyLimit } = await fetchStoreScanQuotaConfig(storeId);
+
             let apiRows = [];
             if (!usageTableUnavailable) {
-                const { data, error } = await supabase
+                let usageQuery = supabase
                     .from('gemini_api_usage')
                     .select('id, store_id, model, status_code, total_tokens, retry_after_sec, created_at')
                     .gte('created_at', windowMeta.windowStartIso)
                     .order('created_at', { ascending: false });
+
+                if (storeId !== 1) {
+                    usageQuery = usageQuery.eq('store_id', storeId);
+                }
+
+                const { data, error } = await usageQuery;
 
                 if (error) {
                     if (error.code === '42P01' || error.code === 'PGRST205') {
@@ -106,13 +177,17 @@ export function useScanQuota() {
                 }
             }
 
-            // Branch-safe fallback count from saved scanned_sales_logs in the current Pacific quota day
             let savedLogsCount = 0;
-            const { data: savedRows, error: savedErr } = await supabase
+            let logsQuery = supabase
                 .from('scanned_sales_logs')
                 .select('id, created_at')
                 .gte('created_at', windowMeta.windowStartIso);
 
+            if (storeId !== 1) {
+                logsQuery = logsQuery.eq('store_id', storeId);
+            }
+
+            const { data: savedRows, error: savedErr } = await logsQuery;
             if (!savedErr && Array.isArray(savedRows)) {
                 savedLogsCount = savedRows.length;
             }
@@ -120,7 +195,6 @@ export function useScanQuota() {
             const api200Calls = apiRows.filter((r) => Number(r.status_code) === 200);
             const usedToday = Math.max(api200Calls.length, savedLogsCount);
 
-            // Check if Google explicitly returned a 429 Daily Quota (RPD) exhaustion today
             const exhaustedByGoogle429 = apiRows.some(
                 (r) => Number(r.status_code) === 429 && String(r.model || '').endsWith(':rpd')
             );
@@ -130,7 +204,6 @@ export function useScanQuota() {
                 (r) => new Date(r.created_at).getTime() >= oneMinuteAgoMs
             ).length;
 
-            // Check active 1-minute RPM cooldown from any recent 429
             const latestMinute429 = apiRows.find(
                 (r) => Number(r.status_code) === 429 && !String(r.model || '').endsWith(':rpd')
             );
@@ -156,13 +229,17 @@ export function useScanQuota() {
             const remainingThisMinute = Math.max(0, rpmLimit - usedLastMinute);
             const percentUsed = exhaustedByGoogle429
                 ? 100
-                : Math.min(100, Math.round((usedToday / dailyLimit) * 100));
+                : Math.min(100, Math.round((usedToday / Math.max(1, dailyLimit)) * 100));
             const isLimitReached = remainingToday <= 0;
             const isMinuteThrottled = !isLimitReached && (cooldownSeconds > 0 || remainingThisMinute <= 0);
             const isNearLimit = !isLimitReached && percentUsed >= 80;
 
             return {
+                subscriptionTier,
+                isFreeTier,
                 dailyLimit,
+                freeTierLimit: FREE_TIER_DAILY_SCAN_LIMIT,
+                paidTierLimit: PAID_TIER_DAILY_SCAN_LIMIT,
                 rpmLimit,
                 usedToday,
                 remainingToday,

@@ -3,15 +3,17 @@ import React from 'react';
 import {
     CheckCircle2,
     XCircle,
+    Clock,
     Check,
     Eye,
     Search,
     Globe,
     LayoutGrid,
     SlidersHorizontal,
+    Trash2,
     X,
 } from 'lucide-react';
-import { ALL_STORE_PAGE_PATHS } from '../../hooks/useStores';
+import { ALL_STORE_PAGE_PATHS, isPendingStoreActivation } from '../../hooks/useStores';
 
 export default function RegisteredStoresDirectory({
                                                       stores = [],
@@ -26,7 +28,21 @@ export default function RegisteredStoresDirectory({
                                                       onOpenEditPages,
                                                       onToggleStatus,
                                                       isTogglingStatus,
+                                                      selectedStoreIds = [],
+                                                      onToggleSelectStore,
+                                                      onToggleSelectAll,
+                                                      onDeleteSelected,
+                                                      isDeleting = false,
                                                   }) {
+    const selectableIds = stores
+        .filter((s) => Number(s.id) !== 1)
+        .map((s) => Number(s.id));
+
+    const selectedSet = new Set((selectedStoreIds || []).map(Number));
+    const allSelectableChecked =
+        selectableIds.length > 0 && selectableIds.every((id) => selectedSet.has(id));
+    const selectedCount = selectableIds.filter((id) => selectedSet.has(id)).length;
+
     return (
         <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl overflow-hidden shadow-xl">
             <div className="p-4 sm:px-6 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -35,11 +51,25 @@ export default function RegisteredStoresDirectory({
                         Registered Stores Directory ({stores.length})
                     </h2>
                     <p className="text-xs text-slate-400 mt-0.5">
-                        Click any store row to inspect or edit its details, owner name, email, password, staff, and enabled modules.
+                        Select stores with checkboxes to delete, or click a row to inspect and edit details.
                     </p>
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                    {selectedCount > 0 && typeof onDeleteSelected === 'function' && (
+                        <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={onDeleteSelected}
+                            className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-black transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>
+                                {isDeleting ? 'Deleting...' : `Delete Selected (${selectedCount})`}
+                            </span>
+                        </button>
+                    )}
+
                     <div className="relative flex-1 sm:w-60">
                         <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
@@ -65,7 +95,7 @@ export default function RegisteredStoresDirectory({
                         {[
                             { id: 'all', label: 'All' },
                             { id: 'active', label: 'Active' },
-                            { id: 'inactive', label: 'Inactive' },
+                            { id: 'inactive', label: 'Pending / Inactive' },
                         ].map((tab) => {
                             const isSelected = storeStatusFilter === tab.id;
                             return (
@@ -122,7 +152,17 @@ export default function RegisteredStoresDirectory({
                     <table className="w-full text-left text-sm">
                         <thead className="bg-slate-950/60 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800">
                         <tr>
-                            <th className="px-5 py-3">ID</th>
+                            <th className="pl-5 pr-2 py-3 w-10" onClick={(e) => e.stopPropagation()}>
+                                <input
+                                    type="checkbox"
+                                    checked={allSelectableChecked}
+                                    disabled={selectableIds.length === 0}
+                                    onChange={() => onToggleSelectAll?.(selectableIds)}
+                                    aria-label="Select all stores"
+                                    className="w-4 h-4 rounded accent-[#6abf45] cursor-pointer disabled:opacity-40"
+                                />
+                            </th>
+                            <th className="px-3 py-3">ID</th>
                             <th className="px-5 py-3">Store &amp; Owner</th>
                             <th className="px-5 py-3">Storefront Slug</th>
                             <th className="px-5 py-3">Allowed Pages</th>
@@ -132,7 +172,10 @@ export default function RegisteredStoresDirectory({
                         </thead>
                         <tbody className="divide-y divide-slate-800/80">
                         {stores.map((s) => {
-                            const isOwnerRoot = Number(s.id) === 1;
+                            const storeNumId = Number(s.id);
+                            const isOwnerRoot = storeNumId === 1;
+                            const isChecked = selectedSet.has(storeNumId);
+                            const isPending = isPendingStoreActivation(s);
                             const pageCount = Array.isArray(s.allowed_pages)
                                 ? s.allowed_pages.length
                                 : ALL_STORE_PAGE_PATHS.length;
@@ -143,9 +186,27 @@ export default function RegisteredStoresDirectory({
                                     key={s.id}
                                     onClick={() => onSelectStore(s.id)}
                                     title="Click to inspect or edit store details"
-                                    className="group hover:bg-slate-800/45 transition-colors cursor-pointer"
+                                    className={`group hover:bg-slate-800/45 transition-colors cursor-pointer ${
+                                        isChecked ? 'bg-rose-950/15' : ''
+                                    }`}
                                 >
-                                    <td className="px-5 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
+                                    <td
+                                        className="pl-5 pr-2 py-3.5"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        {isOwnerRoot ? (
+                                            <span className="inline-block w-4" aria-hidden="true" />
+                                        ) : (
+                                            <input
+                                                type="checkbox"
+                                                checked={isChecked}
+                                                onChange={() => onToggleSelectStore?.(storeNumId)}
+                                                aria-label={`Select ${s.name}`}
+                                                className="w-4 h-4 rounded accent-[#6abf45] cursor-pointer"
+                                            />
+                                        )}
+                                    </td>
+                                    <td className="px-3 py-3.5 font-mono text-xs text-slate-400 tabular-nums">
                                         #{s.id}
                                     </td>
                                     <td className="px-5 py-3.5">
@@ -250,9 +311,13 @@ export default function RegisteredStoresDirectory({
                                             >
                                                 <CheckCircle2 className="w-3.5 h-3.5" /> Active
                                             </span>
+                                        ) : isPending ? (
+                                            <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 rounded-full">
+                                                <Clock className="w-3.5 h-3.5" /> Pending
+                                            </span>
                                         ) : (
                                             <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-400 bg-rose-500/15 border border-rose-500/25 px-2.5 py-0.5 rounded-full">
-                                                <XCircle className="w-3.5 h-3.5" /> Inactive
+                                                <XCircle className="w-3.5 h-3.5" /> Suspended
                                             </span>
                                         )}
                                     </td>

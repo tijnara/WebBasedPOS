@@ -6,6 +6,9 @@ import { logActivity } from './useActivityLogs';
 
 const STORES_KEY = ['saas-stores'];
 
+export const FREE_TIER_DAILY_SCAN_LIMIT = 1;
+export const PAID_TIER_DAILY_SCAN_LIMIT = 100;
+
 export const STORE_PAGE_CATALOG = [
     // Core Overview
     { path: '/dashboard', label: 'Dashboard', group: 'Overview' },
@@ -20,33 +23,51 @@ export const STORE_PAGE_CATALOG = [
     // Catalog & Inventory
     { path: '/product-management', label: 'Products', group: 'Catalog & Inventory' },
     { path: '/inventory', label: 'Inventory', group: 'Catalog & Inventory' },
-    { path: '/gallery-management', label: 'Gallery', group: 'Catalog & Inventory' },
+    { path: '/gallery-management', label: 'Gallery', group: 'Catalog & Inventory', adminOnly: true, hideInDemo: true },
 
     // Finance & Analytics
     { path: '/expenses', label: 'Expenses', group: 'Finance & Analytics' },
-    { path: '/salary-monitoring', label: 'Salary Monitoring', group: 'Finance & Analytics' },
-    { path: '/debt-management', label: 'Debt Management', group: 'Finance & Analytics' },
+    { path: '/salary-monitoring', label: 'Salary Monitoring', group: 'Finance & Analytics', adminOnly: true },
+    { path: '/debt-management', label: 'Debt Management', group: 'Finance & Analytics', adminOnly: true },
     { path: '/incentives', label: 'Incentives', group: 'Finance & Analytics' },
-    { path: '/report', label: 'Sales Reports', group: 'Finance & Analytics' },
-    { path: '/mock-sales-report', label: 'Mock Sales', group: 'Finance & Analytics' },
+    { path: '/report', label: 'Sales Reports', group: 'Finance & Analytics', adminOnly: true },
+    { path: '/mock-sales-report', label: 'Mock Sales', group: 'Finance & Analytics', adminOnly: true },
     { path: '/refill-game', label: 'Refill Simulator', group: 'Finance & Analytics' },
 
     // Administration & Content
     { path: '/about', label: 'About Storefront', group: 'Administration & Content' },
-    { path: '/user-management', label: 'Users & Staff', group: 'Administration & Content' },
-    { path: '/admin/user-approvals', label: 'Staff Approvals', group: 'Administration & Content' },
-    { path: '/article-management', label: 'Resource Articles', group: 'Administration & Content' },
-    { path: '/activity-logs', label: 'Activity Logs', group: 'Administration & Content' },
-    { path: '/settings', label: 'Page Settings', group: 'Administration & Content' },
-    { path: '/Messages', label: 'Customer Messages', group: 'Administration & Content' },
+    { path: '/user-management', label: 'Users & Staff', group: 'Administration & Content', adminOnly: true },
+    { path: '/admin/user-approvals', label: 'Staff Approvals', group: 'Administration & Content', adminOnly: true },
+    { path: '/article-management', label: 'Resource Articles', group: 'Administration & Content', adminOnly: true },
+    { path: '/activity-logs', label: 'Activity Logs', group: 'Administration & Content', adminOnly: true },
+    { path: '/settings', label: 'Page Settings', group: 'Administration & Content', adminOnly: true },
+    { path: '/Messages', label: 'Customer Messages', group: 'Administration & Content', adminOnly: true },
 ];
 
 export const ALL_STORE_PAGE_PATHS = STORE_PAGE_CATALOG.map((p) => p.path);
 
+// Deserving Free Tier: POS Terminal, Sale History, Customers, Products & Expenses (5 pages)
+export const FREE_TIER_ALLOWED_PATHS = [
+    '/pos',
+    '/history',
+    '/customer-management',
+    '/product-management',
+    '/expenses',
+];
+
 export const STORE_PAGE_PRESETS = {
+    free: {
+        label: 'Free Tier',
+        description: '1 scan/day • POS, Sale History, Customers, Products & Expenses',
+        tier: 'free',
+        dailyScanLimit: FREE_TIER_DAILY_SCAN_LIMIT,
+        paths: FREE_TIER_ALLOWED_PATHS,
+    },
     starter: {
         label: 'Starter POS',
         description: 'Essential counter & delivery operations',
+        tier: 'paid',
+        dailyScanLimit: PAID_TIER_DAILY_SCAN_LIMIT,
         paths: [
             '/pos',
             '/history',
@@ -60,6 +81,8 @@ export const STORE_PAGE_PRESETS = {
     standard: {
         label: 'Standard Operations',
         description: 'POS + Analytics, Debts, Maintenance & Staff',
+        tier: 'paid',
+        dailyScanLimit: PAID_TIER_DAILY_SCAN_LIMIT,
         paths: [
             '/dashboard',
             '/pos',
@@ -84,9 +107,44 @@ export const STORE_PAGE_PRESETS = {
     full: {
         label: 'Full Suite',
         description: 'All GoodLedger modules unlocked',
+        tier: 'paid',
+        dailyScanLimit: PAID_TIER_DAILY_SCAN_LIMIT,
         paths: ALL_STORE_PAGE_PATHS,
     },
 };
+
+export function isPendingStoreActivation(store, salesCount = null) {
+    if (!store || store.is_active || Number(store.id) === 1) return false;
+    const numericSales =
+        salesCount != null
+            ? Number(salesCount)
+            : Number(store.sales_count ?? store.counts?.sales ?? 0);
+    if (numericSales > 0) return false;
+    return true;
+}
+
+export function normalizeSubscriptionTier(rawTier, storeId = null) {
+    if (Number(storeId) === 1) return 'paid';
+    const clean = String(rawTier || '').trim().toLowerCase();
+    if (clean === 'free') return 'free';
+    if (clean === 'paid' || clean === 'pro' || clean === 'starter' || clean === 'standard' || clean === 'enterprise') {
+        return 'paid';
+    }
+    return 'paid';
+}
+
+export function resolveDailyScanLimit(tier, customLimit = null, storeId = null) {
+    if (Number(storeId) === 1) {
+        return Number.isFinite(Number(customLimit)) && Number(customLimit) > 0
+            ? Number(customLimit)
+            : PAID_TIER_DAILY_SCAN_LIMIT;
+    }
+    const normalizedTier = normalizeSubscriptionTier(tier, storeId);
+    if (Number.isFinite(Number(customLimit)) && Number(customLimit) > 0) {
+        return Number(customLimit);
+    }
+    return normalizedTier === 'free' ? FREE_TIER_DAILY_SCAN_LIMIT : PAID_TIER_DAILY_SCAN_LIMIT;
+}
 
 export function normalizeAllowedPages(raw) {
     if (!Array.isArray(raw)) return null;
@@ -144,22 +202,39 @@ export function usePublicOrAuthStorePermissions(storeSlug = null) {
         staleTime: 1000 * 60 * 5,
         queryFn: async () => {
             if (!cleanSlug && (authStoreId === 0 || authStoreId === 1)) {
-                return { id: 1, slug: null, is_active: true, allowed_pages: null };
+                return {
+                    id: 1,
+                    slug: null,
+                    is_active: true,
+                    subscription_tier: 'paid',
+                    daily_scan_limit: PAID_TIER_DAILY_SCAN_LIMIT,
+                    allowed_pages: null,
+                };
             }
 
             let query = supabase
                 .from('stores')
-                .select('id, name, slug, is_active, allowed_pages');
+                .select('*');
 
             query = cleanSlug ? query.eq('slug', cleanSlug) : query.eq('id', authStoreId);
 
             const { data, error } = await query.maybeSingle();
             if (error || !data) {
-                return { id: authStoreId || 1, slug: cleanSlug || null, is_active: true, allowed_pages: null };
+                return {
+                    id: authStoreId || 1,
+                    slug: cleanSlug || null,
+                    is_active: true,
+                    subscription_tier: 'paid',
+                    daily_scan_limit: PAID_TIER_DAILY_SCAN_LIMIT,
+                    allowed_pages: null,
+                };
             }
 
+            const tier = normalizeSubscriptionTier(data.subscription_tier, data.id);
             return {
                 ...data,
+                subscription_tier: tier,
+                daily_scan_limit: resolveDailyScanLimit(tier, data.daily_scan_limit, data.id),
                 allowed_pages: normalizeAllowedPages(data.allowed_pages),
             };
         },
@@ -177,27 +252,79 @@ export function useStorePermissions(explicitStoreId = undefined) {
         staleTime: 1000 * 60 * 5,
         queryFn: async () => {
             if (!storeId) {
-                return { id: null, is_active: false, allowed_pages: null };
+                return {
+                    id: null,
+                    is_active: false,
+                    subscription_tier: 'free',
+                    daily_scan_limit: FREE_TIER_DAILY_SCAN_LIMIT,
+                    allowed_pages: null,
+                };
             }
             if (storeId === 1) {
-                return { id: 1, is_active: true, allowed_pages: null };
+                return {
+                    id: 1,
+                    is_active: true,
+                    subscription_tier: 'paid',
+                    daily_scan_limit: PAID_TIER_DAILY_SCAN_LIMIT,
+                    allowed_pages: null,
+                };
             }
             const { data, error } = await supabase
                 .from('stores')
-                .select('id, name, slug, is_active, allowed_pages')
+                .select('*')
                 .eq('id', storeId)
                 .maybeSingle();
 
-            if (error) {
-                return { id: storeId, is_active: true, allowed_pages: null };
+            if (error || !data) {
+                return {
+                    id: storeId,
+                    is_active: true,
+                    subscription_tier: 'paid',
+                    daily_scan_limit: PAID_TIER_DAILY_SCAN_LIMIT,
+                    allowed_pages: null,
+                };
             }
 
+            const tier = normalizeSubscriptionTier(data.subscription_tier, data.id);
             return {
                 ...data,
+                subscription_tier: tier,
+                daily_scan_limit: resolveDailyScanLimit(tier, data.daily_scan_limit, data.id),
                 allowed_pages: normalizeAllowedPages(data?.allowed_pages),
             };
         },
     });
+}
+
+export function useStoreSubscriptionLimits(explicitStoreId = undefined) {
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
+    const storeId = resolveStoreId(explicitStoreId, user?.store_id);
+    const { data: perm, isLoading } = useStorePermissions(explicitStoreId);
+
+    if (isDemo || storeId === 1) {
+        return {
+            storeId: storeId || 1,
+            tier: 'paid',
+            isFreeTier: false,
+            isPaidTier: true,
+            dailyScanLimit: PAID_TIER_DAILY_SCAN_LIMIT,
+            isLoading: false,
+        };
+    }
+
+    const tier = normalizeSubscriptionTier(perm?.subscription_tier, storeId);
+    const isFreeTier = tier === 'free';
+    const dailyScanLimit = resolveDailyScanLimit(tier, perm?.daily_scan_limit, storeId);
+
+    return {
+        storeId,
+        tier,
+        isFreeTier,
+        isPaidTier: !isFreeTier,
+        dailyScanLimit,
+        isLoading,
+    };
 }
 
 export function useStores() {
@@ -208,10 +335,11 @@ export function useStores() {
         queryKey: STORES_KEY,
         enabled: isSuperAdmin,
         queryFn: async () => {
-            const [storesRes, settingsRes, usersRes] = await Promise.all([
+            const [storesRes, settingsRes, usersRes, salesRes] = await Promise.all([
                 supabase.from('stores').select('*').order('id', { ascending: true }),
                 supabase.from('business_settings').select('*').order('id', { ascending: true }),
                 supabase.from('users').select('*').order('id', { ascending: true }),
+                supabase.from('sales').select('store_id'),
             ]);
 
             if (storesRes.error) throw storesRes.error;
@@ -219,6 +347,13 @@ export function useStores() {
             const storesList = storesRes.data || [];
             const settingsList = settingsRes.data || [];
             const usersList = usersRes.data || [];
+            const salesList = salesRes.error ? [] : salesRes.data || [];
+
+            const salesCountByStore = new Map();
+            for (const row of salesList) {
+                const sid = Number(row.store_id) || 1;
+                salesCountByStore.set(sid, (salesCountByStore.get(sid) || 0) + 1);
+            }
 
             const settingsByStore = new Map();
             for (const row of settingsList) {
@@ -242,8 +377,15 @@ export function useStores() {
                     storeUsers[0] ||
                     null;
 
+                const tier = normalizeSubscriptionTier(store.subscription_tier, sid);
+                const dailyScanLimit = resolveDailyScanLimit(tier, store.daily_scan_limit, sid);
+                const salesCount = salesCountByStore.get(sid) || 0;
+
                 return {
                     ...store,
+                    subscription_tier: tier,
+                    daily_scan_limit: dailyScanLimit,
+                    sales_count: salesCount,
                     logo_url: store.logo_url || settings?.logo_url || null,
                     brand_color: store.brand_color || settings?.brand_color || ownerUser?.color || '#6abf45',
                     settings,
@@ -390,6 +532,8 @@ export function useCreateStore() {
                                heroTagline = '',
                                facebookLink = '',
                                aboutContent = '',
+                               subscriptionTier = 'paid',
+                               dailyScanLimit = null,
                                allowedPages = ALL_STORE_PAGE_PATHS,
                            }) => {
             const currentUser = useStore.getState().user;
@@ -409,7 +553,12 @@ export function useCreateStore() {
             const cleanColor = /^#[0-9A-Fa-f]{6}$/.test(String(brandColor || '').trim())
                 ? String(brandColor).trim()
                 : '#6abf45';
-            const normalizedPages = normalizeAllowedPages(allowedPages) || ALL_STORE_PAGE_PATHS;
+
+            const tier = normalizeSubscriptionTier(subscriptionTier, null);
+            const scanLimit = resolveDailyScanLimit(tier, dailyScanLimit, null);
+            const normalizedPages =
+                normalizeAllowedPages(allowedPages) ||
+                (tier === 'free' ? FREE_TIER_ALLOWED_PATHS : ALL_STORE_PAGE_PATHS);
 
             if (!cleanName) throw new Error('Store name is required.');
             if (!cleanSlug) throw new Error('Store slug is required.');
@@ -426,33 +575,53 @@ export function useCreateStore() {
             if (emailCheck.data) throw new Error(`Email "${cleanEmail}" is already registered.`);
 
             let newStore = null;
-            const { data: insertedWithPages, error: storeErr } = await supabase
+            const fullInsertPayload = {
+                name: cleanName,
+                slug: cleanSlug,
+                is_active: true,
+                subscription_tier: tier,
+                daily_scan_limit: scanLimit,
+                allowed_pages: normalizedPages,
+            };
+
+            const { data: insertedWithMeta, error: storeErr } = await supabase
                 .from('stores')
-                .insert([
-                    {
-                        name: cleanName,
-                        slug: cleanSlug,
-                        is_active: true,
-                        allowed_pages: normalizedPages,
-                    },
-                ])
+                .insert([fullInsertPayload])
                 .select()
                 .single();
 
             if (storeErr) {
-                if (String(storeErr.message || '').includes('allowed_pages')) {
-                    const { data: fallbackStore, error: fallbackErr } = await supabase
+                const msg = String(storeErr.message || '');
+                if (msg.includes('allowed_pages') || msg.includes('subscription_tier') || msg.includes('daily_scan_limit')) {
+                    const { data: pagesOnlyStore, error: pagesErr } = await supabase
                         .from('stores')
-                        .insert([{ name: cleanName, slug: cleanSlug, is_active: true }])
+                        .insert([
+                            {
+                                name: cleanName,
+                                slug: cleanSlug,
+                                is_active: true,
+                                allowed_pages: normalizedPages,
+                            },
+                        ])
                         .select()
                         .single();
-                    if (fallbackErr) throw fallbackErr;
-                    newStore = fallbackStore;
+
+                    if (pagesErr) {
+                        const { data: fallbackStore, error: fallbackErr } = await supabase
+                            .from('stores')
+                            .insert([{ name: cleanName, slug: cleanSlug, is_active: true }])
+                            .select()
+                            .single();
+                        if (fallbackErr) throw fallbackErr;
+                        newStore = fallbackStore;
+                    } else {
+                        newStore = pagesOnlyStore;
+                    }
                 } else {
                     throw storeErr;
                 }
             } else {
-                newStore = insertedWithPages;
+                newStore = insertedWithMeta;
             }
 
             const settingsPayload = {
@@ -505,10 +674,14 @@ export function useCreateStore() {
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'STORE',
-                description: `Created store "${cleanName}" (ID #${newStore.id}, slug: ${cleanSlug}, ${normalizedPages.length} allowed pages) and owner ${cleanEmail}`,
+                description: `Created ${tier.toUpperCase()} store "${cleanName}" (ID #${newStore.id}, slug: ${cleanSlug}, scan limit: ${scanLimit}/day, ${normalizedPages.length} allowed pages) and owner ${cleanEmail}`,
             });
 
-            return newStore;
+            return {
+                ...newStore,
+                subscription_tier: tier,
+                daily_scan_limit: scanLimit,
+            };
         },
         onSuccess: (newStore) => {
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
@@ -519,7 +692,7 @@ export function useCreateStore() {
             queryClient.invalidateQueries({ queryKey: ['saas-store-counts', Number(newStore.id)] });
             addToast?.({
                 title: 'Store & Owner Created',
-                description: `"${newStore.name}" is ready with its branding, starter items, and module access.`,
+                description: `"${newStore.name}" (${String(newStore.subscription_tier || 'paid').toUpperCase()} • ${newStore.daily_scan_limit} scans/day) is ready.`,
                 variant: 'success',
             });
         },
@@ -543,6 +716,8 @@ export function useUpdateStoreDetails() {
                                ownerId = null,
                                storeName,
                                slug = '',
+                               subscriptionTier = undefined,
+                               dailyScanLimit = undefined,
                                ownerName,
                                ownerEmail,
                                ownerPassword = '',
@@ -608,14 +783,39 @@ export function useUpdateStoreDetails() {
                 }
             }
 
+            const storeUpdatePayload = {
+                name: cleanStoreName,
+                slug: cleanSlug || null,
+            };
+
+            if (subscriptionTier !== undefined) {
+                const tier = normalizeSubscriptionTier(subscriptionTier, numericStoreId);
+                storeUpdatePayload.subscription_tier = tier;
+                storeUpdatePayload.daily_scan_limit =
+                    dailyScanLimit !== undefined
+                        ? resolveDailyScanLimit(tier, dailyScanLimit, numericStoreId)
+                        : resolveDailyScanLimit(tier, null, numericStoreId);
+            } else if (dailyScanLimit !== undefined) {
+                storeUpdatePayload.daily_scan_limit = Number(dailyScanLimit);
+            }
+
             const { error: storeErr } = await supabase
                 .from('stores')
-                .update({
-                    name: cleanStoreName,
-                    slug: cleanSlug || null,
-                })
+                .update(storeUpdatePayload)
                 .eq('id', numericStoreId);
-            if (storeErr) throw storeErr;
+
+            if (storeErr) {
+                const msg = String(storeErr.message || '');
+                if (msg.includes('subscription_tier') || msg.includes('daily_scan_limit')) {
+                    const { error: fallbackErr } = await supabase
+                        .from('stores')
+                        .update({ name: cleanStoreName, slug: cleanSlug || null })
+                        .eq('id', numericStoreId);
+                    if (fallbackErr) throw fallbackErr;
+                } else {
+                    throw storeErr;
+                }
+            }
 
             if (ownerId) {
                 const userUpdate = {
@@ -922,7 +1122,7 @@ export function useUpdateStoreAllowedPages() {
     const addToast = useStore((s) => s.addToast);
 
     return useMutation({
-        mutationFn: async ({ id, storeName = '', allowedPages }) => {
+        mutationFn: async ({ id, storeName = '', allowedPages, subscriptionTier = undefined, dailyScanLimit = undefined }) => {
             if (Number(id) === 1) {
                 throw new Error('System Owner Store #1 always retains full access.');
             }
@@ -933,21 +1133,42 @@ export function useUpdateStoreAllowedPages() {
             }
 
             const normalizedPages = normalizeAllowedPages(allowedPages) || ALL_STORE_PAGE_PATHS;
+            const updatePayload = { allowed_pages: normalizedPages };
 
-            const { data, error } = await supabase
+            if (subscriptionTier !== undefined) {
+                const tier = normalizeSubscriptionTier(subscriptionTier, id);
+                updatePayload.subscription_tier = tier;
+                updatePayload.daily_scan_limit =
+                    dailyScanLimit !== undefined
+                        ? resolveDailyScanLimit(tier, dailyScanLimit, id)
+                        : resolveDailyScanLimit(tier, null, id);
+            }
+
+            let { data, error } = await supabase
                 .from('stores')
-                .update({ allowed_pages: normalizedPages })
+                .update(updatePayload)
                 .eq('id', id)
                 .select()
                 .single();
 
             if (error) {
-                if (String(error.message || '').includes('allowed_pages')) {
+                const msg = String(error.message || '');
+                if (msg.includes('subscription_tier') || msg.includes('daily_scan_limit')) {
+                    const { data: pagesOnlyData, error: pagesErr } = await supabase
+                        .from('stores')
+                        .update({ allowed_pages: normalizedPages })
+                        .eq('id', id)
+                        .select()
+                        .single();
+                    if (pagesErr) throw pagesErr;
+                    data = pagesOnlyData;
+                } else if (msg.includes('allowed_pages')) {
                     throw new Error(
                         'Database column "allowed_pages" is missing on public.stores. Run the ALTER TABLE SQL migration first.'
                     );
+                } else {
+                    throw error;
                 }
-                throw error;
             }
 
             await logActivity({
@@ -963,6 +1184,7 @@ export function useUpdateStoreAllowedPages() {
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
             queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
             queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
+            queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
             addToast?.({
                 title: 'Page Access Updated',
                 description: `Saved module permissions for "${updated.name}".`,
@@ -1004,19 +1226,151 @@ export function useToggleStoreStatus() {
             if (error) throw error;
             return data;
         },
-        onSuccess: (updated) => {
+        onSuccess: async (updated) => {
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
             queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
             queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
+            queryClient.invalidateQueries({ queryKey: ['super-admin-pending-stores'] });
+
+            if (updated.is_active) {
+                if (typeof window !== 'undefined') {
+                    try {
+                        localStorage.setItem(`store_approved_prompt_${updated.id}`, 'true');
+                    } catch {
+                        // Ignore storage quota errors
+                    }
+                }
+
+                let ownerEmail = '';
+                let ownerName = '';
+                try {
+                    const { data: ownerRow } = await supabase
+                        .from('users')
+                        .select('name, email')
+                        .eq('store_id', updated.id)
+                        .order('id', { ascending: true })
+                        .limit(1)
+                        .maybeSingle();
+                    ownerEmail = ownerRow?.email || '';
+                    ownerName = ownerRow?.name || '';
+                } catch {
+                    // Ignore lookup errors
+                }
+
+                if (!ownerEmail) {
+                    try {
+                        const { data: settingsRow } = await supabase
+                            .from('business_settings')
+                            .select('email, contact_email')
+                            .eq('store_id', updated.id)
+                            .maybeSingle();
+                        ownerEmail = settingsRow?.email || settingsRow?.contact_email || '';
+                    } catch {
+                        // Ignore lookup errors
+                    }
+                }
+
+                if (ownerEmail && typeof fetch === 'function') {
+                    const loginUrl =
+                        typeof window !== 'undefined' && updated.slug
+                            ? `${window.location.origin}/?store=${encodeURIComponent(updated.slug)}`
+                            : updated.slug
+                                ? `/?store=${encodeURIComponent(updated.slug)}`
+                                : '/';
+
+                    fetch('/api/store-lifecycle-email', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            type: 'STORE_APPROVED',
+                            ownerEmail,
+                            ownerName,
+                            storeName: updated.name,
+                            storeId: updated.id,
+                            slug: updated.slug || '',
+                            loginUrl,
+                        }),
+                    }).catch(() => {});
+                }
+            }
+
             addToast?.({
-                title: updated.is_active ? 'Store Activated' : 'Store Deactivated',
-                description: `${updated.name} is now ${updated.is_active ? 'active' : 'inactive'}.`,
+                title: updated.is_active ? 'Request Approved & Store Activated' : 'Store Deactivated',
+                description: updated.is_active
+                    ? `${updated.name}'s request is approved and the workspace is now active.`
+                    : `${updated.name} is now inactive.`,
                 variant: 'success',
             });
         },
         onError: (err) => {
             addToast?.({
                 title: 'Update Failed',
+                description: err.message,
+                variant: 'destructive',
+            });
+        },
+    });
+}
+
+export function useDeleteStores() {
+    const queryClient = useQueryClient();
+    const addToast = useStore((s) => s.addToast);
+
+    return useMutation({
+        mutationFn: async (storeIds = []) => {
+            const currentUser = useStore.getState().user;
+            if (!isSystemOwnerAccount(currentUser)) {
+                throw new Error('Only the system owner can delete stores.');
+            }
+
+            const ids = Array.from(
+                new Set(
+                    (Array.isArray(storeIds) ? storeIds : [storeIds])
+                        .map((id) => Number(id))
+                        .filter((id) => Number.isFinite(id) && id > 1)
+                )
+            );
+
+            if (ids.length === 0) {
+                throw new Error('Select at least one non-root store to delete.');
+            }
+
+            await Promise.all([
+                supabase.from('business_settings').delete().in('store_id', ids),
+                supabase.from('users').delete().in('store_id', ids),
+            ]);
+
+            const { error } = await supabase
+                .from('stores')
+                .delete()
+                .in('id', ids);
+
+            if (error) throw error;
+
+            await logActivity({
+                user: currentUser,
+                action: 'DELETE',
+                entity_type: 'STORE',
+                description: `Deleted ${ids.length} store(s): ${ids.map((id) => `#${id}`).join(', ')}`,
+            });
+
+            return ids;
+        },
+        onSuccess: (deletedIds) => {
+            queryClient.invalidateQueries({ queryKey: STORES_KEY });
+            queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
+            queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
+            queryClient.invalidateQueries({ queryKey: ['super-admin-pending-stores'] });
+            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            addToast?.({
+                title: deletedIds.length === 1 ? 'Store Deleted' : 'Stores Deleted',
+                description: `Removed ${deletedIds.length} store workspace${deletedIds.length === 1 ? '' : 's'}.`,
+                variant: 'success',
+            });
+        },
+        onError: (err) => {
+            addToast?.({
+                title: 'Delete Failed',
                 description: err.message,
                 variant: 'destructive',
             });

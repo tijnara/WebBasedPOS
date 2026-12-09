@@ -76,7 +76,6 @@ export default function StoresManagementPage() {
                 </div>
             </div>
 
-            {/* Add New Store Form */}
             <form
                 onSubmit={handleSubmit}
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4"
@@ -182,7 +181,6 @@ export default function StoresManagementPage() {
                 </div>
             </form>
 
-            {/* Existing Stores Table */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
                 <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                     <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -228,7 +226,14 @@ export default function StoresManagementPage() {
                                         ) : (
                                             <button
                                                 type="button"
-                                                onClick={() => toggleStatus.mutate({ id: s.id, is_active: !s.is_active })}
+                                                onClick={() =>
+                                                    toggleStatus.mutate({
+                                                        id: s.id,
+                                                        is_active: !s.is_active,
+                                                        store_id: s.id,
+                                                        isadmin: true,
+                                                    })
+                                                }
                                                 className="text-xs font-bold px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                                             >
                                                 {s.is_active ? 'Deactivate' : 'Activate'}

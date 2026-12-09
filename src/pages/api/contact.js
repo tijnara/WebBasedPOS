@@ -6,15 +6,20 @@ export default async function handler(req, res) {
     return res.status(405).json({ message: 'Method Not Allowed' });
   }
 
-  const { email, message, honeypot, store_id } = req.body;
-  const targetStoreId = Number(store_id) || 1;
+  const { email, message, honeypot, store_id } = req.body || {};
+  const parsedStoreId = Number(store_id);
+  const targetStoreId =
+      Number.isFinite(parsedStoreId) && parsedStoreId > 0 ? parsedStoreId : 1;
 
-  // Honeypot check
+  // Honeypot spam check
   if (honeypot) {
     return res.status(200).json({ message: 'Success' });
   }
 
-  if (!email || !message) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanMessage = String(message || '').trim();
+
+  if (!cleanEmail || !cleanMessage) {
     return res.status(400).json({ message: 'Email and message are required' });
   }
 
@@ -22,19 +27,19 @@ export default async function handler(req, res) {
     // 1. Save to Supabase with store_id
     const { error: dbError } = await supabase
         .from('contact_messages')
-        .insert([{ email, message, store_id: targetStoreId }]);
+        .insert([{ email: cleanEmail, message: cleanMessage, store_id: targetStoreId }]);
 
     if (dbError) {
       console.error('Supabase Error:', {
         message: dbError.message,
         code: dbError.code,
-        details: dbError.details
+        details: dbError.details,
       });
       return res.status(500).json({ message: 'Database error' });
     }
 
     // 2. Resolve store name & recipient email for FormSubmit
-    let storeName = 'Seaside';
+    let storeName = 'GoodLedger';
     let recipientEmail = 'aranjitarchita@gmail.com';
 
     try {
@@ -57,15 +62,16 @@ export default async function handler(req, res) {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Accept: 'application/json'
+            Accept: 'application/json',
           },
           body: JSON.stringify({
-            email,
-            message,
+            email: cleanEmail,
+            message: cleanMessage,
+            store_id: targetStoreId,
             _subject: `New Message From ${storeName} Contact Form`,
             _captcha: 'false',
-            _template: 'table'
-          })
+            _template: 'table',
+          }),
         }
     );
 
@@ -80,13 +86,13 @@ export default async function handler(req, res) {
       console.error('FormSubmit Error:', {
         status: formSubmitResponse.status,
         statusText: formSubmitResponse.statusText,
-        data: formSubmitData
+        data: formSubmitData,
       });
     }
 
-    res.status(200).json({ message: 'Message sent and saved successfully' });
+    return res.status(200).json({ message: 'Message sent and saved successfully' });
   } catch (error) {
     console.error('Contact API Generic Error:', error);
-    res.status(500).json({ message: 'An unexpected error occurred' });
+    return res.status(500).json({ message: 'An unexpected error occurred' });
   }
 }

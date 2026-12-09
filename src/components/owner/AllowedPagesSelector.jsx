@@ -1,10 +1,14 @@
 // src/components/owner/AllowedPagesSelector.jsx
 import React, { useMemo } from 'react';
-import { Check, Lock } from 'lucide-react';
+import { Check, Lock, Sparkles } from 'lucide-react';
 import { STORE_PAGE_PRESETS } from '../../hooks/useStores';
 import { GROUPED_STORE_PAGES } from './ownerStoreUtils';
 
-export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
+export default function AllowedPagesSelector({
+                                                 selectedPaths = [],
+                                                 onChange,
+                                                 onPresetSelect,
+                                             }) {
     const selectedSet = useMemo(() => {
         const set = new Set(selectedPaths);
         set.add('/pos');
@@ -37,10 +41,14 @@ export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
         onChange(Array.from(next));
     };
 
-    const applyPreset = (presetPaths) => {
-        const next = new Set(presetPaths);
+    const applyPreset = (presetKey, preset) => {
+        const next = new Set(preset.paths);
         next.add('/pos');
-        onChange(Array.from(next));
+        const normalizedPaths = Array.from(next);
+        onChange(normalizedPaths);
+        if (typeof onPresetSelect === 'function') {
+            onPresetSelect(presetKey, preset, normalizedPaths);
+        }
     };
 
     const activePresetKey = useMemo(() => {
@@ -55,16 +63,20 @@ export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
         return null;
     }, [selectedSet]);
 
+    const presetEntries = Object.entries(STORE_PAGE_PRESETS);
+
     return (
         <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {Object.entries(STORE_PAGE_PRESETS).map(([key, preset]) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {presetEntries.map(([key, preset]) => {
                     const isCurrent = activePresetKey === key;
+                    const scanLabel = `${preset.dailyScanLimit ?? 100} scan${(preset.dailyScanLimit ?? 100) === 1 ? '' : 's'}/day`;
+
                     return (
                         <button
                             key={key}
                             type="button"
-                            onClick={() => applyPreset(preset.paths)}
+                            onClick={() => applyPreset(key, preset)}
                             style={
                                 isCurrent
                                     ? {
@@ -74,32 +86,49 @@ export default function AllowedPagesSelector({ selectedPaths = [], onChange }) {
                                     }
                                     : undefined
                             }
-                            className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                            className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                                 isCurrent
                                     ? 'text-white shadow-sm'
                                     : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
                             }`}
                         >
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-black text-white">{preset.label}</span>
-                                <span
-                                    style={
-                                        isCurrent
-                                            ? { backgroundColor: 'var(--store-accent, #6abf45)' }
-                                            : undefined
-                                    }
-                                    className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
-                                        isCurrent
-                                            ? 'text-slate-950'
-                                            : 'bg-slate-800 text-slate-400'
-                                    }`}
-                                >
-                                    {preset.paths.length} pages
+                            <div>
+                                <div className="flex items-center justify-between gap-1.5">
+                                    <span className="text-xs font-black text-white flex items-center gap-1">
+                                        {key === 'free' && (
+                                            <Sparkles
+                                                className="w-3 h-3 shrink-0"
+                                                style={{ color: 'var(--store-accent, #6abf45)' }}
+                                            />
+                                        )}
+                                        <span>{preset.label}</span>
+                                    </span>
+                                    <span
+                                        style={
+                                            isCurrent
+                                                ? { backgroundColor: 'var(--store-accent, #6abf45)' }
+                                                : undefined
+                                        }
+                                        className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md tabular-nums shrink-0 ${
+                                            isCurrent
+                                                ? 'text-slate-950'
+                                                : 'bg-slate-800 text-slate-400'
+                                        }`}
+                                    >
+                                        {preset.paths.length} pages
+                                    </span>
+                                </div>
+                                <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                                    {preset.description}
+                                </p>
+                            </div>
+
+                            <div className="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[10px] font-mono font-bold text-slate-300">
+                                <span>Scan Quota:</span>
+                                <span style={{ color: 'var(--store-accent, #6abf45)' }}>
+                                    {scanLabel}
                                 </span>
                             </div>
-                            <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-                                {preset.description}
-                            </p>
                         </button>
                     );
                 })}

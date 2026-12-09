@@ -176,15 +176,6 @@ function adaptOwnerColor(rawHex, { isDark = false } = {}) {
     };
 }
 
-function hexToRgbTuple(hex, fallback = '106, 191, 69') {
-    const clean = normalizeHexColor(hex, '');
-    if (!clean) return fallback;
-    const r = parseInt(clean.slice(1, 3), 16);
-    const g = parseInt(clean.slice(3, 5), 16);
-    const b = parseInt(clean.slice(5, 7), 16);
-    return `${r}, ${g}, ${b}`;
-}
-
 const useIsomorphicLayoutEffect =
     typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -508,6 +499,22 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         }
     }, [isMenuOpen]);
 
+    const { data: pendingStores = [] } = useQuery({
+        queryKey: ['super-admin-pending-stores', isSystemOwnerAccount],
+        queryFn: async () => {
+            if (!isSystemOwnerAccount) return [];
+            const { data, error } = await supabase
+                .from('stores')
+                .select('id, name, slug, is_active')
+                .gt('id', 1)
+                .eq('is_active', false)
+                .order('id', { ascending: false });
+            return error ? [] : data || [];
+        },
+        enabled: isSystemOwnerAccount,
+        refetchOnWindowFocus: false,
+    });
+
     const { data: pendingUsers = [] } = useQuery({
         queryKey: ['pending-approvals-count', targetStoreId, clientUser?.id, isAdmin],
         queryFn: async () => {
@@ -676,6 +683,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
     const totalNotifications =
         (isAdmin ? pendingCount + unreadMessageCount : 0) +
+        (isSystemOwnerAccount ? pendingStores.length : 0) +
         unreadNotesCount +
         maintenanceTotalCount +
         lowStockProducts.length +
@@ -722,6 +730,10 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         navChannel
             .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, (payload) => {
                 const changedId = payload?.new?.id ?? payload?.old?.id;
+                if (isSystemOwnerAccount) {
+                    queryClient.invalidateQueries({ queryKey: ['super-admin-pending-stores'] });
+                    queryClient.invalidateQueries({ queryKey: ['saas-stores'] });
+                }
                 if (!changedId || Number(changedId) === targetStoreId) {
                     queryClient.invalidateQueries({ queryKey: ['store-permissions', targetStoreId] });
                     queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
@@ -753,7 +765,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         return () => {
             supabase.removeChannel(navChannel);
         };
-    }, [isAdmin, clientUser?.id, targetStoreId, isDemo, queryClient]);
+    }, [isAdmin, isSystemOwnerAccount, clientUser?.id, targetStoreId, isDemo, queryClient]);
 
     const navCategories = useMemo(() => {
         if (isDemo) {
@@ -1114,6 +1126,9 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
     };
 
     const getLinkBadgeInfo = (path) => {
+        if (path === '/owner/add-store' && isSystemOwnerAccount && pendingStores.length > 0) {
+            return { count: pendingStores.length, colorClass: 'bg-amber-400 text-slate-950' };
+        }
         if (path === '/maintenance' && maintenanceTotalCount > 0) {
             return { count: maintenanceTotalCount, colorClass: 'bg-cyan-500 text-white' };
         }
@@ -1202,7 +1217,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
             const isOpen = !category || openCategories.has(category);
             const hasAlerts =
-                (category === 'Administration & Content' && (pendingCount > 0 || unreadMessageCount > 0)) ||
+                (category === 'Administration & Content' && (pendingCount > 0 || unreadMessageCount > 0 || (isSystemOwnerAccount && pendingStores.length > 0))) ||
                 (category === 'Sales & Operations' && maintenanceTotalCount > 0) ||
                 (category === 'Catalog & Inventory' && lowStockProducts.length > 0);
 
@@ -1357,6 +1372,8 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
                     <NotificationBell
                         isAdmin={isAdmin}
+                        isSystemOwner={isSystemOwnerAccount}
+                        pendingStores={pendingStores}
                         waterTestAlert={waterTestAlert}
                         filterAlerts={filterAlerts}
                         vehicleAlerts={vehicleAlerts}
@@ -1604,6 +1621,8 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                     <div className="flex items-center gap-3 border-l border-white/65 dark:border-white/10 pl-5 h-8">
                         <NotificationBell
                             isAdmin={isAdmin}
+                            isSystemOwner={isSystemOwnerAccount}
+                            pendingStores={pendingStores}
                             waterTestAlert={waterTestAlert}
                             filterAlerts={filterAlerts}
                             vehicleAlerts={vehicleAlerts}

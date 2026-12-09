@@ -6,7 +6,6 @@ import {
     XCircle,
     Clock,
     Copy,
-    Check,
     Eye,
     EyeOff,
     KeyRound,
@@ -23,7 +22,11 @@ import {
     Navigation,
     Search,
 } from 'lucide-react';
-import { useStoreOperationalCounts, ALL_STORE_PAGE_PATHS } from '../../hooks/useStores';
+import {
+    useStoreOperationalCounts,
+    ALL_STORE_PAGE_PATHS,
+    isPendingStoreActivation,
+} from '../../hooks/useStores';
 import {
     formatManilaDateTime,
     sanitizeSlug,
@@ -165,6 +168,7 @@ export default function StoreFullDetailsModal({
     if (!store || typeof document === 'undefined') return null;
 
     const isOwnerRoot = Number(store.id) === 1;
+    const isPending = isPendingStoreActivation(store, counts?.sales ?? store.sales_count);
     const staffUsers = Array.isArray(store.users) ? store.users : [];
 
     const storefrontUrl =
@@ -320,6 +324,10 @@ export default function StoreFullDetailsModal({
                                             className="inline-flex items-center gap-1 text-[11px] font-bold bg-lime-500/15 border border-lime-500/30 px-2.5 py-0.5 rounded-full"
                                         >
                                             <CheckCircle2 className="w-3 h-3" /> Active
+                                        </span>
+                                    ) : isPending ? (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 rounded-full">
+                                            <Clock className="w-3 h-3" /> Pending
                                         </span>
                                     ) : (
                                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-400 bg-rose-500/15 border border-rose-500/30 px-2.5 py-0.5 rounded-full">
