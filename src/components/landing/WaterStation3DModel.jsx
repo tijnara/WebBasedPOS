@@ -26,8 +26,8 @@ function drawFittedText(ctx, text, x, y, maxWidth, baseSize, weight = '900', fam
 }
 
 /**
- * Procedural micro-pebbled frosted texture for the 3 raised
- * bumper rings & base heel of the 20L Round Polycarbonate Carboy.
+ - Procedural micro-pebbled frosted texture for the 3 raised
+ - bumper rings & base heel of the 20L Round Polycarbonate Carboy.
  */
 function createFrostedPolycarbonateTexture() {
     const canvas = document.createElement('canvas');
@@ -58,8 +58,8 @@ function createFrostedPolycarbonateTexture() {
 }
 
 /**
- * Transparent-backed "SEASIDE Water Refilling Station" coastal-wave decal
- * printed on the lower-middle clear panel of the Round Carboy.
+ - Transparent-backed "SEASIDE Water Refilling Station" coastal-wave decal
+ - printed on the lower-middle clear panel of the Round Carboy.
  */
 function createRoundJugPrintTexture(stationTitle = 'SEASIDE') {
     const canvas = document.createElement('canvas');
@@ -107,8 +107,8 @@ function createRoundJugPrintTexture(stationTitle = 'SEASIDE') {
 }
 
 /**
- * Waterproof "PROPERTY OF SEASIDE WATER REFILLING STATION"
- * sticker placed on the narrow front chest of the 20L Slim Container.
+ - Waterproof "PROPERTY OF SEASIDE WATER REFILLING STATION"
+ - sticker placed on the narrow front chest of the 20L Slim Container.
  */
 function createSlimJugPropertyStickerTexture({
                                                  stationTitle = 'SEASIDE',
@@ -119,6 +119,7 @@ function createSlimJugPropertyStickerTexture({
     canvas.height = 640;
     const ctx = canvas.getContext('2d');
     const brand = normalizeStationBrand(stationTitle);
+    let isDisposed = false;
 
     const drawRoundedRect = (x, y, w, h, r) => {
         ctx.beginPath();
@@ -135,6 +136,7 @@ function createSlimJugPropertyStickerTexture({
     };
 
     const renderSticker = (logoImg = null) => {
+        if (isDisposed) return;
         const w = canvas.width;
         const h = canvas.height;
         ctx.clearRect(0, 0, w, h);
@@ -218,11 +220,18 @@ function createSlimJugPropertyStickerTexture({
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
 
+    const origDispose = texture.dispose.bind(texture);
+    texture.dispose = () => {
+        isDisposed = true;
+        origDispose();
+    };
+
     if (typeof window !== 'undefined') {
         const img = new window.Image();
-        img.crossOrigin = 'anonymous';
+        img.decoding = 'async';
         img.src = '/seaside.png';
         img.onload = () => {
+            if (isDisposed) return;
             renderSticker(img);
             texture.needsUpdate = true;
         };
@@ -274,8 +283,8 @@ function createSlimBaseWithAlcoveShape(width, depth, radius, cutW, cutD) {
 }
 
 /**
- * Shared 3D Builder: 20L Round Polycarbonate Carboy
- * Supports dynamic fill level (0..1), rippling water meniscus, rising bubbles, and cap-snap states.
+ - Shared 3D Builder: 20L Round Polycarbonate Carboy
+ - Supports dynamic fill level (0..1), rippling water meniscus, rising bubbles, and cap-snap states.
  */
 export function buildRoundCarboy3D({
                                        darkMode = false,
@@ -606,9 +615,9 @@ export function buildRoundCarboy3D({
 }
 
 /**
- * Shared 3D Builder: Apple Green 20L Slim Water Container with Recessed Corner
- * Push-Paddle Faucet (White Spout + Red Upright Thumb Paddle), Top Handle,
- * Blue Screw Cap w/ White Seal, Rear Breather Cap & Property Sticker.
+ - Shared 3D Builder: Apple Green 20L Slim Water Container with Recessed Corner
+ - Push-Paddle Faucet (White Spout + Red Upright Thumb Paddle), Top Handle,
+ - Blue Screw Cap w/ White Seal, Rear Breather Cap & Property Sticker.
  */
 export function buildSlimContainer3D({
                                          darkMode = false,
@@ -1150,6 +1159,7 @@ export default function WaterStation3DModel({
             container.addEventListener('pointerdown', onPointerDown);
             window.addEventListener('pointermove', onPointerMove);
             window.addEventListener('pointerup', onPointerUp);
+            window.addEventListener('pointercancel', onPointerUp);
             container.addEventListener('pointerleave', onPointerLeave);
             window.addEventListener('resize', handleResize);
 
@@ -1212,6 +1222,7 @@ export default function WaterStation3DModel({
             container.removeEventListener('pointerdown', onPointerDown);
             window.removeEventListener('pointermove', onPointerMove);
             window.removeEventListener('pointerup', onPointerUp);
+            window.removeEventListener('pointercancel', onPointerUp);
             container.removeEventListener('pointerleave', onPointerLeave);
 
             timer?.dispose?.();
