@@ -6,8 +6,28 @@ import { logActivity } from './useActivityLogs';
 
 const DEBTS_KEY = ['debts'];
 
+const CORE_DEBT_FIELDS = [
+    'debt_date',
+    'description',
+    'total_debt_amount',
+    'weekly_payment_amount',
+    'frequency',
+    'type',
+    'employee_id',
+];
+
+function pickCoreDebtFields(debtObj = {}) {
+    const picked = {};
+    for (const key of CORE_DEBT_FIELDS) {
+        if (debtObj[key] !== undefined) {
+            picked[key] = debtObj[key];
+        }
+    }
+    return picked;
+}
+
 export function useDebts() {
-    const isDemo = useStore(s => s.user?.isDemo);
+    const isDemo = useStore((s) => s.user?.isDemo);
 
     return useQuery({
         queryKey: DEBTS_KEY,
@@ -20,12 +40,16 @@ export function useDebts() {
                         description: 'Delivery Truck Financing',
                         total_debt_amount: 250000.00,
                         weekly_payment_amount: 15000.00,
+                        payoff_weeks: 17,
                         frequency: 'Weekly',
+                        deduction_day: 'Friday',
+                        auto_post_expense: false,
+                        deduct_from_sales: false,
                         type: 'company',
                         debt_payments: [
                             { id: 1, amount_paid: 15000.00, date_paid: '2026-04-17' },
-                            { id: 2, amount_paid: 15000.00, date_paid: '2026-04-24' }
-                        ]
+                            { id: 2, amount_paid: 15000.00, date_paid: '2026-04-24' },
+                        ],
                     },
                     {
                         id: 102,
@@ -33,9 +57,13 @@ export function useDebts() {
                         description: 'Office Renovation Materials',
                         total_debt_amount: 80000.00,
                         weekly_payment_amount: 5000.00,
-                        frequency: 'Every 15 days',
+                        payoff_weeks: 16,
+                        frequency: 'Weekly',
+                        deduction_day: 'Monday',
+                        auto_post_expense: false,
+                        deduct_from_sales: false,
                         type: 'company',
-                        debt_payments: []
+                        debt_payments: [],
                     },
                     {
                         id: 103,
@@ -43,10 +71,14 @@ export function useDebts() {
                         description: 'John Doe - Cash Advance',
                         total_debt_amount: 5000.00,
                         weekly_payment_amount: 500.00,
+                        payoff_weeks: 10,
                         frequency: 'Weekly',
+                        deduction_day: 'Friday',
+                        auto_post_expense: false,
+                        deduct_from_sales: false,
                         type: 'employee',
-                        debt_payments: []
-                    }
+                        debt_payments: [],
+                    },
                 ];
             }
 
@@ -57,7 +89,7 @@ export function useDebts() {
 
             if (error) throw error;
             return data || [];
-        }
+        },
     });
 }
 
@@ -65,11 +97,22 @@ export function useCreateDebt() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (newDebt) => {
-            const { data, error } = await supabase
+            let { data, error } = await supabase
                 .from('debts')
                 .insert([newDebt])
                 .select()
                 .single();
+
+            if (error) {
+                const fallbackRow = pickCoreDebtFields(newDebt);
+                const retry = await supabase
+                    .from('debts')
+                    .insert([fallbackRow])
+                    .select()
+                    .single();
+                data = retry.data;
+                error = retry.error;
+            }
 
             if (error) throw error;
 
@@ -79,7 +122,7 @@ export function useCreateDebt() {
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'DEBT',
-                description: `Created new debt record: ${newDebt.description} (₱${newDebt.total_debt_amount})`
+                description: `Created new debt record: ${newDebt.description} (₱${newDebt.total_debt_amount})`,
             });
 
             return data;
@@ -87,7 +130,7 @@ export function useCreateDebt() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: DEBTS_KEY });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        }
+        },
     });
 }
 
@@ -109,7 +152,7 @@ export function useCreateDebtPayment() {
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'DEBT',
-                description: `Recorded debt payment of ₱${newPayment.amount_paid}`
+                description: `Recorded debt payment of ₱${newPayment.amount_paid}`,
             });
 
             return data;
@@ -117,6 +160,6 @@ export function useCreateDebtPayment() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: DEBTS_KEY });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        }
+        },
     });
 }

@@ -15,6 +15,18 @@ const formatDateSafe = (dateStr, formatPattern = 'MMM dd, yyyy') => {
     }
 };
 
+const formatFrequencySuffix = (frequency) => {
+    if (frequency === 'Daily') return ' / day';
+    if (frequency === 'Monthly') return ' / mo';
+    return ' / wk';
+};
+
+const formatDeductionDayLabel = (debt) => {
+    if (!debt?.deduction_day || debt.frequency === 'Daily') return null;
+    if (debt.frequency === 'Monthly') return `Day ${debt.deduction_day}`;
+    return debt.deduction_day;
+};
+
 export default function DebtRegistryTable({
                                               data = [],
                                               isLoading,
@@ -22,6 +34,7 @@ export default function DebtRegistryTable({
                                               onPay,
                                               onEdit,
                                               onDelete,
+                                              onViewHistory,
                                               isDemo
                                           }) {
     const [expandedRows, setExpandedRows] = useState(new Set());
@@ -47,15 +60,15 @@ export default function DebtRegistryTable({
 
     return (
         <div className="w-full">
-            <div className="hidden md:block w-full overflow-x-hidden">
-                <table className="w-full table-fixed text-xs divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="hidden md:block w-full overflow-x-auto">
+                <table className="w-full min-w-[680px] table-fixed text-xs divide-y divide-slate-100 dark:divide-slate-800">
                     <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200/80 dark:border-slate-800">
                     <tr>
-                        <th className="w-[32%] py-3 px-3 text-left">Account Details</th>
-                        <th className="w-[18%] py-3 px-3 text-left">Terms</th>
-                        <th className="w-[22%] py-3 px-3 text-left">Progress</th>
-                        <th className="w-[14%] py-3 px-3 text-right">Remaining</th>
-                        <th className="w-[14%] py-3 px-3 text-right">Actions</th>
+                        <th className="w-[25%] py-3 px-3.5 text-left">Account Details</th>
+                        <th className="w-[15%] py-3 px-3 text-left">Terms</th>
+                        <th className="w-[17%] py-3 px-3 text-left">Progress</th>
+                        <th className="w-[15%] py-3 px-3 text-right">Remaining</th>
+                        <th className="w-[28%] py-3 pl-3 pr-4 text-right">Actions</th>
                     </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
@@ -63,68 +76,81 @@ export default function DebtRegistryTable({
                         const isExpanded = expandedRows.has(debt.id);
                         const progressPct = debt.total_debt_amount > 0 ? Math.min(100, (debt.totalPaid / debt.total_debt_amount) * 100) : 0;
                         const isFullyPaid = debt.remainingDebt <= 0;
+                        const deductionDayLabel = formatDeductionDayLabel(debt);
 
                         return (
                             <React.Fragment key={debt.id}>
                                 <tr className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${isFullyPaid ? 'bg-slate-50/40 dark:bg-slate-800/20 opacity-75' : ''}`}>
-                                    <td className="py-3 px-3">
+                                    <td className="py-3.5 px-3.5 align-middle">
                                         <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate max-w-[200px]" title={debt.description}>
-                                                    {debt.description}
-                                                </span>
+                                            <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate max-w-[185px]" title={debt.description}>
+                                                {debt.description}
+                                            </span>
                                             {isFullyPaid && (
                                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-                                                        <CheckCircle2 className="w-2.5 h-2.5" /> Cleared
-                                                    </span>
+                                                    <CheckCircle2 className="w-2.5 h-2.5" /> Cleared
+                                                </span>
                                             )}
                                         </div>
-                                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono mt-0.5">
+                                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono mt-0.5 whitespace-nowrap">
                                             <span>#{debt.id}</span>
                                             <span>•</span>
                                             <span>{formatDateSafe(debt.debt_date)}</span>
+                                            {debt.payoff_weeks ? (
+                                                <>
+                                                    <span>•</span>
+                                                    <span>{debt.payoff_weeks}w</span>
+                                                </>
+                                            ) : null}
+                                            {deductionDayLabel ? (
+                                                <>
+                                                    <span>•</span>
+                                                    <span>{deductionDayLabel}</span>
+                                                </>
+                                            ) : null}
                                         </div>
                                     </td>
 
-                                    <td className="py-3 px-3">
+                                    <td className="py-3.5 px-3 align-middle tabular-nums whitespace-nowrap">
                                         <div className="font-bold text-slate-800 dark:text-slate-200">
                                             {currency(debt.total_debt_amount, { symbol: '₱' }).format()}
                                         </div>
                                         <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                                             {currency(debt.weekly_payment_amount || 0, { symbol: '₱' }).format()}
-                                            {(!debt.frequency || debt.frequency === 'Weekly') ? ' / wk' : ' / 15 days'}
+                                            {formatFrequencySuffix(debt.frequency)}
                                         </div>
                                     </td>
 
-                                    <td className="py-3 px-3">
+                                    <td className="py-3.5 px-3 align-middle tabular-nums">
                                         <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden flex">
                                             <div
                                                 className={`h-2 rounded-full transition-all duration-500 ${isFullyPaid ? 'bg-emerald-500' : 'bg-[#8DB600]'}`}
                                                 style={{ width: `${progressPct}%` }}
                                             />
                                         </div>
-                                        <div className="flex justify-between items-center mt-1 text-[10px] font-bold">
-                                                <span className="text-emerald-700 dark:text-emerald-400 font-mono">
-                                                    {currency(debt.totalPaid, { symbol: '₱' }).format()} PAID
-                                                </span>
+                                        <div className="flex justify-between items-center gap-1 mt-1 text-[10px] font-bold whitespace-nowrap">
+                                            <span className="text-emerald-700 dark:text-emerald-400 font-mono">
+                                                {currency(debt.totalPaid, { symbol: '₱' }).format()} PAID
+                                            </span>
                                             <span className="text-slate-400">
-                                                    {Math.round(progressPct)}%
-                                                </span>
+                                                {Math.round(progressPct)}%
+                                            </span>
                                         </div>
                                     </td>
 
-                                    <td className="py-3 px-3 text-right">
-                                        <div className={`font-black text-xs sm:text-sm whitespace-nowrap ${isFullyPaid ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-500'}`}>
+                                    <td className="py-3.5 px-3 text-right align-middle tabular-nums whitespace-nowrap">
+                                        <div className={`font-black text-xs sm:text-sm ${isFullyPaid ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-500'}`}>
                                             {currency(debt.remainingDebt, { symbol: '₱' }).format()}
                                         </div>
                                     </td>
 
-                                    <td className="py-3 px-3 text-right">
-                                        <div className="flex items-center justify-end gap-1.5">
-                                            {!isFullyPaid && (
+                                    <td className="py-3.5 pl-3 pr-4 text-right align-middle whitespace-nowrap">
+                                        <div className="inline-flex items-center justify-end gap-1.5 shrink-0">
+                                            {!isFullyPaid && typeof onPay === 'function' && (
                                                 <button
                                                     type="button"
                                                     onClick={() => onPay(debt)}
-                                                    className="px-2.5 py-1 text-xs font-bold bg-[#8DB600] hover:bg-[#7ca000] text-white rounded-lg transition-colors shadow-2xs"
+                                                    className="px-2.5 py-1 text-xs font-bold bg-[#8DB600] hover:bg-[#7ca000] text-white rounded-lg transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
                                                     title="Record Payment"
                                                     disabled={isDemo}
                                                 >
@@ -132,39 +158,54 @@ export default function DebtRegistryTable({
                                                 </button>
                                             )}
 
+                                            {typeof onViewHistory === 'function' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onViewHistory(debt)}
+                                                    className="h-7 px-2 rounded-lg flex items-center justify-center text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                                                    title="Open Full Debt & Payment Ledger"
+                                                >
+                                                    <History className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
+
                                             <button
                                                 type="button"
                                                 onClick={() => toggleRow(debt.id)}
-                                                className={`h-7 px-2 rounded-lg flex items-center gap-1 text-[11px] font-bold border transition-colors ${
+                                                className={`h-7 px-2 rounded-lg flex items-center gap-1 text-[11px] font-bold border transition-colors cursor-pointer tabular-nums ${
                                                     isExpanded
                                                         ? 'bg-slate-900 dark:bg-slate-700 text-white border-slate-900 dark:border-slate-700'
                                                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                                                 }`}
-                                                title={isExpanded ? 'Hide History' : 'View Payment History'}
+                                                title={isExpanded ? 'Hide Payments' : 'Toggle Payment Rows'}
                                             >
                                                 <span>{debt.sortedPayments.length}</span>
                                                 {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                                             </button>
 
-                                            <button
-                                                type="button"
-                                                onClick={() => onEdit(debt)}
-                                                className="w-7 h-7 flex items-center justify-center text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors"
-                                                title="Edit Account Details"
-                                                disabled={isDemo}
-                                            >
-                                                <Edit2 className="w-3 h-3" />
-                                            </button>
+                                            {typeof onEdit === 'function' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onEdit(debt)}
+                                                    className="w-7 h-7 flex items-center justify-center text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                                                    title="Edit Account Details"
+                                                    disabled={isDemo}
+                                                >
+                                                    <Edit2 className="w-3 h-3" />
+                                                </button>
+                                            )}
 
-                                            <button
-                                                type="button"
-                                                onClick={() => onDelete(debt)}
-                                                className="w-7 h-7 flex items-center justify-center text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors"
-                                                title="Delete Liability Account"
-                                                disabled={isDemo}
-                                            >
-                                                <Trash2 className="w-3 h-3" />
-                                            </button>
+                                            {typeof onDelete === 'function' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onDelete(debt)}
+                                                    className="w-7 h-7 flex items-center justify-center text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                                                    title="Delete Liability Account"
+                                                    disabled={isDemo}
+                                                >
+                                                    <Trash2 className="w-3 h-3" />
+                                                </button>
+                                            )}
                                         </div>
                                     </td>
                                 </tr>
@@ -178,11 +219,11 @@ export default function DebtRegistryTable({
                                                         <Receipt className="w-4 h-4 text-[#8DB600]" />
                                                         <span>Payment History ({debt.sortedPayments.length})</span>
                                                     </div>
-                                                    {!isFullyPaid && (
+                                                    {!isFullyPaid && typeof onPay === 'function' && (
                                                         <button
                                                             type="button"
                                                             onClick={() => onPay(debt)}
-                                                            className="text-xs font-bold text-[#8DB600] hover:underline"
+                                                            className="text-xs font-bold text-[#8DB600] hover:underline cursor-pointer"
                                                         >
                                                             + Add Payment
                                                         </button>
@@ -233,6 +274,7 @@ export default function DebtRegistryTable({
                     const isExpanded = expandedRows.has(debt.id);
                     const progressPct = debt.total_debt_amount > 0 ? Math.min(100, (debt.totalPaid / debt.total_debt_amount) * 100) : 0;
                     const isFullyPaid = debt.remainingDebt <= 0;
+                    const deductionDayLabel = formatDeductionDayLabel(debt);
 
                     return (
                         <div key={debt.id} className="p-4 space-y-3 bg-white dark:bg-slate-900">
@@ -248,9 +290,11 @@ export default function DebtRegistryTable({
                                     </div>
                                     <div className="text-xs text-slate-400 font-mono mt-0.5">
                                         #{debt.id} • {formatDateSafe(debt.debt_date)}
+                                        {debt.payoff_weeks ? ` • ${debt.payoff_weeks}w` : ''}
+                                        {deductionDayLabel ? ` • ${deductionDayLabel}` : ''}
                                     </div>
                                 </div>
-                                <div className="text-right shrink-0">
+                                <div className="text-right shrink-0 tabular-nums">
                                     <div className={`font-black text-sm ${isFullyPaid ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-500'}`}>
                                         {currency(debt.remainingDebt, { symbol: '₱' }).format()}
                                     </div>
@@ -258,9 +302,9 @@ export default function DebtRegistryTable({
                                 </div>
                             </div>
 
-                            <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
+                            <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 tabular-nums">
                                 <span>Principal: <strong>{currency(debt.total_debt_amount, { symbol: '₱' }).format()}</strong></span>
-                                <span>Terms: <strong>{currency(debt.weekly_payment_amount || 0, { symbol: '₱' }).format()}{(!debt.frequency || debt.frequency === 'Weekly') ? ' / wk' : ' / 15d'}</strong></span>
+                                <span>Terms: <strong>{currency(debt.weekly_payment_amount || 0, { symbol: '₱' }).format()}{formatFrequencySuffix(debt.frequency)}</strong></span>
                             </div>
 
                             <div>
@@ -270,56 +314,72 @@ export default function DebtRegistryTable({
                                         style={{ width: `${progressPct}%` }}
                                     />
                                 </div>
-                                <div className="flex justify-between items-center mt-1 text-[10px] font-bold">
+                                <div className="flex justify-between items-center mt-1 text-[10px] font-bold tabular-nums">
                                     <span className="text-emerald-700 dark:text-emerald-400">{currency(debt.totalPaid, { symbol: '₱' }).format()} PAID</span>
                                     <span className="text-slate-400">{Math.round(progressPct)}%</span>
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-                                <button
-                                    type="button"
-                                    onClick={() => toggleRow(debt.id)}
-                                    className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${
-                                        isExpanded
-                                            ? 'bg-slate-900 dark:bg-slate-700 text-white'
-                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                                    }`}
-                                >
-                                    <History className="w-3.5 h-3.5" />
-                                    <span>History ({debt.sortedPayments.length})</span>
-                                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                                </button>
+                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                <div className="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleRow(debt.id)}
+                                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                            isExpanded
+                                                ? 'bg-slate-900 dark:bg-slate-700 text-white'
+                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                                        }`}
+                                    >
+                                        <History className="w-3.5 h-3.5" />
+                                        <span>({debt.sortedPayments.length})</span>
+                                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                                    </button>
 
-                                <div className="flex items-center gap-2">
-                                    {!isFullyPaid && (
+                                    {typeof onViewHistory === 'function' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onViewHistory(debt)}
+                                            className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 cursor-pointer"
+                                        >
+                                            Ledger
+                                        </button>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                    {!isFullyPaid && typeof onPay === 'function' && (
                                         <button
                                             type="button"
                                             onClick={() => onPay(debt)}
                                             disabled={isDemo}
-                                            className="px-3.5 py-1.5 text-xs font-bold bg-[#8DB600] hover:bg-[#7ca000] text-white rounded-xl shadow-xs active:scale-95 transition-all"
+                                            className="px-3 py-1.5 text-xs font-bold bg-[#8DB600] hover:bg-[#7ca000] text-white rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
                                         >
                                             Pay
                                         </button>
                                     )}
-                                    <button
-                                        type="button"
-                                        onClick={() => onEdit(debt)}
-                                        disabled={isDemo}
-                                        className="w-8 h-8 flex items-center justify-center text-slate-500 hover:text-blue-600 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors active:scale-95"
-                                        title="Edit Details"
-                                    >
-                                        <Edit2 className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => onDelete(debt)}
-                                        disabled={isDemo}
-                                        className="w-8 h-8 flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors active:scale-95"
-                                        title="Delete Account"
-                                    >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
+                                    {typeof onEdit === 'function' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onEdit(debt)}
+                                            disabled={isDemo}
+                                            className="w-8 h-8 flex items-center justify-center text-slate-500 hover:text-blue-600 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors active:scale-95 cursor-pointer"
+                                            title="Edit Details"
+                                        >
+                                            <Edit2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
+                                    {typeof onDelete === 'function' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onDelete(debt)}
+                                            disabled={isDemo}
+                                            className="w-8 h-8 flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors active:scale-95 cursor-pointer"
+                                            title="Delete Account"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
                                 </div>
                             </div>
 

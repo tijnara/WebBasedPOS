@@ -14,6 +14,35 @@ import {
 } from '../ui';
 import { Edit2 } from 'lucide-react';
 
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => String(i + 1));
+
+const PERIODS_PER_WEEK = {
+    Daily: 7,
+    Weekly: 1,
+    Monthly: 1 / 4.3333,
+};
+
+function calcPeriodsFromWeeks(weeks, frequency) {
+    const w = Number(weeks);
+    if (!Number.isFinite(w) || w <= 0) return 0;
+    const rate = PERIODS_PER_WEEK[frequency] || 1;
+    return Math.max(1, Math.round(w * rate));
+}
+
+function calcWeeksFromPeriods(periods, frequency) {
+    const p = Number(periods);
+    if (!Number.isFinite(p) || p <= 0) return '';
+    const rate = PERIODS_PER_WEEK[frequency] || 1;
+    return String(Math.max(1, Math.round(p / rate)));
+}
+
+function getDefaultDeductionDay(freq) {
+    if (freq === 'Monthly') return '15';
+    if (freq === 'Daily') return 'Daily';
+    return 'Friday';
+}
+
 export default function EditDebtModal({
                                           debt,
                                           isOpen,
@@ -23,22 +52,50 @@ export default function EditDebtModal({
                                       }) {
     const [description, setDescription] = useState('');
     const [totalAmount, setTotalAmount] = useState('');
+    const [payoffWeeks, setPayoffWeeks] = useState('');
     const [installmentAmount, setInstallmentAmount] = useState('');
     const [frequency, setFrequency] = useState('Weekly');
+    const [deductionDay, setDeductionDay] = useState('Friday');
     const [debtDate, setDebtDate] = useState('');
+    const [autoPostExpense, setAutoPostExpense] = useState(false);
+    const [deductFromSales, setDeductFromSales] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
 
     useEffect(() => {
         if (!debt || !isOpen) return;
+        const resolvedFreq = ['Daily', 'Weekly', 'Monthly'].includes(debt.frequency)
+            ? debt.frequency
+            : 'Weekly';
+        const principal = Number(debt.total_debt_amount || 0);
+        const installment = Number(debt.weekly_payment_amount || 0);
+        const initialWeeks = debt.payoff_weeks
+            ? String(debt.payoff_weeks)
+            : principal > 0 && installment > 0
+                ? calcWeeksFromPeriods(Math.ceil(principal / installment), resolvedFreq)
+                : '';
+
         setDescription(debt.description || '');
         setTotalAmount(debt.total_debt_amount != null ? String(debt.total_debt_amount) : '');
+        setPayoffWeeks(initialWeeks);
         setInstallmentAmount(debt.weekly_payment_amount != null ? String(debt.weekly_payment_amount) : '');
-        setFrequency(debt.frequency || 'Weekly');
+        setFrequency(resolvedFreq);
+        setDeductionDay(debt.deduction_day || getDefaultDeductionDay(resolvedFreq));
         setDebtDate(debt.debt_date ? String(debt.debt_date).slice(0, 10) : '');
+        setAutoPostExpense(Boolean(debt.auto_post_expense));
+        setDeductFromSales(Boolean(debt.deduct_from_sales));
         setErrorMsg('');
     }, [debt, isOpen]);
 
     if (!debt) return null;
+
+    const recalcInstallment = (principalVal, weeksVal, freqVal) => {
+        const principal = parseFloat(principalVal);
+        const weeks = parseFloat(weeksVal);
+        if (Number.isFinite(principal) && principal > 0 && Number.isFinite(weeks) && weeks > 0) {
+            const periods = calcPeriodsFromWeeks(weeks, freqVal);
+            setInstallmentAmount((principal / periods).toFixed(2));
+        }
+    };
 
     const preventEnterReload = (e) => {
         if (e.key === 'Enter') {
@@ -51,6 +108,11 @@ export default function EditDebtModal({
         setErrorMsg('');
         const parsedTotal = parseFloat(totalAmount);
         const parsedInstallment = parseFloat(installmentAmount) || 0;
+        const parsedWeeks = payoffWeeks
+            ? Math.max(1, parseInt(payoffWeeks, 10))
+            : parsedInstallment > 0 && parsedTotal > 0
+                ? Number(calcWeeksFromPeriods(Math.ceil(parsedTotal / parsedInstallment), frequency)) || null
+                : null;
 
         if (!description.trim()) {
             setErrorMsg('Account title is required.');
@@ -69,9 +131,13 @@ export default function EditDebtModal({
             ...debt,
             description: description.trim(),
             total_debt_amount: parsedTotal,
+            payoff_weeks: parsedWeeks,
             weekly_payment_amount: parsedInstallment,
             frequency,
-            debt_date: debtDate
+            deduction_day: frequency === 'Daily' ? 'Daily' : deductionDay,
+            debt_date: debtDate,
+            auto_post_expense: autoPostExpense,
+            deduct_from_sales: deductFromSales,
         });
     };
 
@@ -106,21 +172,42 @@ export default function EditDebtModal({
                         />
                     </div>
 
-                    <div>
-                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                            Total Principal (₱)
-                        </Label>
-                        <Input
-                            type="number"
-                            step="0.01"
-                            min="0.01"
-                            value={totalAmount}
-                            onChange={(e) => {
-                                setTotalAmount(e.target.value);
-                                setErrorMsg('');
-                            }}
-                            className="h-10 mt-1 font-mono font-bold text-sm bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl"
-                        />
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                Total Principal (₱)
+                            </Label>
+                            <Input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                value={totalAmount}
+                                onChange={(e) => {
+                                    setTotalAmount(e.target.value);
+                                    recalcInstallment(e.target.value, payoffWeeks, frequency);
+                                    setErrorMsg('');
+                                }}
+                                className="h-10 mt-1 font-mono font-bold text-sm bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl tabular-nums"
+                            />
+                        </div>
+
+                        <div>
+                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                Weeks to Pay Full
+                            </Label>
+                            <Input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={payoffWeeks}
+                                onChange={(e) => {
+                                    setPayoffWeeks(e.target.value);
+                                    recalcInstallment(totalAmount, e.target.value, frequency);
+                                }}
+                                placeholder="e.g. 12"
+                                className="h-10 mt-1 font-mono font-bold text-sm bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl tabular-nums"
+                            />
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
@@ -133,40 +220,111 @@ export default function EditDebtModal({
                                 step="0.01"
                                 min="0"
                                 value={installmentAmount}
-                                onChange={(e) => setInstallmentAmount(e.target.value)}
-                                className="h-10 mt-1 font-mono font-bold text-sm bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl"
+                                onChange={(e) => {
+                                    setInstallmentAmount(e.target.value);
+                                    const p = parseFloat(totalAmount);
+                                    const inst = parseFloat(e.target.value);
+                                    if (Number.isFinite(p) && p > 0 && Number.isFinite(inst) && inst > 0) {
+                                        setPayoffWeeks(calcWeeksFromPeriods(Math.ceil(p / inst), frequency));
+                                    }
+                                }}
+                                className="h-10 mt-1 font-mono font-bold text-sm bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl tabular-nums"
                             />
                         </div>
 
                         <div>
                             <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                Frequency
+                                Deduction Frequency
                             </Label>
                             <Select
                                 value={frequency}
-                                onChange={(e) => setFrequency(e.target.value)}
+                                onChange={(e) => {
+                                    const nextFreq = e.target.value;
+                                    setFrequency(nextFreq);
+                                    setDeductionDay(getDefaultDeductionDay(nextFreq));
+                                    recalcInstallment(totalAmount, payoffWeeks, nextFreq);
+                                }}
                                 className="h-10 mt-1 text-xs font-bold bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl cursor-pointer"
                             >
                                 <option value="Weekly" className="bg-white dark:bg-slate-900">Weekly</option>
-                                <option value="Every 15 days" className="bg-white dark:bg-slate-900">Every 15 days</option>
+                                <option value="Daily" className="bg-white dark:bg-slate-900">Daily</option>
                                 <option value="Monthly" className="bg-white dark:bg-slate-900">Monthly</option>
                             </Select>
                         </div>
                     </div>
 
-                    <div>
-                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                            Date of Initiation
-                        </Label>
-                        <Input
-                            type="date"
-                            value={debtDate}
-                            onChange={(e) => {
-                                setDebtDate(e.target.value);
-                                setErrorMsg('');
-                            }}
-                            className="h-10 mt-1 text-xs font-semibold bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl cursor-pointer"
-                        />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                {frequency === 'Monthly' ? 'Deduction Day of Month' : 'Deduction Day'}
+                            </Label>
+                            {frequency === 'Daily' ? (
+                                <div className="h-10 mt-1 px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center">
+                                    Every day
+                                </div>
+                            ) : frequency === 'Monthly' ? (
+                                <Select
+                                    value={deductionDay}
+                                    onChange={(e) => setDeductionDay(e.target.value)}
+                                    className="h-10 mt-1 text-xs font-bold bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl cursor-pointer"
+                                >
+                                    {MONTH_DAYS.map((dayNum) => (
+                                        <option key={dayNum} value={dayNum} className="bg-white dark:bg-slate-900">
+                                            Day {dayNum}
+                                        </option>
+                                    ))}
+                                </Select>
+                            ) : (
+                                <Select
+                                    value={deductionDay}
+                                    onChange={(e) => setDeductionDay(e.target.value)}
+                                    className="h-10 mt-1 text-xs font-bold bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl cursor-pointer"
+                                >
+                                    {WEEKDAYS.map((dayName) => (
+                                        <option key={dayName} value={dayName} className="bg-white dark:bg-slate-900">
+                                            Every {dayName}
+                                        </option>
+                                    ))}
+                                </Select>
+                            )}
+                        </div>
+
+                        <div>
+                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                Date of Initiation
+                            </Label>
+                            <Input
+                                type="date"
+                                value={debtDate}
+                                onChange={(e) => {
+                                    setDebtDate(e.target.value);
+                                    setErrorMsg('');
+                                }}
+                                className="h-10 mt-1 text-xs font-semibold bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-xl cursor-pointer tabular-nums"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 space-y-2">
+                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={autoPostExpense}
+                                onChange={(e) => setAutoPostExpense(e.target.checked)}
+                                className="w-4 h-4 rounded border-slate-300 text-blue-600 cursor-pointer"
+                            />
+                            <span>Automatically post to Expenses</span>
+                        </label>
+
+                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={deductFromSales}
+                                onChange={(e) => setDeductFromSales(e.target.checked)}
+                                className="w-4 h-4 rounded border-slate-300 text-rose-600 cursor-pointer"
+                            />
+                            <span>Deduct from Sales</span>
+                        </label>
                     </div>
 
                     {errorMsg && (
