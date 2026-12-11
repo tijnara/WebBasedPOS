@@ -1,7 +1,10 @@
 // src/components/pos/BarcodeScannerModal.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogCloseButton } from '../ui';
 import { useZxing } from 'react-zxing';
+import { Barcode, Camera, AlertCircle } from 'lucide-react';
+
+const PREFERRED_SCANNER_STORAGE_KEY = 'preferredScannerId';
 
 const BarcodeScannerModal = ({ isOpen, onClose, onScan }) => {
     const [error, setError] = useState('');
@@ -9,77 +12,120 @@ const BarcodeScannerModal = ({ isOpen, onClose, onScan }) => {
     const [selectedDeviceId, setSelectedDeviceId] = useState('');
     const [isInitialized, setIsInitialized] = useState(false);
 
-    // Fetch all available cameras when the modal opens
+    const hasDecodedRef = useRef(false);
+    const onScanRef = useRef(onScan);
+    const onCloseRef = useRef(onClose);
+
     useEffect(() => {
-        if (!isOpen) return;
+        onScanRef.current = onScan;
+        onCloseRef.current = onClose;
+    }, [onScan, onClose]);
+
+    useEffect(() => {
+        if (!isOpen) {
+            setError('');
+            setDevices([]);
+            setSelectedDeviceId('');
+            setIsInitialized(false);
+            hasDecodedRef.current = false;
+            return;
+        }
 
         let isMounted = true;
+        hasDecodedRef.current = false;
+        setError('');
+        setIsInitialized(false);
 
         const initializeCamera = async () => {
+            if (
+                typeof window === 'undefined' ||
+                !navigator?.mediaDevices?.getUserMedia ||
+                !navigator?.mediaDevices?.enumerateDevices
+            ) {
+                if (isMounted) {
+                    setError('Camera API is unavailable in this browser or context.');
+                    setIsInitialized(true);
+                }
+                return;
+            }
+
             try {
-                // 1. Force the browser/mobile to ask for permission FIRST with a flexible request
-                let stream;
+                let stream = null;
                 try {
-                    // Try to get the environment camera initially
-                    stream = await navigator.mediaDevices.getUserMedia({ 
-                        video: { facingMode: { ideal: "environment" } } 
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: 'environment' } },
+                        audio: false,
                     });
-                } catch (e) {
-                    console.warn("Could not get environment camera, falling back to any video device.");
-                    // Fallback to any camera if the environment one fails
-                    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                } catch {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: true,
+                        audio: false,
+                    });
                 }
 
-                // 2. Stop the temporary stream immediately so ZXing can take control
                 if (stream) {
-                    stream.getTracks().forEach(track => track.stop());
+                    stream.getTracks().forEach((track) => track.stop());
                 }
 
-                // 3. Now that we have permission, list the cameras properly
                 const mediaDevices = await navigator.mediaDevices.enumerateDevices();
                 const videoDevices = mediaDevices.filter((device) => device.kind === 'videoinput');
 
-                if (isMounted) {
-                    setDevices(videoDevices);
+                if (!isMounted) return;
 
-                    if (videoDevices.length > 0) {
-                        // Check for previously saved preference
-                        const preferredId = localStorage.getItem('preferredScannerId');
-                        const isPreferredValid = videoDevices.some(d => d.deviceId === preferredId);
+                setDevices(videoDevices);
 
-                        if (isPreferredValid && preferredId) {
-                            setSelectedDeviceId(preferredId);
-                        } else {
-                            // Priority Detection Logic:
-                            // A. Rear/Back camera (Mobile)
-                            const backCamera = videoDevices.find(d => 
-                                /back|rear|environment/i.test(d.label)
-                            );
-                            
-                            // B. USB/External camera (Desktop/Handheld scanners)
-                            const usbCamera = videoDevices.find(d => 
-                                /usb|external|scanner|cam/i.test(d.label)
-                            );
+                if (videoDevices.length > 0) {
+                    let preferredId = '';
+                    try {
+                        preferredId = window.localStorage.getItem(PREFERRED_SCANNER_STORAGE_KEY) || '';
+                    } catch {
+                        preferredId = '';
+                    }
 
-                            const bestCamera = backCamera || usbCamera || videoDevices[0];
-                            setSelectedDeviceId(bestCamera.deviceId);
-                            
-                            // Save preference if it's a specific type
-                            if (backCamera || usbCamera) {
-                                localStorage.setItem('preferredScannerId', bestCamera.deviceId);
+                    const isPreferredValid =
+                        preferredId && videoDevices.some((d) => d.deviceId === preferredId);
+
+                    if (isPreferredValid) {
+                        setSelectedDeviceId(preferredId);
+                    } else {
+                        const backCamera = videoDevices.find((d) =>
+                            /back|rear|environment/i.test(d.label)
+                        );
+                        const usbCamera = videoDevices.find((d) =>
+                            /usb|external|scanner|cam/i.test(d.label)
+                        );
+                        const bestCamera = backCamera || usbCamera || videoDevices[0];
+                        setSelectedDeviceId(bestCamera.deviceId);
+
+                        if (backCamera || usbCamera) {
+                            try {
+                                window.localStorage.setItem(
+                                    PREFERRED_SCANNER_STORAGE_KEY,
+                                    bestCamera.deviceId
+                                );
+                            } catch {
+                                // Ignore storage quota/privacy restrictions
                             }
                         }
                     }
-                    setIsInitialized(true);
+                } else {
+                    setError('No camera device found.');
                 }
+
+                setIsInitialized(true);
             } catch (err) {
-                console.error("Camera Init Error:", err);
-                if (isMounted) {
-                    setError(err.name === 'NotAllowedError' || err.name === 'NotSupportedError'
-                        ? 'Camera permission denied. Ensure you are on HTTPS or localhost.'
-                        : `Camera Error: ${err.message || err.name}`
-                    );
-                }
+                if (!isMounted) return;
+                const isPermissionOrContextIssue =
+                    err?.name === 'NotAllowedError' ||
+                    err?.name === 'NotSupportedError' ||
+                    err?.name === 'PermissionDeniedError';
+
+                setError(
+                    isPermissionOrContextIssue
+                        ? 'Camera permission denied. Please allow camera access and use HTTPS or localhost.'
+                        : `Camera Error: ${err?.message || err?.name || 'Unable to access camera'}`
+                );
+                setIsInitialized(true);
             }
         };
 
@@ -90,83 +136,116 @@ const BarcodeScannerModal = ({ isOpen, onClose, onScan }) => {
         };
     }, [isOpen]);
 
+    const handleDecodeResult = useCallback((result) => {
+        if (hasDecodedRef.current) return;
+        const text = String(result?.getText?.() || '').trim();
+        if (!text) return;
+
+        hasDecodedRef.current = true;
+        onScanRef.current?.(text);
+        onCloseRef.current?.();
+    }, []);
+
+    const handleDecodeError = useCallback((err) => {
+        if (!err || err.name === 'NotFoundException') return;
+        console.warn('ZXing scan warning:', err);
+    }, []);
+
     const { ref } = useZxing({
-        paused: !isInitialized,
-        onDecodeResult(result) {
-            onScan(result.getText());
-        },
-        onError(err) {
-            // Ignore the constant "NotFoundException" (which just means no barcode is in frame yet)
-            if (err.name !== 'NotFoundException') {
-                console.error("ZXing Error:", err);
-                // Do not overwrite the main error if it's just a scanning loop fail
-                if (!error && isInitialized) setError(`Camera Error: ${err.message || err.name}`);
-            }
-        },
+        paused: !isOpen || !isInitialized || Boolean(error),
+        onDecodeResult: handleDecodeResult,
+        onError: handleDecodeError,
         deviceId: selectedDeviceId || undefined,
-        // Hint for mobile devices if no specific ID is selected yet
-        constraints: !selectedDeviceId ? { video: { facingMode: { ideal: "environment" } } } : undefined,
+        constraints: !selectedDeviceId
+            ? { video: { facingMode: { ideal: 'environment' } }, audio: false }
+            : undefined,
     });
 
     const handleDeviceChange = (e) => {
         const id = e.target.value;
+        hasDecodedRef.current = false;
+        setError('');
         setSelectedDeviceId(id);
-        localStorage.setItem('preferredScannerId', id);
+        try {
+            window.localStorage.setItem(PREFERRED_SCANNER_STORAGE_KEY, id);
+        } catch {
+            // Ignore storage errors
+        }
     };
 
     if (!isOpen) return null;
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle>Scan Barcode</DialogTitle>
-                    <DialogCloseButton onClick={onClose} />
+        <Dialog open={isOpen} onOpenChange={(open) => !open && onClose?.()}>
+            <DialogContent className="max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+                <DialogHeader className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between">
+                    <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                        <Barcode className="w-4 h-4 text-[#659000] dark:text-lime-400" />
+                        <span>Scan Barcode</span>
+                    </DialogTitle>
+                    <DialogCloseButton
+                        type="button"
+                        onClick={onClose}
+                        className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    />
                 </DialogHeader>
 
-                {/* Camera selection and Error handling */}
-                <div className="mt-4 space-y-2">
+                <div className="p-4 sm:p-5 space-y-3">
                     {devices.length > 0 && (
-                        <select
-                            className="w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2.5"
-                            value={selectedDeviceId}
-                            onChange={handleDeviceChange}
-                        >
-                            {devices.map((device, index) => (
-                                <option key={device.deviceId} value={device.deviceId}>
-                                    {device.label || `Camera ${index + 1}`}
-                                </option>
-                            ))}
-                        </select>
+                        <div className="space-y-1">
+                            <label
+                                htmlFor="pos-barcode-camera-select"
+                                className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5"
+                            >
+                                <Camera className="w-3.5 h-3.5 text-[#659000] dark:text-lime-400" />
+                                <span>Camera Source</span>
+                            </label>
+                            <select
+                                id="pos-barcode-camera-select"
+                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-xs sm:text-sm font-semibold rounded-xl p-2.5 cursor-pointer outline-none focus:border-[#8DB600]"
+                                value={selectedDeviceId}
+                                onChange={handleDeviceChange}
+                            >
+                                {devices.map((device, index) => (
+                                    <option key={device.deviceId} value={device.deviceId}>
+                                        {device.label || `Camera ${index + 1}`}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     )}
 
                     {!isInitialized && !error && (
-                        <div className="text-center text-sm text-blue-600 bg-blue-50 p-3 rounded-lg border border-blue-200">
+                        <div className="text-center text-xs sm:text-sm font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 p-3 rounded-xl border border-blue-200 dark:border-blue-800">
                             Requesting camera access...
                         </div>
                     )}
 
                     {error && (
-                        <div className="text-center text-sm text-red-600 bg-red-50 p-3 rounded-lg border border-red-200">
-                            {error}
+                        <div className="text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 p-3 rounded-xl border border-rose-200 dark:border-rose-800 flex items-start gap-2">
+                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                            <span>{error}</span>
                         </div>
                     )}
-                </div>
 
-                <div className="relative aspect-square bg-black rounded-lg overflow-hidden mt-2 flex items-center justify-center">
-                    <video
-                        ref={ref}
-                        muted
-                        playsInline
-                        className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                        <div className="w-64 h-40 border-2 border-red-500 rounded-lg shadow-[0_0_0_999px_rgba(0,0,0,0.5)]"></div>
-                        <div className="absolute top-1/2 w-full h-0.5 bg-red-500/50"></div>
+                    <div className="relative aspect-square bg-slate-950 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 flex items-center justify-center">
+                        <video
+                            ref={ref}
+                            muted
+                            playsInline
+                            className="w-full h-full object-cover"
+                        />
+                        {!error && (
+                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                <div className="w-60 sm:w-64 h-36 sm:h-40 border-2 border-rose-500 rounded-xl shadow-[0_0_0_999px_rgba(0,0,0,0.45)]" />
+                                <div className="absolute top-1/2 w-full h-0.5 bg-rose-500/50" />
+                            </div>
+                        )}
                     </div>
-                </div>
-                <div className="text-center text-sm text-gray-500 mt-2 min-h-[20px] pb-2">
-                    {!error && "Point camera at a barcode"}
+
+                    <p className="text-center text-xs text-slate-500 dark:text-slate-400 min-h-[18px]">
+                        {!error ? 'Align the product barcode inside the frame' : ''}
+                    </p>
                 </div>
             </DialogContent>
         </Dialog>

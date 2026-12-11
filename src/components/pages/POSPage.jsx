@@ -17,6 +17,7 @@ import { DEBOUNCE_DELAY_MS, DEFAULT_ITEMS_PER_PAGE, CUSTOMER_SEARCH_LIMIT } from
 import {
     Search,
     ScanLine,
+    Barcode,
     Keyboard,
     X
 } from 'lucide-react';
@@ -143,6 +144,30 @@ export default function POSPage() {
         currentCustomer, setCurrentCustomer, updateCartItem
     } = useStore();
 
+    const isServiceProduct = (p) => {
+        if (!p) return false;
+        if (p.is_custom || p.track_stock === false || String(p.id).startsWith('custom_')) return true;
+        const cat = (p.category || '').toLowerCase();
+        const name = (p.name || '').toLowerCase();
+        return cat.includes('refill') || cat.includes('service') || name.startsWith('refill');
+    };
+
+    const handleAdd = useCallback((product) => {
+        if (!product) return;
+        const itemKey = `${product.id}__${Number(product.price).toFixed(2)}`;
+        const currentQtyInCart = currentSale[itemKey]?.quantity || 0;
+        const stock = product.stock ?? product.stock_quantity;
+        const isService = isServiceProduct(product);
+
+        if (!isService && stock !== null && stock !== undefined && currentQtyInCart + 1 > stock) {
+            addToast({ title: 'Stock Limit', description: `Cannot add more than the ${stock} available.`, variant: 'warning' });
+            triggerStockWarning(itemKey);
+            return;
+        }
+
+        addItemToSale({ ...product, stock }, 1);
+    }, [currentSale, addItemToSale, addToast]);
+
     const handleClearCart = useCallback(() => {
         try {
             if (typeof clearSale === 'function') {
@@ -220,7 +245,7 @@ export default function POSPage() {
         if (subtotal <= 0 || isNaN(cur) || cur < subtotal) {
             setAmountReceived(subtotal > 0 ? subtotal.toFixed(2) : '');
         }
-    }, [subtotal]);
+    }, [subtotal, amountReceived, setAmountReceived]);
 
     const handleScanResult = (code) => {
         closeScanner();
@@ -242,7 +267,7 @@ export default function POSPage() {
             setSearchTerm('');
             productSearchInputRef.current?.focus();
         }
-    }, [scannedProduct]);
+    }, [scannedProduct, handleAdd, addToast, user, queryClient]);
 
     const openPaymentModal = useCallback(() => {
         const currentTotal = getTotalAmount();
@@ -301,30 +326,6 @@ export default function POSPage() {
         };
         fetchHotkeys();
     }, [productsData]);
-
-    const isServiceProduct = (p) => {
-        if (!p) return false;
-        if (p.is_custom || p.track_stock === false || String(p.id).startsWith('custom_')) return true;
-        const cat = (p.category || '').toLowerCase();
-        const name = (p.name || '').toLowerCase();
-        return cat.includes('refill') || cat.includes('service') || name.startsWith('refill');
-    };
-
-    const handleAdd = (product) => {
-        if (!product) return;
-        const itemKey = `${product.id}__${Number(product.price).toFixed(2)}`;
-        const currentQtyInCart = currentSale[itemKey]?.quantity || 0;
-        const stock = product.stock ?? product.stock_quantity;
-        const isService = isServiceProduct(product);
-
-        if (!isService && stock !== null && stock !== undefined && currentQtyInCart + 1 > stock) {
-            addToast({ title: 'Stock Limit', description: `Cannot add more than the ${stock} available.`, variant: 'warning' });
-            triggerStockWarning(itemKey);
-            return;
-        }
-
-        addItemToSale({ ...product, stock }, 1);
-    };
 
     useEffect(() => {
         const handleKeyDown = (event) => {
@@ -413,7 +414,7 @@ export default function POSPage() {
         isScannerOpen, editItemKey, isCartDrawerOpen, isDemo, selectedCustomer,
         customerSearchTerm, openPaymentModal, closePaymentModal, openCustomerModal,
         closeCustomerModal, openCustomSale, closeCustomSale, closeScanner,
-        closeEditItem, closeCartDrawer, setSearchTerm, hotkeyProducts, handleClearCart
+        closeEditItem, closeCartDrawer, setSearchTerm, hotkeyProducts, handleClearCart, handleAdd, addToast
     ]);
 
     useEffect(() => {
@@ -549,7 +550,7 @@ export default function POSPage() {
     };
 
     const handleCameraButtonClick = async () => {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (!navigator?.mediaDevices || !navigator?.mediaDevices?.getUserMedia) {
             addToast({
                 title: 'Camera Blocked',
                 description: 'Camera access requires HTTPS or localhost.',
@@ -669,6 +670,19 @@ export default function POSPage() {
 
                     <div className="flex items-center gap-1.5 shrink-0">
                         <DailyScanQuotaBadge variant="compact" />
+
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleCameraButtonClick}
+                            title="Open Barcode Scanner"
+                            aria-label="Open Barcode Scanner"
+                            className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                        >
+                            <Barcode className="w-3.5 h-3.5 text-[#5f7d00] dark:text-lime-400 shrink-0" />
+                            <span className="hidden sm:inline">Barcode Scanner</span>
+                            <span className="sm:hidden">Barcode</span>
+                        </Button>
 
                         <Button
                             type="button"
@@ -891,9 +905,10 @@ export default function POSPage() {
                     onClose={closeEditItem}
                     item={currentSale[editItemKey]}
                     onSave={(updatedItem) => {
-                        const isCustom = updatedItem.is_custom || updatedItem.track_stock === false || String(updatedItem.productId || item.id).startsWith('custom_');
+                        const targetProductId = updatedItem.productId || updatedItem.id;
+                        const isCustom = updatedItem.is_custom || updatedItem.track_stock === false || String(targetProductId).startsWith('custom_');
                         if (!isCustom) {
-                            const product = products.find(p => p.id === updatedItem.productId);
+                            const product = products.find(p => p.id === targetProductId);
                             const stock = product ? (product.stock ?? product.stock_quantity) : null;
                             const isService = isServiceProduct(product);
                             if (product && !isService && stock !== null && updatedItem.quantity > stock) {
