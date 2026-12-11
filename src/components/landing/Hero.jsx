@@ -1,5 +1,6 @@
 // src/components/landing/Hero.jsx
 import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { useCustomers } from '../../hooks/useCustomers';
 import { useStore } from '../../store/useStore';
@@ -72,7 +73,13 @@ function WaterStation2DFallback({ darkMode, stationName, onPlaySim }) {
 
                 {/* Center Station Emblem Badge */}
                 <div className="absolute bottom-2 px-2.5 py-1 rounded-full bg-white/95 dark:bg-slate-900/95 border border-lime-300/80 dark:border-lime-700/60 shadow-sm flex items-center gap-1.5">
-                    <img src="/seaside.png" alt="Seaside WRS" className="w-4 h-4 object-contain" />
+                    <Image
+                        src="/seaside.png"
+                        alt="Seaside WRS"
+                        width={16}
+                        height={16}
+                        className="w-4 h-4 object-contain"
+                    />
                     <span className="text-[10px] font-black text-slate-800 dark:text-slate-100">
                         20.0L {stationName || 'Seaside'}
                     </span>

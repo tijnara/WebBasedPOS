@@ -1,5 +1,5 @@
 // src/components/landing/LandingBackground.jsx
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useId } from 'react';
 import * as THREE from 'three';
 import { useStore } from '../../store/useStore';
 import { isWebGLAvailable } from '../SafeWebGL';
@@ -17,6 +17,109 @@ const RISING_BUBBLES = [
     { left: '87%', size: 13, duration: '14.5s', delay: '2.1s' },
     { left: '94%', size: 7, duration: '10s', delay: '3.8s' }
 ];
+
+function RealisticDropSvg({ variant = 'water', darkMode = false, className = '', style = {} }) {
+    const uid = useId().replace(/:/g, '');
+    const isLime = variant === 'lime';
+
+    const bodyGradId = `gloss-drop-body-${uid}`;
+    const coreGlowId = `gloss-drop-glow-${uid}`;
+    const rimGradId = `gloss-drop-rim-${uid}`;
+    const softShadowId = `gloss-drop-shadow-${uid}`;
+
+    const tipColor = darkMode ? '#e0f2fe' : '#f0f9ff';
+    const upperMidColor = isLime
+        ? (darkMode ? '#bef264' : '#d9f99d')
+        : (darkMode ? '#7dd3fc' : '#bae6fd');
+    const lowerBodyColor = isLime
+        ? (darkMode ? '#65a30d' : '#84cc16')
+        : (darkMode ? '#0284c7' : '#38bdf8');
+    const rimAccentColor = isLime
+        ? (darkMode ? '#a3e635' : '#65a30d')
+        : (darkMode ? '#38bdf8' : '#0ea5e9');
+
+    return (
+        <div
+            aria-hidden="true"
+            className={`pointer-events-none select-none ${className}`}
+            style={style}
+        >
+            <svg viewBox="0 0 100 116" className="w-full h-full overflow-visible" fill="none">
+                <defs>
+                    <linearGradient id={bodyGradId} x1="48%" y1="6%" x2="54%" y2="96%">
+                        <stop offset="0%" stopColor={tipColor} stopOpacity={darkMode ? '0.82' : '0.94'} />
+                        <stop offset="28%" stopColor={upperMidColor} stopOpacity={darkMode ? '0.72' : '0.86'} />
+                        <stop offset="76%" stopColor={lowerBodyColor} stopOpacity={darkMode ? '0.68' : '0.78'} />
+                        <stop offset="100%" stopColor={rimAccentColor} stopOpacity={darkMode ? '0.78' : '0.84'} />
+                    </linearGradient>
+
+                    <radialGradient id={coreGlowId} cx="52%" cy="68%" r="44%">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity={darkMode ? '0.32' : '0.46'} />
+                        <stop offset="100%" stopColor={lowerBodyColor} stopOpacity="0" />
+                    </radialGradient>
+
+                    <linearGradient id={rimGradId} x1="25%" y1="10%" x2="75%" y2="95%">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity={darkMode ? '0.65' : '0.85'} />
+                        <stop offset="55%" stopColor={upperMidColor} stopOpacity="0.25" />
+                        <stop offset="100%" stopColor={rimAccentColor} stopOpacity="0.55" />
+                    </linearGradient>
+
+                    <filter id={softShadowId} x="-35%" y="-25%" width="170%" height="170%">
+                        <feDropShadow
+                            dx="0"
+                            dy="6"
+                            stdDeviation="4.5"
+                            floodColor={rimAccentColor}
+                            floodOpacity={darkMode ? '0.28' : '0.16'}
+                        />
+                    </filter>
+                </defs>
+
+                <g filter={`url(#${softShadowId})`}>
+                    <path
+                        d="M50 8 C47.5 14 20 52 20 73 C20 90.5 33.5 103 50 103 C66.5 103 80 90.5 80 73 C80 52 52.5 14 50 8 Z"
+                        fill={`url(#${bodyGradId})`}
+                        stroke={`url(#${rimGradId})`}
+                        strokeWidth="1.5"
+                    />
+                    <path
+                        d="M50 8 C47.5 14 20 52 20 73 C20 90.5 33.5 103 50 103 C66.5 103 80 90.5 80 73 C80 52 52.5 14 50 8 Z"
+                        fill={`url(#${coreGlowId})`}
+                    />
+
+                    {/* Curved white highlight streak on upper-left shoulder */}
+                    <path
+                        d="M39.5 28.5 C33.5 38 30.5 47.5 30.5 56.5"
+                        stroke="#ffffff"
+                        strokeWidth="4.4"
+                        strokeLinecap="round"
+                        opacity={darkMode ? '0.82' : '0.92'}
+                    />
+
+                    {/* Small white droplet dot below upper-left streak */}
+                    <ellipse
+                        cx="28.5"
+                        cy="66.5"
+                        rx="3.3"
+                        ry="4.2"
+                        transform="rotate(-12 28.5 66.5)"
+                        fill="#ffffff"
+                        opacity={darkMode ? '0.84' : '0.94'}
+                    />
+
+                    {/* Soft curved bottom reflection arc */}
+                    <path
+                        d="M36.5 91.5 C44.5 96.5 56.5 96.5 64.5 91.2"
+                        stroke="#ffffff"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                        opacity={darkMode ? '0.68' : '0.82'}
+                    />
+                </g>
+            </svg>
+        </div>
+    );
+}
 
 export default function LandingBackground({ tilt = { x: 0, y: 0 } }) {
     const webglMountRef = useRef(null);
@@ -161,21 +264,29 @@ export default function LandingBackground({ tilt = { x: 0, y: 0 } }) {
             {/* Live Three.js WebGL 3D Floating Droplets Layer */}
             <div ref={webglMountRef} className="absolute inset-0 opacity-85" />
 
-            {/* Realistic 3D Refractive Water Droplets */}
-            <div
-                className="water-droplet-3d absolute top-[15%] right-[9%] w-24 h-28 sm:w-28 sm:h-32 animate-float-slow"
+            {/* Glossy Water Droplets Matching Reference Style */}
+            <RealisticDropSvg
+                variant="water"
+                darkMode={darkMode}
+                className="absolute top-[15%] right-[9%] w-20 h-24 sm:w-24 sm:h-28 animate-float-slow opacity-90"
                 style={{ transform: `translate3d(${tilt.y * -1.5}px, ${tilt.x * 1.5}px, 0)` }}
             />
-            <div
-                className="water-droplet-3d water-droplet-lime absolute bottom-[16%] left-[11%] w-28 h-32 sm:w-32 sm:h-36 animate-float-medium"
+            <RealisticDropSvg
+                variant="water"
+                darkMode={darkMode}
+                className="absolute bottom-[16%] left-[11%] w-24 h-28 sm:w-28 sm:h-32 animate-float-medium opacity-85"
                 style={{ transform: `translate3d(${tilt.y * 1.3}px, ${tilt.x * -1.3}px, 0)` }}
             />
-            <div
-                className="water-droplet-3d absolute top-[44%] left-[44%] w-14 h-16 sm:w-16 sm:h-20 animate-float-fast opacity-85"
+            <RealisticDropSvg
+                variant="water"
+                darkMode={darkMode}
+                className="absolute top-[44%] left-[44%] w-12 h-14 sm:w-14 sm:h-16 animate-float-fast opacity-85"
                 style={{ transform: `translate3d(${tilt.y * -2}px, ${tilt.x * 2}px, 0)` }}
             />
-            <div
-                className="hidden md:block water-droplet-3d water-droplet-lime absolute bottom-[12%] right-[38%] w-12 h-14 animate-float-slow opacity-75"
+            <RealisticDropSvg
+                variant="water"
+                darkMode={darkMode}
+                className="hidden md:block absolute bottom-[12%] right-[38%] w-11 h-13 animate-float-slow opacity-75"
                 style={{ transform: `translate3d(${tilt.y * 1.6}px, ${tilt.x * 1.2}px, 0)` }}
             />
 
