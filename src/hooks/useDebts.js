@@ -2,29 +2,35 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
-import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
 const DEBTS_KEY = ['debts'];
 
-function resolveStoreId(override, userStoreId) {
-    if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsed = Number(userStoreId);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+const CORE_DEBT_FIELDS = [
+    'debt_date',
+    'description',
+    'total_debt_amount',
+    'weekly_payment_amount',
+    'frequency',
+    'type',
+    'employee_id',
+];
+
+function pickCoreDebtFields(debtObj = {}) {
+    const picked = {};
+    for (const key of CORE_DEBT_FIELDS) {
+        if (debtObj[key] !== undefined) {
+            picked[key] = debtObj[key];
+        }
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    return picked;
 }
 
-export function useDebts(storeId = undefined) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+export function useDebts() {
+    const isDemo = useStore((s) => s.user?.isDemo);
 
     return useQuery({
-        queryKey: [...DEBTS_KEY, targetStoreId ?? 'unresolved', isDemo],
-        enabled: Boolean(isDemo) || targetStoreId !== null,
+        queryKey: DEBTS_KEY,
         queryFn: async () => {
             if (isDemo) {
                 return [
@@ -34,12 +40,16 @@ export function useDebts(storeId = undefined) {
                         description: 'Delivery Truck Financing',
                         total_debt_amount: 250000.00,
                         weekly_payment_amount: 15000.00,
+                        payoff_weeks: 17,
                         frequency: 'Weekly',
+                        deduction_day: 'Friday',
+                        auto_post_expense: false,
+                        deduct_from_sales: false,
                         type: 'company',
                         debt_payments: [
                             { id: 1, amount_paid: 15000.00, date_paid: '2026-04-17' },
-                            { id: 2, amount_paid: 15000.00, date_paid: '2026-04-24' }
-                        ]
+                            { id: 2, amount_paid: 15000.00, date_paid: '2026-04-24' },
+                        ],
                     },
                     {
                         id: 102,
@@ -47,9 +57,13 @@ export function useDebts(storeId = undefined) {
                         description: 'Office Renovation Materials',
                         total_debt_amount: 80000.00,
                         weekly_payment_amount: 5000.00,
-                        frequency: 'Every 15 days',
+                        payoff_weeks: 16,
+                        frequency: 'Weekly',
+                        deduction_day: 'Monday',
+                        auto_post_expense: false,
+                        deduct_from_sales: false,
                         type: 'company',
-                        debt_payments: []
+                        debt_payments: [],
                     },
                     {
                         id: 103,
@@ -57,24 +71,25 @@ export function useDebts(storeId = undefined) {
                         description: 'John Doe - Cash Advance',
                         total_debt_amount: 5000.00,
                         weekly_payment_amount: 500.00,
+                        payoff_weeks: 10,
                         frequency: 'Weekly',
+                        deduction_day: 'Friday',
+                        auto_post_expense: false,
+                        deduct_from_sales: false,
                         type: 'employee',
-                        debt_payments: []
-                    }
+                        debt_payments: [],
+                    },
                 ];
             }
-
-            if (!targetStoreId) return [];
 
             const { data, error } = await supabase
                 .from('debts')
                 .select('*, debt_payments(id, amount_paid, date_paid)')
-                .eq('store_id', targetStoreId)
                 .order('debt_date', { ascending: false });
 
             if (error) throw error;
             return data || [];
-        }
+        },
     });
 }
 
@@ -82,28 +97,32 @@ export function useCreateDebt() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (newDebt) => {
-            const currentUser = useStore.getState().user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only store administrators can create debt records.');
-            }
-            const storeId = resolveStoreId(newDebt?.store_id, currentUser?.store_id);
-            if (!storeId) throw new Error('A valid store_id is required.');
-
-            const { store_id: _ignoredStoreId, ...cleanDebt } = newDebt || {};
-
-            const { data, error } = await supabase
+            let { data, error } = await supabase
                 .from('debts')
-                .insert([{ ...cleanDebt, store_id: storeId }])
+                .insert([newDebt])
                 .select()
                 .single();
 
+            if (error) {
+                const fallbackRow = pickCoreDebtFields(newDebt);
+                const retry = await supabase
+                    .from('debts')
+                    .insert([fallbackRow])
+                    .select()
+                    .single();
+                data = retry.data;
+                error = retry.error;
+            }
+
             if (error) throw error;
 
-            await logActivity({
-                user: { ...currentUser, store_id: storeId },
+            // --- Log Activity ---
+            const currentUser = useStore.getState().user;
+            logActivity({
+                user: currentUser,
                 action: 'CREATE',
                 entity_type: 'DEBT',
-                description: `Created new debt record: ${cleanDebt.description} (₱${cleanDebt.total_debt_amount})`
+                description: `Created new debt record: ${newDebt.description} (₱${newDebt.total_debt_amount})`,
             });
 
             return data;
@@ -111,7 +130,7 @@ export function useCreateDebt() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: DEBTS_KEY });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        }
+        },
     });
 }
 
@@ -119,28 +138,21 @@ export function useCreateDebtPayment() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (newPayment) => {
-            const currentUser = useStore.getState().user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only store administrators can record debt payments.');
-            }
-            const storeId = resolveStoreId(newPayment?.store_id, currentUser?.store_id);
-            if (!storeId) throw new Error('A valid store_id is required.');
-
-            const { store_id: _ignoredStoreId, ...cleanPayment } = newPayment || {};
-
             const { data, error } = await supabase
                 .from('debt_payments')
-                .insert([{ ...cleanPayment, store_id: storeId }])
+                .insert([newPayment])
                 .select()
                 .single();
 
             if (error) throw error;
 
-            await logActivity({
-                user: { ...currentUser, store_id: storeId },
+            // --- Log Activity ---
+            const currentUser = useStore.getState().user;
+            logActivity({
+                user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'DEBT',
-                description: `Recorded debt payment of ₱${cleanPayment.amount_paid}`
+                description: `Recorded debt payment of ₱${newPayment.amount_paid}`,
             });
 
             return data;
@@ -148,6 +160,6 @@ export function useCreateDebtPayment() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: DEBTS_KEY });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        }
+        },
     });
 }
