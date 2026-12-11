@@ -56,14 +56,9 @@ const Meta = ({ settings, store }) => {
                     type="application/ld+json"
                     dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
                 />
-                <script
-                    async
-                    src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3607213315862760"
-                    crossOrigin="anonymous"
-                ></script>
             </Head>
 
-            {/* Load Google AdSense and Ad Blocking Recovery */}
+            {/* Load Funding Choices / Ad Blocking Recovery */}
             <>
                 <Script
                     id="fundingchoices-messages"
