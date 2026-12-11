@@ -1,4 +1,5 @@
 // src/pages/api/store-lifecycle-email.js
+import nodemailer from 'nodemailer';
 import { supabase } from '../../lib/supabaseClient';
 
 async function getConsoleNotificationEmails() {
@@ -74,57 +75,53 @@ export default async function handler(req, res) {
         ].join('\n');
     }
 
-    const resendApiKey = process.env.RESEND_API_KEY;
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'GoodLedger <onboarding@resend.dev>';
+    const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+    const user = process.env.SMTP_USER || 'aranjitarchita@gmail.com';
+    const pass = process.env.SMTP_PASS;
+    const port = Number(process.env.SMTP_PORT || 465);
+    const secure =
+        process.env.SMTP_SECURE !== undefined
+            ? String(process.env.SMTP_SECURE).toLowerCase() === 'true'
+            : port === 465;
+    const fromAddress = process.env.SMTP_FROM || `GoodLedger <${user}>`;
 
-    if (!resendApiKey) {
-        console.warn('RESEND_API_KEY is not set; skipping email dispatch.');
+    if (!user || !pass) {
+        console.warn('SMTP_PASS is not set; skipping email dispatch.');
         return res.status(200).json({
             ok: true,
             emailed: false,
-            message: 'Lifecycle event recorded; set RESEND_API_KEY to send emails.',
+            message: 'Lifecycle event recorded; set SMTP_PASS in .env.local to send via Gmail SMTP.',
         });
     }
 
     try {
-        const response = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${resendApiKey}`,
-            },
-            body: JSON.stringify({
-                from: fromEmail,
-                to: [cleanOwnerEmail],
-                reply_to: primaryConsoleEmail,
-                subject,
-                text: bodyMessage,
-            }),
+        const transporter = nodemailer.createTransport({
+            host,
+            port,
+            secure,
+            auth: { user, pass },
         });
 
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            console.warn('Resend API error:', response.status, payload);
-            return res.status(200).json({
-                ok: true,
-                emailed: false,
-                upstreamStatus: response.status,
-                message: payload?.message || 'Lifecycle event recorded; email provider rejected send.',
-            });
-        }
+        const info = await transporter.sendMail({
+            from: fromAddress,
+            to: cleanOwnerEmail,
+            replyTo: primaryConsoleEmail,
+            subject,
+            text: bodyMessage,
+        });
 
         return res.status(200).json({
             ok: true,
             emailed: true,
-            id: payload?.id || null,
-            message: 'Lifecycle email dispatched via Resend.',
+            messageId: info?.messageId || null,
+            message: 'Lifecycle email dispatched via Gmail SMTP.',
         });
     } catch (err) {
-        console.warn('Store lifecycle email warning:', err?.message || err);
+        console.warn('Gmail SMTP lifecycle email warning:', err?.message || err);
         return res.status(200).json({
             ok: true,
             emailed: false,
-            message: 'Lifecycle event recorded; email dispatch skipped due to network error.',
+            message: 'Lifecycle event recorded; SMTP dispatch failed.',
         });
     }
 }
