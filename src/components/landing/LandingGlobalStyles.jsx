@@ -3,7 +3,7 @@ import React from 'react';
 
 export default function LandingGlobalStyles() {
     return (
-        <style jsx global>{`
+        <style>{`
             .seaside-glass-input:-webkit-autofill,
             .seaside-glass-input:-webkit-autofill:hover,
             .seaside-glass-input:-webkit-autofill:focus,
@@ -26,101 +26,122 @@ export default function LandingGlobalStyles() {
                 transition: background-color 5000s ease-in-out 0s;
             }
 
-            /* --- Realistic 3D Refractive Water Droplets --- */
+            /* --- Glossy Water Droplets (Light & Dark Mode Readability) --- */
             .water-droplet-3d {
-                border-radius: 56% 44% 48% 52% / 62% 58% 42% 38%;
-                background: radial-gradient(
-                    circle at 30% 28%,
-                    rgba(255, 255, 255, 0.85) 0%,
-                    rgba(224, 242, 254, 0.45) 28%,
-                    rgba(6, 182, 212, 0.16) 68%,
-                    rgba(141, 182, 0, 0.22) 100%
-                );
-                border: 1px solid rgba(255, 255, 255, 0.85);
+                position: relative;
+                border-radius: 56% 44% 48% 52%;
+                background:
+                    radial-gradient(circle at 52% 68%, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0) 52%),
+                    radial-gradient(
+                        circle at 30% 26%,
+                        rgba(255, 255, 255, 0.92) 0%,
+                        rgba(186, 230, 253, 0.68) 34%,
+                        rgba(56, 189, 248, 0.46) 72%,
+                        rgba(2, 132, 199, 0.62) 100%
+                    );
+                border: 2px solid rgba(255, 255, 255, 0.92);
                 box-shadow:
-                    inset 6px 8px 18px rgba(255, 255, 255, 0.85),
-                    inset -8px -10px 20px rgba(6, 182, 212, 0.28),
-                    inset -2px -4px 10px rgba(141, 182, 0, 0.22),
-                    0 18px 36px rgba(14, 116, 144, 0.15);
-                backdrop-filter: blur(6px);
+                    inset 4px 6px 14px rgba(255, 255, 255, 0.85),
+                    inset -6px -8px 16px rgba(2, 132, 199, 0.28),
+                    0 12px 26px rgba(14, 116, 144, 0.16);
                 animation: liquidSurfaceMorph 9s ease-in-out infinite;
             }
 
             .dark .water-droplet-3d {
-                background: radial-gradient(
-                    circle at 30% 28%,
-                    rgba(255, 255, 255, 0.28) 0%,
-                    rgba(34, 211, 238, 0.14) 32%,
-                    rgba(6, 182, 212, 0.06) 68%,
-                    rgba(141, 182, 0, 0.14) 100%
-                );
-                border: 1px solid rgba(255, 255, 255, 0.22);
+                background:
+                    radial-gradient(circle at 52% 68%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 54%),
+                    radial-gradient(
+                        circle at 30% 26%,
+                        rgba(224, 242, 254, 0.72) 0%,
+                        rgba(56, 189, 248, 0.44) 36%,
+                        rgba(2, 132, 199, 0.34) 72%,
+                        rgba(3, 105, 161, 0.52) 100%
+                    );
+                border: 2px solid rgba(186, 230, 253, 0.52);
                 box-shadow:
-                    inset 6px 8px 16px rgba(255, 255, 255, 0.24),
-                    inset -8px -10px 22px rgba(6, 182, 212, 0.26),
-                    inset -2px -4px 10px rgba(141, 182, 0, 0.2),
-                    0 22px 44px rgba(0, 0, 0, 0.55);
+                    inset 4px 6px 12px rgba(255, 255, 255, 0.38),
+                    inset -6px -8px 18px rgba(2, 132, 199, 0.38),
+                    0 16px 32px rgba(0, 0, 0, 0.52);
             }
 
             .water-droplet-lime {
-                background: radial-gradient(
-                    circle at 30% 28%,
-                    rgba(255, 255, 255, 0.85) 0%,
-                    rgba(236, 252, 203, 0.45) 30%,
-                    rgba(141, 182, 0, 0.18) 68%,
-                    rgba(6, 182, 212, 0.22) 100%
-                );
+                background:
+                    radial-gradient(circle at 52% 68%, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0) 52%),
+                    radial-gradient(
+                        circle at 30% 26%,
+                        rgba(255, 255, 255, 0.92) 0%,
+                        rgba(217, 249, 157, 0.66) 35%,
+                        rgba(132, 204, 22, 0.44) 72%,
+                        rgba(101, 163, 13, 0.58) 100%
+                    );
+                border-color: rgba(255, 255, 255, 0.92);
+                box-shadow:
+                    inset 4px 6px 14px rgba(255, 255, 255, 0.85),
+                    inset -6px -8px 16px rgba(101, 163, 13, 0.24),
+                    0 12px 26px rgba(101, 163, 13, 0.14);
             }
 
             .dark .water-droplet-lime {
-                background: radial-gradient(
-                    circle at 30% 28%,
-                    rgba(255, 255, 255, 0.26) 0%,
-                    rgba(163, 209, 0, 0.14) 32%,
-                    rgba(141, 182, 0, 0.06) 68%,
-                    rgba(6, 182, 212, 0.14) 100%
-                );
+                background:
+                    radial-gradient(circle at 52% 68%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 54%),
+                    radial-gradient(
+                        circle at 30% 26%,
+                        rgba(236, 252, 203, 0.68) 0%,
+                        rgba(163, 230, 53, 0.42) 36%,
+                        rgba(101, 163, 13, 0.32) 72%,
+                        rgba(63, 98, 18, 0.52) 100%
+                    );
+                border-color: rgba(217, 249, 157, 0.48);
+                box-shadow:
+                    inset 4px 6px 12px rgba(255, 255, 255, 0.34),
+                    inset -6px -8px 18px rgba(63, 98, 18, 0.38),
+                    0 16px 32px rgba(0, 0, 0, 0.52);
             }
 
             .water-droplet-3d::before {
                 content: '';
                 position: absolute;
-                top: 18%;
-                left: 22%;
-                width: 24%;
-                height: 15%;
-                border-radius: 50%;
-                background: rgba(255, 255, 255, 0.9);
-                transform: rotate(-28deg);
-                filter: blur(0.5px);
+                top: 20%;
+                left: 18%;
+                width: 16%;
+                height: 28%;
+                border-radius: 9999px;
+                background: rgba(255, 255, 255, 0.92);
+                transform: rotate(18deg);
+                pointer-events: none;
             }
 
             .dark .water-droplet-3d::before {
-                background: rgba(255, 255, 255, 0.65);
+                background: rgba(255, 255, 255, 0.78);
             }
 
             .water-droplet-3d::after {
                 content: '';
                 position: absolute;
-                bottom: 18%;
-                right: 22%;
-                width: 12%;
-                height: 12%;
-                border-radius: 50%;
-                background: rgba(163, 209, 0, 0.65);
-                filter: blur(1px);
+                top: 54%;
+                left: 13%;
+                width: 9%;
+                height: 11%;
+                border-radius: 9999px;
+                background: rgba(255, 255, 255, 0.94);
+                transform: rotate(-12deg);
+                pointer-events: none;
+            }
+
+            .dark .water-droplet-3d::after {
+                background: rgba(255, 255, 255, 0.8);
             }
 
             @keyframes liquidSurfaceMorph {
                 0%,
                 100% {
-                    border-radius: 56% 44% 48% 52% / 62% 58% 42% 38%;
+                    border-radius: 56% 44% 48% 52%;
                 }
                 33% {
-                    border-radius: 48% 52% 43% 57% / 55% 63% 37% 45%;
+                    border-radius: 48% 52% 43% 57%;
                 }
                 66% {
-                    border-radius: 61% 39% 53% 47% / 58% 49% 51% 42%;
+                    border-radius: 61% 39% 53% 47%;
                 }
             }
 
@@ -131,12 +152,12 @@ export default function LandingGlobalStyles() {
                 border-radius: 9999px;
                 background: radial-gradient(
                     circle at 32% 32%,
-                    rgba(255, 255, 255, 0.9),
-                    rgba(6, 182, 212, 0.25) 65%,
-                    rgba(141, 182, 0, 0.2) 100%
+                    rgba(255, 255, 255, 0.92),
+                    rgba(6, 182, 212, 0.28) 65%,
+                    rgba(141, 182, 0, 0.22) 100%
                 );
-                border: 1px solid rgba(255, 255, 255, 0.7);
-                box-shadow: inset 1px 1px 3px rgba(255, 255, 255, 0.8);
+                border: 1px solid rgba(255, 255, 255, 0.75);
+                box-shadow: inset 1px 1px 3px rgba(255, 255, 255, 0.85);
                 animation: bubbleRise linear infinite;
                 opacity: 0;
             }
@@ -144,11 +165,11 @@ export default function LandingGlobalStyles() {
             .dark .water-micro-bubble {
                 background: radial-gradient(
                     circle at 32% 32%,
-                    rgba(255, 255, 255, 0.45),
-                    rgba(34, 211, 238, 0.14) 65%,
-                    rgba(141, 182, 0, 0.12) 100%
+                    rgba(255, 255, 255, 0.55),
+                    rgba(34, 211, 238, 0.2) 65%,
+                    rgba(141, 182, 0, 0.16) 100%
                 );
-                border: 1px solid rgba(255, 255, 255, 0.2);
+                border: 1px solid rgba(255, 255, 255, 0.28);
             }
 
             @keyframes bubbleRise {

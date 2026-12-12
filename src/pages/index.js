@@ -246,7 +246,6 @@ export default function GoodLedgerLanding() {
             if (authenticatedUser && authenticatedUser.id) {
                 const userStoreId = Number(authenticatedUser.store_id) || 1;
 
-                // Ensure non-System-Owner stores are active before entering /pos
                 if (userStoreId !== 1) {
                     const { data: storeRow } = await supabase
                         .from('stores')
@@ -411,14 +410,14 @@ export default function GoodLedgerLanding() {
     }
 
     return (
-        <div className="seaside-landing-shell min-h-[100dvh] bg-[#070d18] bg-gradient-to-br from-[#f3fae6] via-[#ecfdf5] to-[#e0f2fe] dark:from-[#060b13] dark:via-[#08101c] dark:to-[#060b13] relative overflow-x-hidden font-sans text-slate-800 dark:text-slate-100 flex flex-col justify-between perspective-wrapper transition-colors duration-300">
+        <div className="seaside-landing-shell min-h-[100dvh] bg-gradient-to-br from-[#f3fae6] via-[#ecfdf5] to-[#e0f2fe] dark:from-[#060b13] dark:via-[#08101c] dark:to-[#060b13] relative overflow-x-hidden font-sans text-slate-800 dark:text-slate-100 flex flex-col justify-between perspective-wrapper transition-colors duration-300">
             <Head>
                 <title>{`${businessName} | Welcome`}</title>
                 <link rel="icon" href={logoUrl} />
                 <meta name="description" content={`${businessName} Enterprise Management System`} />
             </Head>
 
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 1023px) and (max-height: 780px) {
                     .seaside-volt-mobile-fit {
                         transform: scale(0.9);
