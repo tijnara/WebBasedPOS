@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+// src/components/landing/VoltAuthCard.jsx
+import React, { useState, useEffect, useRef, useId } from 'react';
 import {
     Lock,
     Mail,
@@ -17,6 +18,27 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+
+function getManilaIsoTimestamp() {
+    try {
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        }).formatToParts(new Date());
+        const get = (type) => parts.find((p) => p.type === type)?.value || '00';
+        return new Date(
+            `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}+08:00`
+        ).toISOString();
+    } catch {
+        return new Date().toISOString();
+    }
+}
 
 export default function VoltAuthCard({
                                          activeCard = 'login', // 'login' | 'signup' | 'contact'
@@ -40,7 +62,7 @@ export default function VoltAuthCard({
                                          isDarkMode: isDarkModeProp,
                                          storeId = 1
                                      }) {
-    // Directly subscribe to Zustand's darkMode state
+    const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
     const storeDarkMode = useStore((s) => s.darkMode);
     const isDark = typeof isDarkModeProp === 'boolean' ? isDarkModeProp : Boolean(storeDarkMode);
     const targetStoreId = Number(storeId) || 1;
@@ -66,22 +88,52 @@ export default function VoltAuthCard({
     const [contactLoading, setContactLoading] = useState(false);
     const [contactStatus, setContactStatus] = useState(null);
 
+    const contactEmailRef = useRef(null);
+    const contactMessageRef = useRef(null);
+    const celebrateTimerRef = useRef(null);
+
     // Volt interactive mascot state
     const [eyesClosed, setEyesClosed] = useState(false);
     const [celebrateEyes, setCelebrateEyes] = useState(false);
     const [voltMessage, setVoltMessage] = useState(`Welcome to ${businessName}! 💧`);
 
     useEffect(() => {
+        return () => {
+            if (celebrateTimerRef.current) {
+                clearTimeout(celebrateTimerRef.current);
+            }
+        };
+    }, []);
+
+    useEffect(() => {
         setVoltMessage(`Welcome to ${businessName}! 💧`);
     }, [businessName]);
 
     useEffect(() => {
-        if (contactPrefill) {
-            setContactEmail(contactPrefill.email || '');
-            setContactMessage(contactPrefill.message || '');
+        setEyesClosed(false);
+        setLocalRegError(null);
+        if (activeCard !== 'contact') {
             setContactStatus(null);
         }
-    }, [contactPrefill]);
+    }, [activeCard]);
+
+    useEffect(() => {
+        if (!contactPrefill) return;
+        setContactEmail(contactPrefill.email || '');
+        setContactMessage(contactPrefill.message || '');
+        setContactStatus(null);
+
+        if (activeCard === 'contact') {
+            const focusTimer = setTimeout(() => {
+                if (contactPrefill.focus === 'message') {
+                    contactMessageRef.current?.focus();
+                } else if (contactPrefill.focus === 'email') {
+                    contactEmailRef.current?.focus();
+                }
+            }, 60);
+            return () => clearTimeout(focusTimer);
+        }
+    }, [contactPrefill, activeCard]);
 
     useEffect(() => {
         if (authError) {
@@ -97,10 +149,11 @@ export default function VoltAuthCard({
     }, [regError]);
 
     const handleInputFocus = (type) => {
-        setEyesClosed(true);
         if (type === 'password') {
+            setEyesClosed(true);
             setVoltMessage('Eyes closed tight! Your password is safe with me! 🤫');
         } else {
+            setEyesClosed(false);
             setVoltMessage(`Ready for ${businessName} while you type... 💧✨`);
         }
     };
@@ -113,6 +166,7 @@ export default function VoltAuthCard({
     const handleTogglePassword = () => {
         setShowPassword((prev) => {
             const next = !prev;
+            setEyesClosed(true);
             setVoltMessage(
                 next
                     ? 'Password visible! Still not peeking! 🙈💧'
@@ -135,7 +189,10 @@ export default function VoltAuthCard({
             password: loginPassword
         });
 
-        setTimeout(() => {
+        if (celebrateTimerRef.current) {
+            clearTimeout(celebrateTimerRef.current);
+        }
+        celebrateTimerRef.current = setTimeout(() => {
             setCelebrateEyes(false);
         }, 1800);
     };
@@ -144,6 +201,7 @@ export default function VoltAuthCard({
         if (isLoggingIn || isDemoLoading) return;
         setLoginEmail('demo@gmail.com');
         setLoginPassword('demodemo');
+        setEyesClosed(false);
         setVoltMessage('Demo credentials loaded! Ready to explore! 💧');
         onDemoLogin?.();
     };
@@ -207,20 +265,7 @@ export default function VoltAuthCard({
         setContactStatus(null);
 
         try {
-            const now = new Date();
-            const manilaParts = new Intl.DateTimeFormat('sv-SE', {
-                timeZone: 'Asia/Manila',
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: false
-            })
-                .format(now)
-                .replace(' ', 'T');
-            const isoManila = new Date(`${manilaParts}+08:00`).toISOString();
+            const isoManila = getManilaIsoTimestamp();
 
             const { error } = await supabase.from('contact_messages').insert([
                 {
@@ -252,10 +297,10 @@ export default function VoltAuthCard({
     const formCardSurfaceStyle = isDark
         ? {
             background:
-                'linear-gradient(180deg, rgba(16, 24, 40, 0.95) 0%, rgba(10, 16, 28, 0.98) 100%)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+                'linear-gradient(180deg, rgba(15, 22, 36, 0.96) 0%, rgba(9, 14, 25, 0.98) 100%)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
             boxShadow:
-                '0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 35px -5px rgba(16, 185, 129, 0.08)'
+                '0 25px 50px -12px rgba(0, 0, 0, 0.82), 0 0 35px -5px rgba(132, 204, 22, 0.1)'
         }
         : {
             background:
@@ -267,16 +312,64 @@ export default function VoltAuthCard({
 
     const labelClass = isDark ? 'text-slate-300' : 'text-slate-600';
 
+    const autofillClass = isDark ? 'volt-input-dark' : 'volt-input-light';
+
     const inputClass = isDark
-        ? 'bg-[#080e1b] border-[#1e293b] text-slate-100 placeholder-slate-500 focus:border-lime-400 focus:ring-lime-400 shadow-inner'
-        : 'bg-white border-emerald-900/15 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:ring-emerald-500/25 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)]';
+        ? `${autofillClass} seaside-glass-input bg-[#080e1b] border-slate-700/80 text-slate-100 placeholder-slate-500 focus:border-lime-400 focus:ring-lime-400/35 shadow-inner`
+        : `${autofillClass} seaside-glass-input bg-white border-emerald-900/15 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:ring-emerald-500/25 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)]`;
 
     const iconAccentClass = isDark ? 'text-lime-400' : 'text-emerald-600';
 
+    // Scoped SVG IDs
+    const ids = {
+        palm: `appleMetalPalm-${uid}`,
+        finger: `appleMetalFinger-${uid}`,
+        cuff: `appleMetalCuff-${uid}`,
+        peaceShimmer: `peaceShimmerGrad-${uid}`,
+        peaceClip: `peaceArmorClip-${uid}`,
+        peaceLimeGlow: `peaceLimeGlow-${uid}`,
+        peaceCyanGlow: `peaceCyanGlow-${uid}`,
+        leftBootBody: `leftBootAppleBody-${uid}`,
+        leftBootStrut: `leftBootAppleStrut-${uid}`,
+        leftBootShimmer: `leftBootShimmerGrad-${uid}`,
+        leftBootClip: `leftBootArmorClip-${uid}`,
+        leftBoosterOuter: `leftBoosterOuter-${uid}`,
+        leftBoosterCore: `leftBoosterCore-${uid}`,
+        rightBootBody: `rightBootAppleBody-${uid}`,
+        rightBootStrut: `rightBootAppleStrut-${uid}`,
+        rightBootShimmer: `rightBootShimmerGrad-${uid}`,
+        rightBootClip: `rightBootArmorClip-${uid}`,
+        rightBoosterOuter: `rightBoosterOuter-${uid}`,
+        rightBoosterCore: `rightBoosterCore-${uid}`
+    };
+
     return (
         <div className="volt-login-root w-full flex justify-center items-center">
-            <style jsx>{`
-                @keyframes sippingBob {
+            <style>{`
+                /* Prevent Chrome/Edge Autofill from turning dark-mode inputs bright white/blue */
+                .volt-login-root .volt-input-dark:-webkit-autofill,
+                .volt-login-root .volt-input-dark:-webkit-autofill:hover,
+                .volt-login-root .volt-input-dark:-webkit-autofill:focus,
+                .volt-login-root .volt-input-dark:-webkit-autofill:active {
+                    -webkit-box-shadow: 0 0 0 1000px #080e1b inset !important;
+                    -webkit-text-fill-color: #f1f5f9 !important;
+                    caret-color: #a3e635 !important;
+                    border-color: rgba(163, 230, 53, 0.45) !important;
+                    transition: background-color 5000s ease-in-out 0s;
+                }
+
+                .volt-login-root .volt-input-light:-webkit-autofill,
+                .volt-login-root .volt-input-light:-webkit-autofill:hover,
+                .volt-login-root .volt-input-light:-webkit-autofill:focus,
+                .volt-login-root .volt-input-light:-webkit-autofill:active {
+                    -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+                    -webkit-text-fill-color: #0f172a !important;
+                    caret-color: #059669 !important;
+                    border-color: rgba(16, 185, 129, 0.4) !important;
+                    transition: background-color 5000s ease-in-out 0s;
+                }
+
+                @keyframes voltSippingBob {
                     0%, 100% {
                         transform: translateY(0px) rotate(0deg);
                     }
@@ -293,11 +386,11 @@ export default function VoltAuthCard({
                         transform: translateY(-2px) scale(0.995);
                     }
                 }
-                .robot-sipping-bob {
-                    animation: sippingBob 2.6s ease-in-out infinite;
+                .volt-login-root .robot-sipping-bob {
+                    animation: voltSippingBob 2.6s ease-in-out infinite;
                 }
 
-                @keyframes hydroFootLeft {
+                @keyframes voltHydroFootLeft {
                     0%, 100% {
                         transform: translateY(0px) rotate(0deg);
                     }
@@ -311,12 +404,12 @@ export default function VoltAuthCard({
                         transform: translateY(-2.5px) rotate(-2.5deg);
                     }
                 }
-                .robot-foot-left {
-                    animation: hydroFootLeft 2.6s ease-in-out infinite;
+                .volt-login-root .robot-foot-left {
+                    animation: voltHydroFootLeft 2.6s ease-in-out infinite;
                     transform-origin: top center;
                 }
 
-                @keyframes hydroFootRight {
+                @keyframes voltHydroFootRight {
                     0%, 100% {
                         transform: translateY(0px) rotate(0deg);
                     }
@@ -330,12 +423,12 @@ export default function VoltAuthCard({
                         transform: translateY(1px) rotate(-2.5deg);
                     }
                 }
-                .robot-foot-right {
-                    animation: hydroFootRight 2.6s ease-in-out infinite;
+                .volt-login-root .robot-foot-right {
+                    animation: voltHydroFootRight 2.6s ease-in-out infinite;
                     transform-origin: top center;
                 }
 
-                @keyframes thrusterConePulse {
+                @keyframes voltThrusterConePulse {
                     0%, 100% {
                         transform: scaleX(0.9) scaleY(0.88);
                         opacity: 0.78;
@@ -349,12 +442,12 @@ export default function VoltAuthCard({
                         opacity: 0.9;
                     }
                 }
-                .thruster-cone {
-                    animation: thrusterConePulse 1.15s ease-in-out infinite;
+                .volt-login-root .thruster-cone {
+                    animation: voltThrusterConePulse 1.15s ease-in-out infinite;
                     transform-origin: 41px 21px;
                 }
 
-                @keyframes boosterWaveRing {
+                @keyframes voltBoosterWaveRing {
                     0% {
                         transform: translateY(0px) scaleX(0.75);
                         opacity: 0.95;
@@ -364,16 +457,16 @@ export default function VoltAuthCard({
                         opacity: 0;
                     }
                 }
-                .booster-ring-1 {
-                    animation: boosterWaveRing 1.2s ease-out infinite;
+                .volt-login-root .booster-ring-1 {
+                    animation: voltBoosterWaveRing 1.2s ease-out infinite;
                     transform-origin: 41px 24px;
                 }
-                .booster-ring-2 {
-                    animation: boosterWaveRing 1.2s ease-out infinite 0.6s;
+                .volt-login-root .booster-ring-2 {
+                    animation: voltBoosterWaveRing 1.2s ease-out infinite 0.6s;
                     transform-origin: 41px 24px;
                 }
 
-                @keyframes thrusterBubbleDrift {
+                @keyframes voltThrusterBubbleDrift {
                     0% {
                         transform: translateY(0px) scale(0.75);
                         opacity: 0.95;
@@ -387,17 +480,17 @@ export default function VoltAuthCard({
                         opacity: 0;
                     }
                 }
-                .thruster-bubble-a {
-                    animation: thrusterBubbleDrift 1.45s ease-out infinite;
+                .volt-login-root .thruster-bubble-a {
+                    animation: voltThrusterBubbleDrift 1.45s ease-out infinite;
                 }
-                .thruster-bubble-b {
-                    animation: thrusterBubbleDrift 1.75s ease-out infinite 0.4s;
+                .volt-login-root .thruster-bubble-b {
+                    animation: voltThrusterBubbleDrift 1.75s ease-out infinite 0.4s;
                 }
-                .thruster-bubble-c {
-                    animation: thrusterBubbleDrift 1.35s ease-out infinite 0.8s;
+                .volt-login-root .thruster-bubble-c {
+                    animation: voltThrusterBubbleDrift 1.35s ease-out infinite 0.8s;
                 }
 
-                @keyframes peaceWave {
+                @keyframes voltPeaceWave {
                     0%, 100% {
                         transform: rotate(-10deg) translateY(0px);
                     }
@@ -405,12 +498,12 @@ export default function VoltAuthCard({
                         transform: rotate(-3deg) translateY(-2px);
                     }
                 }
-                .peace-hand-wave {
-                    animation: peaceWave 2.4s ease-in-out infinite;
+                .volt-login-root .peace-hand-wave {
+                    animation: voltPeaceWave 2.4s ease-in-out infinite;
                     transform-origin: bottom center;
                 }
 
-                @keyframes naturalBlink {
+                @keyframes voltNaturalBlink {
                     0%, 92%, 100% {
                         transform: scaleY(1);
                     }
@@ -418,46 +511,46 @@ export default function VoltAuthCard({
                         transform: scaleY(0.12);
                     }
                 }
-                .eye-blink {
-                    animation: naturalBlink 4.2s infinite ease-in-out;
+                .volt-login-root .eye-blink {
+                    animation: voltNaturalBlink 4.2s infinite ease-in-out;
                     transform-origin: center;
                 }
 
-                .apple-metal-head {
+                .volt-login-root .apple-metal-head {
                     background: linear-gradient(
-                            155deg,
-                            #f7fee7 0%,
-                            #bef264 16%,
-                            #84cc16 46%,
-                            #4d7c0f 80%,
-                            #365314 100%
+                        155deg,
+                        #f7fee7 0%,
+                        #bef264 16%,
+                        #84cc16 46%,
+                        #4d7c0f 80%,
+                        #365314 100%
                     );
                     border: 1.8px solid #d9f99d;
                     box-shadow:
-                            0 10px 24px rgba(54, 83, 20, 0.45),
-                            0 0 18px rgba(132, 204, 22, 0.35),
-                            inset 0 2px 3px rgba(255, 255, 255, 0.88),
-                            inset 0 -3px 6px rgba(26, 46, 5, 0.65);
+                        0 10px 24px rgba(54, 83, 20, 0.45),
+                        0 0 18px rgba(132, 204, 22, 0.35),
+                        inset 0 2px 3px rgba(255, 255, 255, 0.88),
+                        inset 0 -3px 6px rgba(26, 46, 5, 0.65);
                 }
 
-                .apple-metal-bolt {
+                .volt-login-root .apple-metal-bolt {
                     background: linear-gradient(180deg, #ecfccb 0%, #84cc16 48%, #3f6212 100%);
                     border: 1px solid #bef264;
                     box-shadow:
-                            inset 0 1px 1.5px rgba(255, 255, 255, 0.85),
-                            0 2px 6px rgba(0, 0, 0, 0.35);
+                        inset 0 1px 1.5px rgba(255, 255, 255, 0.85),
+                        0 2px 6px rgba(0, 0, 0, 0.35);
                 }
 
-                .apple-metal-paw {
+                .volt-login-root .apple-metal-paw {
                     background: linear-gradient(145deg, #ecfccb 0%, #a3e635 30%, #65a30d 72%, #365314 100%);
                     border: 1px solid #d9f99d;
                     box-shadow:
-                            inset 0 1.5px 2px rgba(255, 255, 255, 0.85),
-                            inset 0 -1.5px 2px rgba(26, 46, 5, 0.6),
-                            0 3px 8px rgba(0, 0, 0, 0.4);
+                        inset 0 1.5px 2px rgba(255, 255, 255, 0.85),
+                        inset 0 -1.5px 2px rgba(26, 46, 5, 0.6),
+                        0 3px 8px rgba(0, 0, 0, 0.4);
                 }
 
-                @keyframes armorShimmerSweep {
+                @keyframes voltArmorShimmerSweep {
                     0%, 66% {
                         transform: translateX(-175%) skewX(-24deg);
                         opacity: 0;
@@ -475,11 +568,11 @@ export default function VoltAuthCard({
                     }
                 }
 
-                .apple-shimmer-surface {
+                .volt-login-root .apple-shimmer-surface {
                     position: relative;
                     overflow: hidden;
                 }
-                .apple-shimmer-surface::after {
+                .volt-login-root .apple-shimmer-surface::after {
                     content: '';
                     position: absolute;
                     top: -25%;
@@ -487,25 +580,25 @@ export default function VoltAuthCard({
                     left: 0;
                     width: 44%;
                     background: linear-gradient(
-                            90deg,
-                            rgba(255, 255, 255, 0) 0%,
-                            rgba(236, 252, 203, 0.28) 28%,
-                            rgba(255, 255, 255, 0.72) 50%,
-                            rgba(236, 252, 203, 0.28) 72%,
-                            rgba(255, 255, 255, 0) 100%
+                        90deg,
+                        rgba(255, 255, 255, 0) 0%,
+                        rgba(236, 252, 203, 0.28) 28%,
+                        rgba(255, 255, 255, 0.72) 50%,
+                        rgba(236, 252, 203, 0.28) 72%,
+                        rgba(255, 255, 255, 0) 100%
                     );
                     pointer-events: none;
                     z-index: 15;
-                    animation: armorShimmerSweep 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+                    animation: voltArmorShimmerSweep 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
                 }
-                .shimmer-delay-head::after {
+                .volt-login-root .shimmer-delay-head::after {
                     animation-delay: 0.15s;
                 }
-                .shimmer-delay-right::after {
+                .volt-login-root .shimmer-delay-right::after {
                     animation-delay: 0.4s;
                 }
 
-                @keyframes svgArmorShimmer {
+                @keyframes voltSvgArmorShimmer {
                     0%, 66% {
                         transform: translateX(-55px) skewX(-24deg);
                         opacity: 0;
@@ -522,21 +615,21 @@ export default function VoltAuthCard({
                         opacity: 0;
                     }
                 }
-                .svg-shimmer-band {
-                    animation: svgArmorShimmer 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+                .volt-login-root .svg-shimmer-band {
+                    animation: voltSvgArmorShimmer 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
                     pointer-events: none;
                 }
-                .svg-shimmer-peace {
+                .volt-login-root .svg-shimmer-peace {
                     animation-delay: 0s;
                 }
-                .svg-shimmer-boot-left {
+                .volt-login-root .svg-shimmer-boot-left {
                     animation-delay: 0.55s;
                 }
-                .svg-shimmer-boot-right {
+                .volt-login-root .svg-shimmer-boot-right {
                     animation-delay: 0.8s;
                 }
 
-                .robot-eye {
+                .volt-login-root .robot-eye {
                     width: 14px;
                     height: 13px;
                     border-radius: 9999px;
@@ -545,7 +638,7 @@ export default function VoltAuthCard({
                     position: relative;
                     transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
                 }
-                .robot-eye::after {
+                .volt-login-root .robot-eye::after {
                     content: '';
                     position: absolute;
                     top: 2px;
@@ -556,22 +649,22 @@ export default function VoltAuthCard({
                     background: rgba(255, 255, 255, 0.95);
                     box-shadow: 0 0 2px white;
                 }
-                .robot-eye.celebrate {
+                .volt-login-root .robot-eye.celebrate {
                     box-shadow: 0 0 25px #bef264, 0 0 35px #4ade80;
                 }
 
-                .eyes-closed .robot-eye {
+                .volt-login-root .eyes-closed .robot-eye {
                     height: 3px;
                     border-radius: 9999px;
                     transform: scaleY(0.25) scaleX(1.15) rotate(3deg);
                     box-shadow: 0 0 10px rgba(163, 230, 53, 0.8);
                     background: linear-gradient(90deg, #bef264 0%, #a3e635 50%, #4ade80 100%);
                 }
-                .eyes-closed .robot-eye::after {
+                .volt-login-root .eyes-closed .robot-eye::after {
                     opacity: 0;
                 }
 
-                @keyframes gulpExpansion {
+                @keyframes voltGulpExpansion {
                     0%, 100% {
                         transform: scale(1);
                         opacity: 0.15;
@@ -589,11 +682,11 @@ export default function VoltAuthCard({
                         opacity: 0.45;
                     }
                 }
-                .gulp-swallow {
-                    animation: gulpExpansion 2.6s ease-out infinite;
+                .volt-login-root .gulp-swallow {
+                    animation: voltGulpExpansion 2.6s ease-out infinite;
                 }
 
-                @keyframes bottleFloatBob {
+                @keyframes voltBottleFloatBob {
                     0%, 100% {
                         transform: translateY(0px) rotate(-2deg);
                     }
@@ -610,12 +703,12 @@ export default function VoltAuthCard({
                         transform: translateY(-2px) rotate(-1deg);
                     }
                 }
-                .bottle-showcase-hold {
-                    animation: bottleFloatBob 2.6s ease-in-out infinite;
+                .volt-login-root .bottle-showcase-hold {
+                    animation: voltBottleFloatBob 2.6s ease-in-out infinite;
                     transform-origin: bottom center;
                 }
 
-                @keyframes riseBubbles {
+                @keyframes voltRiseBubbles {
                     0% {
                         transform: translateY(24px) scale(0.4);
                         opacity: 0;
@@ -632,20 +725,17 @@ export default function VoltAuthCard({
                         opacity: 0;
                     }
                 }
-                .rising-bubble-1 {
-                    animation: riseBubbles 1.9s infinite cubic-bezier(0.4, 0, 0.2, 1);
+                .volt-login-root .rising-bubble-1 {
+                    animation: voltRiseBubbles 1.9s infinite cubic-bezier(0.4, 0, 0.2, 1);
                 }
-                .rising-bubble-2 {
-                    animation: riseBubbles 2.4s infinite cubic-bezier(0.4, 0, 0.2, 1) 0.5s;
+                .volt-login-root .rising-bubble-2 {
+                    animation: voltRiseBubbles 2.4s infinite cubic-bezier(0.4, 0, 0.2, 1) 0.5s;
                 }
-                .rising-bubble-3 {
-                    animation: riseBubbles 2.1s infinite cubic-bezier(0.4, 0, 0.2, 1) 1.1s;
-                }
-                .rising-bubble-4 {
-                    animation: riseBubbles 1.6s infinite cubic-bezier(0.4, 0, 0.2, 1) 0.8s;
+                .volt-login-root .rising-bubble-3 {
+                    animation: voltRiseBubbles 2.1s infinite cubic-bezier(0.4, 0, 0.2, 1) 1.1s;
                 }
 
-                @keyframes waterSlosh {
+                @keyframes voltWaterSlosh {
                     0%, 100% {
                         transform: rotate(0deg) scaleY(1);
                     }
@@ -653,11 +743,11 @@ export default function VoltAuthCard({
                         transform: rotate(-2deg) scaleY(1.05);
                     }
                 }
-                .water-surface-slosh {
-                    animation: waterSlosh 2.6s ease-in-out infinite;
+                .volt-login-root .water-surface-slosh {
+                    animation: voltWaterSlosh 2.6s ease-in-out infinite;
                 }
 
-                @keyframes bubbleFloat {
+                @keyframes voltBubbleFloat {
                     0%, 100% {
                         transform: translateY(0);
                     }
@@ -665,32 +755,32 @@ export default function VoltAuthCard({
                         transform: translateY(-3px);
                     }
                 }
-                .bubble-float {
-                    animation: bubbleFloat 3.8s ease-in-out infinite 0.3s;
+                .volt-login-root .bubble-float {
+                    animation: voltBubbleFloat 3.8s ease-in-out infinite 0.3s;
                 }
 
-                .btn-neon-glow {
+                .volt-login-root .btn-neon-glow {
                     background: linear-gradient(90deg, #84cc16 0%, #10b981 100%);
                     box-shadow: 0 10px 25px -4px rgba(132, 204, 22, 0.4), 0 4px 12px rgba(16, 185, 129, 0.3);
                     transition: all 0.2s ease-in-out;
                 }
-                .btn-neon-glow:hover:not(:disabled) {
+                .volt-login-root .btn-neon-glow:hover:not(:disabled) {
                     box-shadow: 0 14px 30px -4px rgba(132, 204, 22, 0.55), 0 6px 16px rgba(16, 185, 129, 0.4);
                     transform: translateY(-1px);
                 }
-                .btn-neon-glow:active:not(:disabled) {
+                .volt-login-root .btn-neon-glow:active:not(:disabled) {
                     transform: translateY(1px);
                     box-shadow: 0 6px 16px -4px rgba(132, 204, 22, 0.4);
                 }
 
-                .speech-tail-dark {
+                .volt-login-root .speech-tail-dark {
                     width: 0;
                     height: 0;
                     border-left: 5px solid transparent;
                     border-right: 5px solid transparent;
-                    border-top: 6px solid #1e293b;
+                    border-top: 6px solid rgba(163, 230, 53, 0.32);
                 }
-                .speech-tail-dark-inner {
+                .volt-login-root .speech-tail-dark-inner {
                     width: 0;
                     height: 0;
                     border-left: 4px solid transparent;
@@ -698,12 +788,12 @@ export default function VoltAuthCard({
                     border-top: 5px solid #0f172a;
                 }
 
-                .bottle-shimmer {
+                .volt-login-root .bottle-shimmer {
                     background: linear-gradient(
-                            135deg,
-                            rgba(255, 255, 255, 0.45) 0%,
-                            rgba(125, 211, 252, 0.18) 40%,
-                            rgba(56, 189, 248, 0.35) 100%
+                        135deg,
+                        rgba(255, 255, 255, 0.45) 0%,
+                        rgba(125, 211, 252, 0.18) 40%,
+                        rgba(56, 189, 248, 0.35) 100%
                     );
                 }
             `}</style>
@@ -714,9 +804,9 @@ export default function VoltAuthCard({
                     aria-label="Robot dialogue"
                     className="bubble-float flex flex-col items-center mb-2.5 z-30"
                 >
-                    <div className="bg-[#0f172a] border border-[#1e293b] shadow-lg shadow-black/40 px-3 py-1 rounded-full text-center flex items-center gap-2 max-w-[330px]">
+                    <div className="bg-[#0f172a] border border-lime-400/30 shadow-lg shadow-black/45 px-3 py-1 rounded-full text-center flex items-center gap-2 max-w-[330px]">
                         <span className="w-2 h-2 rounded-full bg-lime-400 animate-pulse shrink-0" />
-                        <p className="text-[11.5px] font-semibold text-slate-200 tracking-tight leading-tight select-none">
+                        <p className="text-[11.5px] font-semibold text-slate-100 tracking-tight leading-tight select-none">
                             {voltMessage}
                         </p>
                     </div>
@@ -809,7 +899,7 @@ export default function VoltAuthCard({
                             <div className="rising-bubble-3 absolute bottom-2.5 left-3 w-1 h-1 rounded-full bg-white/75" />
 
                             <div className="relative z-10 w-full bg-[#0369a1]/95 py-1 px-0.5 border-y border-sky-300/70 flex flex-col items-center shadow-inner">
-                                <span className="text-[6.5px] font-black tracking-tight leading-none text-[#a3e635] drop-shadow-[0_0_4px_rgba(163,230,53,0.85)] truncate max-w-full">
+                                <span className="text-[5.5px] font-black tracking-tighter leading-none text-[#a3e635] drop-shadow-[0_0_4px_rgba(163,230,53,0.85)] truncate max-w-full">
                                     {businessName}
                                 </span>
                                 <span className="text-[4px] font-extrabold tracking-wider uppercase leading-none mt-0.5 text-[#bef264]">
@@ -840,43 +930,43 @@ export default function VoltAuthCard({
                             xmlns="http://www.w3.org/2000/svg"
                         >
                             <defs>
-                                <linearGradient id="appleMetalPalm" x1="9" y1="18" x2="33" y2="41" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.palm} x1="9" y1="18" x2="33" y2="41" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#f7fee7" />
                                     <stop offset="22%" stopColor="#bef264" />
                                     <stop offset="55%" stopColor="#84cc16" />
                                     <stop offset="85%" stopColor="#4d7c0f" />
                                     <stop offset="100%" stopColor="#365314" />
                                 </linearGradient>
-                                <linearGradient id="appleMetalFinger" x1="8" y1="3" x2="34" y2="24" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.finger} x1="8" y1="3" x2="34" y2="24" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#ecfccb" />
                                     <stop offset="35%" stopColor="#a3e635" />
                                     <stop offset="78%" stopColor="#65a30d" />
                                     <stop offset="100%" stopColor="#3f6212" />
                                 </linearGradient>
-                                <linearGradient id="appleMetalCuff" x1="12" y1="39" x2="30" y2="50" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.cuff} x1="12" y1="39" x2="30" y2="50" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#bef264" />
                                     <stop offset="50%" stopColor="#65a30d" />
                                     <stop offset="100%" stopColor="#29410b" />
                                 </linearGradient>
-                                <linearGradient id="peaceShimmerGrad" x1="0" y1="0" x2="16" y2="0" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.peaceShimmer} x1="0" y1="0" x2="16" y2="0" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
                                     <stop offset="50%" stopColor="#ffffff" stopOpacity="0.72" />
                                     <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
                                 </linearGradient>
-                                <clipPath id="peaceArmorClip">
+                                <clipPath id={ids.peaceClip}>
                                     <path d="M12.5 23L8.2 6.2C7.8 4.6 9.1 3.1 10.7 3.3C12.2 3.5 13.4 4.6 13.8 6.1L18.2 22Z" />
                                     <path d="M23.5 22L28.5 5.5C29 3.9 30.8 3.1 32.3 3.7C33.8 4.3 34.5 6 33.9 7.6L28.8 23.5Z" />
                                     <rect x="9" y="19.5" width="24" height="19.5" rx="9.5" />
                                     <rect x="12.5" y="39.5" width="17" height="10.5" rx="4" />
                                 </clipPath>
-                                <filter id="peaceLimeGlow" x="-40%" y="-40%" width="180%" height="180%">
+                                <filter id={ids.peaceLimeGlow} x="-40%" y="-40%" width="180%" height="180%">
                                     <feGaussianBlur stdDeviation="1.8" result="blur" />
                                     <feMerge>
                                         <feMergeNode in="blur" />
                                         <feMergeNode in="SourceGraphic" />
                                     </feMerge>
                                 </filter>
-                                <filter id="peaceCyanGlow" x="-40%" y="-40%" width="180%" height="180%">
+                                <filter id={ids.peaceCyanGlow} x="-40%" y="-40%" width="180%" height="180%">
                                     <feGaussianBlur stdDeviation="1.4" result="blur" />
                                     <feMerge>
                                         <feMergeNode in="blur" />
@@ -887,24 +977,24 @@ export default function VoltAuthCard({
 
                             <path
                                 d="M12.5 23L8.2 6.2C7.8 4.6 9.1 3.1 10.7 3.3C12.2 3.5 13.4 4.6 13.8 6.1L18.2 22"
-                                fill="url(#appleMetalFinger)"
+                                fill={`url(#${ids.finger})`}
                                 stroke="#365314"
                                 strokeWidth="1.8"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                             />
-                            <circle cx="10.8" cy="6.6" r="2" fill="#ecfccb" filter="url(#peaceLimeGlow)" />
+                            <circle cx="10.8" cy="6.6" r="2" fill="#ecfccb" filter={`url(#${ids.peaceLimeGlow})`} />
                             <rect x="9.5" y="13.5" width="4.4" height="2.2" rx="1.1" transform="rotate(-14 9.5 13.5)" fill="#0f172a" stroke="#38bdf8" strokeWidth="0.7" />
 
                             <path
                                 d="M23.5 22L28.5 5.5C29 3.9 30.8 3.1 32.3 3.7C33.8 4.3 34.5 6 33.9 7.6L28.8 23.5"
-                                fill="url(#appleMetalFinger)"
+                                fill={`url(#${ids.finger})`}
                                 stroke="#365314"
                                 strokeWidth="1.8"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                             />
-                            <circle cx="31.3" cy="6.2" r="2" fill="#ecfccb" filter="url(#peaceLimeGlow)" />
+                            <circle cx="31.3" cy="6.2" r="2" fill="#ecfccb" filter={`url(#${ids.peaceLimeGlow})`} />
                             <rect x="27.2" y="13.5" width="4.4" height="2.2" rx="1.1" transform="rotate(17 27.2 13.5)" fill="#0f172a" stroke="#38bdf8" strokeWidth="0.7" />
 
                             <rect
@@ -913,7 +1003,7 @@ export default function VoltAuthCard({
                                 width="24"
                                 height="19.5"
                                 rx="9.5"
-                                fill="url(#appleMetalPalm)"
+                                fill={`url(#${ids.palm})`}
                                 stroke="#365314"
                                 strokeWidth="1.8"
                             />
@@ -925,33 +1015,33 @@ export default function VoltAuthCard({
                                 width="17"
                                 height="10.5"
                                 rx="4"
-                                fill="url(#appleMetalCuff)"
+                                fill={`url(#${ids.cuff})`}
                                 stroke="#365314"
                                 strokeWidth="1.8"
                             />
 
-                            <g clipPath="url(#peaceArmorClip)">
+                            <g clipPath={`url(#${ids.peaceClip})`}>
                                 <rect
                                     x="0"
                                     y="-4"
                                     width="16"
                                     height="64"
-                                    fill="url(#peaceShimmerGrad)"
+                                    fill={`url(#${ids.peaceShimmer})`}
                                     className="svg-shimmer-band svg-shimmer-peace"
                                 />
                             </g>
 
                             <rect x="12.5" y="24.5" width="8" height="3.4" rx="1.7" fill="#0f172a" stroke="#365314" strokeWidth="0.8" />
-                            <rect x="13.5" y="25.3" width="6" height="1.8" rx="0.9" fill="#38bdf8" filter="url(#peaceCyanGlow)" />
+                            <rect x="13.5" y="25.3" width="6" height="1.8" rx="0.9" fill="#38bdf8" filter={`url(#${ids.peaceCyanGlow})`} />
 
                             <rect x="12.5" y="30" width="8" height="3.4" rx="1.7" fill="#0f172a" stroke="#365314" strokeWidth="0.8" />
-                            <rect x="13.5" y="30.8" width="6" height="1.8" rx="0.9" fill="#38bdf8" fillOpacity="0.85" filter="url(#peaceCyanGlow)" />
+                            <rect x="13.5" y="30.8" width="6" height="1.8" rx="0.9" fill="#38bdf8" fillOpacity="0.85" filter={`url(#${ids.peaceCyanGlow})`} />
 
                             <ellipse cx="26.5" cy="28.5" rx="4.6" ry="3.2" fill="#0f172a" />
-                            <ellipse cx="26.5" cy="28.5" rx="3.4" ry="2.1" fill="#38bdf8" filter="url(#peaceCyanGlow)" />
+                            <ellipse cx="26.5" cy="28.5" rx="3.4" ry="2.1" fill="#38bdf8" filter={`url(#${ids.peaceCyanGlow})`} />
 
                             <rect x="15.5" y="43.2" width="11" height="3" rx="1.5" fill="#0f172a" />
-                            <rect x="16.5" y="43.9" width="9" height="1.6" rx="0.8" fill="#38bdf8" filter="url(#peaceCyanGlow)" />
+                            <rect x="16.5" y="43.9" width="9" height="1.6" rx="0.8" fill="#38bdf8" filter={`url(#${ids.peaceCyanGlow})`} />
                         </svg>
                     </div>
 
@@ -967,54 +1057,54 @@ export default function VoltAuthCard({
                             aria-hidden="true"
                         >
                             <defs>
-                                <linearGradient id="leftBootAppleBody" x1="17" y1="8" x2="65" y2="20" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.leftBootBody} x1="17" y1="8" x2="65" y2="20" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#f7fee7" />
                                     <stop offset="22%" stopColor="#bef264" />
                                     <stop offset="55%" stopColor="#84cc16" />
                                     <stop offset="85%" stopColor="#4d7c0f" />
                                     <stop offset="100%" stopColor="#365314" />
                                 </linearGradient>
-                                <linearGradient id="leftBootAppleStrut" x1="34" y1="0" x2="48" y2="10" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.leftBootStrut} x1="34" y1="0" x2="48" y2="10" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#d9f99d" />
                                     <stop offset="50%" stopColor="#65a30d" />
                                     <stop offset="100%" stopColor="#365314" />
                                 </linearGradient>
-                                <linearGradient id="leftBootShimmerGrad" x1="0" y1="0" x2="18" y2="0" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.leftBootShimmer} x1="0" y1="0" x2="18" y2="0" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
                                     <stop offset="50%" stopColor="#ffffff" stopOpacity="0.75" />
                                     <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
                                 </linearGradient>
-                                <clipPath id="leftBootArmorClip">
+                                <clipPath id={ids.leftBootClip}>
                                     <rect x="34" y="0" width="14" height="10" rx="2.5" />
                                     <path d="M12 12.5L18.5 10.5V17.5L12 16V12.5Z" />
                                     <path d="M70 12.5L63.5 10.5V17.5L70 16V12.5Z" />
                                     <rect x="17.5" y="9" width="47" height="10" rx="5" />
                                 </clipPath>
-                                <linearGradient id="leftBoosterOuter" x1="41" y1="18" x2="41" y2="50" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.leftBoosterOuter} x1="41" y1="18" x2="41" y2="50" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.95" />
                                     <stop offset="55%" stopColor="#22d3ee" stopOpacity="0.48" />
                                     <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
                                 </linearGradient>
-                                <linearGradient id="leftBoosterCore" x1="41" y1="18" x2="41" y2="38" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.leftBoosterCore} x1="41" y1="18" x2="41" y2="38" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#bef264" stopOpacity="1" />
                                     <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.85" />
                                     <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
                                 </linearGradient>
                             </defs>
 
-                            <rect x="34" y="0" width="14" height="10" rx="2.5" fill="url(#leftBootAppleStrut)" stroke="#365314" strokeWidth="1.5" />
-                            <path d="M12 12.5L18.5 10.5V17.5L12 16V12.5Z" fill="url(#leftBootAppleStrut)" stroke="#365314" strokeWidth="1.3" />
-                            <path d="M70 12.5L63.5 10.5V17.5L70 16V12.5Z" fill="url(#leftBootAppleStrut)" stroke="#365314" strokeWidth="1.3" />
-                            <rect x="17.5" y="9" width="47" height="10" rx="5" fill="url(#leftBootAppleBody)" stroke="#365314" strokeWidth="1.6" />
+                            <rect x="34" y="0" width="14" height="10" rx="2.5" fill={`url(#${ids.leftBootStrut})`} stroke="#365314" strokeWidth="1.5" />
+                            <path d="M12 12.5L18.5 10.5V17.5L12 16V12.5Z" fill={`url(#${ids.leftBootStrut})`} stroke="#365314" strokeWidth="1.3" />
+                            <path d="M70 12.5L63.5 10.5V17.5L70 16V12.5Z" fill={`url(#${ids.leftBootStrut})`} stroke="#365314" strokeWidth="1.3" />
+                            <rect x="17.5" y="9" width="47" height="10" rx="5" fill={`url(#${ids.leftBootBody})`} stroke="#365314" strokeWidth="1.6" />
                             <path d="M22 10.7H60" stroke="white" strokeOpacity="0.78" strokeWidth="1.3" strokeLinecap="round" />
 
-                            <g clipPath="url(#leftBootArmorClip)">
+                            <g clipPath={`url(#${ids.leftBootClip})`}>
                                 <rect
                                     x="0"
                                     y="-4"
                                     width="18"
                                     height="28"
-                                    fill="url(#leftBootShimmerGrad)"
+                                    fill={`url(#${ids.leftBootShimmer})`}
                                     className="svg-shimmer-band svg-shimmer-boot-left"
                                 />
                             </g>
@@ -1030,8 +1120,8 @@ export default function VoltAuthCard({
 
                             <rect x="29.5" y="18.5" width="23" height="3.2" rx="1.6" fill="#1a2e05" stroke="#bef264" strokeOpacity="0.9" strokeWidth="1.1" />
 
-                            <polygon points="27,21.7 55,21.7 51,48 31,48" fill="url(#leftBoosterOuter)" className="thruster-cone" />
-                            <polygon points="33.5,21.7 48.5,21.7 45.5,37 36.5,37" fill="url(#leftBoosterCore)" className="thruster-cone" />
+                            <polygon points="27,21.7 55,21.7 51,48 31,48" fill={`url(#${ids.leftBoosterOuter})`} className="thruster-cone" />
+                            <polygon points="33.5,21.7 48.5,21.7 45.5,37 36.5,37" fill={`url(#${ids.leftBoosterCore})`} className="thruster-cone" />
 
                             <ellipse cx="41" cy="25" rx="11" ry="2.2" stroke="#bef264" strokeOpacity="0.85" strokeWidth="1.2" className="booster-ring-1" />
                             <ellipse cx="41" cy="27" rx="13" ry="2.5" stroke="#38bdf8" strokeOpacity="0.8" strokeWidth="1.2" className="booster-ring-2" />
@@ -1057,54 +1147,54 @@ export default function VoltAuthCard({
                             aria-hidden="true"
                         >
                             <defs>
-                                <linearGradient id="rightBootAppleBody" x1="17" y1="8" x2="65" y2="20" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.rightBootBody} x1="17" y1="8" x2="65" y2="20" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#f7fee7" />
                                     <stop offset="22%" stopColor="#bef264" />
                                     <stop offset="55%" stopColor="#84cc16" />
                                     <stop offset="85%" stopColor="#4d7c0f" />
                                     <stop offset="100%" stopColor="#365314" />
                                 </linearGradient>
-                                <linearGradient id="rightBootAppleStrut" x1="34" y1="0" x2="48" y2="10" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.rightBootStrut} x1="34" y1="0" x2="48" y2="10" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#d9f99d" />
                                     <stop offset="50%" stopColor="#65a30d" />
                                     <stop offset="100%" stopColor="#365314" />
                                 </linearGradient>
-                                <linearGradient id="rightBootShimmerGrad" x1="0" y1="0" x2="18" y2="0" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.rightBootShimmer} x1="0" y1="0" x2="18" y2="0" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
                                     <stop offset="50%" stopColor="#ffffff" stopOpacity="0.75" />
                                     <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
                                 </linearGradient>
-                                <clipPath id="rightBootArmorClip">
+                                <clipPath id={ids.rightBootClip}>
                                     <rect x="34" y="0" width="14" height="10" rx="2.5" />
                                     <path d="M12 12.5L18.5 10.5V17.5L12 16V12.5Z" />
                                     <path d="M70 12.5L63.5 10.5V17.5L70 16V12.5Z" />
                                     <rect x="17.5" y="9" width="47" height="10" rx="5" />
                                 </clipPath>
-                                <linearGradient id="rightBoosterOuter" x1="41" y1="18" x2="41" y2="50" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.rightBoosterOuter} x1="41" y1="18" x2="41" y2="50" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.95" />
                                     <stop offset="55%" stopColor="#22d3ee" stopOpacity="0.48" />
                                     <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
                                 </linearGradient>
-                                <linearGradient id="rightBoosterCore" x1="41" y1="18" x2="41" y2="38" gradientUnits="userSpaceOnUse">
+                                <linearGradient id={ids.rightBoosterCore} x1="41" y1="18" x2="41" y2="38" gradientUnits="userSpaceOnUse">
                                     <stop offset="0%" stopColor="#bef264" stopOpacity="1" />
                                     <stop offset="50%" stopColor="#38bdf8" stopOpacity="0.85" />
                                     <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
                                 </linearGradient>
                             </defs>
 
-                            <rect x="34" y="0" width="14" height="10" rx="2.5" fill="url(#rightBootAppleStrut)" stroke="#365314" strokeWidth="1.5" />
-                            <path d="M12 12.5L18.5 10.5V17.5L12 16V12.5Z" fill="url(#rightBootAppleStrut)" stroke="#365314" strokeWidth="1.3" />
-                            <path d="M70 12.5L63.5 10.5V17.5L70 16V12.5Z" fill="url(#rightBootAppleStrut)" stroke="#365314" strokeWidth="1.3" />
-                            <rect x="17.5" y="9" width="47" height="10" rx="5" fill="url(#rightBootAppleBody)" stroke="#365314" strokeWidth="1.6" />
+                            <rect x="34" y="0" width="14" height="10" rx="2.5" fill={`url(#${ids.rightBootStrut})`} stroke="#365314" strokeWidth="1.5" />
+                            <path d="M12 12.5L18.5 10.5V17.5L12 16V12.5Z" fill={`url(#${ids.rightBootStrut})`} stroke="#365314" strokeWidth="1.3" />
+                            <path d="M70 12.5L63.5 10.5V17.5L70 16V12.5Z" fill={`url(#${ids.rightBootStrut})`} stroke="#365314" strokeWidth="1.3" />
+                            <rect x="17.5" y="9" width="47" height="10" rx="5" fill={`url(#${ids.rightBootBody})`} stroke="#365314" strokeWidth="1.6" />
                             <path d="M22 10.7H60" stroke="white" strokeOpacity="0.78" strokeWidth="1.3" strokeLinecap="round" />
 
-                            <g clipPath="url(#rightBootArmorClip)">
+                            <g clipPath={`url(#${ids.rightBootClip})`}>
                                 <rect
                                     x="0"
                                     y="-4"
                                     width="18"
                                     height="28"
-                                    fill="url(#rightBootShimmerGrad)"
+                                    fill={`url(#${ids.rightBootShimmer})`}
                                     className="svg-shimmer-band svg-shimmer-boot-right"
                                 />
                             </g>
@@ -1120,8 +1210,8 @@ export default function VoltAuthCard({
 
                             <rect x="29.5" y="18.5" width="23" height="3.2" rx="1.6" fill="#1a2e05" stroke="#bef264" strokeOpacity="0.9" strokeWidth="1.1" />
 
-                            <polygon points="27,21.7 55,21.7 51,48 31,48" fill="url(#rightBoosterOuter)" className="thruster-cone" />
-                            <polygon points="33.5,21.7 48.5,21.7 45.5,37 36.5,37" fill="url(#rightBoosterCore)" className="thruster-cone" />
+                            <polygon points="27,21.7 55,21.7 51,48 31,48" fill={`url(#${ids.rightBoosterOuter})`} className="thruster-cone" />
+                            <polygon points="33.5,21.7 48.5,21.7 45.5,37 36.5,37" fill={`url(#${ids.rightBoosterCore})`} className="thruster-cone" />
 
                             <ellipse cx="41" cy="25" rx="11" ry="2.2" stroke="#bef264" strokeOpacity="0.85" strokeWidth="1.2" className="booster-ring-1" />
                             <ellipse cx="41" cy="27" rx="13" ry="2.5" stroke="#38bdf8" strokeOpacity="0.8" strokeWidth="1.2" className="booster-ring-2" />
@@ -1148,7 +1238,7 @@ export default function VoltAuthCard({
                                 id="tour-auth-tabs"
                                 className={`w-full p-1 rounded-2xl flex items-center mb-3 transition-colors duration-300 ${
                                     isDark
-                                        ? 'bg-[#0a101d] border border-white/5'
+                                        ? 'bg-[#080d18] border border-white/10'
                                         : 'bg-emerald-950/[0.06] border border-emerald-900/10 shadow-inner'
                                 }`}
                             >
@@ -1158,10 +1248,10 @@ export default function VoltAuthCard({
                                     className={`w-1/2 py-1.5 px-3 rounded-xl text-[12.5px] flex items-center justify-center gap-2 transition-all cursor-pointer ${
                                         activeCard === 'login'
                                             ? isDark
-                                                ? 'bg-gradient-to-r from-emerald-950/60 to-slate-800/80 border border-emerald-500/40 text-white font-bold shadow-inner'
+                                                ? 'bg-gradient-to-r from-emerald-950/75 to-slate-800/90 border border-emerald-500/45 text-white font-bold shadow-inner'
                                                 : 'bg-white border border-emerald-500/35 text-slate-900 font-bold shadow-sm shadow-emerald-900/10'
                                             : isDark
-                                                ? 'text-slate-400 hover:text-slate-200 font-semibold'
+                                                ? 'text-slate-300 hover:text-white font-semibold'
                                                 : 'text-slate-500 hover:text-slate-800 font-semibold'
                                     }`}
                                 >
@@ -1174,10 +1264,10 @@ export default function VoltAuthCard({
                                     className={`w-1/2 py-1.5 px-3 rounded-xl text-[12.5px] flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                         activeCard === 'signup'
                                             ? isDark
-                                                ? 'bg-gradient-to-r from-emerald-950/60 to-slate-800/80 border border-emerald-500/40 text-white font-bold shadow-inner'
+                                                ? 'bg-gradient-to-r from-emerald-950/75 to-slate-800/90 border border-emerald-500/45 text-white font-bold shadow-inner'
                                                 : 'bg-white border border-emerald-500/35 text-slate-900 font-bold shadow-sm shadow-emerald-900/10'
                                             : isDark
-                                                ? 'text-slate-400 hover:text-slate-200 font-semibold'
+                                                ? 'text-slate-300 hover:text-white font-semibold'
                                                 : 'text-slate-500 hover:text-slate-800 font-semibold'
                                     }`}
                                 >
@@ -1199,7 +1289,7 @@ export default function VoltAuthCard({
                                     onClick={() => onSwitchCard?.('login')}
                                     className={`text-xs font-bold px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
                                         isDark
-                                            ? 'text-slate-300 hover:text-white bg-[#0a101d] border-slate-800'
+                                            ? 'text-slate-200 hover:text-white bg-[#0a101d] border-white/15'
                                             : 'text-slate-700 hover:text-slate-950 bg-white/90 border-emerald-900/15 shadow-xs'
                                     }`}
                                 >
@@ -1220,7 +1310,7 @@ export default function VoltAuthCard({
                                     </h1>
                                     <p
                                         className={`text-[12.5px] mt-0.5 font-medium ${
-                                            isDark ? 'text-slate-400' : 'text-slate-500'
+                                            isDark ? 'text-slate-300' : 'text-slate-500'
                                         }`}
                                     >
                                         Log in to your {businessName} dashboard.
@@ -1231,7 +1321,7 @@ export default function VoltAuthCard({
                                     <div
                                         className={`mb-3 p-2.5 rounded-2xl border text-xs space-y-1 ${
                                             isDark
-                                                ? 'bg-amber-500/10 border-amber-400/30 text-amber-200'
+                                                ? 'bg-amber-500/10 border-amber-400/35 text-amber-200'
                                                 : 'bg-amber-50 border-amber-300 text-amber-900'
                                         }`}
                                     >
@@ -1246,6 +1336,7 @@ export default function VoltAuthCard({
                                             <button
                                                 type="button"
                                                 onClick={onDismissPending}
+                                                aria-label="Dismiss notice"
                                                 className={`cursor-pointer ${
                                                     isDark
                                                         ? 'text-amber-300/70 hover:text-amber-200'
@@ -1311,6 +1402,7 @@ export default function VoltAuthCard({
                                             <input
                                                 id="volt-email"
                                                 type="text"
+                                                autoComplete="username"
                                                 required
                                                 value={loginEmail}
                                                 onChange={(e) => setLoginEmail(e.target.value)}
@@ -1343,12 +1435,15 @@ export default function VoltAuthCard({
                                             </button>
                                         </div>
                                         <div className="relative">
-                                            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                                            <div
+                                                className={`absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none ${iconAccentClass}`}
+                                            >
                                                 <Lock className="w-4 h-4" />
                                             </div>
                                             <input
                                                 id="volt-password"
                                                 type={showPassword ? 'text' : 'password'}
+                                                autoComplete="current-password"
                                                 required
                                                 value={loginPassword}
                                                 onChange={(e) => setLoginPassword(e.target.value)}
@@ -1399,7 +1494,7 @@ export default function VoltAuthCard({
                                     <div className="text-center">
                                         <p
                                             className={`text-[12px] font-medium ${
-                                                isDark ? 'text-slate-400' : 'text-slate-600'
+                                                isDark ? 'text-slate-300' : 'text-slate-600'
                                             }`}
                                         >
                                             New {businessName} staff?{' '}
@@ -1420,13 +1515,13 @@ export default function VoltAuthCard({
                                     <div className="relative flex items-center justify-center my-1.5">
                                         <div
                                             className={`border-t w-full ${
-                                                isDark ? 'border-slate-800' : 'border-emerald-900/10'
+                                                isDark ? 'border-white/10' : 'border-emerald-900/10'
                                             }`}
                                         />
                                         <span
                                             className={`px-2.5 text-[10px] font-extrabold tracking-wider uppercase rounded-full border ${
                                                 isDark
-                                                    ? 'bg-[#0c1424] text-slate-400 border-slate-800'
+                                                    ? 'bg-[#0c1424] text-slate-300 border-white/12'
                                                     : 'bg-white text-slate-500 border-emerald-900/10'
                                             }`}
                                         >
@@ -1442,7 +1537,7 @@ export default function VoltAuthCard({
                                             onClick={handleDemoClick}
                                             className={`w-full py-2 px-4 border font-bold text-[13px] rounded-2xl flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer disabled:opacity-60 ${
                                                 isDark
-                                                    ? 'bg-[#0a101d] hover:bg-[#111a2d] border-slate-800 hover:border-slate-700 text-white shadow-md'
+                                                    ? 'bg-[#0b1220] hover:bg-[#131d31] border-white/12 hover:border-lime-400/40 text-white shadow-md'
                                                     : 'bg-white hover:bg-emerald-50/80 border-emerald-900/15 hover:border-emerald-500/40 text-slate-800 shadow-sm'
                                             }`}
                                         >
@@ -1470,7 +1565,7 @@ export default function VoltAuthCard({
                                     </h2>
                                     <p
                                         className={`text-[12px] mt-0.5 font-medium ${
-                                            isDark ? 'text-slate-400' : 'text-slate-500'
+                                            isDark ? 'text-slate-300' : 'text-slate-500'
                                         }`}
                                     >
                                         Create a {businessName} staff account for Admin approval.
@@ -1479,6 +1574,7 @@ export default function VoltAuthCard({
 
                                 {(localRegError || regError) && (
                                     <div
+                                        role="alert"
                                         className={`mb-2.5 px-3 py-1.5 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
                                             isDark
                                                 ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
@@ -1505,6 +1601,7 @@ export default function VoltAuthCard({
                                             </div>
                                             <input
                                                 type="text"
+                                                autoComplete="name"
                                                 required
                                                 value={regName}
                                                 onChange={(e) => setRegName(e.target.value)}
@@ -1526,6 +1623,7 @@ export default function VoltAuthCard({
                                             </div>
                                             <input
                                                 type="email"
+                                                autoComplete="email"
                                                 required
                                                 value={regEmail}
                                                 onChange={(e) => setRegEmail(e.target.value)}
@@ -1544,14 +1642,14 @@ export default function VoltAuthCard({
                                         <div
                                             className={`flex items-center border rounded-2xl overflow-hidden focus-within:ring-1 ${
                                                 isDark
-                                                    ? 'bg-[#080e1b] border-[#1e293b] focus-within:border-lime-400 focus-within:ring-lime-400'
+                                                    ? 'bg-[#080e1b] border-slate-700/80 focus-within:border-lime-400 focus-within:ring-lime-400/35'
                                                     : 'bg-white border-emerald-900/15 focus-within:border-emerald-500 focus-within:ring-emerald-500/25'
                                             }`}
                                         >
                                             <span
                                                 className={`px-3 py-1.5 text-xs font-extrabold border-r select-none flex items-center gap-1 ${
                                                     isDark
-                                                        ? 'text-lime-400 bg-[#0d1628] border-[#1e293b]'
+                                                        ? 'text-lime-400 bg-[#0d1628] border-slate-700/80'
                                                         : 'text-emerald-700 bg-emerald-50/90 border-emerald-900/10'
                                                 }`}
                                             >
@@ -1561,6 +1659,7 @@ export default function VoltAuthCard({
                                             <input
                                                 type="tel"
                                                 inputMode="numeric"
+                                                autoComplete="tel-national"
                                                 maxLength={10}
                                                 required
                                                 value={regPhoneDigits}
@@ -1570,7 +1669,7 @@ export default function VoltAuthCard({
                                                 onFocus={() => handleInputFocus('phone')}
                                                 onBlur={handleInputBlur}
                                                 placeholder="9171234567"
-                                                className={`w-full px-3 py-1.5 bg-transparent text-[12.5px] focus:outline-none ${
+                                                className={`w-full px-3 py-1.5 bg-transparent text-[12.5px] focus:outline-none ${autofillClass} seaside-glass-input ${
                                                     isDark
                                                         ? 'text-slate-100 placeholder-slate-500'
                                                         : 'text-slate-900 placeholder-slate-400'
@@ -1587,6 +1686,7 @@ export default function VoltAuthCard({
                                             <div className="relative">
                                                 <input
                                                     type={showRegPassword ? 'text' : 'password'}
+                                                    autoComplete="new-password"
                                                     required
                                                     value={regPassword}
                                                     onChange={(e) => setRegPassword(e.target.value)}
@@ -1598,6 +1698,7 @@ export default function VoltAuthCard({
                                                 <button
                                                     type="button"
                                                     onClick={() => setShowRegPassword((p) => !p)}
+                                                    aria-label="Toggle registration password visibility"
                                                     className={`absolute inset-y-0 right-0 pr-3 flex items-center cursor-pointer ${
                                                         isDark
                                                             ? 'text-slate-400 hover:text-slate-200'
@@ -1619,6 +1720,7 @@ export default function VoltAuthCard({
                                             </label>
                                             <input
                                                 type={showRegPassword ? 'text' : 'password'}
+                                                autoComplete="new-password"
                                                 required
                                                 value={regConfirmPassword}
                                                 onChange={(e) => setRegConfirmPassword(e.target.value)}
@@ -1665,7 +1767,7 @@ export default function VoltAuthCard({
                                     </h2>
                                     <p
                                         className={`text-xs mt-0.5 ${
-                                            isDark ? 'text-slate-400' : 'text-slate-500'
+                                            isDark ? 'text-slate-300' : 'text-slate-500'
                                         }`}
                                     >
                                         Send a message directly to {businessName}.
@@ -1676,7 +1778,7 @@ export default function VoltAuthCard({
                                     <div
                                         className={`p-2.5 rounded-2xl border space-y-1 text-xs ${
                                             isDark
-                                                ? 'bg-[#080e1b] border-[#1e293b] text-slate-300'
+                                                ? 'bg-[#080e1b] border-slate-700/80 text-slate-200'
                                                 : 'bg-white border-emerald-900/10 text-slate-700 shadow-xs'
                                         }`}
                                     >
@@ -1733,7 +1835,9 @@ export default function VoltAuthCard({
                                             YOUR EMAIL
                                         </label>
                                         <input
+                                            ref={contactEmailRef}
                                             type="email"
+                                            autoComplete="email"
                                             required
                                             value={contactEmail}
                                             onChange={(e) => setContactEmail(e.target.value)}
@@ -1748,6 +1852,7 @@ export default function VoltAuthCard({
                                             MESSAGE
                                         </label>
                                         <textarea
+                                            ref={contactMessageRef}
                                             rows={2}
                                             required
                                             value={contactMessage}

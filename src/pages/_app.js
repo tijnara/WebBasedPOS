@@ -817,6 +817,7 @@ export default function App({ Component, pageProps }) {
     const probeInFlightRef = useRef(false);
     const isOfflineRef = useRef(false);
     const reconnectTimerRef = useRef(null);
+    const demoBannerRef = useRef(null);
 
     const activeStoreId = Number(user?.store_id) || 1;
 
@@ -825,6 +826,11 @@ export default function App({ Component, pageProps }) {
         setOwnerBgRgb(rgb);
         if (textHex) setOwnerTextColor(textHex);
     }, []);
+
+    const handleExitDemo = useCallback(async () => {
+        await Promise.resolve(logout ? logout() : useStore.setState({ user: null }));
+        router.replace('/');
+    }, [logout, router]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -1253,6 +1259,43 @@ export default function App({ Component, pageProps }) {
     const standaloneConsole = isStandaloneConsoleRoute(router.pathname);
     const hideNav = publicPage || standaloneConsole || !user;
     const enableStaffRealtime = Boolean(user) && !publicPage && !standaloneConsole;
+    const showDemoBanner = Boolean(user?.isDemo && !publicPage && !standaloneConsole);
+
+    // Measure exact Demo Mode banner height (including border & mobile wrapping) to offset fixed chrome
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        const root = document.documentElement;
+
+        if (!showDemoBanner) {
+            root.classList.remove('demo-banner-active');
+            root.style.setProperty('--demo-banner-offset', '0px');
+            return;
+        }
+
+        root.classList.add('demo-banner-active');
+
+        const updateBannerOffset = () => {
+            const el = demoBannerRef.current;
+            const measured = el ? Math.ceil(el.getBoundingClientRect().height) : 37;
+            root.style.setProperty('--demo-banner-offset', `${measured || 37}px`);
+        };
+
+        updateBannerOffset();
+
+        let observer = null;
+        if (typeof ResizeObserver !== 'undefined' && demoBannerRef.current) {
+            observer = new ResizeObserver(updateBannerOffset);
+            observer.observe(demoBannerRef.current);
+        }
+        window.addEventListener('resize', updateBannerOffset);
+
+        return () => {
+            window.removeEventListener('resize', updateBannerOffset);
+            if (observer) observer.disconnect();
+            root.classList.remove('demo-banner-active');
+            root.style.setProperty('--demo-banner-offset', '0px');
+        };
+    }, [showDemoBanner]);
 
     const desktopPaddingClass = !hideNav
         ? `${sidebarCollapsed ? 'md:pl-20' : 'md:pl-64'} glass-workspace`
@@ -1323,16 +1366,83 @@ export default function App({ Component, pageProps }) {
                                 ...(dynamicWorkspaceBgStyle || {}),
                                 transition: `padding 320ms ${SIDEBAR_EASE}, background-image 250ms ease`,
                             }}
-                            className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 will-change-[padding] ${desktopPaddingClass}`}
+                            className={`app responsive-page min-h-screen flex flex-col pb-14 md:pb-12 will-change-[padding] ${desktopPaddingClass} ${
+                                showDemoBanner ? 'has-demo-banner' : ''
+                            }`}
                         >
-                            {user?.isDemo && !publicPage && !standaloneConsole && (
-                                <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50/80 dark:bg-amber-950/65 backdrop-blur-xl border-b border-amber-200/80 dark:border-amber-800/60 shadow-sm">
-                                    <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-2 text-amber-800 dark:text-amber-200">
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                                        <span className="text-xs font-bold">Demo Mode — All data is read-only. Adding, editing, and deleting are disabled.</span>
+                            {showDemoBanner && (
+                                <>
+                                    <style>{`
+                                        .app.has-demo-banner #tour-dash-sidebar,
+                                        html.demo-banner-active #tour-dash-sidebar {
+                                            top: var(--demo-banner-offset, 37px) !important;
+                                            bottom: 0 !important;
+                                            height: calc(100vh - var(--demo-banner-offset, 37px)) !important;
+                                            height: calc(100dvh - var(--demo-banner-offset, 37px)) !important;
+                                            max-height: calc(100dvh - var(--demo-banner-offset, 37px)) !important;
+                                        }
+                                        .app.has-demo-banner #tour-dash-topbar,
+                                        html.demo-banner-active #tour-dash-topbar,
+                                        .app.has-demo-banner #tour-dash-mobile-topbar,
+                                        html.demo-banner-active #tour-dash-mobile-topbar,
+                                        .app.has-demo-banner .navbar,
+                                        html.demo-banner-active .app.glass-workspace .navbar {
+                                            top: var(--demo-banner-offset, 37px) !important;
+                                        }
+                                        .app.has-demo-banner #main-menu-mobile,
+                                        html.demo-banner-active #main-menu-mobile {
+                                            top: var(--demo-banner-offset, 37px) !important;
+                                            bottom: 0 !important;
+                                            height: calc(100vh - var(--demo-banner-offset, 37px)) !important;
+                                            height: calc(100dvh - var(--demo-banner-offset, 37px)) !important;
+                                        }
+                                    `}</style>
+
+                                    <div
+                                        ref={demoBannerRef}
+                                        role="status"
+                                        className="fixed top-0 left-0 right-0 z-[45] bg-amber-50/95 dark:bg-[#191207]/95 backdrop-blur-xl border-b border-amber-300/80 dark:border-amber-500/30 shadow-2xs"
+                                    >
+                                        <div className="max-w-7xl mx-auto px-3 sm:px-5 py-1.5 min-h-[36px] flex items-center justify-between sm:justify-center gap-3 text-amber-900 dark:text-amber-200">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2.2"
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                >
+                                                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                                    <line x1="12" y1="9" x2="12" y2="13" />
+                                                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                                                </svg>
+                                                <span className="text-[11.5px] sm:text-xs font-bold leading-snug">
+                                                    <strong className="font-black">Demo Mode</strong> — All data is read-only. Adding, editing, and deleting are disabled.
+                                                </span>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={handleExitDemo}
+                                                className="shrink-0 px-2.5 py-0.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 dark:bg-amber-400/15 dark:hover:bg-amber-400/25 border border-amber-500/35 dark:border-amber-400/30 text-[11px] font-extrabold text-amber-950 dark:text-amber-100 transition-colors cursor-pointer"
+                                            >
+                                                Exit Demo
+                                            </button>
+                                        </div>
                                     </div>
-                                </div>
+
+                                    {/* In-flow top spacer matching exact Demo Banner height so <main> sits cleanly below the shifted topbar */}
+                                    <div
+                                        aria-hidden="true"
+                                        style={{ height: 'var(--demo-banner-offset, 37px)' }}
+                                        className="w-full shrink-0"
+                                    />
+                                </>
                             )}
+
                             {!hideNav && (
                                 <Navbar
                                     isCollapsed={sidebarCollapsed}
