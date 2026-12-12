@@ -1,44 +1,85 @@
 // src/hooks/useLapsedCustomers.js
 import { useQuery } from '@tanstack/react-query';
-import { subMonths } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
 const PAGE_SIZE = 1000;
 const CUSTOMER_BATCH_SIZE = 100;
+const DEMO_STORE_ID = 900001;
+const EXCLUDED_SALE_STATUSES = new Set(['voided', 'cancelled', 'refunded']);
 
-const MOCK_LAPSED_CUSTOMERS = [
-    {
-        id: 'mock-lapsed-1',
-        name: 'Demo Customer A',
-        phone: '09110000001',
-        registered_at: '2025-01-15T00:00:00.000Z',
-        last_order_at: '2026-07-10T09:00:00.000Z',
-        average_water_quantity: 2.5,
-        average_container_quantity: 0.5,
-    },
-    {
-        id: 'mock-lapsed-2',
-        name: 'Demo Customer B',
-        phone: '09110000002',
-        registered_at: '2025-03-20T00:00:00.000Z',
-        last_order_at: null,
-        average_water_quantity: 0,
-        average_container_quantity: 0,
-    },
-];
-
-function resolveStoreId(override, userStoreId) {
+function resolveStoreId(override, userStoreId, isDemo = false) {
+    if (isDemo) return DEMO_STORE_ID;
     if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsed = Number(userStoreId);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    if (override !== undefined && override !== '') {
+        const parsedOverride = Number(override);
+        return Number.isFinite(parsedOverride) &&
+        parsedOverride > 0 &&
+        parsedOverride !== DEMO_STORE_ID
+            ? parsedOverride
+            : null;
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedUser = Number(userStoreId);
+    return Number.isFinite(parsedUser) &&
+    parsedUser > 0 &&
+    parsedUser !== DEMO_STORE_ID
+        ? parsedUser
+        : null;
 }
 
-async function fetchAllCustomers(cutoff, storeId) {
+function getManilaOneMonthCutoff(now = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(now);
+
+    let year = Number(parts.find((p) => p.type === 'year')?.value || now.getUTCFullYear());
+    let month = Number(parts.find((p) => p.type === 'month')?.value || now.getUTCMonth() + 1);
+    const day = Number(parts.find((p) => p.type === 'day')?.value || now.getUTCDate());
+
+    month -= 1;
+    if (month <= 0) {
+        month = 12;
+        year -= 1;
+    }
+
+    const maxDayInPrevMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const clampedDay = Math.min(day, maxDayInPrevMonth);
+    const ymd = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+
+    return {
+        ymd,
+        cutoffDate: new Date(`${ymd}T00:00:00+08:00`),
+    };
+}
+
+function getSyntheticLapsedCustomers() {
+    const now = Date.now();
+    return [
+        {
+            id: 9391,
+            name: 'Hilltop Boarding House (Demo)',
+            phone: '0900-000-0401',
+            registered_at: new Date(now - 180 * 86400000).toISOString(),
+            last_order_at: new Date(now - 46 * 86400000).toISOString(),
+            average_water_quantity: 4.5,
+            average_container_quantity: 0.5,
+        },
+        {
+            id: 9392,
+            name: 'Riverside Auto Shop (Demo)',
+            phone: '0900-000-0402',
+            registered_at: new Date(now - 120 * 86400000).toISOString(),
+            last_order_at: null,
+            average_water_quantity: 0,
+            average_container_quantity: 0,
+        },
+    ];
+}
+
+async function fetchAllCustomers(cutoffIso, storeId) {
     const customers = [];
     let offset = 0;
 
@@ -47,7 +88,7 @@ async function fetchAllCustomers(cutoff, storeId) {
             .from('customers')
             .select('id, name, phone, created_at')
             .eq('store_id', storeId)
-            .lt('created_at', cutoff)
+            .lt('created_at', cutoffIso)
             .order('created_at', { ascending: false })
             .order('id', { ascending: true })
             .range(offset, offset + PAGE_SIZE - 1);
@@ -67,7 +108,9 @@ async function accumulateCustomerOrders(customerIds, orderStats, storeId) {
     while (true) {
         const { data, error } = await supabase
             .from('sales')
-            .select('customerid, saletimestamp, sale_items(quantity, product:products(category))')
+            .select(
+                'customerid, saletimestamp, status, sale_items(quantity, product_name, product:products(category))'
+            )
             .eq('store_id', storeId)
             .in('customerid', customerIds)
             .order('saletimestamp', { ascending: true })
@@ -79,6 +122,8 @@ async function accumulateCustomerOrders(customerIds, orderStats, storeId) {
         const page = data || [];
         for (const sale of page) {
             if (!sale.customerid || !sale.saletimestamp) continue;
+            const status = String(sale.status || '').trim().toLowerCase();
+            if (EXCLUDED_SALE_STATUSES.has(status)) continue;
 
             const stats = orderStats.get(sale.customerid);
             if (!stats) continue;
@@ -88,9 +133,21 @@ async function accumulateCustomerOrders(customerIds, orderStats, storeId) {
 
             for (const item of sale.sale_items || []) {
                 const quantity = Number(item.quantity) || 0;
-                const category = item.product?.category?.toLowerCase();
-                if (category === 'water') stats.waterQuantity += quantity;
-                if (category === 'container') stats.containerQuantity += quantity;
+                const category = String(item.product?.category || '').toLowerCase();
+                const itemName = String(item.product_name || '').toLowerCase();
+
+                if (
+                    category.includes('water') ||
+                    category.includes('refill') ||
+                    itemName.includes('refill')
+                ) {
+                    stats.waterQuantity += quantity;
+                } else if (
+                    category.includes('container') ||
+                    itemName.includes('container')
+                ) {
+                    stats.containerQuantity += quantity;
+                }
             }
         }
 
@@ -99,13 +156,15 @@ async function accumulateCustomerOrders(customerIds, orderStats, storeId) {
     }
 }
 
-async function fetchLapsedCustomers(cutoff, storeId) {
-    const customers = await fetchAllCustomers(cutoff.toISOString(), storeId);
-    const orderStats = new Map(customers.map(customer => [
-        customer.id,
-        { orderCount: 0, lastOrderAt: null, waterQuantity: 0, containerQuantity: 0 },
-    ]));
-    const customerIds = customers.map(customer => customer.id);
+async function fetchLapsedCustomers(cutoffDate, storeId) {
+    const customers = await fetchAllCustomers(cutoffDate.toISOString(), storeId);
+    const orderStats = new Map(
+        customers.map((customer) => [
+            customer.id,
+            { orderCount: 0, lastOrderAt: null, waterQuantity: 0, containerQuantity: 0 },
+        ])
+    );
+    const customerIds = customers.map((customer) => customer.id);
 
     for (let offset = 0; offset < customerIds.length; offset += CUSTOMER_BATCH_SIZE) {
         await accumulateCustomerOrders(
@@ -116,7 +175,7 @@ async function fetchLapsedCustomers(cutoff, storeId) {
     }
 
     return customers
-        .map(customer => {
+        .map((customer) => {
             const stats = orderStats.get(customer.id);
             return {
                 id: customer.id,
@@ -132,7 +191,10 @@ async function fetchLapsedCustomers(cutoff, storeId) {
                     : 0,
             };
         })
-        .filter(customer => !customer.last_order_at || new Date(customer.last_order_at) < cutoff)
+        .filter(
+            (customer) =>
+                !customer.last_order_at || new Date(customer.last_order_at) < cutoffDate
+        )
         .sort((a, b) => {
             if (!a.last_order_at) return 1;
             if (!b.last_order_at) return -1;
@@ -141,19 +203,24 @@ async function fetchLapsedCustomers(cutoff, storeId) {
 }
 
 export function useLapsedCustomers(enabled = true, storeId = undefined) {
-    const isDemo = useStore(state => state.user?.isDemo);
-    const userStoreId = useStore(state => state.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
-    const cutoff = subMonths(new Date(), 1);
+    const isDemo = Boolean(useStore((state) => state.user?.isDemo));
+    const userStoreId = useStore((state) => state.user?.store_id);
+    const targetStoreId = resolveStoreId(storeId, userStoreId, isDemo);
+    const { ymd: cutoffYmd, cutoffDate } = getManilaOneMonthCutoff();
 
     return useQuery({
-        queryKey: ['lapsed-customers', targetStoreId ?? 'unresolved', isDemo, cutoff.toISOString().slice(0, 10)],
+        queryKey: [
+            'lapsed-customers',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+            cutoffYmd,
+        ],
         queryFn: async () => {
-            if (isDemo) return MOCK_LAPSED_CUSTOMERS;
+            if (isDemo) return getSyntheticLapsedCustomers();
             if (!targetStoreId) return [];
-            return fetchLapsedCustomers(cutoff, targetStoreId);
+            return fetchLapsedCustomers(cutoffDate, targetStoreId);
         },
-        enabled: enabled && (Boolean(isDemo) || targetStoreId !== null),
+        enabled: Boolean(enabled) && (isDemo || targetStoreId !== null),
         staleTime: 1000 * 60 * 5,
     });
 }

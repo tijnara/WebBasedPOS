@@ -2,7 +2,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
-import { subDays, isValid } from 'date-fns';
+import { isValid } from 'date-fns';
+
+const DEMO_STORE_ID = 900001;
+const EXCLUDED_SALE_STATUSES = new Set(['voided', 'cancelled', 'refunded']);
 
 export const toManilaIso = (val, isEnd = false) => {
     if (!val) return null;
@@ -28,19 +31,63 @@ export const toManilaIso = (val, isEnd = false) => {
     return new Date(`${ymd}T${time}`).toISOString();
 };
 
+function shiftYmdByDays(ymd, deltaDays) {
+    const [y, m, d] = String(ymd).split('-').map(Number);
+    const shifted = new Date(Date.UTC(y, m - 1, d + deltaDays));
+    return shifted.toISOString().slice(0, 10);
+}
+
 const normalizeName = (name) => {
     if (!name) return '';
     return name.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
 };
 
-function resolveStoreId(override, userStoreId) {
+function resolveStoreId(override, userStoreId, isDemo = false) {
+    if (isDemo) return DEMO_STORE_ID;
     if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsed = Number(userStoreId);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    if (override !== undefined && override !== '') {
+        const parsedOverride = Number(override);
+        return Number.isFinite(parsedOverride) &&
+        parsedOverride > 0 &&
+        parsedOverride !== DEMO_STORE_ID
+            ? parsedOverride
+            : null;
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedUser = Number(userStoreId);
+    return Number.isFinite(parsedUser) &&
+    parsedUser > 0 &&
+    parsedUser !== DEMO_STORE_ID
+        ? parsedUser
+        : null;
+}
+
+function getSyntheticMissedCustomers(priorEndYmd) {
+    const refIso1 = new Date(`${priorEndYmd}T10:30:00+08:00`).toISOString();
+    const refIso2 = new Date(`${shiftYmdByDays(priorEndYmd, -2)}T14:15:00+08:00`).toISOString();
+
+    return [
+        {
+            customer_id: 9371,
+            customer_name: 'Eastwood Food Hub (Demo)',
+            phone: '0900-000-0501',
+            last_week_total: 280,
+            last_order_date: refIso1,
+        },
+        {
+            customer_id: 9372,
+            customer_name: 'Central Academy Canteen (Demo)',
+            phone: '0900-000-0502',
+            last_week_total: 250,
+            last_order_date: refIso1,
+        },
+        {
+            customer_id: 9373,
+            customer_name: 'Parkview Dormitory (Demo)',
+            phone: '0900-000-0503',
+            last_week_total: 200,
+            last_order_date: refIso2,
+        },
+    ];
 }
 
 export function useMissedCustomersThisWeek({
@@ -50,43 +97,54 @@ export function useMissedCustomersThisWeek({
                                                startDate,
                                                endDate,
                                                currentSales = [],
-                                               storeId = undefined
+                                               storeId = undefined,
                                            } = {}) {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = Boolean(useStore((s) => s.user?.isDemo));
     const userStoreId = useStore((s) => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+    const targetStoreId = resolveStoreId(storeId, userStoreId, isDemo);
 
     const startIso = toManilaIso(startDate, false);
     const endIso = toManilaIso(endDate, true);
 
     return useQuery({
-        queryKey: ['missed-customers-v3', targetStoreId ?? 'unresolved', page, itemsPerPage, startIso, endIso, isDemo, (currentSales || []).length],
-        enabled: enabled && !!startIso && !!endIso && (Boolean(isDemo) || targetStoreId !== null),
+        queryKey: [
+            'missed-customers-v3',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            page,
+            itemsPerPage,
+            startIso,
+            endIso,
+            isDemo,
+            (currentSales || []).length,
+        ],
+        enabled:
+            Boolean(enabled) &&
+            Boolean(startIso) &&
+            Boolean(endIso) &&
+            (isDemo || targetStoreId !== null),
         queryFn: async () => {
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage;
 
-            const startYmd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date(startIso));
-            const [y, m, d] = startYmd.split('-').map(Number);
-            const anchorDate = new Date(y, m - 1, d, 12, 0, 0);
+            // Pure Manila YMD arithmetic avoids browser-local timezone date shifts
+            const startYmd = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Manila',
+            }).format(new Date(startIso));
 
-            const priorStartDateObj = subDays(anchorDate, 7);
-            const priorEndDateObj = subDays(anchorDate, 1);
+            const priorStartYmd = shiftYmdByDays(startYmd, -7);
+            const priorEndYmd = shiftYmdByDays(startYmd, -1);
 
-            const priorStartIso = toManilaIso(priorStartDateObj, false);
-            const priorEndIso = toManilaIso(priorEndDateObj, true);
+            const priorStartIso = toManilaIso(priorStartYmd, false);
+            const priorEndIso = toManilaIso(priorEndYmd, true);
 
             if (isDemo) {
-                const mockData = [
-                    { customer_id: 1, customer_name: 'Kabayan', phone: 'N/A', last_week_total: 275, last_order_date: '2026-10-28T10:00:00Z' },
-                    { customer_id: 2, customer_name: 'Baay Elem. School', phone: 'N/A', last_week_total: 250, last_order_date: '2026-10-28T10:00:00Z' },
-                    { customer_id: 3, customer_name: 'Myles', phone: 'N/A', last_week_total: 210, last_order_date: '2026-10-26T10:00:00Z' }
-                ];
+                const mockData = getSyntheticMissedCustomers(priorEndYmd);
+                const totalPages = Math.max(1, Math.ceil(mockData.length / itemsPerPage));
                 return {
                     customers: mockData.slice(startIndex, endIndex),
                     hasMore: endIndex < mockData.length,
                     totalCount: mockData.length,
-                    totalPages: Math.ceil(mockData.length / itemsPerPage)
+                    totalPages,
                 };
             }
 
@@ -97,42 +155,49 @@ export function useMissedCustomersThisWeek({
             const [currentSalesRes, priorSalesRes, customersRes] = await Promise.all([
                 supabase
                     .from('sales')
-                    .select('id, customerid, customername, totalamount, saletimestamp, status')
+                    .select('id, customerid, customername, totalamount, saletimestamp, status, paymentmethod')
                     .eq('store_id', targetStoreId)
                     .gte('saletimestamp', startIso)
                     .lte('saletimestamp', endIso),
                 supabase
                     .from('sales')
-                    .select('id, customerid, customername, totalamount, saletimestamp, status')
+                    .select('id, customerid, customername, totalamount, saletimestamp, status, paymentmethod')
                     .eq('store_id', targetStoreId)
                     .gte('saletimestamp', priorStartIso)
                     .lte('saletimestamp', priorEndIso),
                 supabase
                     .from('customers')
                     .select('id, name, phone')
-                    .eq('store_id', targetStoreId)
+                    .eq('store_id', targetStoreId),
             ]);
 
             if (currentSalesRes.error) throw currentSalesRes.error;
             if (priorSalesRes.error) throw priorSalesRes.error;
+            if (customersRes.error) throw customersRes.error;
 
             const allCustomers = customersRes.data || [];
             const customerById = new Map();
             const customerByName = new Map();
 
             allCustomers.forEach((c) => {
-                if (c.id) customerById.set(String(c.id).toLowerCase().trim(), c);
-                if (c.name) customerByName.set(normalizeName(c.name), c);
+                if (c.id !== null && c.id !== undefined) {
+                    customerById.set(String(c.id).toLowerCase().trim(), c);
+                }
+                if (c.name) {
+                    customerByName.set(normalizeName(c.name), c);
+                }
             });
 
             const activeCustomerNames = new Set();
             const activeCustomerIds = new Set();
 
             const registerActive = (id, rawName) => {
-                if (id) activeCustomerIds.add(String(id).toLowerCase().trim());
+                if (id !== null && id !== undefined && id !== '') {
+                    activeCustomerIds.add(String(id).toLowerCase().trim());
+                }
                 const clean = (rawName || '').trim();
                 const norm = normalizeName(clean);
-                if (norm && norm !== 'walkin' && norm !== 'walkincustomer') {
+                if (norm && norm !== 'walkin' && norm !== 'walkincustomer' && norm !== 'debtdeduction') {
                     activeCustomerNames.add(norm);
                     const matched = customerByName.get(norm);
                     if (matched) {
@@ -142,49 +207,65 @@ export function useMissedCustomersThisWeek({
             };
 
             (currentSales || []).forEach((s) => {
-                const status = (s.status || '').toLowerCase();
-                if (status === 'voided' || status === 'cancelled') return;
-                registerActive(s.customerId || s.customerid, s.customerName || s.customername);
+                const status = String(s.status || '').trim().toLowerCase();
+                if (EXCLUDED_SALE_STATUSES.has(status)) return;
+                registerActive(s.customerId ?? s.customerid, s.customerName ?? s.customername);
             });
 
             (currentSalesRes.data || []).forEach((s) => {
-                const status = (s.status || '').toLowerCase();
-                if (status === 'voided' || status === 'cancelled') return;
+                const status = String(s.status || '').trim().toLowerCase();
+                if (EXCLUDED_SALE_STATUSES.has(status)) return;
+                if (String(s.paymentmethod || '').toLowerCase() === 'debt deduction') return;
                 registerActive(s.customerid, s.customername);
             });
 
             const missedMap = new Map();
 
             (priorSalesRes.data || []).forEach((s) => {
-                const status = (s.status || '').toLowerCase();
-                if (status === 'voided' || status === 'cancelled') return;
+                const status = String(s.status || '').trim().toLowerCase();
+                if (EXCLUDED_SALE_STATUSES.has(status)) return;
+                if (String(s.paymentmethod || '').toLowerCase() === 'debt deduction') return;
 
-                const rawId = s.customerid ? String(s.customerid).toLowerCase().trim() : null;
+                const totalAmount = Number(s.totalamount) || 0;
+                if (totalAmount <= 0) return;
+
+                const rawId =
+                    s.customerid !== null && s.customerid !== undefined
+                        ? String(s.customerid).toLowerCase().trim()
+                        : null;
                 const rawName = (s.customername || '').trim();
                 const normName = normalizeName(rawName);
 
-                if (!normName || normName === 'walkin' || normName === 'walkincustomer') {
+                if (
+                    !normName ||
+                    normName === 'walkin' ||
+                    normName === 'walkincustomer' ||
+                    normName === 'debtdeduction'
+                ) {
                     return;
                 }
 
-                const matchedCustomer = (rawId && customerById.get(rawId)) || customerByName.get(normName);
+                const matchedCustomer =
+                    (rawId && customerById.get(rawId)) || customerByName.get(normName);
 
                 const hasOrderedCurrent =
                     (rawId && activeCustomerIds.has(rawId)) ||
                     (normName && activeCustomerNames.has(normName)) ||
-                    (matchedCustomer && (
-                        activeCustomerIds.has(String(matchedCustomer.id).toLowerCase().trim()) ||
-                        activeCustomerNames.has(normalizeName(matchedCustomer.name))
-                    ));
+                    (matchedCustomer &&
+                        (activeCustomerIds.has(
+                                String(matchedCustomer.id).toLowerCase().trim()
+                            ) ||
+                            activeCustomerNames.has(normalizeName(matchedCustomer.name))));
 
                 if (hasOrderedCurrent) {
                     return;
                 }
 
-                const canonicalKey = matchedCustomer ? `id_${matchedCustomer.id}` : `name_${normName}`;
+                const canonicalKey = matchedCustomer
+                    ? `id_${matchedCustomer.id}`
+                    : `name_${normName}`;
                 const displayName = matchedCustomer?.name || rawName;
                 const phone = matchedCustomer?.phone || 'N/A';
-                const totalAmount = Number(s.totalamount) || 0;
                 const saleTime = s.saletimestamp;
 
                 if (!missedMap.has(canonicalKey)) {
@@ -193,7 +274,7 @@ export function useMissedCustomersThisWeek({
                         customer_name: displayName,
                         phone,
                         last_week_total: 0,
-                        last_order_date: saleTime
+                        last_order_date: saleTime,
                     });
                 }
 
@@ -218,10 +299,10 @@ export function useMissedCustomersThisWeek({
                 customers: slice,
                 hasMore,
                 totalCount,
-                totalPages
+                totalPages,
             };
         },
         placeholderData: (prev) => prev,
-        staleTime: 1000 * 60 * 2
+        staleTime: 1000 * 60 * 2,
     });
 }

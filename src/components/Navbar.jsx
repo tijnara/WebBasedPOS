@@ -40,6 +40,7 @@ import {
 
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { useNotes } from '../hooks/useNotes';
 import { useMaintenanceAlerts } from '../hooks/useVehicles';
 import { useSettings } from '../hooks/useSettings';
@@ -53,13 +54,21 @@ import NotificationBell from './navbar/NotificationBell';
 import StartShiftModal from './navbar/StartShiftModal';
 import EndShiftModal from './navbar/EndShiftModal';
 
+const DEMO_STORE_ID = 900001;
 const APPLE_GREEN_HEX = '#6abf45';
 const SIDEBAR_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const EXCLUDED_SHIFT_SALE_STATUSES = new Set(['voided', 'cancelled', 'refunded']);
 
 const STANDALONE_ROUTES = new Set([
     '/owner/add-store',
     '/register-store',
 ]);
+
+function toNumericUserId(rawId) {
+    if (typeof rawId === 'number' && Number.isFinite(rawId)) return rawId;
+    if (/^\d+$/.test(String(rawId || ''))) return Number(rawId);
+    return null;
+}
 
 function normalizeHexColor(raw, fallback = APPLE_GREEN_HEX) {
     const clean = String(raw || '').trim();
@@ -305,7 +314,7 @@ const navCategoriesSource = [
         category: 'Administration & Content',
         links: [
             { name: 'Stores', path: '/admin/stores', icon: <Building2 className="h-5 w-5 menu-icon" />, adminOnly: true, superAdminOnly: true },
-            { name: 'About Storefront', path: '/about', icon: <Globe className="h-5 w-5 menu-icon" /> },
+            { name: 'About Storefront', path: '/about', icon: <Globe className="h-5 w-5 menu-icon" />, hideInDemo: true },
             { name: 'Users', path: '/user-management', icon: <UserCog className="h-5 w-5 menu-icon" />, adminOnly: true },
             { name: 'Staff Approvals', path: '/admin/user-approvals', icon: <UserCheck className="h-5 w-5 menu-icon" />, adminOnly: true },
             { name: 'Articles', path: '/article-management', icon: <FileText className="h-5 w-5 menu-icon" />, adminOnly: true },
@@ -359,17 +368,30 @@ export default function Navbar({ isCollapsed = true, onToggleCollapse, brandColo
 function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColor = APPLE_GREEN_HEX, brandTextColor }) {
     const queryClient = useQueryClient();
 
-    const user = useStore(s => s.user);
-    const logout = useStore(s => s.logout);
-    const addToast = useStore(s => s.addToast);
-    const isDemo = useStore(s => s.user?.isDemo);
-    const darkMode = useStore(s => s.darkMode);
-    const toggleDarkMode = useStore(s => s.toggleDarkMode);
+    const user = useStore((s) => s.user);
+    const logout = useStore((s) => s.logout);
+    const addToast = useStore((s) => s.addToast);
+    const darkMode = useStore((s) => s.darkMode);
+    const toggleDarkMode = useStore((s) => s.toggleDarkMode);
 
     const [clientUser, setClientUser] = useState(null);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [logoError, setLogoError] = useState(false);
     const [localCollapsed, setLocalCollapsed] = useState(true);
+
+    const isDemo = Boolean(
+        user?.isDemo ||
+        clientUser?.isDemo ||
+        Number(user?.store_id) === DEMO_STORE_ID ||
+        Number(clientUser?.store_id) === DEMO_STORE_ID
+    );
+
+    const rawStoreId = Number(clientUser?.store_id ?? user?.store_id);
+    const targetStoreId = isDemo
+        ? DEMO_STORE_ID
+        : Number.isFinite(rawStoreId) && rawStoreId > 0 && rawStoreId !== DEMO_STORE_ID
+            ? rawStoreId
+            : null;
 
     const desktopNavRef = useRef(null);
     const activeItemRefs = useRef(new Map());
@@ -391,7 +413,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         if (typeof onToggleCollapse === 'function') {
             onToggleCollapse();
         } else {
-            setLocalCollapsed(prev => !prev);
+            setLocalCollapsed((prev) => !prev);
         }
     }, [onToggleCollapse]);
 
@@ -404,18 +426,26 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
     const [isEndingShift, setIsEndingShift] = useState(false);
 
     const [openCategories, setOpenCategories] = useState(() => new Set(['Sales & Operations']));
-    const toggleCategory = (cat) => setOpenCategories(prev => {
-        const next = new Set(prev);
-        next.has(cat) ? next.delete(cat) : next.add(cat);
-        return next;
-    });
+    const toggleCategory = (cat) =>
+        setOpenCategories((prev) => {
+            const next = new Set(prev);
+            next.has(cat) ? next.delete(cat) : next.add(cat);
+            return next;
+        });
 
-    const targetStoreId = Number(clientUser?.store_id || user?.store_id) || 1;
-    const { data: storePermissions } = useStorePermissions(targetStoreId);
+    const { data: storePermissions } = useStorePermissions(targetStoreId ?? undefined);
     const allowedPages = storePermissions?.allowed_pages ?? null;
 
     useEffect(() => {
-        if (!clientUser || targetStoreId === 1 || !Array.isArray(allowedPages)) return;
+        if (
+            !clientUser ||
+            isDemo ||
+            !targetStoreId ||
+            targetStoreId === 1 ||
+            !Array.isArray(allowedPages)
+        ) {
+            return;
+        }
 
         if (!isRouteAllowedForStore(router.pathname, allowedPages, targetStoreId)) {
             addToast?.({
@@ -425,62 +455,62 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
             });
             router.replace('/pos');
         }
-    }, [router.pathname, allowedPages, targetStoreId, clientUser, router, addToast]);
+    }, [router.pathname, allowedPages, targetStoreId, clientUser, isDemo, router, addToast]);
 
-    const isAdmin = useMemo(() => {
-        if (!clientUser) return false;
-        if (clientUser.isAdmin || clientUser.isadmin || clientUser.is_admin || clientUser.isSuperAdmin) return true;
-
-        const role = String(clientUser.role?.name || clientUser.role || clientUser.position || clientUser.user_type || clientUser.type || '').toLowerCase().trim();
-        if (['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k))) {
-            return true;
-        }
-
-        if (clientUser.role_id === 1 || clientUser.roleId === 1) return true;
-
-        const name = String(clientUser.name || '').toLowerCase();
-        const username = String(clientUser.username || '').toLowerCase();
-        if (name.includes('aranjit') || name.includes('admin') || username.includes('admin') || username.includes('aranjit')) {
-            return true;
-        }
-
-        if (role && !['staff', 'cashier', 'crew', 'employee'].includes(role)) {
-            return true;
-        }
-
-        return false;
-    }, [clientUser]);
-
+    const isAdmin = useMemo(() => isSameStoreAdmin(clientUser), [clientUser]);
     const isSystemOwnerAccount = Boolean(targetStoreId === 1 && isAdmin && !isDemo);
 
     const [lastSeenMessageTime, setLastSeenMessageTime] = useState(null);
     const [lastSeenNotesTime, setLastSeenNotesTime] = useState(0);
 
     useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const storedMsgTime = localStorage.getItem(`last_seen_contact_message_time_${targetStoreId}`)
-                || localStorage.getItem('last_seen_contact_message_time');
+        if (typeof window === 'undefined' || isDemo || !targetStoreId) {
+            setLastSeenMessageTime(null);
+            setLastSeenNotesTime(0);
+            return;
+        }
+        try {
+            const storedMsgTime = localStorage.getItem(
+                `last_seen_contact_message_time_${targetStoreId}`
+            );
             if (storedMsgTime) setLastSeenMessageTime(storedMsgTime);
             if (clientUser?.id) {
-                const storedNotesTime = parseInt(localStorage.getItem(`notes_last_seen_${clientUser.id}`) || '0', 10);
-                setLastSeenNotesTime(storedNotesTime);
+                const storedNotesTime = parseInt(
+                    localStorage.getItem(`notes_last_seen_${targetStoreId}_${clientUser.id}`) ||
+                    localStorage.getItem(`notes_last_seen_${clientUser.id}`) ||
+                    '0',
+                    10
+                );
+                setLastSeenNotesTime(Number.isFinite(storedNotesTime) ? storedNotesTime : 0);
             }
+        } catch {
+            // Ignore storage restrictions
         }
-    }, [clientUser?.id, targetStoreId]);
+    }, [clientUser?.id, targetStoreId, isDemo]);
 
     useEffect(() => {
+        if (isDemo || !targetStoreId) return;
         if (router.pathname.toLowerCase() === '/messages') {
             const now = new Date().toISOString();
-            localStorage.setItem(`last_seen_contact_message_time_${targetStoreId}`, now);
+            try {
+                localStorage.setItem(`last_seen_contact_message_time_${targetStoreId}`, now);
+            } catch {
+                // Ignore storage restrictions
+            }
             setLastSeenMessageTime(now);
         }
-    }, [router.pathname, targetStoreId]);
+    }, [router.pathname, targetStoreId, isDemo]);
 
-    const markMessagesAsSeen = () => {
+    const markMessagesAsSeen = useCallback(() => {
         const now = new Date().toISOString();
-        localStorage.setItem(`last_seen_contact_message_time_${targetStoreId}`, now);
         setLastSeenMessageTime(now);
-    };
+        if (isDemo || !targetStoreId || typeof window === 'undefined') return;
+        try {
+            localStorage.setItem(`last_seen_contact_message_time_${targetStoreId}`, now);
+        } catch {
+            // Ignore storage restrictions
+        }
+    }, [isDemo, targetStoreId]);
 
     useEffect(() => {
         const handleOpenDrawerEvent = () => setIsMenuOpen(true);
@@ -507,6 +537,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                 .from('stores')
                 .select('id, name, slug, is_active')
                 .gt('id', 1)
+                .neq('id', DEMO_STORE_ID)
                 .eq('is_active', false)
                 .order('id', { ascending: false });
             return error ? [] : data || [];
@@ -516,9 +547,9 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
     });
 
     const { data: pendingUsers = [] } = useQuery({
-        queryKey: ['pending-approvals-count', targetStoreId, clientUser?.id, isAdmin],
+        queryKey: ['pending-approvals-count', targetStoreId ?? 'unresolved', clientUser?.id, isAdmin],
         queryFn: async () => {
-            if (!isAdmin || isDemo) return [];
+            if (!isAdmin || isDemo || !targetStoreId) return [];
             const { data, error } = await supabase
                 .from('users')
                 .select('id, name, email, phone, dateadded')
@@ -528,14 +559,14 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                 .order('dateadded', { ascending: false });
             return error ? [] : data || [];
         },
-        enabled: !!isAdmin && !isDemo,
+        enabled: Boolean(isAdmin) && !isDemo && targetStoreId !== null,
         refetchOnWindowFocus: false,
     });
 
     const { data: recentMessages = [] } = useQuery({
-        queryKey: ['recent-contact-messages-count', targetStoreId, clientUser?.id, isAdmin],
+        queryKey: ['recent-contact-messages-count', targetStoreId ?? 'unresolved', clientUser?.id, isAdmin],
         queryFn: async () => {
-            if (!isAdmin || isDemo) return [];
+            if (!isAdmin || isDemo || !targetStoreId) return [];
             const fortyEightHoursAgo = subHours(new Date(), 48).toISOString();
             const { data, error } = await supabase
                 .from('contact_messages')
@@ -545,14 +576,14 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                 .order('created_at', { ascending: false });
             return error ? [] : data || [];
         },
-        enabled: !!isAdmin && !isDemo,
+        enabled: Boolean(isAdmin) && !isDemo && targetStoreId !== null,
         refetchOnWindowFocus: false,
     });
 
     const { data: lowStockProducts = [] } = useQuery({
-        queryKey: ['navbar-low-stock-products', targetStoreId, clientUser?.id, isDemo],
+        queryKey: ['navbar-low-stock-products', targetStoreId ?? 'unresolved', clientUser?.id, isDemo],
         queryFn: async () => {
-            if (!clientUser || isDemo) return [];
+            if (!clientUser || isDemo || !targetStoreId) return [];
             const { data, error } = await supabase
                 .from('products')
                 .select('id, name, stock_quantity, min_stock_level')
@@ -561,10 +592,10 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
             if (error || !Array.isArray(data)) return [];
             return data
-                .filter(p => Number(p.stock_quantity ?? 0) <= Number(p.min_stock_level ?? 0))
+                .filter((p) => Number(p.stock_quantity ?? 0) <= Number(p.min_stock_level ?? 0))
                 .sort((a, b) => Number(a.stock_quantity ?? 0) - Number(b.stock_quantity ?? 0));
         },
-        enabled: !!clientUser && !isDemo,
+        enabled: Boolean(clientUser) && !isDemo && targetStoreId !== null,
         refetchOnWindowFocus: false,
     });
 
@@ -574,27 +605,34 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
     const { data: notes = [] } = useNotes();
 
     const adaptedTheme = useMemo(() => {
-        const base = targetStoreId === 1 ? APPLE_GREEN_HEX : normalizeHexColor(brandColor, APPLE_GREEN_HEX);
+        const base =
+            isDemo || !targetStoreId || targetStoreId === 1
+                ? APPLE_GREEN_HEX
+                : normalizeHexColor(brandColor, APPLE_GREEN_HEX);
         return adaptOwnerColor(base, { isDark: darkMode });
-    }, [targetStoreId, brandColor, darkMode]);
+    }, [isDemo, targetStoreId, brandColor, darkMode]);
 
     const ownerBgColor = adaptedTheme.accentHex;
     const ownerTextColor = brandTextColor || adaptedTheme.textHex;
     const ownerBgRgb = adaptedTheme.rgbTuple;
 
-    const tenantSlug = useMemo(
-        () => storePermissions?.slug || publicStore?.slug || null,
-        [storePermissions?.slug, publicStore?.slug]
-    );
+    const tenantSlug = useMemo(() => {
+        if (isDemo) return null;
+        const rawSlug = storePermissions?.slug || publicStore?.slug || null;
+        return rawSlug && rawSlug !== 'demo-station' ? rawSlug : null;
+    }, [isDemo, storePermissions?.slug, publicStore?.slug]);
 
     const brandName = (
+        (isDemo ? 'GoodLedger Demo Station' : null) ||
         businessSettings?.business_name ||
         publicStore?.name ||
+        clientUser?.store_name ||
         'GoodLedger'
     ).trim();
 
-    const brandLogo =
-        businessSettings?.logo_url ||
+    const brandLogo = isDemo
+        ? '/logo-square.png'
+        : businessSettings?.logo_url ||
         publicStore?.logo_url ||
         '/logo-square.png';
 
@@ -604,45 +642,53 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         setLogoError(false);
     }, [brandLogo]);
 
-    const pendingCount = pendingUsers.length;
+    const pendingCount = isDemo ? 0 : pendingUsers.length;
     const unreadMessages = useMemo(() => {
-        if (!recentMessages.length) return [];
+        if (isDemo || !recentMessages.length) return [];
         if (!lastSeenMessageTime) {
             const oneDayAgo = subHours(new Date(), 24);
-            return recentMessages.filter(m => new Date(m.created_at) > oneDayAgo);
+            return recentMessages.filter((m) => new Date(m.created_at) > oneDayAgo);
         }
-        return recentMessages.filter(m => new Date(m.created_at) > new Date(lastSeenMessageTime));
-    }, [recentMessages, lastSeenMessageTime]);
+        return recentMessages.filter((m) => new Date(m.created_at) > new Date(lastSeenMessageTime));
+    }, [isDemo, recentMessages, lastSeenMessageTime]);
 
     const unreadMessageCount = unreadMessages.length;
 
     const unreadNotes = useMemo(() => {
-        if (!notes.length || !clientUser) return [];
+        if (isDemo || !notes.length || !clientUser) return [];
         const twentyFourHoursAgo = Date.now() - 24 * 60 * 60 * 1000;
-        return notes.filter(n => {
+        return notes.filter((n) => {
             const noteTime = new Date(n.created_at).getTime();
-            return noteTime > lastSeenNotesTime && noteTime > twentyFourHoursAgo && String(n.created_by) !== String(clientUser.id);
+            return (
+                noteTime > lastSeenNotesTime &&
+                noteTime > twentyFourHoursAgo &&
+                String(n.created_by) !== String(clientUser.id)
+            );
         });
-    }, [notes, lastSeenNotesTime, clientUser]);
+    }, [isDemo, notes, lastSeenNotesTime, clientUser]);
 
     const unreadNotesCount = unreadNotes.length;
 
     const filterAlerts = useMemo(() => {
+        if (isDemo) return [];
         const overdue = maintenanceAlerts?.overdueFilters || [];
         const dueSoon = maintenanceAlerts?.dueSoonFilters || [];
         return [...overdue, ...dueSoon];
-    }, [maintenanceAlerts]);
+    }, [isDemo, maintenanceAlerts]);
 
     const vehicleAlerts = useMemo(() => {
+        if (isDemo) return [];
         const overdue = maintenanceAlerts?.overdueVehicles || [];
         const dueSoon = maintenanceAlerts?.dueSoonVehicles || [];
         return [...overdue, ...dueSoon];
-    }, [maintenanceAlerts]);
+    }, [isDemo, maintenanceAlerts]);
 
-    const waterTestAlert = maintenanceAlerts?.waterTestAlert || null;
+    const waterTestAlert = isDemo ? null : (maintenanceAlerts?.waterTestAlert || null);
 
     const activeScheduledNotice = useMemo(() => {
-        if (!businessSettings || businessSettings.promo_floater_enabled === false) return null;
+        if (isDemo || !businessSettings || businessSettings.promo_floater_enabled === false) {
+            return null;
+        }
         const audience = businessSettings.promo_floater_audience || 'pos';
         if (audience === 'admin' && !isAdmin) return null;
 
@@ -674,7 +720,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
         if (!monthMatches || !dayMatches) return null;
         return { title: title || 'Staff Announcement', content };
-    }, [businessSettings, isAdmin]);
+    }, [isDemo, businessSettings, isAdmin]);
 
     const maintenanceTotalCount =
         (waterTestAlert ? 1 : 0) +
@@ -690,11 +736,15 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         (activeScheduledNotice ? 1 : 0);
 
     useEffect(() => {
-        if (!clientUser?.id || isDemo) return;
+        if (!clientUser?.id || isDemo || !targetStoreId) return undefined;
 
         const isSameStore = (payload) => {
+            if (useStore.getState()?.user?.isDemo) return false;
             const eventStoreId = payload?.new?.store_id ?? payload?.old?.store_id;
-            return eventStoreId === undefined || eventStoreId === null || Number(eventStoreId) === targetStoreId;
+            if (eventStoreId === undefined || eventStoreId === null) {
+                return payload?.eventType === 'DELETE';
+            }
+            return Number(eventStoreId) === targetStoreId;
         };
 
         const basePrefix = `rt:navbar-${targetStoreId}-${clientUser.id}`;
@@ -729,6 +779,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
         navChannel
             .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, (payload) => {
+                if (useStore.getState()?.user?.isDemo) return;
                 const changedId = payload?.new?.id ?? payload?.old?.id;
                 if (isSystemOwnerAccount) {
                     queryClient.invalidateQueries({ queryKey: ['super-admin-pending-stores'] });
@@ -769,13 +820,20 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
     const navCategories = useMemo(() => {
         if (isDemo) {
-            return navCategoriesSource.map(cat => ({ ...cat, links: cat.links.filter(l => !l.hideInDemo) })).filter(cat => cat.links.length > 0);
+            return navCategoriesSource
+                .map((cat) => ({
+                    ...cat,
+                    links: cat.links.filter((l) => !l.hideInDemo),
+                }))
+                .filter((cat) => cat.links.length > 0);
         }
         return navCategoriesSource;
     }, [isDemo]);
 
     useEffect(() => {
-        const activeCat = navCategories.find(({ links }) => links.some(l => l.path === router.pathname))?.category;
+        const activeCat = navCategories.find(({ links }) =>
+            links.some((l) => l.path === router.pathname)
+        )?.category;
         if (activeCat) setOpenCategories(new Set([activeCat]));
     }, [router.pathname, navCategories]);
 
@@ -872,7 +930,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
     useEffect(() => {
         const navEl = desktopNavRef.current;
-        if (!navEl) return;
+        if (!navEl) return undefined;
 
         const onScrollOrResize = () => syncElasticPill(false);
         navEl.addEventListener('scroll', onScrollOrResize, { passive: true });
@@ -885,21 +943,9 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         };
     }, [syncElasticPill]);
 
-    useEffect(() => {
-        setClientUser(user);
-        if (user) checkActiveShift();
-
-        const handleRouteChange = () => setIsMenuOpen(false);
-        router.events?.on('routeChangeComplete', handleRouteChange);
-
-        return () => {
-            router.events?.off('routeChangeComplete', handleRouteChange);
-        };
-    }, [user, router.events]);
-
-    const handleLogout = async () => {
+    const handleLogout = useCallback(async () => {
         const loginLandingUrl =
-            targetStoreId !== 1 && tenantSlug
+            !isDemo && targetStoreId && targetStoreId !== 1 && tenantSlug
                 ? `/?store=${encodeURIComponent(tenantSlug)}`
                 : '/';
 
@@ -908,34 +954,38 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         } catch (err) {
             console.error('Logout error:', err);
         } finally {
+            queryClient.clear();
             if (router.asPath !== loginLandingUrl) {
                 await router.replace(loginLandingUrl);
             } else if (typeof window !== 'undefined') {
                 window.location.assign(loginLandingUrl);
             }
         }
-    };
+    }, [isDemo, targetStoreId, tenantSlug, logout, queryClient, router]);
 
-    const checkActiveShift = async () => {
-        if (!user) return;
-        const storeId = Number(user.store_id) || 1;
-        const promptKey = `pos_shift_prompted_${storeId}_${user.id}`;
-        if (sessionStorage.getItem(promptKey) === 'true') return;
+    const checkActiveShift = useCallback(async (activeUser) => {
+        if (!activeUser || activeUser.isDemo || Number(activeUser.store_id) === DEMO_STORE_ID) {
+            setIsStartShiftModalOpen(false);
+            return;
+        }
+
+        const storeId = Number(activeUser.store_id);
+        const numericStaffId = toNumericUserId(activeUser.id);
+        if (!Number.isFinite(storeId) || storeId <= 0 || !numericStaffId) return;
+
+        const promptKey = `pos_shift_prompted_${storeId}_${numericStaffId}`;
+        try {
+            if (sessionStorage.getItem(promptKey) === 'true') return;
+        } catch {
+            // Ignore storage restrictions
+        }
 
         try {
-            if (user.isDemo) {
-                if (!sessionStorage.getItem(`demo_shift_${user.id}`)) {
-                    setStartingCash('');
-                    setIsStartShiftModalOpen(true);
-                    sessionStorage.setItem(promptKey, 'true');
-                }
-                return;
-            }
             const { data: shifts, error } = await supabase
                 .from('shifts')
                 .select('id')
                 .eq('store_id', storeId)
-                .eq('staff_id', user.id)
+                .eq('staff_id', numericStaffId)
                 .eq('status', 'OPEN')
                 .limit(1);
             if (error && error.code !== 'PGRST116') return;
@@ -943,30 +993,65 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                 setStartingCash('');
                 setIsStartShiftModalOpen(true);
             }
-            sessionStorage.setItem(promptKey, 'true');
+            try {
+                sessionStorage.setItem(promptKey, 'true');
+            } catch {
+                // Ignore storage restrictions
+            }
         } catch (err) {
             console.error('Shift check error:', err);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        setClientUser(user);
+        if (user) {
+            checkActiveShift(user);
+        } else {
+            setIsStartShiftModalOpen(false);
+            setIsShiftModalOpen(false);
+        }
+
+        const handleRouteChange = () => setIsMenuOpen(false);
+        router.events?.on('routeChangeComplete', handleRouteChange);
+
+        return () => {
+            router.events?.off('routeChangeComplete', handleRouteChange);
+        };
+    }, [user, router.events, checkActiveShift]);
+
+    const handleOpenStartShiftTrigger = useCallback(() => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Shift drawer opening and cash recording are disabled in the Demo Sandbox.',
+                variant: 'warning',
+            });
+            return;
+        }
+        setStartingCash('');
+        setIsStartShiftModalOpen(true);
+    }, [isDemo, addToast]);
 
     const handleStartShift = async () => {
+        if (!user || isDemo || Number(user.store_id) === DEMO_STORE_ID) {
+            setIsStartShiftModalOpen(false);
+            return;
+        }
         if (startingCash === '' || startingCash === null || startingCash === undefined) return;
         const parsedStart = parseFloat(startingCash);
         if (Number.isNaN(parsedStart) || parsedStart < 0) return;
 
-        if (user.isDemo) {
-            sessionStorage.setItem(`demo_shift_${user.id}`, JSON.stringify({ start_time: new Date().toISOString(), starting_cash: parsedStart, demo_sales: 0 }));
-            setIsStartShiftModalOpen(false);
-            await queryClient.invalidateQueries({ queryKey: ['sales', 'active-shift'] });
-            return;
-        }
-        const storeId = Number(user?.store_id) || 1;
+        const storeId = Number(user?.store_id);
+        const numericStaffId = toNumericUserId(user?.id);
+        if (!Number.isFinite(storeId) || storeId <= 0 || !numericStaffId) return;
+
         const { error } = await supabase.from('shifts').insert({
             store_id: storeId,
-            staff_id: user.id,
+            staff_id: numericStaffId,
             start_time: new Date().toISOString(),
             starting_cash: parsedStart,
-            status: 'OPEN'
+            status: 'OPEN',
         });
         if (!error) {
             setIsStartShiftModalOpen(false);
@@ -975,36 +1060,43 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
     };
 
     const prepareZReading = async () => {
-        if (!user) return;
-        if (user.isDemo) {
-            const demoShiftStr = sessionStorage.getItem(`demo_shift_${user.id}`);
-            if (!demoShiftStr) return handleLogout();
-            const demoShift = JSON.parse(demoShiftStr);
-            const expected = currency(demoShift.starting_cash).add(demoShift.demo_sales || 0).value;
-            setShiftStats({ start: demoShift.starting_cash, sales: demoShift.demo_sales || 0, expected });
-            setCashShortage(null);
-            setActualCash('');
-            setIsShiftModalOpen(true);
-            return;
+        if (!user || isDemo || Number(user.store_id) === DEMO_STORE_ID) {
+            return handleLogout();
         }
-        const storeId = Number(user?.store_id) || 1;
+
+        const storeId = Number(user?.store_id);
+        const numericStaffId = toNumericUserId(user?.id);
+        if (!Number.isFinite(storeId) || storeId <= 0 || !numericStaffId) {
+            return handleLogout();
+        }
+
         const { data: shifts } = await supabase
             .from('shifts')
             .select('*')
             .eq('store_id', storeId)
-            .eq('staff_id', user.id)
+            .eq('staff_id', numericStaffId)
             .eq('status', 'OPEN')
             .order('start_time', { ascending: false })
             .limit(1);
+
         if (!shifts?.[0]) return handleLogout();
+
         const { data: sales } = await supabase
             .from('sales')
-            .select('totalamount')
+            .select('totalamount, status')
             .eq('store_id', storeId)
-            .eq('created_by', user.id)
+            .eq('created_by', numericStaffId)
             .eq('paymentmethod', 'Cash')
             .gte('saletimestamp', shifts[0].start_time);
-        const totalSales = Array.isArray(sales) ? sales.reduce((sum, s) => sum.add(s.totalamount || 0), currency(0)).value : 0;
+
+        const totalSales = Array.isArray(sales)
+            ? sales.reduce((sum, s) => {
+                const status = String(s?.status || '').trim().toLowerCase();
+                if (EXCLUDED_SHIFT_SALE_STATUSES.has(status)) return sum;
+                return sum.add(s.totalamount || 0);
+            }, currency(0)).value
+            : 0;
+
         const expected = currency(shifts[0].starting_cash || 0).add(totalSales).value;
         setShiftStats({ start: shifts[0].starting_cash || 0, sales: totalSales, expected });
         setCashShortage(null);
@@ -1016,7 +1108,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         const val = e.target.value;
         setActualCash(val);
         const numVal = parseFloat(val);
-        if (!isNaN(numVal) && numVal < shiftStats.expected) {
+        if (!Number.isNaN(numVal) && numVal < shiftStats.expected) {
             setCashShortage(currency(shiftStats.expected).subtract(numVal).value);
         } else {
             setCashShortage(null);
@@ -1027,7 +1119,14 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
         const activeUser = user || clientUser;
         if (!activeUser || isEndingShift) return;
 
-        const storeId = Number(activeUser.store_id) || 1;
+        if (activeUser.isDemo || Number(activeUser.store_id) === DEMO_STORE_ID) {
+            setIsShiftModalOpen(false);
+            await handleLogout();
+            return;
+        }
+
+        const storeId = Number(activeUser.store_id);
+        const numericStaffId = toNumericUserId(activeUser.id);
         const rawCash =
             submittedCash !== undefined && submittedCash !== null && submittedCash !== ''
                 ? submittedCash
@@ -1037,21 +1136,23 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
         setIsEndingShift(true);
         try {
-            if (activeUser.isDemo) {
-                sessionStorage.removeItem(`demo_shift_${activeUser.id}`);
-                sessionStorage.removeItem(`pos_shift_prompted_${storeId}_${activeUser.id}`);
-            } else {
+            if (Number.isFinite(storeId) && storeId > 0 && numericStaffId) {
                 await supabase
                     .from('shifts')
                     .update({
                         end_time: new Date().toISOString(),
                         ending_cash: endingCashValue,
-                        status: 'CLOSED'
+                        status: 'CLOSED',
                     })
                     .eq('store_id', storeId)
-                    .eq('staff_id', activeUser.id)
+                    .eq('staff_id', numericStaffId)
                     .eq('status', 'OPEN');
-                sessionStorage.removeItem(`pos_shift_prompted_${storeId}_${activeUser.id}`);
+
+                try {
+                    sessionStorage.removeItem(`pos_shift_prompted_${storeId}_${numericStaffId}`);
+                } catch {
+                    // Ignore storage restrictions
+                }
             }
         } catch (err) {
             console.error('End shift error:', err);
@@ -1076,7 +1177,9 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
         let targetUrl = path;
         if (path === '/about') {
-            if (targetStoreId === 1) {
+            if (isDemo) {
+                targetUrl = '/pos';
+            } else if (targetStoreId === 1) {
                 targetUrl = isSystemOwnerAccount ? '/about' : '/pos';
             } else {
                 targetUrl = tenantSlug ? `/about?store=${encodeURIComponent(tenantSlug)}` : '/pos';
@@ -1126,6 +1229,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
     };
 
     const getLinkBadgeInfo = (path) => {
+        if (isDemo) return null;
         if (path === '/owner/add-store' && isSystemOwnerAccount && pendingStores.length > 0) {
             return { count: pendingStores.length, colorClass: 'bg-amber-400 text-slate-950' };
         }
@@ -1160,10 +1264,12 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
     const renderLinks = (isSidebar, collapsedMode = false) =>
         navCategories.map(({ category, links }, catIdx) => {
             const visibleLinks = links.filter((l) => {
+                if (l.hideInDemo && isDemo) return false;
                 if (l.adminOnly && !isAdmin) return false;
                 if (l.superAdminOnly && !isSystemOwnerAccount) return false;
                 if (!isRouteAllowedForStore(l.path, allowedPages, targetStoreId)) return false;
                 if (l.path === '/about') {
+                    if (isDemo) return false;
                     if (targetStoreId === 1 && !isSystemOwnerAccount) return false;
                     if (targetStoreId !== 1 && !tenantSlug) return false;
                 }
@@ -1217,9 +1323,13 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
 
             const isOpen = !category || openCategories.has(category);
             const hasAlerts =
-                (category === 'Administration & Content' && (pendingCount > 0 || unreadMessageCount > 0 || (isSystemOwnerAccount && pendingStores.length > 0))) ||
-                (category === 'Sales & Operations' && maintenanceTotalCount > 0) ||
-                (category === 'Catalog & Inventory' && lowStockProducts.length > 0);
+                !isDemo &&
+                ((category === 'Administration & Content' &&
+                        (pendingCount > 0 ||
+                            unreadMessageCount > 0 ||
+                            (isSystemOwnerAccount && pendingStores.length > 0))) ||
+                    (category === 'Sales & Operations' && maintenanceTotalCount > 0) ||
+                    (category === 'Catalog & Inventory' && lowStockProducts.length > 0));
 
             return (
                 <div key={category ?? '__root__'} className="mb-2 relative z-10">
@@ -1254,10 +1364,10 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                     )}
                     {isOpen && (
                         <div
-                            className={isSidebar ? "pl-3 ml-5 mt-1 space-y-0.5 border-l mr-2" : "pl-2 mt-1 space-y-1 border-l ml-2"}
+                            className={isSidebar ? 'pl-3 ml-5 mt-1 space-y-0.5 border-l mr-2' : 'pl-2 mt-1 space-y-1 border-l ml-2'}
                             style={{ borderColor: `rgba(${ownerBgRgb}, 0.25)` }}
                         >
-                            {visibleLinks.map(link => {
+                            {visibleLinks.map((link) => {
                                 const isActive = router.pathname === link.path;
                                 const isMessages = link.path.toLowerCase() === '/messages';
                                 const badge = getLinkBadgeInfo(link.path);
@@ -1366,7 +1476,10 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                 <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
                     {clientUser && (
                         <div className="scale-90 origin-right shrink-0">
-                            <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                            <ActiveShiftIndicator
+                                user={clientUser}
+                                onOpenStartShift={handleOpenStartShiftTrigger}
+                            />
                         </div>
                     )}
 
@@ -1430,7 +1543,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                                 style={{ color: ownerTextColor }}
                                 className="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/65 dark:bg-white/10 border border-white/80 dark:border-white/15"
                             >
-                                {isAdmin ? 'Administrator' : 'Staff'}
+                                {isDemo ? 'Demo Sandbox' : (isAdmin ? 'Administrator' : 'Staff')}
                             </span>
                         </div>
                     </div>
@@ -1468,7 +1581,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                         className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 border border-rose-400/35 transition-all cursor-pointer"
                     >
                         <LogOut className="w-4 h-4" />
-                        <span>Sign Out</span>
+                        <span>{isDemo ? 'Exit Demo' : 'Sign Out'}</span>
                     </button>
                 </div>
             </aside>
@@ -1610,7 +1723,10 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                 <div className="flex items-center justify-end gap-5 ml-auto">
                     {clientUser && (
                         <div className="flex items-center">
-                            <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                            <ActiveShiftIndicator
+                                user={clientUser}
+                                onOpenStartShift={handleOpenStartShiftTrigger}
+                            />
                         </div>
                     )}
 
@@ -1658,7 +1774,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                                 }}
                                 className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border"
                             >
-                                {isAdmin ? 'Admin' : 'Staff'}
+                                {isDemo ? 'Demo' : (isAdmin ? 'Admin' : 'Staff')}
                             </span>
                         </div>
 
@@ -1679,7 +1795,7 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                             size="sm"
                             onClick={prepareZReading}
                             className="p-1.5 h-8 w-8 text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 backdrop-blur-md shadow-xs border border-rose-400/35 dark:border-rose-400/25 rounded-xl cursor-pointer"
-                            title="Z-Reading / End Shift"
+                            title={isDemo ? 'Exit Demo Sandbox' : 'Z-Reading / End Shift'}
                         >
                             <LogOut className="w-4 h-4" />
                         </Button>
@@ -1687,26 +1803,30 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                 </div>
             </header>
 
-            <StartShiftModal
-                isOpen={isStartShiftModalOpen}
-                startingCash={startingCash}
-                setStartingCash={setStartingCash}
-                onStartShift={handleStartShift}
-                onLogout={handleLogout}
-            />
+            {!isDemo && (
+                <>
+                    <StartShiftModal
+                        isOpen={isStartShiftModalOpen}
+                        startingCash={startingCash}
+                        setStartingCash={setStartingCash}
+                        onStartShift={handleStartShift}
+                        onLogout={handleLogout}
+                    />
 
-            <EndShiftModal
-                isOpen={isShiftModalOpen}
-                onClose={() => {
-                    if (!isEndingShift) setIsShiftModalOpen(false);
-                }}
-                shiftStats={shiftStats}
-                actualCash={actualCash}
-                onCashInputChange={handleCashInputChange}
-                cashShortage={cashShortage}
-                onConfirmEndShift={handleConfirmEndShift}
-                isSubmitting={isEndingShift}
-            />
+                    <EndShiftModal
+                        isOpen={isShiftModalOpen}
+                        onClose={() => {
+                            if (!isEndingShift) setIsShiftModalOpen(false);
+                        }}
+                        shiftStats={shiftStats}
+                        actualCash={actualCash}
+                        onCashInputChange={handleCashInputChange}
+                        cashShortage={cashShortage}
+                        onConfirmEndShift={handleConfirmEndShift}
+                        isSubmitting={isEndingShift}
+                    />
+                </>
+            )}
         </>
     );
 }

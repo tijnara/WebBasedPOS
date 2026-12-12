@@ -1,53 +1,137 @@
 // src/hooks/useDroppedOffCustomers.js
 import { useQuery } from '@tanstack/react-query';
-import { format, startOfWeek, subDays } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
-function resolveStoreId(override, userStoreId) {
+const DEMO_STORE_ID = 900001;
+
+function resolveStoreId(override, userStoreId, isDemo = false) {
+    if (isDemo) return DEMO_STORE_ID;
     if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsed = Number(userStoreId);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    if (override !== undefined && override !== '') {
+        const parsedOverride = Number(override);
+        return Number.isFinite(parsedOverride) &&
+        parsedOverride > 0 &&
+        parsedOverride !== DEMO_STORE_ID
+            ? parsedOverride
+            : null;
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedUser = Number(userStoreId);
+    return Number.isFinite(parsedUser) &&
+    parsedUser > 0 &&
+    parsedUser !== DEMO_STORE_ID
+        ? parsedUser
+        : null;
 }
 
-export function useDroppedOffCustomers({ page = 1, itemsPerPage = 5, storeId = undefined } = {}) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+/**
+ * Computes the previous Sunday-to-Saturday 7-day window aligned strictly to Asia/Manila (UTC+8).
+ */
+function getManilaPreviousWeekRange(now = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(now);
 
-    const today = new Date();
-    const startOfCurrentWeek = startOfWeek(today, { weekStartsOn: 0 });
-    const effectiveEndDate = subDays(startOfCurrentWeek, 1);
-    const effectiveStartDate = subDays(effectiveEndDate, 6);
+    const year = Number(parts.find((p) => p.type === 'year')?.value || now.getUTCFullYear());
+    const month = Number(parts.find((p) => p.type === 'month')?.value || now.getUTCMonth() + 1);
+    const day = Number(parts.find((p) => p.type === 'day')?.value || now.getUTCDate());
 
-    const finalStartDate = format(effectiveStartDate, 'yyyy-MM-dd');
-    const finalEndDate = format(effectiveEndDate, 'yyyy-MM-dd');
+    const manilaTodayUtc = new Date(Date.UTC(year, month - 1, day));
+    const dayOfWeek = manilaTodayUtc.getUTCDay(); // 0 = Sunday
+
+    const startOfCurrentWeekUtc = new Date(Date.UTC(year, month - 1, day - dayOfWeek));
+    const effectiveEndUtc = new Date(
+        Date.UTC(
+            startOfCurrentWeekUtc.getUTCFullYear(),
+            startOfCurrentWeekUtc.getUTCMonth(),
+            startOfCurrentWeekUtc.getUTCDate() - 1
+        )
+    );
+    const effectiveStartUtc = new Date(
+        Date.UTC(
+            effectiveEndUtc.getUTCFullYear(),
+            effectiveEndUtc.getUTCMonth(),
+            effectiveEndUtc.getUTCDate() - 6
+        )
+    );
+
+    return {
+        startDate: effectiveStartUtc.toISOString().slice(0, 10),
+        endDate: effectiveEndUtc.toISOString().slice(0, 10),
+    };
+}
+
+function getSyntheticDroppedOffCustomers() {
+    const now = Date.now();
+    return [
+        {
+            customer_name: 'Harbor View Cafe (Demo)',
+            phone: '0900-000-0201',
+            last_order_date: new Date(now - 9 * 86400000).toISOString(),
+            previous_7_days_total: 320.0,
+        },
+        {
+            customer_name: 'Bluewave Laundry Shop (Demo)',
+            phone: '0900-000-0202',
+            last_order_date: new Date(now - 10 * 86400000).toISOString(),
+            previous_7_days_total: 280.0,
+        },
+        {
+            customer_name: 'Maple Street Mini-Mart (Demo)',
+            phone: '0900-000-0203',
+            last_order_date: new Date(now - 11 * 86400000).toISOString(),
+            previous_7_days_total: 240.0,
+        },
+        {
+            customer_name: 'Cedar Park Boarding House (Demo)',
+            phone: '0900-000-0204',
+            last_order_date: new Date(now - 12 * 86400000).toISOString(),
+            previous_7_days_total: 180.0,
+        },
+        {
+            customer_name: 'Palm Grove Canteen (Demo)',
+            phone: '0900-000-0205',
+            last_order_date: new Date(now - 13 * 86400000).toISOString(),
+            previous_7_days_total: 150.0,
+        },
+    ];
+}
+
+export function useDroppedOffCustomers({
+                                           page = 1,
+                                           itemsPerPage = 5,
+                                           storeId = undefined,
+                                       } = {}) {
+    const isDemo = Boolean(useStore((s) => s.user?.isDemo));
+    const userStoreId = useStore((s) => s.user?.store_id);
+    const targetStoreId = resolveStoreId(storeId, userStoreId, isDemo);
+
+    const { startDate: finalStartDate, endDate: finalEndDate } = getManilaPreviousWeekRange();
 
     const queryKey = [
         'dropped-off-customers',
-        { storeId: targetStoreId ?? 'unresolved', startDate: finalStartDate, endDate: finalEndDate, isDemo, page, itemsPerPage }
+        {
+            storeId: isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            startDate: finalStartDate,
+            endDate: finalEndDate,
+            isDemo,
+            page,
+            itemsPerPage,
+        },
     ];
 
     return useQuery({
         queryKey,
-        enabled: Boolean(isDemo) || targetStoreId !== null,
+        enabled: isDemo || targetStoreId !== null,
         queryFn: async () => {
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage;
 
             if (isDemo) {
-                const mockData = [
-                    { customer_name: 'Ramos', phone: 'N/A', last_order_date: '2026-08-25T10:00:00Z', previous_7_days_total: 300.00 },
-                    { customer_name: 'Ikit', phone: 'N/A', last_order_date: '2026-08-28T10:00:00Z', previous_7_days_total: 290.00 },
-                    { customer_name: 'Troy', phone: 'N/A', last_order_date: '2026-08-25T10:00:00Z', previous_7_days_total: 250.00 },
-                    { customer_name: 'Alma', phone: 'N/A', last_order_date: '2026-08-28T10:00:00Z', previous_7_days_total: 180.00 },
-                    { customer_name: 'Genoviva', phone: 'N/A', last_order_date: '2026-08-28T10:00:00Z', previous_7_days_total: 150.00 },
-                ];
-                await new Promise(resolve => setTimeout(resolve, 200));
+                const mockData = getSyntheticDroppedOffCustomers();
                 const slice = mockData.slice(startIndex, endIndex + 1);
                 const hasMore = slice.length > itemsPerPage;
                 const pageData = slice.slice(0, itemsPerPage);

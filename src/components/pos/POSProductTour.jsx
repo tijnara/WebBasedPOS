@@ -5,10 +5,11 @@ import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { useStore } from '../../store/useStore';
 
+const DEMO_STORE_ID = 900001;
 const POS_TOUR_STORAGE_KEY = 'seaside_has_seen_pos_tour';
 
 function isElementVisible(el) {
-    if (!el) return false;
+    if (!el || typeof window === 'undefined') return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return (
@@ -43,6 +44,9 @@ function hasActiveLoadingUi() {
 
 export default function POSProductTour({ isProductsLoading = false }) {
     const darkMode = useStore((s) => s.darkMode);
+    const isDemo = useStore((s) =>
+        Boolean(s.user?.isDemo || Number(s.user?.store_id) === DEMO_STORE_ID)
+    );
     const driverInstanceRef = useRef(null);
     const hasAutoTriggeredRef = useRef(false);
 
@@ -58,11 +62,11 @@ export default function POSProductTour({ isProductsLoading = false }) {
         const steps = [
             {
                 popover: {
-                    title: '🛒 Welcome to Seaside POS',
+                    title: '🛒 Welcome to POS',
                     description:
                         'Ring up refills, bottles, ice, and containers quickly—press Esc anytime to exit this guide.',
-                    align: 'center'
-                }
+                    align: 'center',
+                },
             },
             {
                 element: '#tour-pos-search-bar',
@@ -71,8 +75,8 @@ export default function POSProductTour({ isProductsLoading = false }) {
                     description:
                         'Type a product name or barcode (press / or F1), open the camera barcode scanner, or tap "Scan List" to batch-scan sales.',
                     side: 'bottom',
-                    align: 'start'
-                }
+                    align: 'start',
+                },
             },
             {
                 element: '#tour-pos-categories-hotkeys',
@@ -81,8 +85,8 @@ export default function POSProductTour({ isProductsLoading = false }) {
                     description:
                         'Filter items by category or use desktop Quick Add keys (1, 2, 3) and function shortcuts (F1–F4) for fast counter speed.',
                     side: 'bottom',
-                    align: 'center'
-                }
+                    align: 'center',
+                },
             },
             {
                 element: '#tour-pos-product-grid',
@@ -91,9 +95,9 @@ export default function POSProductTour({ isProductsLoading = false }) {
                     description:
                         'Tap any product card to add it to the order, check live stock counts, or use "Open Sale • Custom Item (P)" for custom pricing.',
                     side: 'top',
-                    align: 'center'
-                }
-            }
+                    align: 'center',
+                },
+            },
         ];
 
         if (isDesktop && isElementVisible(document.getElementById('tour-pos-cart-panel'))) {
@@ -104,8 +108,8 @@ export default function POSProductTour({ isProductsLoading = false }) {
                     description:
                         'Assign a customer (F2), adjust quantities, pick Cash, GCash, or Maya, use quick bill buttons, and click Charge (F4) to complete the sale.',
                     side: 'left',
-                    align: 'center'
-                }
+                    align: 'center',
+                },
             });
         } else if (!isDesktop && isElementVisible(document.getElementById('tour-pos-mobile-cart'))) {
             steps.push({
@@ -115,8 +119,8 @@ export default function POSProductTour({ isProductsLoading = false }) {
                     description:
                         'Tap your floating cart bar to review items, adjust quantities, or proceed straight to payment.',
                     side: 'top',
-                    align: 'center'
-                }
+                    align: 'center',
+                },
             });
         }
 
@@ -135,30 +139,33 @@ export default function POSProductTour({ isProductsLoading = false }) {
             prevBtnText: '← Back',
             doneBtnText: 'Start Selling',
             onDestroyed: () => {
+                if (isDemo || typeof window === 'undefined') return;
                 try {
                     localStorage.setItem(POS_TOUR_STORAGE_KEY, 'true');
                 } catch {
                     // Ignore storage restrictions
                 }
             },
-            steps
+            steps,
         });
 
         driverInstanceRef.current = tourObj;
         tourObj.drive();
-    }, [darkMode]);
+    }, [darkMode, isDemo]);
 
     useEffect(() => {
-        if (typeof window === 'undefined' || hasAutoTriggeredRef.current) return;
+        if (typeof window === 'undefined' || hasAutoTriggeredRef.current) return undefined;
 
         let hasSeen = false;
-        try {
-            hasSeen = Boolean(localStorage.getItem(POS_TOUR_STORAGE_KEY));
-        } catch {
-            hasSeen = false;
+        if (!isDemo) {
+            try {
+                hasSeen = Boolean(localStorage.getItem(POS_TOUR_STORAGE_KEY));
+            } catch {
+                hasSeen = false;
+            }
         }
 
-        if (hasSeen) return;
+        if (hasSeen) return undefined;
 
         let pollTimer = null;
         let settleTimer = null;
@@ -201,7 +208,7 @@ export default function POSProductTour({ isProductsLoading = false }) {
             if (settleTimer) clearTimeout(settleTimer);
             if (maxWaitTimer) clearTimeout(maxWaitTimer);
         };
-    }, [isProductsLoading, launchTour]);
+    }, [isProductsLoading, isDemo, launchTour]);
 
     useEffect(() => {
         return () => {
@@ -213,7 +220,7 @@ export default function POSProductTour({ isProductsLoading = false }) {
 
     return (
         <>
-            <style jsx global>{`
+            <style>{`
                 .driver-popover.seaside-driver-popover {
                     font-family: 'Plus Jakarta Sans', sans-serif;
                     border-radius: 22px;

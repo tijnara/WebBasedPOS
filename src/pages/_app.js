@@ -9,6 +9,12 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStore } from '../store/useStore';
 import { useRouter } from 'next/router';
 import { supabase } from '../lib/supabaseClient';
+import {
+    DEMO_STORE_ID,
+    installDemoFirewall,
+    notifyDemoBlocked,
+    resetDemoEnvironment,
+} from '../lib/demoSandbox';
 import { isRouteAllowedForStore, normalizeAllowedPages } from '../hooks/useStores';
 import Navbar from '../components/Navbar';
 import TabBar from '../components/TabBar';
@@ -25,6 +31,11 @@ import Head from 'next/head';
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import CinematicTransition from '../components/transitions/CinematicTransition';
+
+// Install Demo Firewall synchronously at module load so no child useEffect can ever fire an un-sandboxed request
+if (typeof window !== 'undefined') {
+    installDemoFirewall(supabase);
+}
 
 const APPLE_GREEN_HEX = '#6abf45';
 const APPLE_GREEN_RGB = '106, 191, 69';
@@ -416,13 +427,19 @@ function StoreRouteAccessGuard() {
             return;
         }
 
+        // Prevent Demo sessions from browsing real tenant /about?store= pages while sandboxed
+        if (user?.isDemo) {
+            router.replace('/pos');
+            return;
+        }
+
         if (!slugParam) {
             if (isSysOwner) {
                 setVerifiedKey(currentGuardKey);
                 return;
             }
 
-            if (!user || user.isDemo || userStoreId <= 1) {
+            if (!user || userStoreId <= 1) {
                 router.replace(user ? '/pos' : '/');
                 return;
             }
@@ -629,6 +646,7 @@ function readLastActiveTime() {
 
 function writeLastActiveTime(ts = Date.now()) {
     if (typeof window === 'undefined') return;
+    if (useStore.getState()?.user?.isDemo) return;
     try {
         localStorage.setItem(LAST_ACTIVE_STORAGE_KEY, String(ts));
     } catch {
@@ -680,7 +698,20 @@ function AuthGate({ children }) {
             return;
         }
 
-        if (user) {
+        // Legacy guard: upgrade any old cached demo session that still carried store_id = 1 or a real tenant store_id
+        if (user?.isDemo && Number(user?.store_id) !== DEMO_STORE_ID) {
+            useStore.setState({
+                user: {
+                    ...user,
+                    store_id: DEMO_STORE_ID,
+                    store_name: 'GoodLedger Demo Station',
+                    email: 'demo@goodledger.app',
+                },
+            });
+            return;
+        }
+
+        if (user && !user.isDemo) {
             const lastActive = readLastActiveTime();
             if (lastActive > 0 && Date.now() - lastActive > IDLE_THRESHOLD_MS) {
                 setIsExpiringSession(true);
@@ -747,7 +778,7 @@ function StoreBackgroundThemeSync({ user, storeId, darkMode, onResolvedColor }) 
 
     useEffect(() => {
         const numericStoreId = Number(storeId || user?.store_id) || 1;
-        if (!user || user.isDemo || numericStoreId === 1) {
+        if (!user || user.isDemo || numericStoreId === 1 || numericStoreId === DEMO_STORE_ID) {
             setRawColor(APPLE_GREEN_HEX);
             return;
         }
@@ -792,6 +823,7 @@ function StoreBackgroundThemeSync({ user, storeId, darkMode, onResolvedColor }) 
 }
 
 export default function App({ Component, pageProps }) {
+    installDemoFirewall(supabase);
     usePwaAutoUpdate();
 
     const toasts = useStore(s => s.toasts);
@@ -818,8 +850,11 @@ export default function App({ Component, pageProps }) {
     const isOfflineRef = useRef(false);
     const reconnectTimerRef = useRef(null);
     const demoBannerRef = useRef(null);
+    const prevDemoFlagRef = useRef(Boolean(user?.isDemo));
 
-    const activeStoreId = Number(user?.store_id) || 1;
+    const activeStoreId = user?.isDemo
+        ? DEMO_STORE_ID
+        : Number(user?.store_id) || 1;
 
     const handleResolvedTheme = useCallback((hex, rgb, textHex) => {
         setOwnerBgColor(hex);
@@ -827,10 +862,74 @@ export default function App({ Component, pageProps }) {
         if (textHex) setOwnerTextColor(textHex);
     }, []);
 
+    const [queryClient] = useState(() => {
+        const client = new QueryClient({
+            defaultOptions: {
+                queries: {
+                    gcTime: 1000 * 60 * 60 * 24,
+                    staleTime: 1000 * 60 * 10,
+                    refetchOnWindowFocus: false,
+                    refetchOnReconnect: false,
+                    refetchOnMount: false,
+                    retry: false,
+                },
+            },
+            mutationCache: new MutationCache({
+                onMutate: async () => {
+                    const { user: currentUser } = useStore.getState();
+
+                    if (currentUser?.isDemo || Number(currentUser?.store_id) === DEMO_STORE_ID) {
+                        notifyDemoBlocked();
+                        return Promise.reject(
+                            new Error('Action blocked: Demo Mode is strictly read-only.')
+                        );
+                    }
+                },
+                onSuccess: (_data, _variables, _context, mutation) => {
+                    if (useStore.getState()?.user?.isDemo) return;
+
+                    const mKey = Array.isArray(mutation?.options?.mutationKey)
+                        ? String(mutation.options.mutationKey[0])
+                        : '';
+                    if (mKey.includes('activity') || mKey.includes('refill')) return;
+
+                    client.invalidateQueries({
+                        refetchType: 'active',
+                        predicate: (query) => {
+                            const rootKey = Array.isArray(query.queryKey) ? String(query.queryKey[0]) : '';
+                            return !NON_TRANSACTION_QUERY_KEYS.has(rootKey);
+                        }
+                    });
+                }
+            })
+        });
+        return client;
+    });
+
+    // Purge cached queries & disconnect realtime channels whenever entering or exiting Demo Mode
+    useEffect(() => {
+        const isNowDemo = Boolean(user?.isDemo);
+        if (prevDemoFlagRef.current !== isNowDemo) {
+            prevDemoFlagRef.current = isNowDemo;
+            resetDemoEnvironment(queryClient, supabase);
+        }
+    }, [user?.isDemo, queryClient]);
+
+    // If a Demo visitor navigates to /register-store or /contact, end Demo Mode so real forms work normally
+    useEffect(() => {
+        const path = (router.pathname || '').toLowerCase();
+        if (user?.isDemo && (path === '/register-store' || path === '/contact')) {
+            Promise.resolve(logout ? logout() : useStore.setState({ user: null })).finally(() => {
+                resetDemoEnvironment(queryClient, supabase);
+            });
+        }
+    }, [router.pathname, user?.isDemo, logout, queryClient]);
+
     const handleExitDemo = useCallback(async () => {
         await Promise.resolve(logout ? logout() : useStore.setState({ user: null }));
+        resetDemoEnvironment(queryClient, supabase);
         router.replace('/');
-    }, [logout, router]);
+    }, [logout, queryClient, router]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -885,52 +984,6 @@ export default function App({ Component, pageProps }) {
         }
     }, []);
 
-    const [queryClient] = useState(() => {
-        const client = new QueryClient({
-            defaultOptions: {
-                queries: {
-                    gcTime: 1000 * 60 * 60 * 24,
-                    staleTime: 1000 * 60 * 10,
-                    refetchOnWindowFocus: false,
-                    refetchOnReconnect: false,
-                    refetchOnMount: false,
-                    retry: false,
-                },
-            },
-            mutationCache: new MutationCache({
-                onMutate: async () => {
-                    const { user: currentUser, addToast } = useStore.getState();
-
-                    if (currentUser?.isDemo) {
-                        setTimeout(() => {
-                            addToast({
-                                title: 'Demo Mode Active',
-                                description: 'Adding, editing, and deleting is disabled in this environment.',
-                                variant: 'warning'
-                            });
-                        }, 0);
-                        return Promise.reject(new Error('Action blocked: Demo Mode is strictly read-only.'));
-                    }
-                },
-                onSuccess: (_data, _variables, _context, mutation) => {
-                    const mKey = Array.isArray(mutation?.options?.mutationKey)
-                        ? String(mutation.options.mutationKey[0])
-                        : '';
-                    if (mKey.includes('activity') || mKey.includes('refill')) return;
-
-                    client.invalidateQueries({
-                        refetchType: 'active',
-                        predicate: (query) => {
-                            const rootKey = Array.isArray(query.queryKey) ? String(query.queryKey[0]) : '';
-                            return !NON_TRANSACTION_QUERY_KEYS.has(rootKey);
-                        }
-                    });
-                }
-            })
-        });
-        return client;
-    });
-
     const enterOfflineState = useCallback(() => {
         if (reconnectTimerRef.current) {
             clearTimeout(reconnectTimerRef.current);
@@ -978,6 +1031,11 @@ export default function App({ Component, pageProps }) {
             return false;
         }
 
+        if (useStore.getState()?.user?.isDemo) {
+            triggerOnlineCelebration();
+            return true;
+        }
+
         setIsCheckingConnection(true);
         try {
             const probeUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -1012,10 +1070,10 @@ export default function App({ Component, pageProps }) {
             verifyInternetConnection();
         };
 
-        const originalFetch = window.fetch.bind(window);
+        const firewallFetch = window.fetch.bind(window);
         window.fetch = async (input, init) => {
             try {
-                return await originalFetch(input, init);
+                return await firewallFetch(input, init);
             } catch (err) {
                 const reqUrl = typeof input === 'string' ? input : input?.url || '';
                 const isAborted = Boolean(init?.signal?.aborted || err?.name === 'AbortError');
@@ -1023,7 +1081,7 @@ export default function App({ Component, pageProps }) {
                     reqUrl.includes('supabase.co') ||
                     (reqUrl.startsWith('http') && !reqUrl.startsWith(window.location.origin));
 
-                if (!isAborted && isExternalApi) {
+                if (!isAborted && isExternalApi && !useStore.getState()?.user?.isDemo) {
                     if (navigator.onLine === false) {
                         enterOfflineState();
                     } else if (!probeInFlightRef.current) {
@@ -1032,7 +1090,7 @@ export default function App({ Component, pageProps }) {
                             ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/`
                             : 'https://www.gstatic.com/generate_204';
 
-                        originalFetch(probeUrl, { method: 'HEAD', mode: 'no-cors', cache: 'no-store' })
+                        firewallFetch(probeUrl, { method: 'HEAD', mode: 'no-cors', cache: 'no-store' })
                             .then(() => {
                                 if (isOfflineRef.current) {
                                     triggerOnlineCelebration();
@@ -1054,7 +1112,7 @@ export default function App({ Component, pageProps }) {
         window.addEventListener('online', handleOnline);
 
         return () => {
-            window.fetch = originalFetch;
+            window.fetch = firewallFetch;
             window.removeEventListener('offline', handleOffline);
             window.removeEventListener('online', handleOnline);
         };
@@ -1072,7 +1130,8 @@ export default function App({ Component, pageProps }) {
         if (typeof window === 'undefined') return;
 
         const recordActivityThrottled = () => {
-            if (!useStore.getState().user) return;
+            const currentUser = useStore.getState().user;
+            if (!currentUser || currentUser.isDemo) return;
             const now = Date.now();
             if (now - lastWriteThrottleRef.current > 30000) {
                 lastWriteThrottleRef.current = now;
@@ -1100,6 +1159,7 @@ export default function App({ Component, pageProps }) {
         };
 
         const handleWakeUp = async () => {
+            const currentUser = useStore.getState().user;
             const now = Date.now();
             const storedLastActive = readLastActiveTime();
             const idleDuration = storedLastActive > 0 ? now - storedLastActive : 0;
@@ -1114,21 +1174,22 @@ export default function App({ Component, pageProps }) {
                 return;
             }
 
-            if (useStore.getState().user && idleDuration > IDLE_THRESHOLD_MS) {
+            if (currentUser && !currentUser.isDemo && idleDuration > IDLE_THRESHOLD_MS) {
                 writeLastActiveTime(now);
                 await Promise.resolve(logout ? logout() : useStore.setState({ user: null }));
                 safeHardNavigate('/');
                 return;
             }
 
-            if (useStore.getState().user) {
+            if (currentUser && !currentUser.isDemo) {
                 writeLastActiveTime(now);
             }
         };
 
         const onVisibilityChange = () => {
+            const currentUser = useStore.getState().user;
             if (document.visibilityState === 'hidden') {
-                if (useStore.getState().user) {
+                if (currentUser && !currentUser.isDemo) {
                     writeLastActiveTime(Date.now());
                 }
             } else if (document.visibilityState === 'visible') {
@@ -1137,7 +1198,8 @@ export default function App({ Component, pageProps }) {
         };
 
         const onPageHide = () => {
-            if (useStore.getState().user) {
+            const currentUser = useStore.getState().user;
+            if (currentUser && !currentUser.isDemo) {
                 writeLastActiveTime(Date.now());
             }
         };
@@ -1211,8 +1273,11 @@ export default function App({ Component, pageProps }) {
 
         const handleRouteChangeDone = () => {
             setIsRouteLoading(false);
-            if (useStore.getState().user) {
-                writeLastActiveTime(Date.now());
+            const currentUser = useStore.getState().user;
+            if (currentUser) {
+                if (!currentUser.isDemo) {
+                    writeLastActiveTime(Date.now());
+                }
             } else if (!isPublicRoute(router.pathname)) {
                 router.replace('/');
             }
@@ -1258,10 +1323,10 @@ export default function App({ Component, pageProps }) {
     const publicPage = isPublicRoute(router.pathname);
     const standaloneConsole = isStandaloneConsoleRoute(router.pathname);
     const hideNav = publicPage || standaloneConsole || !user;
-    const enableStaffRealtime = Boolean(user) && !publicPage && !standaloneConsole;
+    // Strictly disable live Supabase Realtime subscriptions & alerts during Demo Mode
+    const enableStaffRealtime = Boolean(user && !user.isDemo) && !publicPage && !standaloneConsole;
     const showDemoBanner = Boolean(user?.isDemo && !publicPage && !standaloneConsole);
 
-    // Measure exact Demo Mode banner height (including border & mobile wrapping) to offset fixed chrome
     useEffect(() => {
         if (typeof document === 'undefined') return;
         const root = document.documentElement;
@@ -1372,32 +1437,6 @@ export default function App({ Component, pageProps }) {
                         >
                             {showDemoBanner && (
                                 <>
-                                    <style>{`
-                                        .app.has-demo-banner #tour-dash-sidebar,
-                                        html.demo-banner-active #tour-dash-sidebar {
-                                            top: var(--demo-banner-offset, 37px) !important;
-                                            bottom: 0 !important;
-                                            height: calc(100vh - var(--demo-banner-offset, 37px)) !important;
-                                            height: calc(100dvh - var(--demo-banner-offset, 37px)) !important;
-                                            max-height: calc(100dvh - var(--demo-banner-offset, 37px)) !important;
-                                        }
-                                        .app.has-demo-banner #tour-dash-topbar,
-                                        html.demo-banner-active #tour-dash-topbar,
-                                        .app.has-demo-banner #tour-dash-mobile-topbar,
-                                        html.demo-banner-active #tour-dash-mobile-topbar,
-                                        .app.has-demo-banner .navbar,
-                                        html.demo-banner-active .app.glass-workspace .navbar {
-                                            top: var(--demo-banner-offset, 37px) !important;
-                                        }
-                                        .app.has-demo-banner #main-menu-mobile,
-                                        html.demo-banner-active #main-menu-mobile {
-                                            top: var(--demo-banner-offset, 37px) !important;
-                                            bottom: 0 !important;
-                                            height: calc(100vh - var(--demo-banner-offset, 37px)) !important;
-                                            height: calc(100dvh - var(--demo-banner-offset, 37px)) !important;
-                                        }
-                                    `}</style>
-
                                     <div
                                         ref={demoBannerRef}
                                         role="status"
@@ -1420,7 +1459,7 @@ export default function App({ Component, pageProps }) {
                                                     <line x1="12" y1="17" x2="12.01" y2="17" />
                                                 </svg>
                                                 <span className="text-[11.5px] sm:text-xs font-bold leading-snug">
-                                                    <strong className="font-black">Demo Mode</strong> — All data is read-only. Adding, editing, and deleting are disabled.
+                                                    <strong className="font-black">Demo Sandbox</strong> — Synthetic data only. No transactions, scans, or changes are recorded.
                                                 </span>
                                             </div>
 
@@ -1434,7 +1473,6 @@ export default function App({ Component, pageProps }) {
                                         </div>
                                     </div>
 
-                                    {/* In-flow top spacer matching exact Demo Banner height so <main> sits cleanly below the shifted topbar */}
                                     <div
                                         aria-hidden="true"
                                         style={{ height: 'var(--demo-banner-offset, 37px)' }}

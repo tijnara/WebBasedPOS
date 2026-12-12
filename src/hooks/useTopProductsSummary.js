@@ -3,40 +3,83 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
-const MOCK_TOP_PRODUCTS = [
-    { product_id: 'mock-p-1', name: 'Mock Alkaline (5 Gal)', total_quantity: 42, total_revenue: 56868.22 },
-    { product_id: 'mock-p-2', name: 'Mock Purified (5 Gal)', total_quantity: 35, total_revenue: 27112.40 },
-    { product_id: 'mock-p-3', name: 'Mock Mineral (1L)', total_quantity: 20, total_revenue: 25125.32 },
+const DEMO_STORE_ID = 900001;
+
+const SYNTHETIC_TOP_PRODUCTS = [
+    {
+        product_id: 9201,
+        name: 'Refill-Walk-in(20)',
+        total_quantity: 520,
+        total_revenue: 10400.0,
+    },
+    {
+        product_id: 9202,
+        name: 'Refill(25)',
+        total_quantity: 380,
+        total_revenue: 9500.0,
+    },
+    {
+        product_id: 9203,
+        name: 'Refill(30)',
+        total_quantity: 240,
+        total_revenue: 7200.0,
+    },
+    {
+        product_id: 9204,
+        name: 'Ice Tubes',
+        total_quantity: 95,
+        total_revenue: 1900.0,
+    },
+    {
+        product_id: 9205,
+        name: 'Pet Bottles',
+        total_quantity: 80,
+        total_revenue: 800.0,
+    },
 ];
 
-function resolveStoreId(override, userStoreId) {
+function resolveStoreId(override, userStoreId, isDemo = false) {
+    if (isDemo) return DEMO_STORE_ID;
     if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsed = Number(userStoreId);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    if (override !== undefined && override !== '') {
+        const parsedOverride = Number(override);
+        return Number.isFinite(parsedOverride) &&
+        parsedOverride > 0 &&
+        parsedOverride !== DEMO_STORE_ID
+            ? parsedOverride
+            : null;
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedUser = Number(userStoreId);
+    return Number.isFinite(parsedUser) &&
+    parsedUser > 0 &&
+    parsedUser !== DEMO_STORE_ID
+        ? parsedUser
+        : null;
 }
 
 export function useTopProductsSummary(limit = 5, storeId = undefined) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const targetStoreId = resolveStoreId(storeId, user?.store_id, isDemo);
 
     return useQuery({
-        queryKey: ['top-products-summary', targetStoreId ?? 'unresolved', isDemo, limit],
-        enabled: Boolean(isDemo) || targetStoreId !== null,
+        queryKey: [
+            'top-products-summary',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+            limit,
+        ],
+        enabled: isDemo || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) {
-                return MOCK_TOP_PRODUCTS.slice(0, limit);
+                return SYNTHETIC_TOP_PRODUCTS.slice(0, limit).map((p) => ({ ...p }));
             }
 
             if (!targetStoreId) return [];
 
             const { data, error } = await supabase.rpc('get_top_products', {
                 limit_val: limit,
-                p_store_id: targetStoreId
+                p_store_id: targetStoreId,
             });
 
             if (error) {

@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Head from 'next/head';
 import { Landmark, Users } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import { useDebtLedger, getManilaDateStr } from '../../hooks/useDebtLedger';
 import { useDebtMutations } from '../../hooks/useDebtMutations';
 import { Card, CardContent } from '../ui';
@@ -19,29 +20,22 @@ import DebtRegistryHeaderAndControls, {
 } from '../debts/DebtRegistryHeaderAndControls';
 import DebtHistoryLedgerModal from '../debts/DebtHistoryLedgerModal';
 
+const DEMO_STORE_ID = 900001;
+
 export default function DebtManagementPage() {
     const user = useStore((s) => s.user);
-    const isDemo = Boolean(user?.isDemo);
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
 
     const [mounted, setMounted] = useState(false);
     useEffect(() => {
         setMounted(true);
     }, []);
 
-    const isAdmin = useMemo(() => {
-        if (!user) return false;
-        const roleStr = String(user?.role?.name || user?.role || '').trim().toLowerCase();
-        return (
-            roleStr === 'admin' ||
-            roleStr === 'administrator' ||
-            roleStr === 'superadmin' ||
-            Boolean(user?.is_admin) ||
-            Boolean(user?.isAdmin)
-        );
-    }, [user]);
+    const isAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
+    const canManageDebts = isAdmin && !isDemo;
 
-    const [activeTab, setActiveTab] = useState('company'); // 'company' | 'employee'
-    const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'cleared' | 'all'
+    const [activeTab, setActiveTab] = useState('company');
+    const [statusFilter, setStatusFilter] = useState('active');
 
     const {
         employees,
@@ -69,7 +63,7 @@ export default function DebtManagementPage() {
     const [editingDebt, setEditingDebt] = useState(null);
     const [historyModalDebtId, setHistoryModalDebtId] = useState(null);
 
-    const [ledgerAddMode, setLedgerAddMode] = useState(null); // 'DEBT_ADDED' | 'PAYMENT' | null
+    const [ledgerAddMode, setLedgerAddMode] = useState(null);
     const [ledgerNewDate, setLedgerNewDate] = useState(getManilaDateStr);
     const [ledgerNewAmount, setLedgerNewAmount] = useState('');
     const [ledgerNewReason, setLedgerNewReason] = useState('');
@@ -97,7 +91,7 @@ export default function DebtManagementPage() {
         handleAdminSaveLedgerEdit,
         handleAdminDeleteLedgerEvent,
     } = useDebtMutations({
-        isAdmin,
+        isAdmin: canManageDebts,
         isDemo,
         employeeById,
         additionsByDebtId,
@@ -131,10 +125,10 @@ export default function DebtManagementPage() {
     return (
         <div className="debt-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-5 sm:pt-5 sm:pb-32 md:p-6 space-y-2.5 sm:space-y-6 overflow-x-hidden transition-colors dark:[color-scheme:dark]">
             <Head>
-                <title>Debt Management | Seaside WRS</title>
+                <title>Debt Management | GoodLedger</title>
             </Head>
 
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 767px) {
                     .app:has(.debt-page) .main,
                     .app:has(.debt-page) .container {
@@ -212,7 +206,7 @@ export default function DebtManagementPage() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-6 items-start">
-                {isAdmin && (
+                {canManageDebts && (
                     <div id="tour-debt-form" className="lg:col-span-4 space-y-2.5 sm:space-y-4">
                         {activeTab === 'company' ? (
                             <CompanyDebtForm
@@ -232,14 +226,14 @@ export default function DebtManagementPage() {
                     </div>
                 )}
 
-                <div className={`${isAdmin ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-2.5 sm:space-y-4`}>
+                <div className={`${canManageDebts ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-2.5 sm:space-y-4`}>
                     <DebtRegistryHeaderAndControls
                         activeTab={activeTab}
                         statusFilter={statusFilter}
                         onStatusFilterChange={setStatusFilter}
                         metrics={currentMetrics}
                         displayedDebts={displayedDebts}
-                        isAdmin={isAdmin}
+                        isAdmin={canManageDebts}
                         onOpenHistory={(debt) => {
                             setHistoryModalDebtId(debt.id);
                             setLedgerAddMode(null);
@@ -260,15 +254,15 @@ export default function DebtManagementPage() {
                                         ? 'No active debts found. All cleared!'
                                         : 'No debt records found.'
                                 }
-                                onPay={isAdmin ? setPaymentModalTarget : undefined}
-                                onEdit={isAdmin ? setEditingDebt : undefined}
-                                onDelete={isAdmin ? handleDeleteDebt : undefined}
+                                onPay={canManageDebts ? setPaymentModalTarget : undefined}
+                                onEdit={canManageDebts ? setEditingDebt : undefined}
+                                onDelete={canManageDebts ? handleDeleteDebt : undefined}
                                 onViewHistory={(debt) => {
                                     setHistoryModalDebtId(debt.id);
                                     setLedgerAddMode(null);
                                     setEditingLedgerEvent(null);
                                 }}
-                                isDemo={isDemo || !isAdmin}
+                                isDemo={isDemo || !canManageDebts}
                             />
                         </CardContent>
                     </Card>
@@ -277,7 +271,7 @@ export default function DebtManagementPage() {
 
             <DebtPaymentModal
                 targetDebt={paymentModalTarget}
-                isOpen={!!paymentModalTarget}
+                isOpen={Boolean(paymentModalTarget) && !isDemo}
                 onClose={() => setPaymentModalTarget(null)}
                 onConfirm={handleConfirmPayment}
                 isSubmitting={isSubmittingPayment}
@@ -285,7 +279,7 @@ export default function DebtManagementPage() {
 
             <EditDebtModal
                 debt={editingDebt}
-                isOpen={!!editingDebt}
+                isOpen={Boolean(editingDebt) && !isDemo}
                 onClose={() => setEditingDebt(null)}
                 onSave={handleUpdateDebt}
                 isUpdating={isUpdatingDebt}
@@ -294,7 +288,7 @@ export default function DebtManagementPage() {
             <DebtHistoryLedgerModal
                 mounted={mounted}
                 target={historyModalTarget}
-                isAdmin={isAdmin}
+                isAdmin={canManageDebts}
                 isDemo={isDemo}
                 ledgerAddMode={ledgerAddMode}
                 setLedgerAddMode={setLedgerAddMode}

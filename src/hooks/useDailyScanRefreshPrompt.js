@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore';
 
 const MANILA_TIME_ZONE = 'Asia/Manila';
 const STORAGE_KEY_PREFIX = 'seaside_wrs_scan_quota_reset_dismissed';
+const DEMO_STORE_ID = 900001;
 
 export function getManilaDateKey(dateObj = new Date()) {
     try {
@@ -28,6 +29,12 @@ export function useDailyScanRefreshPrompt({
                                               isQuotaLoading = false,
                                           } = {}) {
     const addToast = useStore((s) => s.addToast);
+    const sessionUser = useStore((s) => s.user);
+    const isDemo = Boolean(
+        sessionUser?.isDemo || Number(sessionUser?.store_id) === DEMO_STORE_ID
+    );
+    const storeId = Number(sessionUser?.store_id) || 0;
+
     const [showPrompt, setShowPrompt] = useState(false);
     const [refreshKey, setRefreshKey] = useState('');
 
@@ -39,9 +46,13 @@ export function useDailyScanRefreshPrompt({
         dateKey: null,
     });
 
-    const storageKey = `${STORAGE_KEY_PREFIX}_${userId || 'guest'}`;
+    const storageKey = `${STORAGE_KEY_PREFIX}_s${storeId}_u${userId || 'guest'}`;
 
     useEffect(() => {
+        if (isDemo) {
+            setShowPrompt(false);
+            return;
+        }
         if (isQuotaLoading) return;
 
         const manilaDate = getManilaDateKey();
@@ -119,6 +130,7 @@ export function useDailyScanRefreshPrompt({
             }
         }
     }, [
+        isDemo,
         isQuotaLoading,
         dailyLimit,
         remainingScans,
@@ -131,17 +143,17 @@ export function useDailyScanRefreshPrompt({
 
     const dismissPrompt = useCallback(() => {
         setShowPrompt(false);
-        if (typeof window === 'undefined' || !refreshKey) return;
+        if (typeof window === 'undefined' || !refreshKey || isDemo) return;
         try {
             window.localStorage.setItem(storageKey, refreshKey);
         } catch {
             // Ignore storage quota or privacy-mode errors
         }
-    }, [storageKey, refreshKey]);
+    }, [storageKey, refreshKey, isDemo]);
 
     return {
         manilaDateKey: getManilaDateKey(),
-        showPrompt,
+        showPrompt: isDemo ? false : showPrompt,
         dismissPrompt,
     };
 }

@@ -1,9 +1,10 @@
 // src/components/pos/ScanSalesListTour.jsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
+const DEMO_STORE_ID = 900001;
 const SCAN_TOUR_STORAGE_KEY = 'seaside_has_seen_scan_list_tour';
 
 const SCAN_TOUR_STEPS = [
@@ -50,7 +51,7 @@ const SCAN_TOUR_STEPS = [
 ];
 
 function isElementVisible(el) {
-    if (!el) return false;
+    if (!el || typeof window === 'undefined') return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return (
@@ -73,6 +74,9 @@ function resolveIsDark(storeDarkMode) {
 
 export default function ScanSalesListTour({ isModalOpen = false, isBusy = false }) {
     const storeDarkMode = useStore((s) => s.darkMode);
+    const isDemo = useStore((s) =>
+        Boolean(s.user?.isDemo || Number(s.user?.store_id) === DEMO_STORE_ID)
+    );
     const isDark = resolveIsDark(storeDarkMode);
 
     const [mounted, setMounted] = useState(false);
@@ -80,6 +84,7 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
     const [stepIndex, setStepIndex] = useState(0);
     const [targetRect, setTargetRect] = useState(null);
     const [hasAutoTriggered, setHasAutoTriggered] = useState(false);
+    const scrollTimerRef = useRef(null);
 
     useEffect(() => {
         setMounted(true);
@@ -87,12 +92,13 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
 
     const closeTour = useCallback(() => {
         setIsOpen(false);
+        if (isDemo || typeof window === 'undefined') return;
         try {
             localStorage.setItem(SCAN_TOUR_STORAGE_KEY, 'true');
         } catch {
             // Ignore storage restrictions
         }
-    }, []);
+    }, [isDemo]);
 
     const openTour = useCallback(() => {
         if (!isModalOpen) return;
@@ -106,20 +112,23 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         }
     }, [isModalOpen, isOpen]);
 
-    // Auto-launch once on first time opening ScanSalesListModal after UI/loading settles
     useEffect(() => {
-        if (!isModalOpen || hasAutoTriggered || isBusy || typeof window === 'undefined') return;
+        if (!isModalOpen || hasAutoTriggered || isBusy || typeof window === 'undefined') {
+            return undefined;
+        }
 
         let hasSeen = false;
-        try {
-            hasSeen = Boolean(localStorage.getItem(SCAN_TOUR_STORAGE_KEY));
-        } catch {
-            hasSeen = false;
+        if (!isDemo) {
+            try {
+                hasSeen = Boolean(localStorage.getItem(SCAN_TOUR_STORAGE_KEY));
+            } catch {
+                hasSeen = false;
+            }
         }
 
         if (hasSeen) {
             setHasAutoTriggered(true);
-            return;
+            return undefined;
         }
 
         const timer = setTimeout(() => {
@@ -132,29 +141,31 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         }, 280);
 
         return () => clearTimeout(timer);
-    }, [isModalOpen, hasAutoTriggered, isBusy]);
+    }, [isModalOpen, isDemo, hasAutoTriggered, isBusy]);
 
-    // Measure current step target and scroll into view when needed on mobile/desktop
     useEffect(() => {
         if (!isOpen || typeof window === 'undefined') {
             setTargetRect(null);
-            return;
+            return undefined;
         }
 
         const step = SCAN_TOUR_STEPS[stepIndex];
         if (!step?.targetId) {
             setTargetRect(null);
-            return;
+            return undefined;
         }
 
         const el = document.getElementById(step.targetId);
         if (!el || !isElementVisible(el)) {
             setTargetRect(null);
-            return;
+            return undefined;
         }
 
         if (step.id !== 'save-bar') {
-            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+            scrollTimerRef.current = setTimeout(() => {
+                el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 30);
         }
 
         const updateRect = () => {
@@ -180,6 +191,10 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         window.addEventListener('scroll', updateRect, true);
 
         return () => {
+            if (scrollTimerRef.current) {
+                clearTimeout(scrollTimerRef.current);
+                scrollTimerRef.current = null;
+            }
             clearTimeout(t1);
             clearTimeout(t2);
             window.removeEventListener('resize', updateRect);
@@ -188,7 +203,7 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
     }, [isOpen, stepIndex]);
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) return undefined;
 
         const handleKeyDown = (e) => {
             if (e.key === 'Escape') {
@@ -210,7 +225,9 @@ export default function ScanSalesListTour({ isModalOpen = false, isBusy = false 
         return () => window.removeEventListener('keydown', handleKeyDown, true);
     }, [isOpen, closeTour]);
 
-    if (!mounted || !isModalOpen) return null;
+    if (!mounted || !isModalOpen || typeof document === 'undefined' || !document.body) {
+        return null;
+    }
 
     const currentStep = SCAN_TOUR_STEPS[stepIndex] || SCAN_TOUR_STEPS[0];
     const isLastStep = stepIndex === SCAN_TOUR_STEPS.length - 1;

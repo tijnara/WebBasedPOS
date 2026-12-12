@@ -163,7 +163,7 @@ const POSCart = ({
             : 0;
 
     const handleQuickTender = (val) => {
-        if (isEmpty) return;
+        if (isEmpty || isDemo) return;
         setPaymentMethod('Cash');
         const target = val === 'exact' ? subtotal : Number(val);
         setAmountReceived(target.toFixed(2));
@@ -186,7 +186,8 @@ const POSCart = ({
         }, 10);
     };
 
-    const lastTxTotal = Number(lastCustomer?.lastAmount ?? lastCustomer?.total ?? 0);
+    const effectiveLastCustomer = isDemo ? null : lastCustomer;
+    const lastTxTotal = Number(effectiveLastCustomer?.lastAmount ?? effectiveLastCustomer?.total ?? 0);
     const selectedBalance = Number(selectedCustomer?.credit_balance || 0);
     const trimmedSearch = (customerSearchTerm || '').trim();
 
@@ -237,11 +238,10 @@ const POSCart = ({
 
     const showSearchInput = !selectedCustomer || isEditingSelected;
     const showRecommendations =
-        isDropdownOpen && (trimmedSearch.length > 0 || (lastCustomer && lastCustomer.id));
+        isDropdownOpen && (trimmedSearch.length > 0 || (effectiveLastCustomer && effectiveLastCustomer.id));
 
     return (
         <Card className="glass-panel flex flex-col rounded-2xl overflow-hidden h-full max-h-full transition-colors select-none">
-            {/* TOP HEADER: Current Order + Direct Customer Search Field */}
             <CardHeader className="bg-white/40 dark:bg-slate-900/45 backdrop-blur-xl border-b border-white/75 dark:border-white/10 p-3.5 sm:p-4 flex-shrink-0 space-y-2.5 z-30">
                 <div className="flex justify-between items-center gap-2">
                     <div className="min-w-0">
@@ -268,7 +268,6 @@ const POSCart = ({
                     )}
                 </div>
 
-                {/* Customer Search Field / Active Registered Customer Bar */}
                 <div ref={searchContainerRef} className="relative">
                     {showSearchInput ? (
                         <div className="relative flex items-center">
@@ -350,23 +349,22 @@ const POSCart = ({
                         </div>
                     )}
 
-                    {/* Floating Registered Customer Glass Dropdown */}
                     {showRecommendations && (
                         <div className="absolute left-0 right-0 top-full mt-1.5 rounded-2xl bg-white/90 dark:bg-slate-900/92 backdrop-blur-2xl border border-white/85 dark:border-white/14 shadow-2xl z-50 overflow-hidden">
                             <div className="max-h-60 overflow-y-auto menu-scrollbar p-1.5 space-y-1">
-                                {!trimmedSearch && lastCustomer && lastCustomer.id && (
+                                {!trimmedSearch && effectiveLastCustomer && effectiveLastCustomer.id && (
                                     <>
                                         <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                                             Recent Customer
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={() => handleChooseCustomer(lastCustomer)}
+                                            onClick={() => handleChooseCustomer(effectiveLastCustomer)}
                                             className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs bg-white/65 dark:bg-white/[0.06] text-slate-800 dark:text-slate-100 hover:bg-white/90 font-bold transition-colors cursor-pointer"
                                         >
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                                <span className="truncate">{lastCustomer.name}</span>
+                                                <span className="truncate">{effectiveLastCustomer.name}</span>
                                             </div>
                                             <span
                                                 style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }}
@@ -460,7 +458,8 @@ const POSCart = ({
                                                 {!isSearchingCustomers &&
                                                     debouncedCustomerSearchTerm &&
                                                     !hasExactNameMatch &&
-                                                    handleAddCustomer && (
+                                                    handleAddCustomer &&
+                                                    !isDemo && (
                                                         <div className="pt-1 border-t border-slate-200/60 dark:border-white/10">
                                                             <button
                                                                 type="button"
@@ -469,7 +468,7 @@ const POSCart = ({
                                                                     setIsDropdownOpen(false);
                                                                     setIsEditingSelected(false);
                                                                 }}
-                                                                disabled={createCustomerMutation?.isPending || isDemo}
+                                                                disabled={createCustomerMutation?.isPending}
                                                                 style={tenantPrimaryStyle}
                                                                 className="w-full h-8 px-2.5 rounded-xl hover:brightness-95 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50 transition-all"
                                                             >
@@ -492,7 +491,6 @@ const POSCart = ({
                 </div>
             </CardHeader>
 
-            {/* MIDDLE: Transparent Frosted Order Items Area */}
             <CardContent className="p-0 flex-1 relative flex flex-col min-h-0 bg-transparent overflow-hidden">
                 {isEmpty ? (
                     <div className="flex flex-col items-center justify-center text-center p-5 h-full gap-2.5">
@@ -569,14 +567,13 @@ const POSCart = ({
                                         )}
                                     </div>
 
-                                    {/* Compact Frosted Quantity Stepper */}
                                     <div
                                         className="flex items-center gap-1 bg-white/70 dark:bg-slate-950/60 border border-white/85 dark:border-white/12 rounded-lg px-1.5 py-1 shrink-0 shadow-2xs"
                                         onClick={(e) => e.stopPropagation()}
                                     >
                                         <button
                                             type="button"
-                                            className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-rose-500/15 hover:text-rose-500 font-bold text-xs transition-colors cursor-pointer"
+                                            className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-rose-500/15 hover:text-rose-500 font-bold text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                             onClick={() =>
                                                 item.quantity <= 1
                                                     ? handleRemoveItem(key)
@@ -593,6 +590,7 @@ const POSCart = ({
                                             className="w-6 text-center text-xs font-black text-slate-900 dark:text-white bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                                             value={item.quantity}
                                             onChange={(e) => {
+                                                if (isDemo) return;
                                                 const val = parseInt(e.target.value, 10);
                                                 if (!isNaN(val) && val > 0 && handleSetQuantity) {
                                                     handleSetQuantity(key, val);
@@ -607,7 +605,7 @@ const POSCart = ({
                                         />
                                         <button
                                             type="button"
-                                            className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-white/10 font-bold text-xs transition-colors cursor-pointer"
+                                            className="w-5 h-5 flex items-center justify-center rounded text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-white/10 font-bold text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                             onClick={() => handleIncreaseQuantity(key)}
                                             disabled={isDemo}
                                             aria-label="Increase quantity"
@@ -629,7 +627,6 @@ const POSCart = ({
                 )}
             </CardContent>
 
-            {/* BOTTOM FOOTER: Frosted Totals, Crystal Payment Options, Quick Tender & Charge */}
             <div className="bg-white/45 dark:bg-slate-950/55 backdrop-blur-xl border-t border-white/75 dark:border-white/10 p-3.5 sm:p-4 flex-shrink-0 z-20 space-y-3 transition-colors">
                 <div className="space-y-1.5 text-xs">
                     <div className="flex justify-between items-center text-slate-500 dark:text-slate-400 font-semibold">
@@ -657,7 +654,6 @@ const POSCart = ({
                     </div>
                 </div>
 
-                {/* Crystal Glass Payment Method Pills: Cash / GCash / Maya */}
                 <div className="grid grid-cols-3 gap-1.5">
                     {PAYMENT_METHODS.map((pm) => {
                         const isSelected = paymentMethod === pm.id;
@@ -700,12 +696,12 @@ const POSCart = ({
                     })}
                 </div>
 
-                {/* Frosted Quick Tender Presets: Exact / ₱50 / ₱100 / ₱500 / ₱1,000 */}
                 <div className="flex items-center justify-between gap-1">
                     {QUICK_TENDERS.map((preset) => {
                         const targetVal = preset.value === 'exact' ? subtotal : Number(preset.value);
                         const isActive =
                             !isEmpty &&
+                            !isDemo &&
                             paymentMethod === 'Cash' &&
                             !isNaN(numericTendered) &&
                             Math.abs(numericTendered - targetVal) < 0.01;
@@ -714,10 +710,12 @@ const POSCart = ({
                             <button
                                 key={preset.label}
                                 type="button"
-                                disabled={isEmpty}
+                                disabled={isEmpty || isDemo}
                                 onClick={() => handleQuickTender(preset.value)}
                                 style={isActive ? tenantSoftPillStyle : undefined}
-                                className={`flex-1 py-1.5 rounded-lg text-[10.5px] font-extrabold border transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                                className={`flex-1 py-1.5 rounded-lg text-[10.5px] font-extrabold border transition-all disabled:opacity-35 disabled:cursor-not-allowed ${
+                                    isDemo ? 'cursor-not-allowed' : 'cursor-pointer'
+                                } ${
                                     isActive
                                         ? 'shadow-2xs'
                                         : 'bg-white/55 dark:bg-white/[0.05] hover:bg-white/85 dark:hover:bg-white/[0.12] border-white/80 dark:border-white/10 text-slate-600 dark:text-slate-300'
@@ -739,7 +737,6 @@ const POSCart = ({
                     </div>
                 )}
 
-                {/* Glossy Crystal Charge CTA Button */}
                 <button
                     type="button"
                     style={
@@ -767,7 +764,7 @@ const POSCart = ({
                     <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
                         Last Transaction:{' '}
                         <strong className="text-slate-700 dark:text-slate-200 font-bold">
-                            {lastCustomer ? lastCustomer.name : 'Walk-in'}
+                            {effectiveLastCustomer ? effectiveLastCustomer.name : 'Walk-in'}
                             {lastTxTotal > 0 ? ` • ${currency(lastTxTotal, { symbol: '₱' }).format()}` : ''}
                         </strong>
                     </span>

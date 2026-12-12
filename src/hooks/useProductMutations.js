@@ -6,14 +6,41 @@ import { isSameStoreAdmin } from '../utils/storePermissions';
 import { logActivity } from './useActivityLogs';
 
 const productsKey = ['products'];
+const DEMO_STORE_ID = 900001;
 
-function resolveStoreId(override, userStoreId) {
-    if (override === null || override === undefined || override === '') {
-        const parsed = Number(userStoreId);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+function resolveAdminSession(actionLabel) {
+    const currentUser = useStore.getState()?.user;
+    if (
+        !currentUser ||
+        currentUser.isDemo ||
+        Number(currentUser.store_id) === DEMO_STORE_ID
+    ) {
+        throw new Error('Demo Mode is read-only. Product changes are not recorded.');
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    if (!isSameStoreAdmin(currentUser)) {
+        throw new Error(`Only this store owner’s administrator can ${actionLabel}.`);
+    }
+    const parsedStoreId = Number(currentUser.store_id);
+    const storeId =
+        Number.isFinite(parsedStoreId) &&
+        parsedStoreId > 0 &&
+        parsedStoreId !== DEMO_STORE_ID
+            ? parsedStoreId
+            : null;
+    if (!storeId) {
+        throw new Error(`A valid store_id is required to ${actionLabel}.`);
+    }
+    return { currentUser, storeId };
+}
+
+function isOptionalColumnMismatch(error) {
+    const msg = String(error?.message || '').toLowerCase();
+    return (
+        error?.code === 'PGRST204' ||
+        error?.code === '42703' ||
+        msg.includes('schema cache') ||
+        msg.includes('does not exist')
+    );
 }
 
 // --- Hook for CREATING Products (Store Owner Admin Only) ---
@@ -21,53 +48,80 @@ export function useCreateProduct() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (newProduct) => {
-            const currentUser = useStore.getState().user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only this store owner’s administrator can create products.');
-            }
+            const { currentUser, storeId } = resolveAdminSession('create products');
 
-            const storeId = resolveStoreId(newProduct?.store_id, currentUser?.store_id);
-            if (!storeId) {
-                throw new Error('A valid store_id is required to create a product.');
-            }
+            const cleanName = String(newProduct?.name || '').trim();
+            if (!cleanName) throw new Error('Product name is required.');
 
             const now = new Date().toISOString();
+            const categoryName = String(newProduct?.category || 'Uncategorized').trim() || 'Uncategorized';
+            const isTracked =
+                typeof newProduct?.track_stock === 'boolean'
+                    ? newProduct.track_stock
+                    : categoryName !== 'Refills/Services';
 
-            const payload = {
+            const corePayload = {
                 store_id: storeId,
-                name: newProduct.name,
-                price: newProduct.price,
-                image_url: newProduct.image_url,
-                barcode: newProduct.barcode || null,
-                stock_quantity: newProduct.stock || 0,
-                min_stock_level: newProduct.minStock || 5,
-                cost_price: newProduct.cost || 0,
-                category: newProduct.category || 'Uncategorized',
+                name: cleanName,
+                price: Number(newProduct.price) || 0,
+                image_url: newProduct.image_url || null,
+                barcode: newProduct.barcode?.trim() || null,
+                stock_quantity: isTracked ? Math.max(0, Number(newProduct.stock) || 0) : 0,
+                min_stock_level: isTracked
+                    ? newProduct.minStock !== undefined && newProduct.minStock !== null
+                        ? Math.max(0, Number(newProduct.minStock) || 0)
+                        : 5
+                    : 0,
+                cost_price: Number(newProduct.cost) || 0,
+                category: categoryName,
                 parent_product_id: newProduct.parent_product_id || null,
-                conversion_rate: newProduct.conversion_rate || 1,
-                is_hidden: newProduct.is_hidden || false,
+                conversion_rate: newProduct.parent_product_id
+                    ? Number(newProduct.conversion_rate) || 1
+                    : 1,
+                is_hidden: Boolean(newProduct.is_hidden),
                 created_at: now,
                 updated_at: now,
             };
 
-            const { data, error } = await supabase
+            const extendedPayload = {
+                ...corePayload,
+                track_stock: isTracked,
+                ...(newProduct.icon_3d_key !== undefined
+                    ? { icon_3d_key: newProduct.icon_3d_key }
+                    : {}),
+            };
+
+            let { data, error } = await supabase
                 .from('products')
-                .insert([payload])
+                .insert([extendedPayload])
                 .select()
                 .single();
+
+            if (error && isOptionalColumnMismatch(error)) {
+                const retry = await supabase
+                    .from('products')
+                    .insert([corePayload])
+                    .select()
+                    .single();
+                data = retry.data;
+                error = retry.error;
+            }
+
             if (error) throw error;
 
             await logActivity({
                 user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'PRODUCT',
-                description: `Created new product: ${payload.name} (Store #${storeId})`
+                description: `Created new product: ${corePayload.name} (Store #${storeId})`,
             });
 
             return data;
         },
         onSuccess: () => {
+            if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: productsKey });
+            queryClient.invalidateQueries({ queryKey: ['navbar-low-stock-products'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
         },
     });
@@ -78,61 +132,87 @@ export function useUpdateProduct() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (product) => {
-            const currentUser = useStore.getState().user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only this store owner’s administrator can update products.');
-            }
+            const { currentUser, storeId } = resolveAdminSession('update products');
 
-            const storeId = resolveStoreId(product?.store_id, currentUser?.store_id);
-            if (!storeId) {
-                throw new Error('A valid store_id is required to update a product.');
-            }
-
-            const { id, store_id: _ignoredStoreId, ...payload } = product;
+            const { id, store_id: _ignoredStoreId, ...payload } = product || {};
             if (!id) throw new Error('Product ID is required.');
 
             const now = new Date().toISOString();
 
-            const dbPayload = {
-                name: payload.name,
-                price: payload.price,
+            const corePayload = {
+                name: payload.name !== undefined ? String(payload.name).trim() : undefined,
+                price: payload.price !== undefined ? Number(payload.price) || 0 : undefined,
                 image_url: payload.image_url,
-                barcode: payload.barcode || null,
-                stock_quantity: payload.stock,
-                min_stock_level: payload.minStock,
-                cost_price: payload.cost,
+                barcode:
+                    payload.barcode !== undefined
+                        ? payload.barcode?.trim() || null
+                        : undefined,
+                stock_quantity:
+                    payload.stock !== undefined
+                        ? Math.max(0, Number(payload.stock) || 0)
+                        : undefined,
+                min_stock_level:
+                    payload.minStock !== undefined
+                        ? Math.max(0, Number(payload.minStock) || 0)
+                        : undefined,
+                cost_price:
+                    payload.cost !== undefined ? Number(payload.cost) || 0 : undefined,
                 category: payload.category,
                 parent_product_id: payload.parent_product_id,
                 conversion_rate: payload.conversion_rate,
+                is_hidden: payload.is_hidden,
                 updated_at: now,
             };
 
-            if (payload.is_hidden !== undefined) {
-                dbPayload.is_hidden = payload.is_hidden;
-            }
+            Object.keys(corePayload).forEach(
+                (key) => corePayload[key] === undefined && delete corePayload[key]
+            );
 
-            Object.keys(dbPayload).forEach(key => dbPayload[key] === undefined && delete dbPayload[key]);
+            const extendedPayload = {
+                ...corePayload,
+                ...(payload.track_stock !== undefined
+                    ? { track_stock: Boolean(payload.track_stock) }
+                    : {}),
+                ...(payload.icon_3d_key !== undefined
+                    ? { icon_3d_key: payload.icon_3d_key }
+                    : {}),
+            };
 
-            const { data, error } = await supabase
+            let { data, error } = await supabase
                 .from('products')
-                .update(dbPayload)
+                .update(extendedPayload)
                 .eq('id', id)
                 .eq('store_id', storeId)
                 .select()
                 .single();
+
+            if (error && isOptionalColumnMismatch(error)) {
+                const retry = await supabase
+                    .from('products')
+                    .update(corePayload)
+                    .eq('id', id)
+                    .eq('store_id', storeId)
+                    .select()
+                    .single();
+                data = retry.data;
+                error = retry.error;
+            }
+
             if (error) throw error;
 
             await logActivity({
                 user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'PRODUCT',
-                description: `Updated product details for: ${dbPayload.name || `ID #${id}`} (Store #${storeId})`
+                description: `Updated product details for: ${corePayload.name || `ID #${id}`} (Store #${storeId})`,
             });
 
             return data;
         },
         onSuccess: () => {
+            if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: productsKey });
+            queryClient.invalidateQueries({ queryKey: ['navbar-low-stock-products'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
         },
     });
@@ -143,15 +223,8 @@ export function useDeleteProduct() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (productId) => {
-            const currentUser = useStore.getState().user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only this store owner’s administrator can delete products.');
-            }
-
-            const storeId = resolveStoreId(undefined, currentUser?.store_id);
-            if (!storeId) {
-                throw new Error('A valid store_id is required to delete a product.');
-            }
+            const { currentUser, storeId } = resolveAdminSession('delete products');
+            if (!productId) throw new Error('Product ID is required.');
 
             const { data: productToDelete } = await supabase
                 .from('products')
@@ -172,14 +245,16 @@ export function useDeleteProduct() {
                     user: { ...currentUser, store_id: storeId },
                     action: 'DELETE',
                     entity_type: 'PRODUCT',
-                    description: `Deleted product: ${productToDelete.name} (Store #${storeId})`
+                    description: `Deleted product: ${productToDelete.name} (Store #${storeId})`,
                 });
             }
 
             return productId;
         },
         onSuccess: () => {
+            if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: productsKey });
+            queryClient.invalidateQueries({ queryKey: ['navbar-low-stock-products'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
         },
     });

@@ -5,6 +5,7 @@ import { format } from 'date-fns';
 import currency from 'currency.js';
 import { useScannedLogs, useDeleteScannedLog } from '../../hooks/useScannedLogs';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import { Button, Input } from '../ui';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
 import {
@@ -15,6 +16,7 @@ import {
 import ScannedLogsProductTour from '../scanned-logs/ScannedLogsProductTour';
 import DailyScanQuotaBadge from '../scanned-logs/DailyScanQuotaBadge';
 
+const DEMO_STORE_ID = 900001;
 const MANILA_TIME_ZONE = 'Asia/Manila';
 const MONTHS_PER_PAGE = 2;
 
@@ -329,12 +331,9 @@ function ScannedLogComparisonView({
 
 export default function ScannedLogsPage() {
     const user = useStore((s) => s.user);
-    const isAdmin = useMemo(() => {
-        if (!user) return false;
-        if (user.isAdmin || user.is_admin || user.isSuperAdmin) return true;
-        const role = String(user.role?.name || user.role || user.position || '').toLowerCase();
-        return ['admin', 'administrator', 'owner', 'superadmin', 'manager'].some((k) => role.includes(k));
-    }, [user]);
+    const addToast = useStore((s) => s.addToast);
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const canDeleteLogs = Boolean(user && !isDemo && isSameStoreAdmin(user));
 
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
@@ -555,7 +554,17 @@ export default function ScannedLogsPage() {
 
     const handleDelete = async (e, log) => {
         e.stopPropagation();
-        if (!confirm(`Delete scanned sheet from ${log.delivery_date}? (Note: Recorded sales transactions will remain in Reports.)`)) {
+        if (isDemo || !canDeleteLogs) {
+            addToast?.({
+                title: isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+                description: isDemo
+                    ? 'Deleting scanned logs is disabled in the Demo Sandbox.'
+                    : 'Only store administrators can delete scanned sheets.',
+                variant: isDemo ? 'warning' : 'destructive'
+            });
+            return;
+        }
+        if (!window.confirm(`Delete scanned sheet from ${log.delivery_date}? (Note: Recorded sales transactions will remain in Reports.)`)) {
             return;
         }
         await deleteLogMutation.mutateAsync(log);
@@ -592,7 +601,7 @@ export default function ScannedLogsPage() {
 
     return (
         <div className="scanned-logs-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-6 space-y-2.5 sm:space-y-6 transition-colors pb-28 md:pb-8">
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 639px) {
                     .app:has(.scanned-logs-page) .container {
                         max-width: 100% !important;
@@ -897,7 +906,7 @@ export default function ScannedLogsPage() {
                                                                         <Eye className="w-3.5 h-3.5" /> View
                                                                     </span>
 
-                                                                    {isAdmin && (
+                                                                    {canDeleteLogs && (
                                                                         <button
                                                                             type="button"
                                                                             onClick={(e) => handleDelete(e, log)}
@@ -1147,7 +1156,7 @@ export default function ScannedLogsPage() {
             <ScannedLogsProductTour
                 isLogsLoading={isLoading}
                 hasLogs={logs.length > 0}
-                isAdmin={isAdmin}
+                isAdmin={canDeleteLogs}
             />
         </div>
     );

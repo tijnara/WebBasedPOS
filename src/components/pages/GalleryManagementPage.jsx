@@ -3,6 +3,7 @@ import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import {
     Button, Input, Label,
     Dialog, DialogContent, DialogTitle, DialogCloseButton
@@ -12,13 +13,15 @@ import {
     Search, Eye, Calendar, X
 } from 'lucide-react';
 
+const DEMO_STORE_ID = 900001;
+
 const CATEGORIES = [
     'All Categories',
     'Station & Facilities',
     'Equipment & Filters',
     'Delivery & Vehicles',
     'Certificates & Permits',
-    'Events & Promos'
+    'Events & Promos',
 ];
 
 const formatManilaDate = (dateStr) => {
@@ -30,7 +33,7 @@ const formatManilaDate = (dateStr) => {
             timeZone: 'Asia/Manila',
             month: 'short',
             day: 'numeric',
-            year: 'numeric'
+            year: 'numeric',
         });
     } catch {
         return 'Recent';
@@ -39,33 +42,18 @@ const formatManilaDate = (dateStr) => {
 
 export default function GalleryManagementPage() {
     const queryClient = useQueryClient();
-    const { user, addToast } = useStore();
-    const isDemo = user?.isDemo;
+    const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
 
-    // Admin / Owner resolution
-    const isAdmin = useMemo(() => {
-        if (!user) return false;
-        if (user.isAdmin || user.is_admin || user.isSuperAdmin) return true;
-
-        const role = String(user.role?.name || user.role || user.position || user.user_type || user.type || '').toLowerCase().trim();
-        if (['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k))) {
-            return true;
-        }
-
-        if (user.role_id === 1 || user.roleId === 1) return true;
-
-        const name = String(user.name || '').toLowerCase();
-        const username = String(user.username || '').toLowerCase();
-        if (name.includes('aranjit') || name.includes('admin') || username.includes('admin') || username.includes('aranjit')) {
-            return true;
-        }
-
-        if (role && !['staff', 'cashier', 'crew', 'employee'].includes(role)) {
-            return true;
-        }
-
-        return false;
-    }, [user]);
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const parsedStoreId = Number(user?.store_id);
+    const targetStoreId = isDemo
+        ? DEMO_STORE_ID
+        : Number.isFinite(parsedStoreId) && parsedStoreId > 0 && parsedStoreId !== DEMO_STORE_ID
+            ? parsedStoreId
+            : null;
+    const isAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
+    const canManageGallery = !isDemo && isAdmin && targetStoreId !== null;
 
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('All Categories');
@@ -101,26 +89,33 @@ export default function GalleryManagementPage() {
         }
     };
 
-    // Resilient Gallery Query
     const { data: galleryItems = [], isLoading } = useQuery({
-        queryKey: ['gallery', isDemo],
+        queryKey: [
+            'gallery',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+        ],
+        enabled: Boolean(user) && (isDemo || targetStoreId !== null),
         queryFn: async () => {
             if (isDemo) {
                 return [
                     {
-                        id: 1,
-                        title: 'Main Station Storefront',
-                        description: 'Exterior view of Seaside Water Refilling Station in Laois, Labrador',
+                        id: 9871,
+                        store_id: DEMO_STORE_ID,
+                        title: 'Main Station Storefront (Demo)',
+                        description: 'Synthetic gallery preview inside the read-only Demo Sandbox',
                         category: 'Station & Facilities',
-                        image_url: '/seaside.png',
-                        created_at: new Date().toISOString()
-                    }
+                        image_url: '/logo-square.png',
+                        created_at: new Date().toISOString(),
+                    },
                 ];
             }
+            if (!targetStoreId) return [];
 
             const { data, error } = await supabase
                 .from('gallery')
                 .select('*')
+                .eq('store_id', targetStoreId)
                 .order('id', { ascending: false });
 
             if (error) {
@@ -129,11 +124,14 @@ export default function GalleryManagementPage() {
             }
             return data || [];
         },
-        staleTime: 1000 * 60 * 3
+        staleTime: 1000 * 60 * 3,
     });
 
     const saveMutation = useMutation({
         mutationFn: async (payload) => {
+            if (!canManageGallery) {
+                throw new Error('Gallery changes are disabled in Demo Mode.');
+            }
             if (editingItem) {
                 const { error } = await supabase
                     .from('gallery')
@@ -141,67 +139,93 @@ export default function GalleryManagementPage() {
                         title: payload.title,
                         description: payload.description,
                         category: payload.category,
-                        image_url: payload.imageUrl
+                        image_url: payload.imageUrl,
                     })
-                    .eq('id', editingItem.id);
+                    .eq('id', editingItem.id)
+                    .eq('store_id', targetStoreId);
 
                 if (error) throw error;
             } else {
-                const { error } = await supabase
-                    .from('gallery')
-                    .insert({
-                        title: payload.title,
-                        description: payload.description,
-                        category: payload.category,
-                        image_url: payload.imageUrl,
-                        created_by: user?.id || null
-                    });
+                const numericCreatorId =
+                    typeof user?.id === 'number'
+                        ? user.id
+                        : /^\d+$/.test(String(user?.id || ''))
+                            ? Number(user.id)
+                            : null;
+
+                const { error } = await supabase.from('gallery').insert({
+                    store_id: targetStoreId,
+                    title: payload.title,
+                    description: payload.description,
+                    category: payload.category,
+                    image_url: payload.imageUrl,
+                    created_by: numericCreatorId,
+                });
 
                 if (error) throw error;
             }
         },
         onSuccess: () => {
+            if (isDemo) return;
             queryClient.invalidateQueries({ queryKey: ['gallery'] });
-            addToast({
+            addToast?.({
                 title: editingItem ? 'Image Updated' : 'Image Added',
                 description: `Successfully saved "${title}".`,
-                variant: 'success'
+                variant: 'success',
             });
             closeModal();
         },
         onError: (err) => {
-            addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
-        }
+            if (!isDemo) {
+                addToast?.({ title: 'Save Failed', description: err.message, variant: 'destructive' });
+            }
+        },
     });
 
     const deleteMutation = useMutation({
         mutationFn: async (id) => {
+            if (!canManageGallery) {
+                throw new Error('Deleting gallery items is disabled in Demo Mode.');
+            }
             const { error } = await supabase
                 .from('gallery')
                 .delete()
-                .eq('id', id);
+                .eq('id', id)
+                .eq('store_id', targetStoreId);
 
             if (error) throw error;
             return id;
         },
         onSuccess: () => {
+            if (isDemo) return;
             queryClient.invalidateQueries({ queryKey: ['gallery'] });
-            addToast({ title: 'Deleted', description: 'Image removed from gallery.', variant: 'success' });
+            addToast?.({ title: 'Deleted', description: 'Image removed from gallery.', variant: 'success' });
         },
         onError: (err) => {
-            addToast({ title: 'Delete Failed', description: err.message, variant: 'destructive' });
-        }
+            if (!isDemo) {
+                addToast?.({ title: 'Delete Failed', description: err.message, variant: 'destructive' });
+            }
+        },
     });
 
     const handleFileUpload = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        if (!canManageGallery) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Uploading gallery files is disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
 
         setIsUploadingFile(true);
         try {
-            const fileExt = file.name.split('.').pop();
-            const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
-            const filePath = `gallery/${fileName}`;
+            const rawExt = String(file.name || '').split('.').pop() || 'png';
+            const safeExt = rawExt.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'png';
+            const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${safeExt}`;
+            const filePath = `store-${targetStoreId}/gallery/${fileName}`;
 
             const { error: uploadError } = await supabase.storage
                 .from('gallery')
@@ -215,26 +239,24 @@ export default function GalleryManagementPage() {
                 };
                 reader.onerror = () => {
                     setIsUploadingFile(false);
-                    addToast({ title: 'File Read Error', description: 'Could not read selected image.', variant: 'destructive' });
+                    addToast?.({ title: 'File Read Error', description: 'Could not read selected image.', variant: 'destructive' });
                 };
                 reader.readAsDataURL(file);
                 return;
             }
 
-            const { data } = supabase.storage
-                .from('gallery')
-                .getPublicUrl(filePath);
-
+            const { data } = supabase.storage.from('gallery').getPublicUrl(filePath);
             setImageUrl(data.publicUrl);
             setIsUploadingFile(false);
         } catch (err) {
             console.error('Upload error:', err);
             setIsUploadingFile(false);
-            addToast({ title: 'Upload Notice', description: 'Could not upload file. Try pasting an image URL.', variant: 'warning' });
+            addToast?.({ title: 'Upload Notice', description: 'Could not upload file. Try pasting an image URL.', variant: 'warning' });
         }
     };
 
     const openCreateModal = () => {
+        if (!canManageGallery) return;
         setEditingItem(null);
         setTitle('');
         setDescription('');
@@ -244,6 +266,7 @@ export default function GalleryManagementPage() {
     };
 
     const openEditModal = (item) => {
+        if (!canManageGallery) return;
         setEditingItem(item);
         setTitle(item.title || '');
         setDescription(item.description || '');
@@ -261,12 +284,21 @@ export default function GalleryManagementPage() {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
 
+        if (!canManageGallery) {
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Actions are disabled in demo mode.',
+                variant: 'warning',
+            });
+            return;
+        }
+
         if (!title.trim()) {
-            addToast({ title: 'Title Required', description: 'Please enter an image title.', variant: 'destructive' });
+            addToast?.({ title: 'Title Required', description: 'Please enter an image title.', variant: 'destructive' });
             return;
         }
         if (!imageUrl.trim()) {
-            addToast({ title: 'Image Required', description: 'Please provide an image URL or upload a photo.', variant: 'destructive' });
+            addToast?.({ title: 'Image Required', description: 'Please provide an image URL or upload a photo.', variant: 'destructive' });
             return;
         }
 
@@ -274,14 +306,16 @@ export default function GalleryManagementPage() {
             title: title.trim(),
             description: description.trim(),
             category,
-            imageUrl: imageUrl.trim()
+            imageUrl: imageUrl.trim(),
         });
     };
 
     const filteredItems = useMemo(() => {
-        return galleryItems.filter(item => {
-            const matchesCat = selectedCategory === 'All Categories' || item.category === selectedCategory;
-            const matchesSearch = !searchTerm ||
+        return galleryItems.filter((item) => {
+            const matchesCat =
+                selectedCategory === 'All Categories' || item.category === selectedCategory;
+            const matchesSearch =
+                !searchTerm ||
                 item.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
                 item.description?.toLowerCase().includes(searchTerm.toLowerCase());
             return matchesCat && matchesSearch;
@@ -290,8 +324,7 @@ export default function GalleryManagementPage() {
 
     return (
         <div className="gallery-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-5 md:p-6 space-y-2.5 sm:space-y-6 overflow-x-hidden transition-colors">
-            {/* Match POS, Expenses, Dashboard, Report, History, Scanned Logs, Customer, Maintenance, Product, 3D Icons & Inventory edge-to-edge .container fit on mobile (< 640px) */}
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 639px) {
                     .app:has(.gallery-page) .container {
                         max-width: 100% !important;
@@ -308,41 +341,41 @@ export default function GalleryManagementPage() {
                 }
             `}</style>
 
-            {/* Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
                     <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Gallery Management</h1>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Manage station photos, equipment records, facility images, and certificates.</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Manage station photos, equipment records, facility images, and certificates.
+                    </p>
                 </div>
 
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                    <Button
-                        type="button"
-                        onClick={openCreateModal}
-                        variant="primary"
-                        className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
-                        disabled={isDemo}
-                    >
-                        <Plus className="w-4 h-4 stroke-[2.5]" />
-                        <span>Add Photo</span>
-                    </Button>
-                </div>
+                {canManageGallery && (
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <Button
+                            type="button"
+                            onClick={openCreateModal}
+                            variant="primary"
+                            className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                        >
+                            <Plus className="w-4 h-4 stroke-[2.5]" />
+                            <span>Add Photo</span>
+                        </Button>
+                    </div>
+                )}
             </div>
 
-            {/* Filter Bar */}
             <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2 sm:gap-3 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs transition-colors">
-                {/* Search Textfield with Overlap Prevention */}
                 <div className="relative flex-1 max-w-md group">
                     <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-400 group-focus-within:text-[#8DB600] dark:group-focus-within:text-lime-400 transition-colors pointer-events-none z-10" />
                     <Input
                         ref={searchInputRef}
                         placeholder="Search photos by title or description... (/)"
                         value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
+                        onChange={(e) => setSearchTerm(e.target.value)}
                         onKeyDown={preventEnterReload}
                         style={{
                             paddingLeft: '2.25rem',
-                            paddingRight: searchTerm ? '2.25rem' : '0.75rem'
+                            paddingRight: searchTerm ? '2.25rem' : '0.75rem',
                         }}
                         className="w-full bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs sm:text-sm h-9 sm:h-10 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500 transition-all outline-none"
                     />
@@ -359,9 +392,8 @@ export default function GalleryManagementPage() {
                     )}
                 </div>
 
-                {/* Filter Pills with Suppressed Scrollbars */}
                 <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5 sm:py-1">
-                    {CATEGORIES.map(cat => {
+                    {CATEGORIES.map((cat) => {
                         const isSelected = selectedCategory === cat;
                         return (
                             <button
@@ -381,7 +413,6 @@ export default function GalleryManagementPage() {
                 </div>
             </div>
 
-            {/* Photo Cards Grid */}
             {isLoading ? (
                 <div className="text-center py-16 sm:py-20 text-slate-400 dark:text-slate-500 text-xs font-semibold bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800">
                     Loading station photos...
@@ -395,30 +426,34 @@ export default function GalleryManagementPage() {
                     <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
                         Add images of your station equipment, water test certifications, or delivery vehicles.
                     </p>
-                    <Button
-                        type="button"
-                        onClick={openCreateModal}
-                        disabled={isDemo}
-                        className="h-9 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-xs cursor-pointer"
-                    >
-                        Add First Image
-                    </Button>
+                    {canManageGallery && (
+                        <Button
+                            type="button"
+                            onClick={openCreateModal}
+                            className="h-9 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-xs cursor-pointer"
+                        >
+                            Add First Image
+                        </Button>
+                    )}
                 </div>
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
-                    {filteredItems.map(item => (
+                    {filteredItems.map((item) => (
                         <div
                             key={item.id}
                             className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl sm:rounded-2xl overflow-hidden shadow-2xs hover:shadow-md dark:hover:border-slate-700 transition-all group flex flex-col"
                         >
-                            <div className="relative aspect-video bg-slate-100 dark:bg-slate-800 overflow-hidden cursor-pointer" onClick={() => setPreviewImage(item)}>
+                            <div
+                                className="relative aspect-video bg-slate-100 dark:bg-slate-800 overflow-hidden cursor-pointer"
+                                onClick={() => setPreviewImage(item)}
+                            >
                                 <img
                                     src={item.image_url}
                                     alt={item.title}
                                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                     onError={(e) => {
                                         e.target.onerror = null;
-                                        e.target.src = '/seaside.png';
+                                        e.target.src = '/logo-square.png';
                                     }}
                                 />
                                 <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/95 dark:bg-slate-900/90 backdrop-blur-md text-slate-800 dark:text-slate-200 shadow-2xs border border-white/40 dark:border-slate-700/70">
@@ -450,14 +485,13 @@ export default function GalleryManagementPage() {
                                             <Eye className="w-3.5 h-3.5" />
                                         </button>
 
-                                        {isAdmin && (
+                                        {canManageGallery && (
                                             <>
                                                 <button
                                                     type="button"
                                                     onClick={() => openEditModal(item)}
                                                     className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
                                                     title="Edit Photo Details"
-                                                    disabled={isDemo}
                                                 >
                                                     <Pencil className="w-3.5 h-3.5" />
                                                 </button>
@@ -470,7 +504,6 @@ export default function GalleryManagementPage() {
                                                     }}
                                                     className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
                                                     title="Delete Photo"
-                                                    disabled={isDemo}
                                                 >
                                                     <Trash2 className="w-3.5 h-3.5" />
                                                 </button>
@@ -484,8 +517,7 @@ export default function GalleryManagementPage() {
                 </div>
             )}
 
-            {/* Upload / Edit Modal (Reload-safe div container) */}
-            <Dialog open={isUploadModalOpen} onOpenChange={setIsUploadModalOpen}>
+            <Dialog open={isUploadModalOpen && canManageGallery} onOpenChange={setIsUploadModalOpen}>
                 <DialogContent className="p-0 sm:max-w-md w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50 dark:bg-slate-900/95 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                         <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -500,7 +532,9 @@ export default function GalleryManagementPage() {
                     <div onKeyDown={preventEnterReload}>
                         <div className="p-4 sm:p-6 space-y-4 max-h-[75vh] overflow-y-auto">
                             <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Photo Title <span className="text-rose-500">*</span></Label>
+                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    Photo Title <span className="text-rose-500">*</span>
+                                </Label>
                                 <Input
                                     value={title}
                                     onChange={(e) => setTitle(e.target.value)}
@@ -517,7 +551,7 @@ export default function GalleryManagementPage() {
                                         onChange={(e) => setCategory(e.target.value)}
                                         className="h-10 mt-1 w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 px-3 bg-slate-50 dark:bg-slate-800/90 text-slate-900 dark:text-slate-100 outline-none cursor-pointer"
                                     >
-                                        {CATEGORIES.filter(c => c !== 'All Categories').map(cat => (
+                                        {CATEGORIES.filter((c) => c !== 'All Categories').map((cat) => (
                                             <option key={cat} value={cat} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{cat}</option>
                                         ))}
                                     </select>
@@ -544,7 +578,9 @@ export default function GalleryManagementPage() {
                             </div>
 
                             <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Image URL <span className="text-rose-500">*</span></Label>
+                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    Image URL <span className="text-rose-500">*</span>
+                                </Label>
                                 <Input
                                     value={imageUrl}
                                     onChange={(e) => setImageUrl(e.target.value)}
@@ -571,25 +607,29 @@ export default function GalleryManagementPage() {
                         </div>
 
                         <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50 dark:bg-slate-900/95 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5">
-                            <Button variant="outline" type="button" onClick={closeModal} className="h-10 px-5 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+                            <Button
+                                variant="outline"
+                                type="button"
+                                onClick={closeModal}
+                                className="h-10 px-5 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                            >
                                 Cancel
                             </Button>
                             <Button
                                 type="button"
                                 onClick={handleSaveSubmit}
-                                disabled={saveMutation.isPending || isUploadingFile || isDemo}
+                                disabled={saveMutation.isPending || isUploadingFile || !canManageGallery}
                                 className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md cursor-pointer"
                             >
-                                {saveMutation.isPending ? 'Saving...' : (editingItem ? 'Update Photo' : 'Save Photo')}
+                                {saveMutation.isPending ? 'Saving...' : editingItem ? 'Update Photo' : 'Save Photo'}
                             </Button>
                         </div>
                     </div>
                 </DialogContent>
             </Dialog>
 
-            {/* Full Image Preview Modal */}
             {previewImage && (
-                <Dialog open={!!previewImage} onOpenChange={() => setPreviewImage(null)}>
+                <Dialog open={Boolean(previewImage)} onOpenChange={() => setPreviewImage(null)}>
                     <DialogContent className="p-0 sm:max-w-2xl w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                         <div className="relative bg-slate-950 flex items-center justify-center max-h-[70vh] overflow-hidden">
                             <img src={previewImage.image_url} alt={previewImage.title} className="max-h-[70vh] w-auto object-contain" />

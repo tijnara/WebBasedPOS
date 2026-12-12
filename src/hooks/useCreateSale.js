@@ -5,41 +5,46 @@ import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 import currency from 'currency.js';
 
+const DEMO_STORE_ID = 900001;
+
 export function useCreateSale() {
     const queryClient = useQueryClient();
-    const user = useStore(s => s.user);
+    const user = useStore((s) => s.user);
 
     return useMutation({
         mutationFn: async (salePayload) => {
             const currentUser = useStore.getState().user || user;
 
-            if (currentUser?.isDemo) {
-                await new Promise(resolve => setTimeout(resolve, 800));
-
-                if (salePayload.paymentMethod === 'Cash') {
-                    const shiftKey = `demo_shift_${currentUser.id}`;
-                    const storedShift = sessionStorage.getItem(shiftKey);
-                    if (storedShift) {
-                        const shiftData = JSON.parse(storedShift);
-                        shiftData.demo_sales = (shiftData.demo_sales || 0) + salePayload.totalAmount;
-                        sessionStorage.setItem(shiftKey, JSON.stringify(shiftData));
-                    }
-                }
-
-                return {
-                    id: `demo-sale-${Date.now()}`,
-                    ...salePayload,
-                    items: salePayload.items.map(item => ({ ...item, sale_id: `demo-sale-${Date.now()}` }))
-                };
+            // Strictly block all sale recording, sessionStorage writes, and RPC mutations in Demo Mode
+            if (
+                !currentUser ||
+                currentUser.isDemo ||
+                Number(currentUser.store_id) === DEMO_STORE_ID
+            ) {
+                throw new Error(
+                    'Demo Mode is read-only. No sales, drawer updates, or transactions are recorded.'
+                );
             }
 
-            const storeId = Number(currentUser?.store_id) || 1;
-            const staffId = currentUser?.id || null;
-            const staffName = currentUser?.name || currentUser?.username || 'Staff';
+            const storeId = Number(currentUser.store_id);
+            if (!Number.isFinite(storeId) || storeId <= 0) {
+                throw new Error('A valid store workspace is required to process sales.');
+            }
+
+            const staffId =
+                typeof currentUser.id === 'number'
+                    ? currentUser.id
+                    : /^\d+$/.test(String(currentUser.id || ''))
+                        ? Number(currentUser.id)
+                        : null;
+            const staffName = currentUser.name || currentUser.username || 'Staff';
+            const saleTimestamp = salePayload?.saleTimestamp || new Date().toISOString();
 
             if (salePayload.paymentMethod === 'Charge') {
                 if (!salePayload.customerId) {
-                    throw new Error("A registered customer is required for 'Charge to Account' transactions.");
+                    throw new Error(
+                        "A registered customer is required for 'Charge to Account' transactions."
+                    );
                 }
 
                 const { data: customerRow, error: custLookupErr } = await supabase
@@ -55,7 +60,7 @@ export function useCreateSale() {
 
                 const { error: creditError } = await supabase.rpc('update_customer_credit', {
                     p_customer_id: salePayload.customerId,
-                    p_amount: salePayload.totalAmount
+                    p_amount: salePayload.totalAmount,
                 });
 
                 if (creditError) {
@@ -65,12 +70,13 @@ export function useCreateSale() {
 
             const saleDataToInsert = {
                 store_id: storeId,
-                saletimestamp: salePayload.saleTimestamp,
+                saletimestamp: saleTimestamp,
                 totalamount: salePayload.totalAmount,
-                customerid: salePayload.customerId,
-                customername: salePayload.customerName,
+                customerid: salePayload.customerId || null,
+                customername: salePayload.customerName || 'Walk-in',
                 paymentmethod: salePayload.paymentMethod,
-                amountreceived: salePayload.paymentMethod === 'Charge' ? 0 : salePayload.amountReceived,
+                amountreceived:
+                    salePayload.paymentMethod === 'Charge' ? 0 : salePayload.amountReceived,
                 changegiven: salePayload.paymentMethod === 'Charge' ? 0 : salePayload.changeGiven,
                 status: salePayload.paymentMethod === 'Charge' ? 'Unpaid' : salePayload.status,
                 created_by: staffId,
@@ -89,35 +95,37 @@ export function useCreateSale() {
             const newSaleId = saleData.id;
 
             if (salePayload.paymentMethod === 'Charge') {
-                const { error: debtLogError } = await supabase
-                    .from('customer_debts')
-                    .insert({
-                        store_id: storeId,
-                        customer_id: salePayload.customerId,
-                        sale_id: newSaleId,
-                        amount: salePayload.totalAmount,
-                        remaining_balance: salePayload.totalAmount,
-                        staff_id: staffId,
-                        staff_name: staffName,
-                        incurred_at: salePayload.saleTimestamp,
-                        status: 'Unpaid',
-                        notes: `Credit transaction #${newSaleId} approved by ${staffName}`
-                    });
+                const { error: debtLogError } = await supabase.from('customer_debts').insert({
+                    store_id: storeId,
+                    customer_id: salePayload.customerId,
+                    sale_id: newSaleId,
+                    amount: salePayload.totalAmount,
+                    remaining_balance: salePayload.totalAmount,
+                    staff_id: staffId,
+                    staff_name: staffName,
+                    incurred_at: saleTimestamp,
+                    status: 'Unpaid',
+                    notes: `Credit transaction #${newSaleId} approved by ${staffName}`,
+                });
 
                 if (debtLogError) {
-                    console.warn('useCreateSale: failed to write to customer_debts ledger:', debtLogError.message);
+                    console.warn(
+                        'useCreateSale: failed to write to customer_debts ledger:',
+                        debtLogError.message
+                    );
                 }
             }
 
-            const itemsToInsert = salePayload.items.map(item => {
-                const base = item.basePrice || item.priceAtSale;
+            const rawItems = Array.isArray(salePayload.items) ? salePayload.items : [];
+            const itemsToInsert = rawItems.map((item) => {
+                const base = item.basePrice ?? item.priceAtSale;
                 const unitDiscount = currency(base).subtract(item.priceAtSale).value;
                 const totalLineDiscount = currency(unitDiscount).multiply(item.quantity).value;
 
                 const isCustom = Boolean(
                     item.is_custom ||
                     !item.productId ||
-                    isNaN(Number(item.productId)) ||
+                    Number.isNaN(Number(item.productId)) ||
                     String(item.productId).startsWith('custom_')
                 );
 
@@ -132,7 +140,7 @@ export function useCreateSale() {
                     cost_at_sale: item.cost_at_sale || 0,
                     notes: item.note || null,
                     discount_amount: Math.max(0, totalLineDiscount),
-                    is_custom: isCustom
+                    is_custom: isCustom,
                 };
             });
 
@@ -140,30 +148,39 @@ export function useCreateSale() {
                 return { ...saleData, items: [] };
             }
 
-            const { error: itemsError } = await supabase
-                .from('sale_items')
-                .insert(itemsToInsert);
+            const { error: itemsError } = await supabase.from('sale_items').insert(itemsToInsert);
 
             if (itemsError) {
-                throw new Error(`Sale created (ID: ${newSaleId}), but failed to save items: ${itemsError.message}`);
+                throw new Error(
+                    `Sale created (ID: ${newSaleId}), but failed to save items: ${itemsError.message}`
+                );
             }
 
-            for (const item of salePayload.items) {
+            for (const item of rawItems) {
                 const isCustom = Boolean(
                     item.is_custom ||
                     !item.productId ||
-                    isNaN(Number(item.productId)) ||
+                    Number.isNaN(Number(item.productId)) ||
                     String(item.productId).startsWith('custom_')
                 );
 
-                if (!isCustom && item.track_stock !== false && item.productId && item.quantity > 0) {
+                if (
+                    !isCustom &&
+                    item.track_stock !== false &&
+                    item.productId &&
+                    item.quantity > 0
+                ) {
                     const { error: stockError } = await supabase.rpc('decrement_stock', {
                         product_id: Number(item.productId),
                         quantity_sold: item.quantity,
-                        staff_id_input: staffId
+                        staff_id_input: staffId,
                     });
                     if (stockError) {
-                        console.error('useCreateSale: Failed to decrement stock for product', item.productId, stockError.message);
+                        console.error(
+                            'useCreateSale: Failed to decrement stock for product',
+                            item.productId,
+                            stockError.message
+                        );
                     }
                 }
             }
@@ -173,14 +190,14 @@ export function useCreateSale() {
                     user: { ...currentUser, store_id: storeId },
                     action: 'APPROVE_UTANG',
                     entity_type: 'CUSTOMER_CREDIT',
-                    description: `Approved ₱${Number(saleDataToInsert.totalamount).toFixed(2)} utang for ${saleDataToInsert.customername} by ${staffName} on ${new Date(salePayload.saleTimestamp).toLocaleString('en-US', { timeZone: 'Asia/Manila' })}`
+                    description: `Approved ₱${Number(saleDataToInsert.totalamount).toFixed(2)} utang for ${saleDataToInsert.customername} by ${staffName} on ${new Date(saleTimestamp).toLocaleString('en-US', { timeZone: 'Asia/Manila' })}`,
                 });
             } else {
                 await logActivity({
                     user: { ...currentUser, store_id: storeId },
                     action: 'CREATE',
                     entity_type: 'SALE',
-                    description: `Processed POS transaction for ${saleDataToInsert.customername || 'Walk-in'} (₱${Number(saleDataToInsert.totalamount).toFixed(2)})`
+                    description: `Processed POS transaction for ${saleDataToInsert.customername || 'Walk-in'} (₱${Number(saleDataToInsert.totalamount).toFixed(2)})`,
                 });
             }
 
@@ -188,8 +205,10 @@ export function useCreateSale() {
         },
 
         onSuccess: () => {
+            if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: ['sales'] });
             queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
+            queryClient.invalidateQueries({ queryKey: ['daily-sales'] });
             queryClient.invalidateQueries({ queryKey: ['weekly-growth'] });
             queryClient.invalidateQueries({ queryKey: ['monthly-growth'] });
             queryClient.invalidateQueries({ queryKey: ['customer_debts'] });
@@ -200,7 +219,9 @@ export function useCreateSale() {
             queryClient.invalidateQueries({ queryKey: ['sales', 'active-shift'] });
         },
         onError: (error) => {
-            console.error('useCreateSale: Mutation failed:', error);
-        }
+            if (!useStore.getState()?.user?.isDemo) {
+                console.error('useCreateSale: Mutation failed:', error);
+            }
+        },
     });
 }

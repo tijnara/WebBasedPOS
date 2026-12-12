@@ -1,11 +1,14 @@
+// src/components/pos/EditCartItemModal.jsx
 import React, { useState, useEffect } from 'react';
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogCloseButton,
     Button, Input, Label, Select
 } from '../ui';
+import { useStore } from '../../store/useStore';
 import currency from 'currency.js';
 
 export default function EditCartItemModal({ isOpen, onClose, item, onSave, isDemo }) {
+    const addToast = useStore((s) => s.addToast);
     const [quantity, setQuantity] = useState(1);
     const [discountType, setDiscountType] = useState('none');
     const [discountValue, setDiscountValue] = useState(0);
@@ -23,11 +26,14 @@ export default function EditCartItemModal({ isOpen, onClose, item, onSave, isDem
     const basePrice = item ? (item.basePrice !== undefined ? item.basePrice : item.price) : 0;
 
     const calculatedPrice = (() => {
+        const cleanDiscVal = Number.isFinite(parseFloat(discountValue))
+            ? Math.max(0, parseFloat(discountValue))
+            : 0;
         let price = currency(basePrice);
         if (discountType === 'fixed') {
-            price = price.subtract(discountValue);
+            price = price.subtract(cleanDiscVal);
         } else if (discountType === 'percent') {
-            const percent = currency(discountValue).divide(100);
+            const percent = currency(Math.min(100, cleanDiscVal)).divide(100);
             const discountAmount = price.multiply(percent);
             price = price.subtract(discountAmount);
         }
@@ -36,32 +42,44 @@ export default function EditCartItemModal({ isOpen, onClose, item, onSave, isDem
 
     const handleSave = (e) => {
         e.preventDefault();
-        onSave({
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Editing cart items is disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
+
+        const parsedQty = Math.max(1, parseInt(quantity, 10) || 1);
+        const parsedDisc = Number.isFinite(parseFloat(discountValue))
+            ? Math.max(0, parseFloat(discountValue))
+            : 0;
+
+        onSave?.({
             ...item,
-            quantity: parseInt(quantity, 10),
+            quantity: parsedQty,
             discountType,
-            discountValue: parseFloat(discountValue),
+            discountValue: discountType === 'none' ? 0 : parsedDisc,
             price: calculatedPrice,
-            basePrice: basePrice,
-            note: note.trim()
+            basePrice,
+            note: note.trim(),
         });
-        onClose();
+        onClose?.();
     };
 
     return (
         <Dialog
             open={isOpen}
             onOpenChange={onClose}
-            // FIX: Manually set z-index higher than the Mobile Cart Drawer (usually z-50)
             style={{ zIndex: 200 }}
         >
-            <DialogContent className="sm:max-w-md responsive-page">
+            <DialogContent className="sm:max-w-md responsive-page bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 dark:[color-scheme:dark]">
                 <DialogHeader>
                     <DialogTitle>Edit Item: {item?.name}</DialogTitle>
                     <DialogCloseButton onClick={onClose} />
                 </DialogHeader>
                 <form onSubmit={handleSave} className="space-y-4 p-4">
-                    {/* Quantity */}
                     <div className="space-y-1.5">
                         <Label htmlFor="edit-quantity">Quantity</Label>
                         <Input
@@ -76,7 +94,6 @@ export default function EditCartItemModal({ isOpen, onClose, item, onSave, isDem
                         />
                     </div>
 
-                    {/* Discount */}
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-1.5">
                             <Label htmlFor="discount-type">Discount Type</Label>
@@ -107,20 +124,18 @@ export default function EditCartItemModal({ isOpen, onClose, item, onSave, isDem
                         </div>
                     </div>
 
-                    {/* Price Preview */}
-                    <div className="p-3 bg-gray-50 rounded-lg border border-gray-100 flex justify-between items-center text-sm">
-                        <span className="text-gray-600">New Unit Price:</span>
-                        <span className="font-bold text-gray-900">
+                    <div className="p-3 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-200/80 dark:border-slate-700/80 flex justify-between items-center text-sm">
+                        <span className="text-slate-600 dark:text-slate-300">New Unit Price:</span>
+                        <span className="font-bold text-slate-900 dark:text-slate-100 font-mono">
                             {currency(calculatedPrice, { symbol: '₱' }).format()}
                             {basePrice !== calculatedPrice && (
-                                <span className="text-xs text-gray-400 line-through ml-2">
+                                <span className="text-xs text-slate-400 line-through ml-2">
                                     {currency(basePrice, { symbol: '₱' }).format()}
                                 </span>
                             )}
                         </span>
                     </div>
 
-                    {/* Note */}
                     <div className="space-y-1.5">
                         <Label htmlFor="item-note">Note (Optional)</Label>
                         <Input

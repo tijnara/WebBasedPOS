@@ -21,6 +21,28 @@ import {
   Trash2
 } from 'lucide-react';
 
+const DEMO_STORE_ID = 900001;
+
+function getSyntheticDemoMessages() {
+  const now = Date.now();
+  return [
+    {
+      id: 9981,
+      store_id: DEMO_STORE_ID,
+      email: 'sunrise.demo@goodledger.app',
+      message: 'Sample inquiry inside read-only Demo Sandbox: Requesting weekly 20L purified refill schedule.',
+      created_at: new Date(now - 2 * 3600 * 1000).toISOString(),
+    },
+    {
+      id: 9982,
+      store_id: DEMO_STORE_ID,
+      email: 'bakery.demo@goodledger.app',
+      message: 'Sample message inside read-only Demo Sandbox: Confirming morning delivery slot.',
+      created_at: new Date(now - 18 * 3600 * 1000).toISOString(),
+    },
+  ];
+}
+
 const formatManilaShortDate = (dateStr) => {
   if (!dateStr) return '—';
   try {
@@ -60,21 +82,28 @@ const MessagesPage = () => {
   const user = useStore((s) => s.user);
   const sessionLoaded = useStore((s) => s.sessionLoaded);
   const addToast = useStore((s) => s.addToast);
-  const isDemo = Boolean(user?.isDemo);
 
-  const rawStoreId = Number(user?.store_id);
-  const targetStoreId = Number.isFinite(rawStoreId) && rawStoreId > 0 ? rawStoreId : 1;
+  const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+  const parsedStoreId = Number(user?.store_id);
+  const targetStoreId = isDemo
+      ? DEMO_STORE_ID
+      : Number.isFinite(parsedStoreId) && parsedStoreId > 0 && parsedStoreId !== DEMO_STORE_ID
+          ? parsedStoreId
+          : null;
+
   const isSystemOwner = Boolean(
       user &&
       !isDemo &&
       targetStoreId === 1 &&
-      (user.isadmin || user.isAdmin || user.is_admin || user.isSuperAdmin)
+      isSameStoreAdmin(user)
   );
 
   const isAdmin = useMemo(() => {
-    if (!user || isDemo) return false;
+    if (!user || isDemo || !targetStoreId) return false;
     return isSameStoreAdmin(user, { store_id: targetStoreId });
   }, [user, isDemo, targetStoreId]);
+
+  const canAccessInbox = Boolean(user && (isDemo || isAdmin));
 
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -94,7 +123,7 @@ const MessagesPage = () => {
       router.replace('/');
       return;
     }
-    if (!isAdmin) {
+    if (!canAccessInbox) {
       addToast?.({
         title: 'Access Denied',
         description: 'Contact Messages is restricted to Administrators only.',
@@ -102,7 +131,7 @@ const MessagesPage = () => {
       });
       router.replace('/pos');
     }
-  }, [sessionLoaded, user, isAdmin, router, addToast]);
+  }, [sessionLoaded, user, canAccessInbox, router, addToast]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -122,6 +151,20 @@ const MessagesPage = () => {
   }, [selectedMessage]);
 
   const fetchMessages = useCallback(async ({ silent = false } = {}) => {
+    if (isDemo) {
+      const demoList = getSyntheticDemoMessages();
+      setMessages(demoList);
+      setError(null);
+      setLoading(false);
+      return demoList;
+    }
+
+    if (!isAdmin || !targetStoreId) {
+      setMessages([]);
+      setLoading(false);
+      return [];
+    }
+
     try {
       if (!silent) {
         setLoading(true);
@@ -148,7 +191,14 @@ const MessagesPage = () => {
       setSelectedMessage((prev) => (prev && validIds.has(prev.id) ? prev : null));
 
       if (typeof window !== 'undefined') {
-        localStorage.setItem(`last_seen_contact_message_time_${targetStoreId}`, new Date().toISOString());
+        try {
+          localStorage.setItem(
+              `last_seen_contact_message_time_${targetStoreId}`,
+              new Date().toISOString()
+          );
+        } catch {
+          // Ignore storage restrictions
+        }
       }
 
       return list;
@@ -159,13 +209,13 @@ const MessagesPage = () => {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [isSystemOwner, targetStoreId]);
+  }, [isDemo, isAdmin, targetStoreId, isSystemOwner]);
 
   useEffect(() => {
-    if (isAdmin) {
+    if (canAccessInbox) {
       fetchMessages();
     }
-  }, [isAdmin, fetchMessages]);
+  }, [canAccessInbox, fetchMessages]);
 
   const filteredMessages = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
@@ -229,15 +279,16 @@ const MessagesPage = () => {
 
   const handleDeleteMessage = async (e, message) => {
     if (e?.stopPropagation) e.stopPropagation();
-    if (isDemo) {
+    if (isDemo || !isAdmin || !targetStoreId) {
       addToast?.({
-        title: 'Demo Mode',
-        description: 'Deleting messages is disabled in demo mode.',
-        variant: 'warning'
+        title: isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+        description: isDemo
+            ? 'Deleting messages is disabled in the Demo Sandbox.'
+            : 'Only store administrators can delete messages.',
+        variant: isDemo ? 'warning' : 'destructive'
       });
       return;
     }
-    if (!isAdmin) return;
     if (!window.confirm(`Delete message from "${message.email}"?`)) return;
 
     const msgStoreId = Number(message.store_id) || targetStoreId;
@@ -288,15 +339,16 @@ const MessagesPage = () => {
 
   const handleBulkDelete = async () => {
     if (!selectedIds.length || isBulkDeleting) return;
-    if (isDemo) {
+    if (isDemo || !isAdmin || !targetStoreId) {
       addToast?.({
-        title: 'Demo Mode',
-        description: 'Deleting messages is disabled in demo mode.',
-        variant: 'warning'
+        title: isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+        description: isDemo
+            ? 'Deleting messages is disabled in the Demo Sandbox.'
+            : 'Only store administrators can delete messages.',
+        variant: isDemo ? 'warning' : 'destructive'
       });
       return;
     }
-    if (!isAdmin) return;
 
     const count = selectedIds.length;
     if (!window.confirm(`Delete ${count} selected ${count === 1 ? 'message' : 'messages'}? This cannot be undone.`)) {
@@ -359,7 +411,7 @@ const MessagesPage = () => {
     );
   }
 
-  if (!user || !isAdmin) {
+  if (!user || !canAccessInbox) {
     return (
         <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
@@ -381,24 +433,23 @@ const MessagesPage = () => {
           <title>Contact Messages | GoodLedger</title>
         </Head>
 
-        <style jsx global>{`
-          @media (max-width: 639px) {
-            .app:has(.messages-page) .container {
-              max-width: 100% !important;
-              width: 100% !important;
-              padding-left: 0 !important;
-              padding-right: 0 !important;
-              margin-left: 0 !important;
-              margin-right: 0 !important;
-            }
-            .app:has(.messages-page) .main {
-              padding-left: 0 !important;
-              padding-right: 0 !important;
-            }
-          }
-        `}</style>
+        <style>{`
+                @media (max-width: 639px) {
+                    .app:has(.messages-page) .container {
+                        max-width: 100% !important;
+                        width: 100% !important;
+                        padding-left: 0 !important;
+                        padding-right: 0 !important;
+                        margin-left: 0 !important;
+                        margin-right: 0 !important;
+                    }
+                    .app:has(.messages-page) .main {
+                        padding-left: 0 !important;
+                        padding-right: 0 !important;
+                    }
+                }
+            `}</style>
 
-        {/* Header & Actions */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
@@ -414,19 +465,19 @@ const MessagesPage = () => {
               id="tour-msg-header-actions"
               className="w-full sm:w-auto flex items-center gap-2 shrink-0"
           >
-            {selectedIds.length > 0 && (
+            {selectedIds.length > 0 && !isDemo && (
                 <button
                     type="button"
                     onClick={handleBulkDelete}
-                    disabled={isBulkDeleting || isDemo}
+                    disabled={isBulkDeleting}
                     className="flex-1 sm:flex-initial h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-3.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer select-none disabled:opacity-50"
                 >
                   <Trash2 className={`w-3.5 h-3.5 ${isBulkDeleting ? 'animate-pulse' : ''}`} />
                   <span>
-                    {isBulkDeleting
-                        ? 'Deleting...'
-                        : `Delete Selected (${selectedIds.length})`}
-                  </span>
+                                {isBulkDeleting
+                                    ? 'Deleting...'
+                                    : `Delete Selected (${selectedIds.length})`}
+                            </span>
                 </button>
             )}
 
@@ -434,7 +485,7 @@ const MessagesPage = () => {
                 type="button"
                 onClick={() => fetchMessages()}
                 disabled={loading || isBulkDeleting}
-                className={`${selectedIds.length > 0 ? '' : 'w-full'} sm:w-auto h-9 sm:h-10 flex items-center justify-center gap-2 px-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-2xs cursor-pointer select-none disabled:opacity-60 shrink-0`}
+                className={`${selectedIds.length > 0 && !isDemo ? '' : 'w-full'} sm:w-auto h-9 sm:h-10 flex items-center justify-center gap-2 px-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-2xs cursor-pointer select-none disabled:opacity-60 shrink-0`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#8DB600] dark:text-lime-400' : ''}`} />
               <span>Refresh</span>
@@ -442,27 +493,28 @@ const MessagesPage = () => {
           </div>
         </div>
 
-        {/* Search & Selection Bar */}
         {!loading && !error && messages.length > 0 && (
             <div
                 id="tour-msg-search-bar"
                 className="bg-white dark:bg-slate-900 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 transition-colors"
             >
               <div className="flex items-center gap-2.5 flex-1 w-full">
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer select-none shrink-0">
-                  <input
-                      type="checkbox"
-                      checked={allFilteredSelected}
-                      ref={(el) => {
-                        if (el) el.indeterminate = someFilteredSelected;
-                      }}
-                      onChange={toggleSelectAllFiltered}
-                      disabled={filteredMessages.length === 0 || isBulkDeleting}
-                      className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer"
-                      aria-label="Select all filtered messages"
-                  />
-                  <span>Select All</span>
-                </label>
+                {!isDemo && (
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer select-none shrink-0">
+                      <input
+                          type="checkbox"
+                          checked={allFilteredSelected}
+                          ref={(el) => {
+                            if (el) el.indeterminate = someFilteredSelected;
+                          }}
+                          onChange={toggleSelectAllFiltered}
+                          disabled={filteredMessages.length === 0 || isBulkDeleting}
+                          className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer"
+                          aria-label="Select all filtered messages"
+                      />
+                      <span>Select All</span>
+                    </label>
+                )}
 
                 <div className="relative flex-1 sm:max-w-md">
                   <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none" />
@@ -488,7 +540,7 @@ const MessagesPage = () => {
               </div>
 
               <div className="flex items-center justify-between sm:justify-end gap-3 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium px-0.5 sm:px-0">
-                {selectedIds.length > 0 && (
+                {selectedIds.length > 0 && !isDemo && (
                     <button
                         type="button"
                         onClick={() => setSelectedIds([])}
@@ -498,13 +550,12 @@ const MessagesPage = () => {
                     </button>
                 )}
                 <span>
-                  Showing <strong className="text-slate-900 dark:text-slate-100">{filteredMessages.length}</strong> of {messages.length} {messages.length === 1 ? 'message' : 'messages'}
-                </span>
+                            Showing <strong className="text-slate-900 dark:text-slate-100">{filteredMessages.length}</strong> of {messages.length} {messages.length === 1 ? 'message' : 'messages'}
+                        </span>
               </div>
             </div>
         )}
 
-        {/* Main Content Area */}
         {loading ? (
             <div className="py-16 sm:py-20 text-center text-xs font-medium text-slate-400 dark:text-slate-500 flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
               <RefreshCw className="w-6 h-6 animate-spin text-[#8DB600] dark:text-lime-400" />
@@ -530,10 +581,9 @@ const MessagesPage = () => {
             </div>
         ) : (
             <>
-              {/* Mobile Card List View (< 768px) */}
               <div id="tour-msg-mobile-list" className="block md:hidden space-y-2">
                 {filteredMessages.map((message) => {
-                  const isChecked = selectedSet.has(message.id);
+                  const isChecked = !isDemo && selectedSet.has(message.id);
                   return (
                       <div
                           key={message.id}
@@ -546,21 +596,23 @@ const MessagesPage = () => {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onClick={(e) => e.stopPropagation()}
-                                onChange={() => toggleSelectMessage(message.id)}
-                                disabled={isBulkDeleting}
-                                className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] shrink-0 cursor-pointer"
-                                aria-label={`Select message from ${message.email}`}
-                            />
+                            {!isDemo && (
+                                <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={() => toggleSelectMessage(message.id)}
+                                    disabled={isBulkDeleting}
+                                    className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] shrink-0 cursor-pointer"
+                                    aria-label={`Select message from ${message.email}`}
+                                />
+                            )}
                             <div className="w-7 h-7 rounded-lg bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0">
                               <Mail className="w-3.5 h-3.5" />
                             </div>
                             <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
-                              {message.email}
-                            </span>
+                                                {message.email}
+                                            </span>
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -573,16 +625,18 @@ const MessagesPage = () => {
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                                type="button"
-                                onClick={(e) => handleDeleteMessage(e, message)}
-                                disabled={deletingId === message.id || isBulkDeleting || isDemo}
-                                className="w-7 h-7 inline-flex items-center justify-center text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer disabled:opacity-40"
-                                title="Delete Message"
-                                aria-label="Delete Message"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {!isDemo && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => handleDeleteMessage(e, message)}
+                                    disabled={deletingId === message.id || isBulkDeleting}
+                                    className="w-7 h-7 inline-flex items-center justify-center text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer disabled:opacity-40"
+                                    title="Delete Message"
+                                    aria-label="Delete Message"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                            )}
                           </div>
                         </div>
 
@@ -591,20 +645,19 @@ const MessagesPage = () => {
                         </p>
 
                         <div className="flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500 pt-0.5">
-                          <span className="flex items-center gap-1 font-medium">
-                            <Calendar className="w-3 h-3 shrink-0" />
-                            <span>{formatManilaShortDate(message.created_at)}</span>
-                          </span>
+                                        <span className="flex items-center gap-1 font-medium">
+                                            <Calendar className="w-3 h-3 shrink-0" />
+                                            <span>{formatManilaShortDate(message.created_at)}</span>
+                                        </span>
                           <span className="text-[#5f7d00] dark:text-lime-400 font-bold">
-                            Read &rarr;
-                          </span>
+                                            Read &rarr;
+                                        </span>
                         </div>
                       </div>
                   );
                 })}
               </div>
 
-              {/* Desktop Table View (>= 768px) */}
               <div
                   id="tour-msg-desktop-table"
                   className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden transition-colors"
@@ -613,17 +666,19 @@ const MessagesPage = () => {
                   <table className="w-full text-left text-xs divide-y divide-slate-100 dark:divide-slate-800">
                     <thead className="bg-slate-50/80 dark:bg-slate-800/80 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800">
                     <tr>
-                      <th className="py-3 pl-5 pr-2 w-10 text-left">
-                        <input
-                            ref={selectAllRef}
-                            type="checkbox"
-                            checked={allFilteredSelected}
-                            onChange={toggleSelectAllFiltered}
-                            disabled={filteredMessages.length === 0 || isBulkDeleting}
-                            className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer"
-                            aria-label="Select all messages"
-                        />
-                      </th>
+                      {!isDemo && (
+                          <th className="py-3 pl-5 pr-2 w-10 text-left">
+                            <input
+                                ref={selectAllRef}
+                                type="checkbox"
+                                checked={allFilteredSelected}
+                                onChange={toggleSelectAllFiltered}
+                                disabled={filteredMessages.length === 0 || isBulkDeleting}
+                                className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer"
+                                aria-label="Select all messages"
+                            />
+                          </th>
+                      )}
                       <th className="py-3 px-4 text-left">Sender Email</th>
                       <th className="py-3 px-4 text-left">Message</th>
                       <th className="py-3 px-4 text-left">Date Received</th>
@@ -632,7 +687,7 @@ const MessagesPage = () => {
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900">
                     {filteredMessages.map((message) => {
-                      const isChecked = selectedSet.has(message.id);
+                      const isChecked = !isDemo && selectedSet.has(message.id);
                       return (
                           <tr
                               key={message.id}
@@ -641,16 +696,18 @@ const MessagesPage = () => {
                                   isChecked ? 'bg-lime-50/30 dark:bg-lime-950/15' : ''
                               }`}
                           >
-                            <td className="py-3.5 pl-5 pr-2 w-10" onClick={(e) => e.stopPropagation()}>
-                              <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => toggleSelectMessage(message.id)}
-                                  disabled={isBulkDeleting}
-                                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer"
-                                  aria-label={`Select message from ${message.email}`}
-                              />
-                            </td>
+                            {!isDemo && (
+                                <td className="py-3.5 pl-5 pr-2 w-10" onClick={(e) => e.stopPropagation()}>
+                                  <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() => toggleSelectMessage(message.id)}
+                                      disabled={isBulkDeleting}
+                                      className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer"
+                                      aria-label={`Select message from ${message.email}`}
+                                  />
+                                </td>
+                            )}
                             <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                               <div className="flex items-center gap-2">
                                 <div className="w-7 h-7 rounded-lg bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0">
@@ -680,15 +737,17 @@ const MessagesPage = () => {
                                 >
                                   <Eye className="w-3.5 h-3.5" />
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={(e) => handleDeleteMessage(e, message)}
-                                    disabled={deletingId === message.id || isBulkDeleting || isDemo}
-                                    className="w-7 h-7 inline-flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer disabled:opacity-40"
-                                    title="Delete Message"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                {!isDemo && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => handleDeleteMessage(e, message)}
+                                        disabled={deletingId === message.id || isBulkDeleting}
+                                        className="w-7 h-7 inline-flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer disabled:opacity-40"
+                                        title="Delete Message"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -701,7 +760,6 @@ const MessagesPage = () => {
             </>
         )}
 
-        {/* Read Message Modal */}
         {selectedMessage && (
             <div
                 className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2.5 sm:p-4 animate-in fade-in duration-150"
@@ -743,8 +801,8 @@ const MessagesPage = () => {
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">Received On (Manila)</span>
                     <span className="text-slate-600 dark:text-slate-300 font-medium">
-                      {formatManilaFullDate(selectedMessage.created_at)}
-                    </span>
+                                    {formatManilaFullDate(selectedMessage.created_at)}
+                                </span>
                   </div>
 
                   <div>
@@ -756,24 +814,32 @@ const MessagesPage = () => {
                 </div>
 
                 <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50/90 dark:bg-slate-800/80 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <button
-                      type="button"
-                      onClick={(e) => handleDeleteMessage(e, selectedMessage)}
-                      disabled={deletingId === selectedMessage.id || isBulkDeleting || isDemo}
-                      className="px-3.5 py-2 text-xs font-bold rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-all cursor-pointer disabled:opacity-40 inline-flex items-center gap-1.5"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete</span>
-                  </button>
+                  {!isDemo ? (
+                      <button
+                          type="button"
+                          onClick={(e) => handleDeleteMessage(e, selectedMessage)}
+                          disabled={deletingId === selectedMessage.id || isBulkDeleting}
+                          className="px-3.5 py-2 text-xs font-bold rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-all cursor-pointer disabled:opacity-40 inline-flex items-center gap-1.5"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                  ) : (
+                      <span className="text-[11px] font-semibold text-slate-400">
+                                    Demo Read-Only
+                                </span>
+                  )}
 
                   <div className="flex items-center gap-2">
-                    <a
-                        href={`mailto:${selectedMessage.email}?subject=${encodeURIComponent('Re: GoodLedger Inquiry')}`}
-                        className="px-4 py-2 text-xs font-bold rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white transition-all shadow-2xs inline-flex items-center gap-1.5"
-                    >
-                      <Reply className="w-3.5 h-3.5" />
-                      <span>Reply</span>
-                    </a>
+                    {!isDemo && (
+                        <a
+                            href={`mailto:${selectedMessage.email}?subject=${encodeURIComponent('Re: GoodLedger Inquiry')}`}
+                            className="px-4 py-2 text-xs font-bold rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white transition-all shadow-2xs inline-flex items-center gap-1.5"
+                        >
+                          <Reply className="w-3.5 h-3.5" />
+                          <span>Reply</span>
+                        </a>
+                    )}
                     <button
                         type="button"
                         onClick={() => setSelectedMessage(null)}

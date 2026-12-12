@@ -32,6 +32,8 @@ import {
     Eye, EyeOff, Copy, Check
 } from 'lucide-react';
 
+const DEMO_STORE_ID = 900001;
+
 const RoleBadge = ({ categoryName, isAdmin }) => {
     return (
         <span
@@ -46,7 +48,8 @@ const RoleBadge = ({ categoryName, isAdmin }) => {
     );
 };
 
-function resolveReadablePassword(u, passwordMap) {
+function resolveReadablePassword(u, passwordMap, isDemo = false) {
+    if (isDemo) return { readable: '', isHashedOnly: false };
     const mapped = passwordMap?.[String(u?.id)];
     if (mapped?.password_plain) return { readable: mapped.password_plain, isHashedOnly: false };
     if (u?.password_plain) return { readable: u.password_plain, isHashedOnly: false };
@@ -60,25 +63,30 @@ function resolveReadablePassword(u, passwordMap) {
 
 export default function UserManagementPage() {
     const queryClient = useQueryClient();
-    const addToast = useStore(s => s.addToast);
-    const currentUser = useStore(s => s.user);
-    const isDemo = Boolean(currentUser?.isDemo);
-    const targetStoreId = Number(currentUser?.store_id) || 1;
+    const addToast = useStore((s) => s.addToast);
+    const currentUser = useStore((s) => s.user);
+
+    const isDemo = Boolean(
+        currentUser?.isDemo || Number(currentUser?.store_id) === DEMO_STORE_ID
+    );
+    const parsedStoreId = Number(currentUser?.store_id);
+    const targetStoreId = isDemo
+        ? DEMO_STORE_ID
+        : Number.isFinite(parsedStoreId) &&
+        parsedStoreId > 0 &&
+        parsedStoreId !== DEMO_STORE_ID
+            ? parsedStoreId
+            : null;
+
     const isSystemOwner = useMemo(() => {
-        if (!currentUser || isDemo) return false;
-        const isAdm = Boolean(
-            currentUser.isAdmin ||
-            currentUser.isadmin ||
-            currentUser.is_admin ||
-            currentUser.isSuperAdmin
-        );
-        return Number(currentUser.store_id) === 1 && isAdm;
-    }, [currentUser, isDemo]);
+        if (!currentUser || isDemo || targetStoreId !== 1) return false;
+        return isSameStoreAdmin(currentUser);
+    }, [currentUser, isDemo, targetStoreId]);
 
     const canManageUsers = useMemo(() => {
-        if (!currentUser || isDemo) return false;
+        if (!currentUser || isDemo || !targetStoreId) return false;
         return isSameStoreAdmin(currentUser);
-    }, [currentUser, isDemo]);
+    }, [currentUser, isDemo, targetStoreId]);
 
     const createUser = useCreateUser();
     const updateUser = useUpdateUser();
@@ -95,16 +103,17 @@ export default function UserManagementPage() {
     const [showFormPassword, setShowFormPassword] = useState(false);
 
     const toggleRowPassword = (userId) => {
+        if (isDemo) return;
         const key = String(userId);
-        setRevealedRowIds(prev => ({ ...prev, [key]: !prev[key] }));
+        setRevealedRowIds((prev) => ({ ...prev, [key]: !prev[key] }));
     };
 
     const handleCopyPassword = (text, key) => {
-        if (!text) return;
+        if (!text || isDemo) return;
         navigator.clipboard?.writeText(text);
         setCopiedKey(key);
         setTimeout(() => {
-            setCopiedKey(prev => (prev === key ? null : prev));
+            setCopiedKey((prev) => (prev === key ? null : prev));
         }, 1800);
     };
 
@@ -119,25 +128,52 @@ export default function UserManagementPage() {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
 
+        if (isDemo || !isSystemOwner) {
+            addToast?.({
+                title: isDemo ? 'Demo Mode — Read-Only' : 'System Owner Only',
+                description: isDemo
+                    ? 'Creating roles is disabled in the Demo Sandbox.'
+                    : 'Only the System Owner can create global user roles.',
+                variant: isDemo ? 'warning' : 'destructive',
+            });
+            return;
+        }
+
         if (!newRoleName || newRoleName.trim() === '') {
-            addToast({ title: 'Error', description: 'Role name is required.', variant: 'destructive' });
+            addToast({
+                title: 'Error',
+                description: 'Role name is required.',
+                variant: 'destructive',
+            });
             return;
         }
 
         try {
-            const newRole = await createCategory.mutateAsync({ name: newRoleName.trim(), isAdmin: newRoleIsAdmin });
+            const newRole = await createCategory.mutateAsync({
+                name: newRoleName.trim(),
+                isAdmin: newRoleIsAdmin,
+            });
             if (newRole) {
                 setCategoryId(newRole.id);
             }
             closeAddRoleModal();
-            addToast({ title: 'Role Created', description: `Added role "${newRoleName.trim()}".`, variant: 'success' });
+            addToast({
+                title: 'Role Created',
+                description: `Added role "${newRoleName.trim()}".`,
+                variant: 'success',
+            });
         } catch (err) {
             console.error(err);
-            addToast({ title: 'Error', description: err.message, variant: 'destructive' });
+            addToast({
+                title: 'Error',
+                description: err.message,
+                variant: 'destructive',
+            });
         }
     };
 
     const openAddRoleModal = () => {
+        if (isDemo || !isSystemOwner) return;
         setNewRoleName('');
         setNewRoleIsAdmin(false);
         setIsAddRoleModalOpen(true);
@@ -149,7 +185,7 @@ export default function UserManagementPage() {
 
     const { data: categories = [] } = useUserCategories();
 
-    const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'admin' | 'staff'
+    const [roleFilter, setRoleFilter] = useState('all');
     const [editing, setEditing] = useState(null);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
@@ -165,22 +201,35 @@ export default function UserManagementPage() {
     const { data: usersData = { users: [], totalPages: 1 }, isLoading } = useUsers({
         page: currentPage,
         itemsPerPage,
-        searchTerm
+        searchTerm,
     });
 
     const users = useMemo(() => {
         const list = usersData.users || [];
+        if (isDemo) return list;
+        if (!targetStoreId) return [];
         if (isSystemOwner) return list;
-        return list.filter(u => Number(u.store_id ?? targetStoreId) === targetStoreId);
-    }, [usersData.users, isSystemOwner, targetStoreId]);
+        return list.filter(
+            (u) => Number(u.store_id ?? targetStoreId) === targetStoreId
+        );
+    }, [usersData.users, isDemo, targetStoreId, isSystemOwner]);
 
     const totalPages = usersData.totalPages || 1;
     const searchInputRef = useRef(null);
 
     const { data: adminPasswordsMap = {} } = useQuery({
-        queryKey: ['admin-user-passwords', canManageUsers, isDemo, isSystemOwner, targetStoreId, users.map(u => u.id).join(',')],
-        enabled: canManageUsers && !isDemo,
+        queryKey: [
+            'admin-user-passwords',
+            canManageUsers,
+            isDemo,
+            isSystemOwner,
+            targetStoreId ?? 'unresolved',
+            users.map((u) => u.id).join(','),
+        ],
+        enabled: canManageUsers && !isDemo && targetStoreId !== null,
         queryFn: async () => {
+            if (!canManageUsers || isDemo || !targetStoreId) return {};
+
             let query = supabase
                 .from('users')
                 .select('id, store_id, password_plain, password');
@@ -191,36 +240,51 @@ export default function UserManagementPage() {
             const { data, error } = await query;
 
             if (error || !data) {
-                let fallbackQuery = supabase.from('users').select('id, store_id, password');
+                let fallbackQuery = supabase
+                    .from('users')
+                    .select('id, store_id, password');
                 if (!isSystemOwner) {
                     fallbackQuery = fallbackQuery.eq('store_id', targetStoreId);
                 }
                 const fallback = await fallbackQuery;
                 const map = {};
-                (fallback.data || []).forEach(row => {
-                    map[String(row.id)] = { password_plain: null, password: row.password };
+                (fallback.data || []).forEach((row) => {
+                    map[String(row.id)] = {
+                        password_plain: null,
+                        password: row.password,
+                    };
                 });
                 return map;
             }
 
             const map = {};
-            data.forEach(row => {
+            data.forEach((row) => {
                 map[String(row.id)] = {
                     password_plain: row.password_plain || null,
-                    password: row.password || null
+                    password: row.password || null,
                 };
             });
             return map;
         },
-        staleTime: 1000 * 30
+        staleTime: 1000 * 30,
     });
 
     const { data: userStats = { total: 0, admins: 0, staff: 0, pending: 0 } } = useQuery({
-        queryKey: ['user-management-stats', isDemo, isSystemOwner, targetStoreId],
+        queryKey: [
+            'user-management-stats',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+            isSystemOwner,
+        ],
+        enabled: Boolean(currentUser) && (isDemo || targetStoreId !== null),
         queryFn: async () => {
             if (isDemo) {
-                return { total: 3, admins: 3, staff: 0, pending: 0 };
+                return { total: 2, admins: 1, staff: 1, pending: 0 };
             }
+            if (!targetStoreId) {
+                return { total: 0, admins: 0, staff: 0, pending: 0 };
+            }
+
             let query = supabase
                 .from('users')
                 .select('id, store_id, isadmin, is_admin, is_approved, category_id');
@@ -230,13 +294,15 @@ export default function UserManagementPage() {
 
             const { data, error } = await query;
 
-            if (error || !data) return { total: 0, admins: 0, staff: 0, pending: 0 };
+            if (error || !data) {
+                return { total: 0, admins: 0, staff: 0, pending: 0 };
+            }
 
             let admins = 0;
             let staff = 0;
             let pending = 0;
 
-            data.forEach(u => {
+            data.forEach((u) => {
                 const isAdm = u.isadmin === true || u.is_admin === true;
                 if (u.is_approved === false && !isAdm) {
                     pending += 1;
@@ -251,22 +317,42 @@ export default function UserManagementPage() {
                 total: data.length,
                 admins,
                 staff,
-                pending
+                pending,
             };
         },
-        staleTime: 1000 * 60 * 2
+        staleTime: 1000 * 60 * 2,
     });
 
     const adminCount = useMemo(() => {
-        return users.filter(u => u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin').length;
+        return users.filter(
+            (u) =>
+                u.isAdmin ||
+                u.isadmin ||
+                u.is_admin ||
+                u.categoryName?.toLowerCase() === 'admin'
+        ).length;
     }, [users]);
 
     const filteredUsers = useMemo(() => {
         if (roleFilter === 'admin') {
-            return users.filter(u => u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin');
+            return users.filter(
+                (u) =>
+                    u.isAdmin ||
+                    u.isadmin ||
+                    u.is_admin ||
+                    u.categoryName?.toLowerCase() === 'admin'
+            );
         }
         if (roleFilter === 'staff') {
-            return users.filter(u => !(u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin'));
+            return users.filter(
+                (u) =>
+                    !(
+                        u.isAdmin ||
+                        u.isadmin ||
+                        u.is_admin ||
+                        u.categoryName?.toLowerCase() === 'admin'
+                    )
+            );
         }
         return users;
     }, [users, roleFilter]);
@@ -292,7 +378,9 @@ export default function UserManagementPage() {
                 return;
             }
             const activeTag = document.activeElement?.tagName;
-            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+                return;
+            }
             if ((e.ctrlKey && e.key === 'f') || e.key === '/') {
                 if (searchInputRef.current) searchInputRef.current.focus();
                 e.preventDefault();
@@ -315,7 +403,11 @@ export default function UserManagementPage() {
 
     const startEdit = (u) => {
         if (!canManageUsers || (!isSystemOwner && !isSameStoreAdmin(currentUser, u))) {
-            addToast({ title: 'Access Denied', description: 'You can only edit users in your own store.', variant: 'destructive' });
+            addToast({
+                title: 'Access Denied',
+                description: 'You can only edit users in your own store.',
+                variant: 'destructive',
+            });
             return;
         }
         setEditing(u);
@@ -346,33 +438,55 @@ export default function UserManagementPage() {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
 
-        if (!canManageUsers) {
-            addToast({ title: 'Access Denied', description: 'Only store administrators can manage users.', variant: 'destructive' });
+        if (!canManageUsers || !targetStoreId) {
+            addToast({
+                title: isDemo ? 'Demo Mode — Read-Only' : 'Access Denied',
+                description: isDemo
+                    ? 'User management changes are disabled in the Demo Sandbox.'
+                    : 'Only store administrators can manage users.',
+                variant: isDemo ? 'warning' : 'destructive',
+            });
             return;
         }
 
         if (!name.trim() || !email.trim()) {
-            addToast({ title: 'Missing Fields', description: 'Full Name and Email Address are required.', variant: 'destructive' });
+            addToast({
+                title: 'Missing Fields',
+                description: 'Full Name and Email Address are required.',
+                variant: 'destructive',
+            });
             return;
         }
 
         if (!editing && !password) {
-            addToast({ title: 'Password Required', description: 'Please enter an initial password.', variant: 'destructive' });
+            addToast({
+                title: 'Password Required',
+                description: 'Please enter an initial password.',
+                variant: 'destructive',
+            });
             return;
         }
 
         if (password && password !== confirmPassword) {
-            addToast({ title: 'Password Mismatch', description: 'Passwords do not match.', variant: 'destructive' });
+            addToast({
+                title: 'Password Mismatch',
+                description: 'Passwords do not match.',
+                variant: 'destructive',
+            });
             return;
         }
 
-        const assignedStoreId = editing ? Number(editing.store_id ?? targetStoreId) : targetStoreId;
+        const cleanEmail = email.trim().toLowerCase();
+        const assignedStoreId = editing
+            ? Number(editing.store_id ?? targetStoreId)
+            : targetStoreId;
+
         const payload = {
             name: name.trim(),
-            email: email.trim(),
+            email: cleanEmail,
             categoryId: Number(categoryId),
             store_id: assignedStoreId,
-            color
+            color,
         };
         if (password) payload.password = password;
 
@@ -386,37 +500,56 @@ export default function UserManagementPage() {
                         .eq('id', editing.id)
                         .eq('store_id', assignedStoreId);
                 }
-                addToast({ title: 'User Updated', description: `${name} was successfully updated.`, variant: 'success' });
+                addToast({
+                    title: 'User Updated',
+                    description: `${name} was successfully updated.`,
+                    variant: 'success',
+                });
             } else {
                 const created = await createUser.mutateAsync(payload);
                 const newUserId = created?.user_id || created?.id;
                 if (password) {
+                    const safeLikeEmail = cleanEmail.replace(/[%_\\]/g, '\\$&');
                     if (newUserId) {
                         await supabase
                             .from('users')
                             .update({ password_plain: password, store_id: assignedStoreId })
-                            .eq('id', newUserId);
+                            .eq('id', newUserId)
+                            .eq('store_id', assignedStoreId);
                     } else {
                         await supabase
                             .from('users')
-                            .update({ password_plain: password, store_id: assignedStoreId })
-                            .ilike('email', email.trim());
+                            .update({ password_plain: password })
+                            .eq('store_id', assignedStoreId)
+                            .ilike('email', safeLikeEmail);
                     }
                 }
-                addToast({ title: 'User Created', description: `${name} has been added to the system.`, variant: 'success' });
+                addToast({
+                    title: 'User Created',
+                    description: `${name} has been added to the system.`,
+                    variant: 'success',
+                });
             }
             queryClient.invalidateQueries({ queryKey: ['admin-user-passwords'] });
             queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
             closeModal();
         } catch (err) {
             console.error(err);
-            addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
+            addToast({
+                title: 'Save Failed',
+                description: err.message,
+                variant: 'destructive',
+            });
         }
     };
 
     const remove = async (u) => {
         if (!canManageUsers || (!isSystemOwner && !isSameStoreAdmin(currentUser, u))) {
-            addToast({ title: 'Access Denied', description: 'You can only delete users in your own store.', variant: 'destructive' });
+            addToast({
+                title: 'Access Denied',
+                description: 'You can only delete users in your own store.',
+                variant: 'destructive',
+            });
             return;
         }
         const isSelf = String(u.id) === String(currentUser?.id);
@@ -424,17 +557,21 @@ export default function UserManagementPage() {
             addToast({
                 title: 'Action Blocked',
                 description: 'You cannot delete your own account while logged in.',
-                variant: 'destructive'
+                variant: 'destructive',
             });
             return;
         }
 
-        const isUserAdmin = u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin';
+        const isUserAdmin =
+            u.isAdmin ||
+            u.isadmin ||
+            u.is_admin ||
+            u.categoryName?.toLowerCase() === 'admin';
         if (isUserAdmin && adminCount <= 1) {
             addToast({
                 title: 'Action Blocked',
                 description: 'Cannot delete the last remaining admin account.',
-                variant: 'destructive'
+                variant: 'destructive',
             });
             return;
         }
@@ -445,19 +582,31 @@ export default function UserManagementPage() {
             await deleteUser.mutateAsync(u.id);
             queryClient.invalidateQueries({ queryKey: ['admin-user-passwords'] });
             queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
-            addToast({ title: 'Deleted', description: `${u.name} was removed.`, variant: 'success' });
+            addToast({
+                title: 'Deleted',
+                description: `${u.name} was removed.`,
+                variant: 'success',
+            });
         } catch (err) {
             console.error(err);
-            addToast({ title: 'Delete Failed', description: err.message, variant: 'destructive' });
+            addToast({
+                title: 'Delete Failed',
+                description: err.message,
+                variant: 'destructive',
+            });
         }
     };
 
-    const isMutating = createUser.isPending || updateUser.isPending || deleteUser.isPending;
-    const editingPasswordInfo = editing ? resolveReadablePassword(editing, adminPasswordsMap) : null;
+    const isMutating =
+        createUser.isPending || updateUser.isPending || deleteUser.isPending;
+    const editingPasswordInfo =
+        editing && canManageUsers
+            ? resolveReadablePassword(editing, adminPasswordsMap, isDemo)
+            : null;
 
     return (
         <div className="user-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-5 md:p-6 space-y-2.5 sm:space-y-6 pb-24 md:pb-8 overflow-x-hidden transition-colors dark:[color-scheme:dark]">
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 639px) {
                     .app:has(.user-page) .container {
                         max-width: 100% !important;
@@ -480,19 +629,19 @@ export default function UserManagementPage() {
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">Add, edit, or manage staff and administrator credentials.</p>
                 </div>
 
-                <div id="tour-user-add-btn" className="flex items-center gap-2 w-full sm:w-auto">
-                    <Button
-                        type="button"
-                        onClick={openModal}
-                        variant="primary"
-                        disabled={isDemo || !canManageUsers}
-                        className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
-                        title={!canManageUsers ? 'Only Admins can add users' : ''}
-                    >
-                        <UserPlus className="w-4 h-4 stroke-[2.5]" />
-                        <span>Add User</span>
-                    </Button>
-                </div>
+                {canManageUsers && (
+                    <div id="tour-user-add-btn" className="flex items-center gap-2 w-full sm:w-auto">
+                        <Button
+                            type="button"
+                            onClick={openModal}
+                            variant="primary"
+                            className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                        >
+                            <UserPlus className="w-4 h-4 stroke-[2.5]" />
+                            <span>Add User</span>
+                        </Button>
+                    </div>
+                )}
             </div>
 
             <div id="tour-user-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
@@ -527,11 +676,13 @@ export default function UserManagementPage() {
                 </div>
 
                 <Link href="/admin/user-approvals" className="block group min-w-0">
-                    <div className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border transition-all flex items-center justify-between gap-2 min-w-0 ${
-                        userStats.pending > 0
-                            ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/60 shadow-2xs hover:border-amber-300 dark:hover:border-amber-800'
-                            : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}>
+                    <div
+                        className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border transition-all flex items-center justify-between gap-2 min-w-0 ${
+                            userStats.pending > 0
+                                ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/60 shadow-2xs hover:border-amber-300 dark:hover:border-amber-800'
+                                : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 shadow-2xs hover:border-slate-300 dark:hover:border-slate-700'
+                        }`}
+                    >
                         <div className="min-w-0">
                             <div className="flex items-center gap-1">
                                 <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">
@@ -544,18 +695,24 @@ export default function UserManagementPage() {
                                 {userStats.pending}
                             </span>
                         </div>
-                        <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                            userStats.pending > 0 ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300' : 'bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
-                        }`}>
+                        <div
+                            className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                                userStats.pending > 0
+                                    ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300'
+                                    : 'bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
+                            }`}
+                        >
                             <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5" />
                         </div>
                     </div>
                 </Link>
             </div>
 
-            <div id="tour-user-receiver-card">
-                <ForgotReceiverSettingsCard canManageUsers={canManageUsers} />
-            </div>
+            {canManageUsers && (
+                <div id="tour-user-receiver-card">
+                    <ForgotReceiverSettingsCard canManageUsers={canManageUsers} />
+                </div>
+            )}
 
             <div
                 id="tour-user-filters"
@@ -569,11 +726,11 @@ export default function UserManagementPage() {
                         ref={searchInputRef}
                         placeholder="Search users by name, email... (/)"
                         value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
+                        onChange={(e) => setSearchTerm(e.target.value)}
                         onKeyDown={preventEnterReload}
                         style={{
                             paddingLeft: '2.25rem',
-                            paddingRight: searchTerm ? '2.25rem' : '0.75rem'
+                            paddingRight: searchTerm ? '2.25rem' : '0.75rem',
                         }}
                         className="w-full bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs sm:text-sm h-9 sm:h-10 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] focus:ring-[#8DB600]"
                     />
@@ -672,12 +829,20 @@ export default function UserManagementPage() {
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        filteredUsers.map(u => {
+                                        filteredUsers.map((u) => {
                                             const isSelf = String(u.id) === String(currentUser?.id);
-                                            const isUserAdmin = u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin';
+                                            const isUserAdmin =
+                                                u.isAdmin ||
+                                                u.isadmin ||
+                                                u.is_admin ||
+                                                u.categoryName?.toLowerCase() === 'admin';
                                             const isProtectedLastAdmin = isUserAdmin && adminCount <= 1;
                                             const isRevealed = Boolean(revealedRowIds[String(u.id)]);
-                                            const { readable, isHashedOnly } = resolveReadablePassword(u, adminPasswordsMap);
+                                            const { readable, isHashedOnly } = resolveReadablePassword(
+                                                u,
+                                                adminPasswordsMap,
+                                                isDemo
+                                            );
 
                                             return (
                                                 <TableRow key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
@@ -747,43 +912,53 @@ export default function UserManagementPage() {
                                                     )}
 
                                                     <TableCell className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                                                        {u.dateAdded instanceof Date && !isNaN(u.dateAdded)
-                                                            ? u.dateAdded.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+                                                        {u.dateAdded instanceof Date && !Number.isNaN(u.dateAdded.getTime())
+                                                            ? u.dateAdded.toLocaleDateString('en-US', {
+                                                                timeZone: 'Asia/Manila',
+                                                                year: 'numeric',
+                                                                month: 'short',
+                                                                day: 'numeric',
+                                                            })
                                                             : '—'}
                                                     </TableCell>
 
                                                     <TableCell className="py-3 px-4 text-right">
-                                                        <div className="flex items-center justify-end gap-1">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => startEdit(u)}
-                                                                disabled={isDemo || !canManageUsers}
-                                                                className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                                                                title="Edit user credentials"
-                                                            >
-                                                                <Pencil className="w-3.5 h-3.5" />
-                                                            </button>
+                                                        {canManageUsers ? (
+                                                            <div className="flex items-center justify-end gap-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => startEdit(u)}
+                                                                    className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                                    title="Edit user credentials"
+                                                                >
+                                                                    <Pencil className="w-3.5 h-3.5" />
+                                                                </button>
 
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => remove(u)}
-                                                                disabled={isDemo || !canManageUsers || isSelf || isProtectedLastAdmin}
-                                                                className={`w-7 h-7 flex items-center justify-center border rounded-lg transition-colors cursor-pointer ${
-                                                                    isSelf || isProtectedLastAdmin
-                                                                        ? 'text-slate-300 dark:text-slate-600 border-slate-100 dark:border-slate-800 cursor-not-allowed bg-slate-50 dark:bg-slate-800/40'
-                                                                        : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border-slate-200 dark:border-slate-700'
-                                                                }`}
-                                                                title={
-                                                                    isSelf
-                                                                        ? 'Cannot delete your own active account'
-                                                                        : isProtectedLastAdmin
-                                                                            ? 'Cannot delete the sole remaining administrator'
-                                                                            : 'Delete user account'
-                                                                }
-                                                            >
-                                                                <Trash2 className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => remove(u)}
+                                                                    disabled={isSelf || isProtectedLastAdmin}
+                                                                    className={`w-7 h-7 flex items-center justify-center border rounded-lg transition-colors cursor-pointer ${
+                                                                        isSelf || isProtectedLastAdmin
+                                                                            ? 'text-slate-300 dark:text-slate-600 border-slate-100 dark:border-slate-800 cursor-not-allowed bg-slate-50 dark:bg-slate-800/40'
+                                                                            : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border-slate-200 dark:border-slate-700'
+                                                                    }`}
+                                                                    title={
+                                                                        isSelf
+                                                                            ? 'Cannot delete your own active account'
+                                                                            : isProtectedLastAdmin
+                                                                                ? 'Cannot delete the sole remaining administrator'
+                                                                                : 'Delete user account'
+                                                                    }
+                                                                >
+                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                                                                {isDemo ? 'Demo Read-Only' : 'View only'}
+                                                            </span>
+                                                        )}
                                                     </TableCell>
                                                 </TableRow>
                                             );
@@ -797,7 +972,7 @@ export default function UserManagementPage() {
                             <Pagination
                                 currentPage={currentPage}
                                 totalPages={totalPages || 1}
-                                onPageChange={page => setCurrentPage(page)}
+                                onPageChange={(page) => setCurrentPage(page)}
                             />
                         </div>
                     </CardContent>
@@ -814,12 +989,20 @@ export default function UserManagementPage() {
                         No users found matching your filter.
                     </div>
                 ) : (
-                    filteredUsers.map(u => {
+                    filteredUsers.map((u) => {
                         const isSelf = String(u.id) === String(currentUser?.id);
-                        const isUserAdmin = u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin';
+                        const isUserAdmin =
+                            u.isAdmin ||
+                            u.isadmin ||
+                            u.is_admin ||
+                            u.categoryName?.toLowerCase() === 'admin';
                         const isProtectedLastAdmin = isUserAdmin && adminCount <= 1;
                         const isRevealed = Boolean(revealedRowIds[String(u.id)]);
-                        const { readable, isHashedOnly } = resolveReadablePassword(u, adminPasswordsMap);
+                        const { readable, isHashedOnly } = resolveReadablePassword(
+                            u,
+                            adminPasswordsMap,
+                            isDemo
+                        );
 
                         return (
                             <div key={u.id} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 transition-colors">
@@ -872,34 +1055,41 @@ export default function UserManagementPage() {
 
                                 <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-400 dark:text-slate-500">
                                     <span>
-                                        Added: {u.dateAdded instanceof Date && !isNaN(u.dateAdded)
-                                        ? u.dateAdded.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-                                        : '—'}
+                                        Added:{' '}
+                                        {u.dateAdded instanceof Date && !Number.isNaN(u.dateAdded.getTime())
+                                            ? u.dateAdded.toLocaleDateString('en-US', {
+                                                timeZone: 'Asia/Manila',
+                                                year: 'numeric',
+                                                month: 'short',
+                                                day: 'numeric',
+                                            })
+                                            : '—'}
                                     </span>
-                                    <div className="flex items-center gap-1.5">
-                                        <button
-                                            type="button"
-                                            onClick={() => startEdit(u)}
-                                            disabled={isDemo || !canManageUsers}
-                                            className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
-                                            title="Edit user"
-                                        >
-                                            <Pencil className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => remove(u)}
-                                            disabled={isDemo || !canManageUsers || isSelf || isProtectedLastAdmin}
-                                            className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
-                                                isSelf || isProtectedLastAdmin
-                                                    ? 'text-slate-300 dark:text-slate-600 border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 cursor-not-allowed'
-                                                    : 'text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 border-slate-200 dark:border-slate-700'
-                                            }`}
-                                            title={isSelf ? 'Cannot delete yourself' : isProtectedLastAdmin ? 'Sole admin' : 'Delete'}
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
-                                    </div>
+                                    {canManageUsers && (
+                                        <div className="flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => startEdit(u)}
+                                                className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                                                title="Edit user"
+                                            >
+                                                <Pencil className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => remove(u)}
+                                                disabled={isSelf || isProtectedLastAdmin}
+                                                className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
+                                                    isSelf || isProtectedLastAdmin
+                                                        ? 'text-slate-300 dark:text-slate-600 border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 cursor-not-allowed'
+                                                        : 'text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 border-slate-200 dark:border-slate-700'
+                                                }`}
+                                                title={isSelf ? 'Cannot delete yourself' : isProtectedLastAdmin ? 'Sole admin' : 'Delete'}
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         );
@@ -910,7 +1100,7 @@ export default function UserManagementPage() {
                         <Pagination
                             currentPage={currentPage}
                             totalPages={totalPages || 1}
-                            onPageChange={page => setCurrentPage(page)}
+                            onPageChange={(page) => setCurrentPage(page)}
                         />
                     </div>
                 )}
@@ -949,7 +1139,6 @@ export default function UserManagementPage() {
                                             placeholder="e.g. Juan Dela Cruz"
                                             style={{ paddingLeft: '2.5rem' }}
                                             className="w-full text-xs py-2 bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl h-10 focus:bg-white dark:focus:bg-slate-900"
-                                            disabled={isDemo}
                                         />
                                     </div>
                                 </div>
@@ -971,7 +1160,6 @@ export default function UserManagementPage() {
                                                 placeholder="staff@company.com"
                                                 style={{ paddingLeft: '2.5rem' }}
                                                 className="w-full text-xs py-2 bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl h-10 focus:bg-white dark:focus:bg-slate-900"
-                                                disabled={isDemo}
                                             />
                                         </div>
                                     </div>
@@ -989,22 +1177,22 @@ export default function UserManagementPage() {
                                                     onChange={(e) => setCategoryId(e.target.value)}
                                                     style={{ paddingLeft: '2.5rem' }}
                                                     className="w-full text-xs py-2 bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl h-10 appearance-none cursor-pointer focus:bg-white dark:focus:bg-slate-900"
-                                                    disabled={isDemo || categories.length === 0}
+                                                    disabled={categories.length === 0}
                                                 >
                                                     <option value="" disabled className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Select a role...</option>
-                                                    {categories.map(c => (
+                                                    {categories.map((c) => (
                                                         <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{c.name}</option>
                                                     ))}
                                                 </Select>
                                             </div>
 
-                                            {!editing && (
+                                            {!editing && isSystemOwner && (
                                                 <Button
                                                     type="button"
                                                     variant="outline"
                                                     className="h-10 px-3 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0"
                                                     onClick={openAddRoleModal}
-                                                    disabled={isDemo || createCategory.isPending}
+                                                    disabled={createCategory.isPending}
                                                     title="Add new role"
                                                 >
                                                     + New
@@ -1018,14 +1206,16 @@ export default function UserManagementPage() {
                                     <Label htmlFor="color" className="text-xs font-bold text-slate-700 dark:text-slate-300">Assigned Station Palette</Label>
                                     <div className="flex items-center gap-3 mt-1.5 flex-wrap">
                                         <div className="flex items-center gap-1.5">
-                                            {['#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899', '#8DB600'].map(presetColor => (
+                                            {['#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899', '#8DB600'].map((presetColor) => (
                                                 <button
                                                     key={presetColor}
                                                     type="button"
                                                     onClick={() => setColor(presetColor)}
                                                     style={{ backgroundColor: presetColor }}
                                                     className={`w-7 h-7 rounded-lg transition-transform active:scale-95 cursor-pointer ${
-                                                        color.toLowerCase() === presetColor.toLowerCase() ? 'ring-2 ring-offset-2 ring-slate-800 dark:ring-slate-100 scale-110' : 'opacity-80 hover:opacity-100'
+                                                        color.toLowerCase() === presetColor.toLowerCase()
+                                                            ? 'ring-2 ring-offset-2 ring-slate-800 dark:ring-slate-100 scale-110'
+                                                            : 'opacity-80 hover:opacity-100'
                                                     }`}
                                                     title={presetColor}
                                                 />
@@ -1038,7 +1228,6 @@ export default function UserManagementPage() {
                                                 value={color}
                                                 onChange={(e) => setColor(e.target.value)}
                                                 className="w-9 h-8 p-0.5 cursor-pointer border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 shadow-2xs"
-                                                disabled={isDemo}
                                             />
                                             <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Color badge used in receipts and activity audit trails.</span>
                                         </div>
@@ -1047,7 +1236,7 @@ export default function UserManagementPage() {
                             </div>
 
                             <div id="tour-user-modal-security" className="space-y-4 sm:space-y-5">
-                                {canManageUsers && editing && editingPasswordInfo && (
+                                {editing && editingPasswordInfo && (
                                     <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 space-y-2">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#8DB600]">
@@ -1075,7 +1264,7 @@ export default function UserManagementPage() {
                                                 )}
                                                 <button
                                                     type="button"
-                                                    onClick={() => setShowCurrentModalPassword(prev => !prev)}
+                                                    onClick={() => setShowCurrentModalPassword((prev) => !prev)}
                                                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-[#8DB600]/15 hover:bg-[#8DB600]/25 text-[#6b8b00] dark:text-[#8DB600] cursor-pointer"
                                                 >
                                                     {showCurrentModalPassword ? (
@@ -1107,16 +1296,14 @@ export default function UserManagementPage() {
                                         <h3 className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
                                             {editing ? 'Change Password (Leave blank to keep existing)' : 'Security / Initial Password'}
                                         </h3>
-                                        {canManageUsers && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowFormPassword(prev => !prev)}
-                                                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6b8b00] dark:text-[#8DB600] hover:underline cursor-pointer"
-                                            >
-                                                {showFormPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                                                <span>{showFormPassword ? 'Hide Typed Password' : 'Show Typed Password'}</span>
-                                            </button>
-                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowFormPassword((prev) => !prev)}
+                                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6b8b00] dark:text-[#8DB600] hover:underline cursor-pointer"
+                                        >
+                                            {showFormPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                            <span>{showFormPassword ? 'Hide Typed Password' : 'Show Typed Password'}</span>
+                                        </button>
                                     </div>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div>
@@ -1135,7 +1322,6 @@ export default function UserManagementPage() {
                                                     placeholder="••••••••"
                                                     style={{ paddingLeft: '2.5rem' }}
                                                     className="w-full text-xs py-2 bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl h-10 focus:bg-white dark:focus:bg-slate-900"
-                                                    disabled={isDemo}
                                                 />
                                             </div>
                                         </div>
@@ -1156,7 +1342,6 @@ export default function UserManagementPage() {
                                                     placeholder="••••••••"
                                                     style={{ paddingLeft: '2.5rem' }}
                                                     className="w-full text-xs py-2 bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl h-10 focus:bg-white dark:focus:bg-slate-900"
-                                                    disabled={isDemo}
                                                 />
                                             </div>
                                         </div>
@@ -1181,17 +1366,17 @@ export default function UserManagementPage() {
                             <Button
                                 type="button"
                                 onClick={save}
-                                disabled={isMutating || isDemo}
+                                disabled={isMutating}
                                 className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md cursor-pointer active:scale-95 transition-all"
                             >
-                                {isMutating ? 'Saving...' : (editing ? 'Update User' : 'Create User')}
+                                {isMutating ? 'Saving...' : editing ? 'Update User' : 'Create User'}
                             </Button>
                         </DialogFooter>
                     </div>
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={isAddRoleModalOpen && canManageUsers} onOpenChange={setIsAddRoleModalOpen}>
+            <Dialog open={isAddRoleModalOpen && isSystemOwner} onOpenChange={setIsAddRoleModalOpen}>
                 <DialogContent className="p-0 sm:max-w-md w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/70 flex items-center justify-between">
                         <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 tracking-tight">

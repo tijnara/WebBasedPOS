@@ -21,7 +21,7 @@ export const ProductImage = ({ product, className = 'w-10 h-10', style }) => {
                     height: '80px',
                     objectFit: 'cover',
                     borderRadius: '8px',
-                    ...style
+                    ...style,
                 }}
             />
         );

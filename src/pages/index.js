@@ -2,11 +2,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from '../store/useStore';
 import { usePublicStore } from '../hooks/usePublicStore';
 import { useSettings } from '../hooks/useSettings';
 import { login, register as registerAccount } from '../lib/api';
 import { supabase } from '../lib/supabaseClient';
+import {
+    createDemoUserPayload,
+    isDemoCredentials,
+    resetDemoEnvironment,
+} from '../lib/demoSandbox';
 
 import GoodLedgerSaasLanding from '../components/landing/GoodLedgerSaasLanding';
 import LandingBackground from '../components/landing/LandingBackground';
@@ -85,7 +91,23 @@ function StaticLandingFallback() {
 
 export default function GoodLedgerLanding() {
     const router = useRouter();
+    const queryClient = useQueryClient();
     const [urlStoreSlug, setUrlStoreSlug] = useState('');
+
+    const setAuth = useStore((state) => state.setAuth);
+    const logout = useStore((state) => state.logout);
+    const darkMode = useStore((state) => state.darkMode);
+    const toggleDarkMode = useStore((state) => state.toggleDarkMode);
+
+    // If a visitor returns to "/" via the browser Back button from Demo Mode, end the ephemeral demo session cleanly
+    useEffect(() => {
+        if (useStore.getState().user?.isDemo) {
+            Promise.resolve(logout ? logout() : useStore.setState({ user: null })).finally(() => {
+                resetDemoEnvironment(queryClient, supabase);
+            });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -125,10 +147,6 @@ export default function GoodLedgerLanding() {
         settings?.facebook_link ||
         '';
 
-    const setAuth = useStore((state) => state.setAuth);
-    const darkMode = useStore((state) => state.darkMode);
-    const toggleDarkMode = useStore((state) => state.toggleDarkMode);
-
     const [activeCard, setActiveCard] = useState('login');
     const [forgotOpen, setForgotOpen] = useState(false);
     const [forgotInitialEmail, setForgotInitialEmail] = useState('');
@@ -156,12 +174,17 @@ export default function GoodLedgerLanding() {
             window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
             window.dispatchEvent(new Event('seaside-cinematic-done'));
             try {
-                localStorage.setItem('seaside_last_active_at', String(Date.now()));
+                if (!userPayload?.isDemo) {
+                    localStorage.setItem('seaside_last_active_at', String(Date.now()));
+                }
                 sessionStorage.setItem('pos_tab_initialized', 'true');
             } catch {
                 // Ignore storage errors
             }
         }
+
+        // Purge any cached public/tenant queries before activating the new session
+        resetDemoEnvironment(queryClient, supabase);
 
         useStore.setState({ sessionLoaded: true });
         setAuth(userPayload);
@@ -181,16 +204,8 @@ export default function GoodLedgerLanding() {
         setPendingApprovalInfo(null);
 
         try {
-            await completeLoginAndNavigate({
-                id: 'demo-user',
-                name: 'Demo User',
-                email: 'demo@gmail.com',
-                role: 'Admin',
-                isadmin: true,
-                isAdmin: true,
-                isDemo: true,
-                store_id: resolvedStoreId ?? 1
-            });
+            // Strictly isolated Demo Sandbox store (never resolvedStoreId or store_id = 1)
+            await completeLoginAndNavigate(createDemoUserPayload());
         } catch {
             setIsDemoLoading(false);
             setIsLoggingIn(false);
@@ -204,19 +219,16 @@ export default function GoodLedgerLanding() {
         setPendingApprovalInfo(null);
 
         try {
-            if (data.email === 'demo@gmail.com' && data.password === 'demodemo') {
+            if (isDemoCredentials(data.email, data.password)) {
                 setIsDemoLoading(true);
-                await completeLoginAndNavigate({
-                    id: 'demo-user',
-                    name: 'Demo User',
-                    email: 'demo@gmail.com',
-                    role: 'Admin',
-                    isadmin: true,
-                    isAdmin: true,
-                    isDemo: true,
-                    store_id: resolvedStoreId ?? 1
-                });
+                await completeLoginAndNavigate(createDemoUserPayload());
                 return;
+            }
+
+            // Ensure no stale demo flag blocks real login requests
+            if (useStore.getState().user?.isDemo) {
+                useStore.setState({ user: null });
+                resetDemoEnvironment(queryClient, supabase);
             }
 
             const result = await login({
@@ -283,6 +295,11 @@ export default function GoodLedgerLanding() {
     const handleSignUp = async (data) => {
         setRegError(null);
         setPendingApprovalInfo(null);
+
+        if (useStore.getState().user?.isDemo) {
+            useStore.setState({ user: null });
+            resetDemoEnvironment(queryClient, supabase);
+        }
 
         const cleanEmail = data.email.trim().toLowerCase();
         try {

@@ -10,9 +10,18 @@ import {
 } from './useStores';
 
 const DEFAULT_RPM_LIMIT = Number(process.env.NEXT_PUBLIC_GEMINI_RPM_LIMIT) || 15;
+const DEMO_STORE_ID = 900001;
 
 let usageTableUnavailable = false;
 let storeTierColumnsUnavailable = false;
+
+function resolveValidStoreId(userObj) {
+    if (!userObj || userObj.isDemo) return null;
+    const parsed = Number(userObj.store_id);
+    return Number.isFinite(parsed) && parsed > 0 && parsed !== DEMO_STORE_ID
+        ? parsed
+        : null;
+}
 
 function parseGmtOffset(tzName = 'GMT-08:00') {
     const match = String(tzName).match(/([+-])(\d{1,2})(?::?(\d{2}))?/);
@@ -57,7 +66,8 @@ export function getGeminiQuotaWindow(now = new Date()) {
         windowStartIso: windowStart.toISOString(),
         nextResetIso: nextReset.toISOString(),
         manilaResetTime,
-        countdownText: hoursLeft > 0 ? `${hoursLeft}h ${minutesLeft}m` : `${minutesLeft}m`,
+        countdownText:
+            hoursLeft > 0 ? `${hoursLeft}h ${minutesLeft}m` : `${minutesLeft}m`,
     };
 }
 
@@ -117,19 +127,23 @@ async function fetchStoreScanQuotaConfig(storeId) {
 
 export function useScanQuota() {
     const user = useStore((s) => s.user);
-    const isDemo = Boolean(user?.isDemo);
-    const storeId = Number(user?.store_id) || 1;
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const storeId = resolveValidStoreId(user);
 
     return useQuery({
-        queryKey: ['gemini-scan-quota', storeId, isDemo],
+        queryKey: [
+            'gemini-scan-quota',
+            isDemo ? 'demo-sandbox' : (storeId ?? 'unresolved'),
+            isDemo,
+        ],
+        enabled: isDemo || storeId !== null,
         queryFn: async () => {
             const now = new Date();
             const windowMeta = getGeminiQuotaWindow(now);
             const rpmLimit = DEFAULT_RPM_LIMIT;
 
-            if (isDemo) {
+            if (isDemo || !storeId) {
                 const dailyLimit = PAID_TIER_DAILY_SCAN_LIMIT;
-                const demoUsed = 13;
                 return {
                     subscriptionTier: 'paid',
                     isFreeTier: false,
@@ -137,32 +151,37 @@ export function useScanQuota() {
                     freeTierLimit: FREE_TIER_DAILY_SCAN_LIMIT,
                     paidTierLimit: PAID_TIER_DAILY_SCAN_LIMIT,
                     rpmLimit,
-                    usedToday: demoUsed,
-                    remainingToday: Math.max(0, dailyLimit - demoUsed),
+                    usedToday: 0,
+                    remainingToday: dailyLimit,
                     usedLastMinute: 0,
                     remainingThisMinute: rpmLimit,
-                    percentUsed: Math.round((demoUsed / dailyLimit) * 100),
+                    percentUsed: 0,
                     isLimitReached: false,
                     exhaustedByGoogle429: false,
                     isNearLimit: false,
                     isMinuteThrottled: false,
                     cooldownSeconds: 0,
-                    tokensToday: 21450,
+                    tokensToday: 0,
                     ...windowMeta,
                 };
             }
 
-            const { subscriptionTier, isFreeTier, dailyLimit } = await fetchStoreScanQuotaConfig(storeId);
+            const { subscriptionTier, isFreeTier, dailyLimit } =
+                await fetchStoreScanQuotaConfig(storeId);
 
             let apiRows = [];
             if (!usageTableUnavailable) {
                 let usageQuery = supabase
                     .from('gemini_api_usage')
-                    .select('id, store_id, model, status_code, total_tokens, retry_after_sec, created_at')
+                    .select(
+                        'id, store_id, model, status_code, total_tokens, retry_after_sec, created_at'
+                    )
                     .gte('created_at', windowMeta.windowStartIso)
                     .order('created_at', { ascending: false });
 
-                if (storeId !== 1) {
+                if (storeId === 1) {
+                    usageQuery = usageQuery.or('store_id.eq.1,store_id.is.null');
+                } else {
                     usageQuery = usageQuery.eq('store_id', storeId);
                 }
 
@@ -183,7 +202,9 @@ export function useScanQuota() {
                 .select('id, created_at')
                 .gte('created_at', windowMeta.windowStartIso);
 
-            if (storeId !== 1) {
+            if (storeId === 1) {
+                logsQuery = logsQuery.or('store_id.eq.1,store_id.is.null');
+            } else {
                 logsQuery = logsQuery.eq('store_id', storeId);
             }
 
@@ -196,7 +217,9 @@ export function useScanQuota() {
             const usedToday = Math.max(api200Calls.length, savedLogsCount);
 
             const exhaustedByGoogle429 = apiRows.some(
-                (r) => Number(r.status_code) === 429 && String(r.model || '').endsWith(':rpd')
+                (r) =>
+                    Number(r.status_code) === 429 &&
+                    String(r.model || '').endsWith(':rpd')
             );
 
             const oneMinuteAgoMs = now.getTime() - 60 * 1000;
@@ -205,12 +228,15 @@ export function useScanQuota() {
             ).length;
 
             const latestMinute429 = apiRows.find(
-                (r) => Number(r.status_code) === 429 && !String(r.model || '').endsWith(':rpd')
+                (r) =>
+                    Number(r.status_code) === 429 &&
+                    !String(r.model || '').endsWith(':rpd')
             );
             let cooldownSeconds = 0;
             if (latestMinute429) {
                 const elapsedSec = Math.floor(
-                    (now.getTime() - new Date(latestMinute429.created_at).getTime()) / 1000
+                    (now.getTime() - new Date(latestMinute429.created_at).getTime()) /
+                    1000
                 );
                 const waitTarget = Number(latestMinute429.retry_after_sec) || 60;
                 if (elapsedSec < waitTarget) {
@@ -229,9 +255,13 @@ export function useScanQuota() {
             const remainingThisMinute = Math.max(0, rpmLimit - usedLastMinute);
             const percentUsed = exhaustedByGoogle429
                 ? 100
-                : Math.min(100, Math.round((usedToday / Math.max(1, dailyLimit)) * 100));
+                : Math.min(
+                    100,
+                    Math.round((usedToday / Math.max(1, dailyLimit)) * 100)
+                );
             const isLimitReached = remainingToday <= 0;
-            const isMinuteThrottled = !isLimitReached && (cooldownSeconds > 0 || remainingThisMinute <= 0);
+            const isMinuteThrottled =
+                !isLimitReached && (cooldownSeconds > 0 || remainingThisMinute <= 0);
             const isNearLimit = !isLimitReached && percentUsed >= 80;
 
             return {
@@ -255,8 +285,8 @@ export function useScanQuota() {
                 ...windowMeta,
             };
         },
-        staleTime: 10 * 1000,
-        refetchInterval: 20 * 1000,
-        refetchOnWindowFocus: true,
+        staleTime: isDemo ? Infinity : 10 * 1000,
+        refetchInterval: !isDemo && storeId !== null ? 20 * 1000 : false,
+        refetchOnWindowFocus: !isDemo && storeId !== null,
     });
 }

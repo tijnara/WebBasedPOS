@@ -1,6 +1,7 @@
 // src/components/pages/ProductManagementPage.jsx
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from '../../store/useStore';
 import { supabase } from '../../lib/supabaseClient';
 import { isSameStoreAdmin } from '../../utils/storePermissions';
@@ -56,9 +57,10 @@ function UniformProductThumbnail({ product }) {
     return <Product3DVisual product={product} className="w-9 h-9 aspect-square" />;
 }
 
-async function uploadUniformProductFile(file) {
-    if (!file) return null;
-    const fileName = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
+async function uploadUniformProductFile(file, storeId) {
+    if (!file || useStore.getState()?.user?.isDemo) return null;
+    const cleanStorePrefix = Number(storeId) > 0 ? `store-${Number(storeId)}` : 'general';
+    const fileName = `products/${cleanStorePrefix}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
 
     for (const bucket of ['products', 'gallery']) {
         try {
@@ -82,29 +84,33 @@ async function uploadUniformProductFile(file) {
 
 export default function ProductManagementPage() {
     const router = useRouter();
+    const queryClient = useQueryClient();
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('All');
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
 
-    const { data: productsData = { products: [], totalPages: 1 }, isLoading } = useProducts({
+    const addToast = useStore(s => s.addToast);
+    const user = useStore(s => s.user);
+    const isDemo = Boolean(user?.isDemo);
+    const targetStoreId = Number(user?.store_id) || 1;
+    const isStoreAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
+    const canManageCatalog = !isDemo && isStoreAdmin;
+
+    const {
+        data: productsData = { products: [], totalPages: 1, totalCount: 0, summary: null, categories: [] },
+        isLoading
+    } = useProducts({
         page: currentPage,
         itemsPerPage,
         searchTerm: debouncedSearchTerm,
         category: categoryFilter,
-        isHidden: true
+        excludeHidden: false
     });
 
     const products = productsData.products || [];
     const totalPages = productsData.totalPages || 1;
-
-    const addToast = useStore(s => s.addToast);
-    const user = useStore(s => s.user);
-    const targetStoreId = Number(user?.store_id) || 1;
-    const isDemo = Boolean(user?.isDemo);
-    const isStoreAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
-    const canManageCatalog = !isDemo && isStoreAdmin;
 
     const createProduct = useCreateProduct();
     const updateProduct = useUpdateProduct();
@@ -131,12 +137,25 @@ export default function ProductManagementPage() {
 
     const searchInputRef = useRef(null);
 
-    const [customCategories, setCustomCategories] = useState(() => {
-        if (typeof window === 'undefined') return [];
-        try { return JSON.parse(localStorage.getItem('pos_custom_categories') || '[]'); } catch { return []; }
-    });
+    // Tenant-scoped custom categories; strictly empty & ephemeral in Demo Mode so nothing leaks via localStorage
+    const customCategoryStorageKey = `pos_custom_categories_${targetStoreId}`;
+    const [customCategories, setCustomCategories] = useState([]);
     const [isAddingCategory, setIsAddingCategory] = useState(false);
     const [newCategoryName, setNewCategoryName] = useState('');
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || isDemo) {
+            setCustomCategories([]);
+            return;
+        }
+        try {
+            const raw = localStorage.getItem(customCategoryStorageKey);
+            const parsed = raw ? JSON.parse(raw) : [];
+            setCustomCategories(Array.isArray(parsed) ? parsed : []);
+        } catch {
+            setCustomCategories([]);
+        }
+    }, [customCategoryStorageKey, isDemo]);
 
     useEffect(() => {
         const handler = setTimeout(() => setDebouncedSearchTerm(searchTerm), 300);
@@ -171,20 +190,28 @@ export default function ProductManagementPage() {
         const sell = parseFloat(price) || 0;
         const buy = parseFloat(cost) || 0;
         const profit = sell - buy;
-        const margin = sell > 0 ? ((profit / sell) * 100).toFixed(1) : 0;
+        const margin = sell > 0 ? ((profit / sell) * 100).toFixed(1) : '0.0';
         return { profit, margin };
     }, [price, cost]);
 
     const kpiMetrics = useMemo(() => {
+        if (productsData.summary) {
+            return {
+                total: productsData.summary.totalCount,
+                visible: productsData.summary.visibleCount,
+                hidden: productsData.summary.hiddenCount,
+                lowStock: productsData.summary.lowStockCount,
+            };
+        }
         const total = productsData.totalCount ?? products.length;
         const visible = products.filter(p => !p.is_hidden).length;
         const hidden = products.filter(p => p.is_hidden).length;
         const lowStock = products.filter(p => {
             const isService = p.category === 'Refills/Services' || p.track_stock === false;
-            return !isService && Number(p.stock || 0) <= Number(p.minStock || 5);
+            return !isService && Number(p.stock ?? p.stock_quantity ?? 0) <= Number(p.minStock ?? p.min_stock_level ?? 5);
         }).length;
         return { total, visible, hidden, lowStock };
-    }, [products, productsData.totalCount]);
+    }, [products, productsData.summary, productsData.totalCount]);
 
     const applyDefaultPreset = async (presetId = 'walk-in-refill') => {
         if (typeof document === 'undefined') return;
@@ -195,6 +222,14 @@ export default function ProductManagementPage() {
     };
 
     const startEdit = (p) => {
+        if (isDemo) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description: 'Editing catalog items is disabled in the Demo Sandbox.',
+                variant: 'warning'
+            });
+            return;
+        }
         if (!isSameStoreAdmin(user, p)) {
             addToast({
                 title: 'Admin Only',
@@ -203,18 +238,24 @@ export default function ProductManagementPage() {
             });
             return;
         }
+        const productCategory = p?.category || 'General';
+        const inferredTrackStock =
+            typeof p?.track_stock === 'boolean'
+                ? p.track_stock
+                : productCategory !== 'Refills/Services';
+
         setEditing(p);
         setName(p?.name || '');
         setPrice(p?.price != null ? String(p.price) : '');
-        setCost(String(p?.cost ?? 0));
+        setCost(String(p?.cost ?? p?.cost_price ?? 0));
         setBarcode(p?.barcode || '');
-        setCategory(p?.category || 'General');
-        setStock(Number(p?.stock ?? 0));
-        setMinStock(Number(p?.minStock ?? 5));
-        setTrackStock(p?.track_stock !== false);
+        setCategory(productCategory);
+        setStock(Number(p?.stock ?? p?.stock_quantity ?? 0));
+        setMinStock(Number(p?.minStock ?? p?.min_stock_level ?? (inferredTrackStock ? 5 : 0)));
+        setTrackStock(inferredTrackStock);
         setParentId(p?.parent_product_id || null);
-        setConversionRate(p?.conversion_rate ? String(p.conversion_rate) : '');
-        setIsHidden(p?.is_hidden || false);
+        setConversionRate(p?.parent_product_id && p?.conversion_rate ? String(p.conversion_rate) : '');
+        setIsHidden(Boolean(p?.is_hidden));
         setPendingImageFile(null);
 
         const existingKey = p?.icon_3d_key || resolveProduct3DType(p);
@@ -233,6 +274,14 @@ export default function ProductManagementPage() {
     };
 
     const openModal = async () => {
+        if (isDemo) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description: 'Adding new products is disabled in the Demo Sandbox.',
+                variant: 'warning'
+            });
+            return;
+        }
         if (!canManageCatalog) {
             addToast({
                 title: 'Admin Only',
@@ -303,6 +352,15 @@ export default function ProductManagementPage() {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
 
+        if (isDemo) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description: 'No catalog changes or uploads are recorded in Demo Mode.',
+                variant: 'warning'
+            });
+            return;
+        }
+
         if (!isSameStoreAdmin(user, editing)) {
             addToast({
                 title: 'Admin Only',
@@ -314,7 +372,7 @@ export default function ProductManagementPage() {
 
         const parsedPrice = currency(price).value;
 
-        if (!name.trim() || !price) {
+        if (!name.trim() || price === '') {
             addToast({ title: 'Missing Information', description: 'Name and Price are required.', variant: 'destructive' });
             return;
         }
@@ -326,13 +384,17 @@ export default function ProductManagementPage() {
             const finalIcon3DKey = selectedPresetId || (finalImageUrl ? null : legacy3DKey || 'refill-25');
 
             if (pendingImageFile) {
-                const uploadedPublicUrl = await uploadUniformProductFile(pendingImageFile);
+                const uploadedPublicUrl = await uploadUniformProductFile(pendingImageFile, targetStoreId);
                 if (uploadedPublicUrl) {
                     finalImageUrl = uploadedPublicUrl;
                 }
             } else if (!finalImageUrl) {
                 finalImageUrl = `3d:${finalIcon3DKey}`;
             }
+
+            const normalizedParentId = parentId
+                ? (Number.isNaN(Number(parentId)) ? parentId : Number(parentId))
+                : null;
 
             const payload = {
                 name: name.trim(),
@@ -345,8 +407,8 @@ export default function ProductManagementPage() {
                 minStock: trackStock ? Math.max(0, parseInt(minStock, 10) || 0) : 0,
                 track_stock: trackStock,
                 category: category || 'General',
-                parent_product_id: parentId,
-                conversion_rate: conversionRate ? parseInt(conversionRate, 10) : null,
+                parent_product_id: normalizedParentId,
+                conversion_rate: normalizedParentId && conversionRate ? parseInt(conversionRate, 10) : null,
                 is_hidden: isHidden,
             };
 
@@ -369,6 +431,8 @@ export default function ProductManagementPage() {
                     })
                     .eq('id', targetId)
                     .eq('store_id', targetStoreId);
+
+                await queryClient.invalidateQueries({ queryKey: ['products'] });
             }
 
             closeModal();
@@ -380,6 +444,14 @@ export default function ProductManagementPage() {
     };
 
     const toggleHide = async (p) => {
+        if (isDemo) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description: 'POS visibility cannot be changed in Demo Mode.',
+                variant: 'warning'
+            });
+            return;
+        }
         if (!isSameStoreAdmin(user, p)) {
             addToast({
                 title: 'Admin Only',
@@ -402,6 +474,14 @@ export default function ProductManagementPage() {
     };
 
     const remove = async (p) => {
+        if (isDemo) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description: 'Deleting products is disabled in Demo Mode.',
+                variant: 'warning'
+            });
+            return;
+        }
         if (!isSameStoreAdmin(user, p)) {
             addToast({
                 title: 'Admin Only',
@@ -428,6 +508,14 @@ export default function ProductManagementPage() {
     };
 
     const handleExportCSV = () => {
+        if (isDemo) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description: 'File exports are disabled in the Demo Sandbox so no data or processes are generated.',
+                variant: 'warning'
+            });
+            return;
+        }
         if (!products.length) return;
         const headers = ['ID', 'Name', 'Barcode', 'Category', 'Price', 'Cost', 'Stock', 'Min_Stock', 'Visual', 'Status'];
         const rows = products.map(p => [
@@ -436,33 +524,58 @@ export default function ProductManagementPage() {
             p.barcode || '',
             p.category || 'General',
             p.price || 0,
-            p.cost || 0,
-            p.stock || 0,
-            p.minStock || 5,
+            p.cost ?? p.cost_price ?? 0,
+            p.stock ?? p.stock_quantity ?? 0,
+            p.minStock ?? p.min_stock_level ?? 5,
             isDirectImageUrl(p.image_url) ? 'Custom/Preset 400x400' : resolveProduct3DType(p),
             p.is_hidden ? 'Hidden' : 'Visible'
         ]);
 
-        const csvString = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-        const encodedUri = encodeURI(csvString);
+        const csvString = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+        const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
-        link.setAttribute('href', encodedUri);
+        link.setAttribute('href', url);
         link.setAttribute('download', `goodledger_catalog_${new Date().toISOString().slice(0, 10)}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     };
 
-    const categoriesFromProducts = Array.from(new Set((products || []).map(p => (p.category || 'General').trim()))).filter(Boolean);
-    const mergedCategories = Array.from(new Set(['Refills/Services', 'Containers', 'Bottled Water', 'Ice Cubes/Tubes', 'Accessories', 'General', ...categoriesFromProducts, ...customCategories]));
+    const categoriesFromProducts = Array.from(
+        new Set([
+            ...(productsData.categories || []),
+            ...(products || []).map(p => (p.category || 'General').trim())
+        ])
+    ).filter(Boolean);
+
+    const mergedCategories = Array.from(
+        new Set([
+            'Refills/Services',
+            'Containers',
+            'Bottled Water',
+            'Ice Cubes/Tubes',
+            'Accessories',
+            'General',
+            ...categoriesFromProducts,
+            ...(isDemo ? [] : customCategories)
+        ])
+    );
     const categories = ['All', ...mergedCategories];
 
     const addCategory = () => {
+        if (isDemo) return;
         const cat = (newCategoryName || '').trim();
         if (!cat) return;
         if (!mergedCategories.some(c => c.toLowerCase() === cat.toLowerCase())) {
-            setCustomCategories(prev => [...prev, cat]);
-            try { localStorage.setItem('pos_custom_categories', JSON.stringify([...customCategories, cat])); } catch {}
+            const nextCustom = [...customCategories, cat];
+            setCustomCategories(nextCustom);
+            try {
+                localStorage.setItem(customCategoryStorageKey, JSON.stringify(nextCustom));
+            } catch {
+                // Ignore storage quota errors
+            }
         }
         setCategory(cat);
         setIsAddingCategory(false);
@@ -473,6 +586,7 @@ export default function ProductManagementPage() {
         if (!dateStr) return '—';
         try {
             const d = new Date(dateStr);
+            if (Number.isNaN(d.getTime())) return '—';
             return d.toLocaleDateString('en-US', {
                 timeZone: 'Asia/Manila',
                 month: 'short',
@@ -488,7 +602,7 @@ export default function ProductManagementPage() {
 
     return (
         <div className="product-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 md:pb-8 space-y-2.5 sm:space-y-6 transition-colors">
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 767px) {
                     .app:has(.product-page) .main,
                     .app:has(.product-page) .container {
@@ -521,10 +635,12 @@ export default function ProductManagementPage() {
                         <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
                             Product Management
                         </h1>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            {isStoreAdmin
-                                ? 'Control refilling services, 3D station visuals, bottle inventory, pricing, and POS availability.'
-                                : 'View store products, prices, inventory levels, and POS availability.'}
+                        <p className="text-xs text-slate-500 dark:text-slate-300 mt-0.5">
+                            {isDemo
+                                ? 'Read-only Demo Sandbox — inspect synthetic catalog items, 3D visuals, pricing, and stock alerts.'
+                                : isStoreAdmin
+                                    ? 'Control refilling services, 3D station visuals, bottle inventory, pricing, and POS availability.'
+                                    : 'View store products, prices, inventory levels, and POS availability.'}
                         </p>
                     </div>
                 </div>
@@ -533,15 +649,17 @@ export default function ProductManagementPage() {
                     id="tour-prod-header-actions"
                     className={`grid ${canManageCatalog ? 'grid-cols-2' : 'grid-cols-1'} sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto`}
                 >
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={handleExportCSV}
-                        className="w-full sm:w-auto h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                        <Download className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Export CSV</span>
-                    </Button>
+                    {!isDemo && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={handleExportCSV}
+                            className="w-full sm:w-auto h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                            <Download className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">Export CSV</span>
+                        </Button>
+                    )}
                     {canManageCatalog && (
                         <Button
                             type="button"
@@ -560,7 +678,7 @@ export default function ProductManagementPage() {
             <div id="tour-prod-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0">
                     <div className="min-w-0">
-                        <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Catalog Items</span>
+                        <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-wider block truncate">Catalog Items</span>
                         <span className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100 block mt-0.5 truncate">{kpiMetrics.total}</span>
                     </div>
                     <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/12 dark:bg-lime-400/15 text-emerald-700 dark:text-lime-400 border border-emerald-500/20 dark:border-lime-400/20 flex items-center justify-center shrink-0">
@@ -570,7 +688,7 @@ export default function ProductManagementPage() {
 
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0">
                     <div className="min-w-0">
-                        <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Active in POS</span>
+                        <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-wider block truncate">Active in POS</span>
                         <span className="text-lg sm:text-xl font-black text-[#8DB600] dark:text-lime-400 block mt-0.5 truncate">{kpiMetrics.visible}</span>
                     </div>
                     <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-lime-500/15 dark:bg-lime-950/50 text-[#8DB600] dark:text-lime-400 border border-lime-500/25 flex items-center justify-center shrink-0">
@@ -580,17 +698,17 @@ export default function ProductManagementPage() {
 
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0">
                     <div className="min-w-0">
-                        <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Hidden Items</span>
-                        <span className="text-lg sm:text-xl font-black text-slate-600 dark:text-slate-400 block mt-0.5 truncate">{kpiMetrics.hidden}</span>
+                        <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-wider block truncate">Hidden Items</span>
+                        <span className="text-lg sm:text-xl font-black text-slate-600 dark:text-slate-300 block mt-0.5 truncate">{kpiMetrics.hidden}</span>
                     </div>
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-500/10 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-400/20 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-500/10 dark:bg-slate-800 text-slate-500 dark:text-slate-300 border border-slate-400/20 flex items-center justify-center shrink-0">
                         <EyeOff className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0">
                     <div className="min-w-0">
-                        <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block truncate">Low / Out Stock</span>
+                        <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-wider block truncate">Low / Out Stock</span>
                         <span className="text-lg sm:text-xl font-black text-amber-600 dark:text-amber-400 block mt-0.5 truncate">{kpiMetrics.lowStock}</span>
                     </div>
                     <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/15 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-500/25 flex items-center justify-center shrink-0">
@@ -650,7 +768,7 @@ export default function ProductManagementPage() {
                         <ScrollArea>
                             <Table>
                                 <TableHeader>
-                                    <TableRow className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px]">
+                                    <TableRow className="text-slate-500 dark:text-slate-300 font-bold uppercase tracking-wider text-[11px]">
                                         <TableHead className="w-[32%] px-5 py-3.5">Product &amp; Visual</TableHead>
                                         <TableHead className="px-4 py-3.5">Category</TableHead>
                                         <TableHead className="px-4 py-3.5">Selling Price</TableHead>
@@ -678,9 +796,11 @@ export default function ProductManagementPage() {
                                         </TableRow>
                                     ) : (
                                         products.map(p => {
+                                            const stockCount = Number(p.stock ?? p.stock_quantity ?? 0) || 0;
+                                            const minStockCount = Number(p.minStock ?? p.min_stock_level ?? 5) || 0;
                                             const isService = p.category === 'Refills/Services' || p.track_stock === false;
-                                            const isLow = !isService && Number(p.stock) <= Number(p.minStock || 5) && Number(p.stock) > 0;
-                                            const isOut = !isService && Number(p.stock) === 0;
+                                            const isOut = !isService && stockCount <= 0;
+                                            const isLow = !isService && stockCount > 0 && stockCount <= minStockCount;
                                             const hasPhoto = isDirectImageUrl(p.image_url);
                                             const visualLabel = hasPhoto
                                                 ? (p.icon_3d_key ? `3D: ${p.icon_3d_key}` : 'Photo 400×400')
@@ -700,14 +820,14 @@ export default function ProductManagementPage() {
                                                                     <span className="text-[9.5px] font-mono px-1.5 py-0.2 rounded bg-lime-500/12 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 border border-lime-500/25">
                                                                         {visualLabel}
                                                                     </span>
-                                                                    {p.barcode && <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">{p.barcode}</span>}
+                                                                    {p.barcode && <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">{p.barcode}</span>}
                                                                 </div>
                                                             </div>
                                                         </div>
                                                     </TableCell>
 
                                                     <TableCell className="px-4 py-3.5">
-                                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/60 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border border-slate-200/70 dark:border-white/10">
+                                                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/60 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border border-slate-200/70 dark:border-white/10">
                                                             {p.category || 'General'}
                                                         </span>
                                                     </TableCell>
@@ -724,30 +844,30 @@ export default function ProductManagementPage() {
                                                         ) : (
                                                             <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
                                                                 isOut
-                                                                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/25'
+                                                                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/25'
                                                                     : isLow
-                                                                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/25'
+                                                                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25'
                                                                         : 'bg-lime-500/15 text-[#5f7d00] dark:text-lime-400 border border-lime-500/25'
                                                             }`}>
-                                                                {Number(p.stock || 0).toLocaleString()} units
+                                                                {stockCount.toLocaleString()} units
                                                             </span>
                                                         )}
                                                     </TableCell>
 
                                                     <TableCell className="px-4 py-3.5">
                                                         {p.is_hidden ? (
-                                                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-500/10 border border-slate-400/25 px-2.5 py-0.5 rounded-full">
+                                                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-300 bg-slate-500/10 border border-slate-400/25 px-2.5 py-0.5 rounded-full">
                                                                 <EyeOff className="w-3 h-3 text-slate-400" /> Hidden
                                                             </span>
                                                         ) : (
-                                                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/25 px-2.5 py-0.5 rounded-full">
+                                                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/25 px-2.5 py-0.5 rounded-full">
                                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Visible
                                                             </span>
                                                         )}
                                                     </TableCell>
 
-                                                    <TableCell className="px-4 py-3.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
-                                                        {formatDate(p.updated_at)}
+                                                    <TableCell className="px-4 py-3.5 text-xs text-slate-500 dark:text-slate-300 font-medium">
+                                                        {formatDate(p.updated_at || p.created_at)}
                                                     </TableCell>
 
                                                     <TableCell className="px-5 py-3.5 text-right">
@@ -765,7 +885,7 @@ export default function ProductManagementPage() {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => toggleHide(p)}
-                                                                    className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/80 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                                                                    className="p-1.5 rounded-lg bg-white/55 dark:bg-slate-800/60 border border-white/80 dark:border-white/10 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/80 dark:hover:bg-white/10 transition-colors cursor-pointer"
                                                                     title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}
                                                                 >
                                                                     {p.is_hidden ? <EyeOff className="w-4 h-4 text-amber-600 dark:text-amber-400" /> : <Eye className="w-4 h-4" />}
@@ -790,8 +910,8 @@ export default function ProductManagementPage() {
                                                                 </button>
                                                             </div>
                                                         ) : (
-                                                            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                                                                View only
+                                                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                                                {isDemo ? 'Demo Read-Only' : 'View only'}
                                                             </span>
                                                         )}
                                                     </TableCell>
@@ -822,9 +942,11 @@ export default function ProductManagementPage() {
                     </div>
                 ) : (
                     products.map(p => {
+                        const stockCount = Number(p.stock ?? p.stock_quantity ?? 0) || 0;
+                        const minStockCount = Number(p.minStock ?? p.min_stock_level ?? 5) || 0;
                         const isService = p.category === 'Refills/Services' || p.track_stock === false;
-                        const isLow = !isService && Number(p.stock) <= Number(p.minStock || 5) && Number(p.stock) > 0;
-                        const isOut = !isService && Number(p.stock) === 0;
+                        const isOut = !isService && stockCount <= 0;
+                        const isLow = !isService && stockCount > 0 && stockCount <= minStockCount;
                         const allowProductAdmin = !isDemo && isSameStoreAdmin(user, p);
 
                         return (
@@ -835,11 +957,11 @@ export default function ProductManagementPage() {
                                     </div>
                                     <div className="min-w-0">
                                         <div className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">{p.name}</div>
-                                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">
+                                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                                             <span className="truncate">{p.category || 'General'}</span>
                                             <span>•</span>
                                             {isService ? (
-                                                <span className="text-slate-500 dark:text-slate-400 font-semibold shrink-0">Service</span>
+                                                <span className="text-slate-500 dark:text-slate-300 font-semibold shrink-0">Service</span>
                                             ) : (
                                                 <span className={`font-bold shrink-0 ${
                                                     isOut
@@ -848,7 +970,7 @@ export default function ProductManagementPage() {
                                                             ? 'text-amber-600 dark:text-amber-400'
                                                             : 'text-[#5f7d00] dark:text-lime-400'
                                                 }`}>
-                                                    {Number(p.stock || 0).toLocaleString()} units
+                                                    {stockCount.toLocaleString()} units
                                                 </span>
                                             )}
                                         </div>
@@ -860,11 +982,11 @@ export default function ProductManagementPage() {
 
                                 <div className="flex flex-col items-end gap-1.5 shrink-0">
                                     {p.is_hidden ? (
-                                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-500/10 px-2 py-0.5 rounded-full border border-slate-400/25">
+                                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-300 bg-slate-500/10 px-2 py-0.5 rounded-full border border-slate-400/25">
                                             Hidden
                                         </span>
                                     ) : (
-                                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/25">
+                                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/25">
                                             Visible
                                         </span>
                                     )}
@@ -878,7 +1000,7 @@ export default function ProductManagementPage() {
                                             >
                                                 <Boxes className="w-3.5 h-3.5" />
                                             </button>
-                                            <button type="button" onClick={() => toggleHide(p)} className="p-1.5 text-slate-500 dark:text-slate-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer" title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}>
+                                            <button type="button" onClick={() => toggleHide(p)} className="p-1.5 text-slate-500 dark:text-slate-300 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer" title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}>
                                                 {p.is_hidden ? <EyeOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> : <Eye className="w-3.5 h-3.5" />}
                                             </button>
                                             <button type="button" onClick={() => startEdit(p)} className="p-1.5 text-sky-600 dark:text-sky-400 bg-white/60 dark:bg-slate-800/70 border border-white/80 dark:border-white/10 rounded-lg cursor-pointer" title="Edit Details & Price">
@@ -913,7 +1035,7 @@ export default function ProductManagementPage() {
                                     <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight">
                                         {editing ? 'Edit Product Details & Price' : 'Add New Catalog Item'}
                                     </DialogTitle>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                    <p className="text-xs text-slate-500 dark:text-slate-300 mt-0.5">
                                         {editing ? `SKU Item ID: #${editing.id}` : 'Choose a 3D station product preset or upload a photo (uniform 400×400px).'}
                                     </p>
                                 </div>
@@ -935,7 +1057,7 @@ export default function ProductManagementPage() {
                             <div id="tour-prod-modal-info-pricing" className="space-y-5 sm:space-y-6">
                                 <div className="space-y-4">
                                     <div>
-                                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Product Name <span className="text-rose-500">*</span></Label>
+                                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">Product Name <span className="text-rose-500">*</span></Label>
                                         <Input
                                             value={name}
                                             onChange={e => setName(e.target.value)}
@@ -947,7 +1069,7 @@ export default function ProductManagementPage() {
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
-                                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Category</Label>
+                                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">Category</Label>
                                             <div className="flex gap-1.5 mt-1">
                                                 <Select
                                                     value={category}
@@ -979,7 +1101,7 @@ export default function ProductManagementPage() {
                                             </div>
                                         </div>
                                         <div>
-                                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Barcode / SKU</Label>
+                                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">Barcode / SKU</Label>
                                             <Input
                                                 value={barcode}
                                                 onChange={e => setBarcode(e.target.value)}
@@ -1009,14 +1131,14 @@ export default function ProductManagementPage() {
                                 <div className="space-y-4">
                                     <div className="flex items-center justify-between">
                                         <h4 className="text-xs font-black uppercase tracking-wider text-[#8DB600] dark:text-lime-400">Pricing &amp; Profit Margin</h4>
-                                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-300 flex items-center gap-1">
                                             <TrendingUp className="w-3.5 h-3.5 text-[#8DB600] dark:text-lime-400" /> Live Margin Calc
                                         </span>
                                     </div>
 
                                     <div className="grid grid-cols-2 gap-3 sm:gap-4">
                                         <div className="p-3 sm:p-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-white/10">
-                                            <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Supplier Cost (₱)</Label>
+                                            <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">Supplier Cost (₱)</Label>
                                             <Input
                                                 type="number"
                                                 step="0.01"
@@ -1077,7 +1199,7 @@ export default function ProductManagementPage() {
                                     {trackStock ? (
                                         <div className="grid grid-cols-2 gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-white/10">
                                             <div>
-                                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Starting Stock On-Hand</Label>
+                                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">Starting Stock On-Hand</Label>
                                                 <Input
                                                     type="number"
                                                     value={stock}
@@ -1087,7 +1209,7 @@ export default function ProductManagementPage() {
                                                 />
                                             </div>
                                             <div>
-                                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Low Stock Alert Level</Label>
+                                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">Low Stock Alert Level</Label>
                                                 <Input
                                                     type="number"
                                                     value={minStock}
@@ -1113,12 +1235,16 @@ export default function ProductManagementPage() {
                                             <Label className="text-[11px] font-bold text-amber-900 dark:text-amber-300">Parent Wholesale Pack</Label>
                                             <Select
                                                 value={parentId || ''}
-                                                onChange={e => setParentId(e.target.value || null)}
+                                                onChange={e => {
+                                                    const nextParent = e.target.value || null;
+                                                    setParentId(nextParent);
+                                                    if (!nextParent) setConversionRate('');
+                                                }}
                                                 className="h-10 mt-1 text-xs rounded-xl"
                                                 disabled={!canManageCatalog}
                                             >
                                                 <option value="" className="bg-white dark:bg-slate-900">-- No Parent (Standalone) --</option>
-                                                {products.filter(p => p.id !== editing?.id).map(p => (
+                                                {products.filter(p => String(p.id) !== String(editing?.id)).map(p => (
                                                     <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900">{p.name}</option>
                                                 ))}
                                             </Select>

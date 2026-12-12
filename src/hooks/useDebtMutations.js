@@ -4,10 +4,81 @@ import { useQueryClient } from '@tanstack/react-query';
 import currency from 'currency.js';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { isSameStoreAdmin } from '../utils/storePermissions';
 import { useCreateDebt, useCreateDebtPayment } from './useDebts';
 import { useCreateExpense } from './useExpenses';
 import { logActivity } from './useActivityLogs';
 import { getManilaDateStr, formatManilaDisplayDate } from './useDebtLedger';
+
+const DEMO_STORE_ID = 900001;
+
+function isLiveDemo(userObj, isDemoProp = false) {
+    const storeUser = useStore.getState()?.user;
+    return Boolean(
+        isDemoProp ||
+        userObj?.isDemo ||
+        storeUser?.isDemo ||
+        Number(userObj?.store_id) === DEMO_STORE_ID ||
+        Number(storeUser?.store_id) === DEMO_STORE_ID
+    );
+}
+
+function resolveValidStoreId(userObj) {
+    const parsed = Number(userObj?.store_id);
+    return Number.isFinite(parsed) && parsed > 0 && parsed !== DEMO_STORE_ID ? parsed : null;
+}
+
+function toNumericUserId(rawId) {
+    if (typeof rawId === 'number' && Number.isFinite(rawId)) return rawId;
+    if (/^\d+$/.test(String(rawId || ''))) return Number(rawId);
+    return null;
+}
+
+function isMissingStoreIdColumnError(error) {
+    const msg = String(error?.message || '').toLowerCase();
+    return (
+        msg.includes('store_id') &&
+        (error?.code === '42703' ||
+            error?.code === 'PGRST204' ||
+            msg.includes('does not exist') ||
+            msg.includes('schema cache'))
+    );
+}
+
+async function assertDebtBelongsToStore(debtId, storeId) {
+    const numericDebtId = parseInt(debtId, 10);
+    if (Number.isNaN(numericDebtId) || !storeId) {
+        throw new Error('Invalid debt account or store context.');
+    }
+
+    const { data, error } = await supabase
+        .from('debts')
+        .select('id')
+        .eq('id', numericDebtId)
+        .eq('store_id', storeId)
+        .maybeSingle();
+
+    if (error) {
+        if (isMissingStoreIdColumnError(error) && storeId === 1) {
+            const fallback = await supabase
+                .from('debts')
+                .select('id')
+                .eq('id', numericDebtId)
+                .maybeSingle();
+            if (fallback.error || !fallback.data) {
+                throw new Error('Debt account not found.');
+            }
+            return numericDebtId;
+        }
+        throw error;
+    }
+
+    if (!data) {
+        throw new Error('Debt account does not belong to your store.');
+    }
+
+    return numericDebtId;
+}
 
 function getManilaWeekdayName(dateStr) {
     const clean = String(dateStr || getManilaDateStr()).slice(0, 10);
@@ -50,7 +121,16 @@ function isScheduleDueOnDate({ frequency = 'Weekly', deductionDay = '', dateStr 
     return actualWeekday === targetWeekday;
 }
 
-async function recordSalesDeduction({ storeId, amount, dateStr, description }) {
+async function recordSalesDeduction({ storeId, staffId, amount, dateStr, description }) {
+    if (isLiveDemo()) {
+        throw new Error('Demo Mode is read-only. Sales deductions are not recorded.');
+    }
+
+    const resolvedStoreId = Number(storeId);
+    if (!Number.isFinite(resolvedStoreId) || resolvedStoreId <= 0 || resolvedStoreId === DEMO_STORE_ID) {
+        throw new Error('A valid store_id is required to record a sales deduction.');
+    }
+
     const numericAmount = Math.abs(currency(amount).value);
     if (!numericAmount) return;
 
@@ -58,10 +138,21 @@ async function recordSalesDeduction({ storeId, amount, dateStr, description }) {
     const isoDate = /^\d{4}-\d{2}-\d{2}$/.test(cleanDate)
         ? new Date(`${cleanDate}T12:00:00+08:00`).toISOString()
         : new Date().toISOString();
-    const resolvedStoreId = Number(storeId) || 1;
     const negativeAmount = -numericAmount;
 
     const candidates = [
+        {
+            store_id: resolvedStoreId,
+            saletimestamp: isoDate,
+            totalamount: negativeAmount,
+            customerid: null,
+            customername: description || 'Debt Deduction',
+            paymentmethod: 'Debt Deduction',
+            amountreceived: negativeAmount,
+            changegiven: 0,
+            status: 'Completed',
+            created_by: toNumericUserId(staffId),
+        },
         {
             store_id: resolvedStoreId,
             total_amount: negativeAmount,
@@ -77,11 +168,6 @@ async function recordSalesDeduction({ storeId, amount, dateStr, description }) {
             created_at: isoDate,
             notes: description,
         },
-        {
-            store_id: resolvedStoreId,
-            amount: negativeAmount,
-            created_at: isoDate,
-        },
     ];
 
     for (const row of candidates) {
@@ -90,6 +176,7 @@ async function recordSalesDeduction({ storeId, amount, dateStr, description }) {
         const msg = String(error.message || '');
         const isSchemaMismatch =
             error.code === 'PGRST204' ||
+            error.code === '42703' ||
             msg.includes('schema cache') ||
             msg.includes('column') ||
             msg.includes('does not exist');
@@ -137,7 +224,52 @@ export function useDebtMutations({
     const [isConsolidatingDebt, setIsConsolidatingDebt] = useState(false);
     const [isLedgerMutating, setIsLedgerMutating] = useState(false);
 
+    const guardWritableAdmin = () => {
+        const liveUser = useStore.getState()?.user || user;
+        if (isLiveDemo(liveUser, isDemo)) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description: 'Debt transactions and ledger edits are disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return null;
+        }
+        if (!isAdmin || !isSameStoreAdmin(liveUser)) {
+            addToast({
+                title: 'Admin Only',
+                description: 'Only store administrators can modify debt records.',
+                variant: 'destructive',
+            });
+            return null;
+        }
+        const storeId = resolveValidStoreId(liveUser);
+        if (!storeId) {
+            addToast({
+                title: 'Invalid Store Session',
+                description: 'A valid store workspace is required.',
+                variant: 'destructive',
+            });
+            return null;
+        }
+        return { liveUser, storeId };
+    };
+
+    const updateDebtRowScoped = async (debtId, fields, storeId) => {
+        const res = await supabase
+            .from('debts')
+            .update(fields)
+            .eq('id', debtId)
+            .eq('store_id', storeId);
+
+        if (res.error && isMissingStoreIdColumnError(res.error) && storeId === 1) {
+            return supabase.from('debts').update(fields).eq('id', debtId);
+        }
+        return res;
+    };
+
     const applyAccountingSideEffects = async ({
+                                                  storeId,
+                                                  staffId,
                                                   debtId = null,
                                                   amount,
                                                   installmentAmount = 0,
@@ -149,6 +281,8 @@ export function useDebtMutations({
                                                   deductSales,
                                                   recordPaymentEntry = false,
                                               }) => {
+        if (isLiveDemo(user, isDemo)) return { applied: false };
+
         const cleanDate = String(dateStr || getManilaDateStr()).slice(0, 10);
         const parsedInstallment = currency(installmentAmount).value;
         const fallbackAmount = currency(amount).value;
@@ -188,6 +322,7 @@ export function useDebtMutations({
 
         if (postToExpense) {
             await createExpenseMutation.mutateAsync({
+                store_id: storeId,
                 expense_date: expenseIso,
                 category: 'Debt Repayment',
                 description: `Debt (${frequency}) - ${description || 'Account'}`,
@@ -199,12 +334,15 @@ export function useDebtMutations({
 
         if (deductSales) {
             await recordSalesDeduction({
-                storeId: user?.store_id,
+                storeId,
+                staffId,
                 amount: effectiveAmount,
                 dateStr: cleanDate,
                 description: `Debt Deduction (${frequency}) - ${description || 'Account'}`,
             });
             queryClient?.invalidateQueries({ queryKey: ['sales'] });
+            queryClient?.invalidateQueries({ queryKey: ['sales-summary'] });
+            queryClient?.invalidateQueries({ queryKey: ['daily-sales'] });
             queryClient?.invalidateQueries({ queryKey: ['dashboard'] });
         }
 
@@ -212,20 +350,9 @@ export function useDebtMutations({
     };
 
     const handleCreateDebt = async (payload) => {
-        if (isDemo) {
-            return addToast({
-                title: 'Demo Mode',
-                description: 'Adding records is disabled in demo mode.',
-                variant: 'warning',
-            });
-        }
-        if (!isAdmin) {
-            return addToast({
-                title: 'Admin Only',
-                description: 'Only administrators can create or modify debt records.',
-                variant: 'destructive',
-            });
-        }
+        const ctx = guardWritableAdmin();
+        if (!ctx) return;
+        const { liveUser, storeId } = ctx;
 
         try {
             const addedAmount = currency(payload.total_debt_amount || 0).value;
@@ -244,8 +371,11 @@ export function useDebtMutations({
 
             if (existingActiveDebt) {
                 setIsConsolidatingDebt(true);
+                await assertDebtBelongsToStore(existingActiveDebt.id, storeId);
 
-                const previousTotalAmount = currency(existingActiveDebt.total_debt_amount || 0).value;
+                const previousTotalAmount = currency(
+                    existingActiveDebt.total_debt_amount || 0
+                ).value;
                 const previousRemaining = currency(existingActiveDebt.remainingDebt || 0).value;
                 const newTotalDebtAmount = currency(previousTotalAmount).add(addedAmount).value;
                 const newRemainingBalance = currency(previousRemaining).add(addedAmount).value;
@@ -255,7 +385,8 @@ export function useDebtMutations({
                     debtId: existingActiveDebt.id,
                     amountAdded: addedAmount,
                     dateIncurred: effectiveDateStr,
-                    reason: String(payload.description || '').trim() || 'Additional Cash Advance',
+                    reason:
+                        String(payload.description || '').trim() || 'Additional Cash Advance',
                 });
 
                 const updateFields = {
@@ -268,56 +399,65 @@ export function useDebtMutations({
                 if (payload.payoff_weeks) {
                     updateFields.payoff_weeks = Number(payload.payoff_weeks);
                 }
-
                 if (payload.deduction_day) {
                     updateFields.deduction_day = payload.deduction_day;
                 }
-
                 if (
                     payload.weekly_payment_amount !== undefined &&
                     payload.weekly_payment_amount !== null &&
                     payload.weekly_payment_amount !== '' &&
                     Number(payload.weekly_payment_amount) > 0
                 ) {
-                    updateFields.weekly_payment_amount = currency(payload.weekly_payment_amount).value;
+                    updateFields.weekly_payment_amount = currency(
+                        payload.weekly_payment_amount
+                    ).value;
                 }
-
                 if (payload.frequency) {
                     updateFields.frequency = payload.frequency;
                 }
-
                 if (!existingActiveDebt.employee_id && payload.employee_id) {
                     updateFields.employee_id = Number(payload.employee_id);
                 }
 
-                const { error } = await supabase
-                    .from('debts')
-                    .update(updateFields)
-                    .eq('id', existingActiveDebt.id);
+                const { error } = await updateDebtRowScoped(
+                    existingActiveDebt.id,
+                    updateFields,
+                    storeId
+                );
 
                 if (error) {
-                    const { error: fallbackErr } = await supabase
-                        .from('debts')
-                        .update({
+                    const { error: fallbackErr } = await updateDebtRowScoped(
+                        existingActiveDebt.id,
+                        {
                             total_debt_amount: newTotalDebtAmount,
                             debt_date: effectiveDateStr,
                             ...(updateFields.weekly_payment_amount !== undefined
                                 ? { weekly_payment_amount: updateFields.weekly_payment_amount }
                                 : {}),
-                            ...(updateFields.frequency ? { frequency: updateFields.frequency } : {}),
-                        })
-                        .eq('id', existingActiveDebt.id);
+                            ...(updateFields.frequency
+                                ? { frequency: updateFields.frequency }
+                                : {}),
+                        },
+                        storeId
+                    );
                     if (fallbackErr) throw fallbackErr;
                 }
 
                 await applyAccountingSideEffects({
+                    storeId,
+                    staffId: liveUser?.id,
                     debtId: existingActiveDebt.id,
                     amount: addedAmount,
-                    installmentAmount: payload.weekly_payment_amount ?? existingActiveDebt.weekly_payment_amount,
+                    installmentAmount:
+                        payload.weekly_payment_amount ??
+                        existingActiveDebt.weekly_payment_amount,
                     frequency: payload.frequency || existingActiveDebt.frequency || 'Weekly',
-                    deductionDay: payload.deduction_day || existingActiveDebt.deduction_day || '',
+                    deductionDay:
+                        payload.deduction_day || existingActiveDebt.deduction_day || '',
                     dateStr: effectiveDateStr,
-                    description: existingActiveDebt.resolvedEmployeeName || existingActiveDebt.description,
+                    description:
+                        existingActiveDebt.resolvedEmployeeName ||
+                        existingActiveDebt.description,
                     postToExpense,
                     deductSales,
                     recordPaymentEntry: true,
@@ -325,15 +465,17 @@ export function useDebtMutations({
 
                 const empLabel =
                     existingActiveDebt.resolvedEmployeeName ||
-                    (payload.employee_id ? employeeById[String(payload.employee_id)]?.name : null) ||
+                    (payload.employee_id
+                        ? employeeById[String(payload.employee_id)]?.name
+                        : null) ||
                     existingActiveDebt.description ||
                     `Account #${existingActiveDebt.id}`;
 
                 await logActivity({
-                    user,
+                    user: { ...liveUser, store_id: storeId },
                     action: 'UPDATE',
                     entity_type: 'DEBT',
-                    description: `Added ₱${addedAmount.toFixed(2)} to ${empLabel}'s active debt (#${existingActiveDebt.id}) on ${effectiveDateStr}. Remaining balance: ₱${previousRemaining.toFixed(2)} → ₱${newRemainingBalance.toFixed(2)}`,
+                    description: `Added ₱${addedAmount.toFixed(2)} to ${empLabel}'s active debt (#${existingActiveDebt.id}) on ${effectiveDateStr}. Remaining balance: ₱${previousRemaining.toFixed(2)} to ₱${newRemainingBalance.toFixed(2)}`,
                 });
 
                 addToast({
@@ -346,14 +488,19 @@ export function useDebtMutations({
                 return;
             }
 
-            const createdDebt = await createDebtMutation.mutateAsync(payload);
+            const createdDebt = await createDebtMutation.mutateAsync({
+                ...payload,
+                store_id: storeId,
+            });
 
             let newDebtId =
                 createdDebt?.id ?? (Array.isArray(createdDebt) ? createdDebt[0]?.id : null);
+
             if (!newDebtId) {
                 let lookupQuery = supabase
                     .from('debts')
                     .select('id')
+                    .eq('store_id', storeId)
                     .eq('type', payload.type || 'company')
                     .order('id', { ascending: false })
                     .limit(1);
@@ -371,11 +518,14 @@ export function useDebtMutations({
                     debtId: newDebtId,
                     amountAdded: addedAmount,
                     dateIncurred: effectiveDateStr,
-                    reason: String(payload.description || '').trim() || 'Initial Debt / Advance',
+                    reason:
+                        String(payload.description || '').trim() || 'Initial Debt / Advance',
                 });
             }
 
             await applyAccountingSideEffects({
+                storeId,
+                staffId: liveUser?.id,
                 debtId: newDebtId,
                 amount: addedAmount,
                 installmentAmount: payload.weekly_payment_amount,
@@ -389,7 +539,7 @@ export function useDebtMutations({
             });
 
             await logActivity({
-                user,
+                user: { ...liveUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'DEBT',
                 description: `Logged ${payload.type === 'company' ? 'company liability' : 'employee advance'}: "${payload.description}" (₱${addedAmount.toFixed(2)}, ${payload.frequency || 'Weekly'}${payload.deduction_day && payload.frequency !== 'Daily' ? `, ${payload.deduction_day}` : ''}${payload.payoff_weeks ? `, ${payload.payoff_weeks} wks` : ''})`,
@@ -410,28 +560,21 @@ export function useDebtMutations({
     };
 
     const handleConfirmPayment = async ({ debt, amount, date, recordToExpense = false }) => {
-        if (isDemo) {
-            return addToast({
-                title: 'Demo Mode',
-                description: 'Recording payments is disabled in demo mode.',
-                variant: 'warning',
-            });
-        }
-        if (!isAdmin) {
-            return addToast({
-                title: 'Admin Only',
-                description: 'Only administrators can record debt payments.',
-                variant: 'destructive',
-            });
-        }
+        const ctx = guardWritableAdmin();
+        if (!ctx) return;
+        const { liveUser, storeId } = ctx;
 
         setIsSubmittingPayment(true);
         try {
+            const numericDebtId = await assertDebtBelongsToStore(debt?.id, storeId);
             const numericAmount = currency(amount).value;
+            if (numericAmount <= 0) {
+                throw new Error('Payment amount must be greater than zero.');
+            }
             const cleanDateStr = String(date || getManilaDateStr()).trim().slice(0, 10);
 
             await createPaymentMutation.mutateAsync({
-                debt_id: parseInt(debt.id, 10),
+                debt_id: numericDebtId,
                 amount_paid: numericAmount,
                 date_paid: cleanDateStr,
             });
@@ -442,21 +585,22 @@ export function useDebtMutations({
             if (shouldLogExpense) {
                 const manilaExpenseIso = /^\d{4}-\d{2}-\d{2}$/.test(cleanDateStr)
                     ? new Date(`${cleanDateStr}T12:00:00+08:00`).toISOString()
-                    : date;
+                    : new Date(date).toISOString();
 
                 await createExpenseMutation.mutateAsync({
+                    store_id: storeId,
                     expense_date: manilaExpenseIso,
                     category: 'Debt Repayment',
-                    description: `Debt Payment - ${debt.description || `Account #${debt.id}`}`,
+                    description: `Debt Payment - ${debt.description || `Account #${numericDebtId}`}`,
                     amount: numericAmount,
                 });
             }
 
             await logActivity({
-                user,
+                user: { ...liveUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'DEBT',
-                description: `Recorded ₱${numericAmount.toFixed(2)} payment for "${debt.description || `Account #${debt.id}`}"${shouldLogExpense ? ' (also logged to Expenses)' : ' (debt deduction only)'}`,
+                description: `Recorded ₱${numericAmount.toFixed(2)} payment for "${debt.description || `Account #${numericDebtId}`}"${shouldLogExpense ? ' (also logged to Expenses)' : ' (debt deduction only)'}`,
             });
 
             addToast({
@@ -474,33 +618,27 @@ export function useDebtMutations({
                 queryClient?.invalidateQueries({ queryKey: ['expense-summary'] });
             }
         } catch (error) {
-            addToast({ title: 'Payment Error', description: error.message, variant: 'destructive' });
+            addToast({
+                title: 'Payment Error',
+                description: error.message,
+                variant: 'destructive',
+            });
         } finally {
             setIsSubmittingPayment(false);
         }
     };
 
     const handleUpdateDebt = async (updatedDebt) => {
-        if (isDemo) {
-            return addToast({
-                title: 'Demo Mode',
-                description: 'Editing records is disabled in demo mode.',
-                variant: 'warning',
-            });
-        }
-        if (!isAdmin) {
-            return addToast({
-                title: 'Admin Only',
-                description: 'Only administrators can edit debt accounts.',
-                variant: 'destructive',
-            });
-        }
+        const ctx = guardWritableAdmin();
+        if (!ctx) return;
+        const { liveUser, storeId } = ctx;
 
         setIsUpdatingDebt(true);
         try {
+            const numericDebtId = await assertDebtBelongsToStore(updatedDebt?.id, storeId);
             const newTotal = currency(updatedDebt.total_debt_amount || 0).value;
             const prevDebt = [...employeeDebts, ...companyDebts].find(
-                (d) => String(d.id) === String(updatedDebt.id)
+                (d) => String(d.id) === String(numericDebtId)
             );
             const prevTotal = currency(prevDebt?.total_debt_amount || 0).value;
             const diff = currency(newTotal).subtract(prevTotal).value;
@@ -521,33 +659,38 @@ export function useDebtMutations({
                 deduct_from_sales: Boolean(updatedDebt.deduct_from_sales),
             };
 
-            const { error } = await supabase
-                .from('debts')
-                .update(extendedPayload)
-                .eq('id', updatedDebt.id);
+            const { error } = await updateDebtRowScoped(
+                numericDebtId,
+                extendedPayload,
+                storeId
+            );
 
             if (error) {
-                const { error: fallbackErr } = await supabase
-                    .from('debts')
-                    .update(basePayload)
-                    .eq('id', updatedDebt.id);
+                const { error: fallbackErr } = await updateDebtRowScoped(
+                    numericDebtId,
+                    basePayload,
+                    storeId
+                );
                 if (fallbackErr) throw fallbackErr;
             }
 
-            const existingRows = additionsByDebtId[String(updatedDebt.id)] || [];
+            const existingRows = additionsByDebtId[String(numericDebtId)] || [];
             if (existingRows.length === 1) {
                 await supabase
                     .from('debt_additions')
                     .update({
                         amount_added: newTotal,
-                        date_incurred: String(updatedDebt.debt_date || getManilaDateStr()).slice(0, 10),
+                        date_incurred: String(
+                            updatedDebt.debt_date || getManilaDateStr()
+                        ).slice(0, 10),
                         reason: updatedDebt.description || existingRows[0].reason,
                     })
-                    .eq('id', existingRows[0].id);
+                    .eq('id', existingRows[0].id)
+                    .eq('debt_id', numericDebtId);
             } else if (diff > 0) {
                 await recordDebtAdditionRow({
                     debtRecordForBaseline: existingRows.length === 0 ? prevDebt : null,
-                    debtId: updatedDebt.id,
+                    debtId: numericDebtId,
                     amountAdded: diff,
                     dateIncurred: updatedDebt.debt_date || getManilaDateStr(),
                     reason: 'Admin Manual Balance Adjustment (+)',
@@ -560,55 +703,55 @@ export function useDebtMutations({
                 (updatedDebt.deduct_from_sales && (!prevDebt?.deduct_from_sales || diff > 0))
             ) {
                 await applyAccountingSideEffects({
-                    debtId: updatedDebt.id,
+                    storeId,
+                    staffId: liveUser?.id,
+                    debtId: numericDebtId,
                     amount: accountingAmount,
                     installmentAmount: updatedDebt.weekly_payment_amount,
                     frequency: updatedDebt.frequency || 'Weekly',
                     deductionDay: updatedDebt.deduction_day || '',
                     dateStr: updatedDebt.debt_date || getManilaDateStr(),
                     description: updatedDebt.description,
-                    postToExpense: Boolean(updatedDebt.auto_post_expense) && (!prevDebt?.auto_post_expense || diff > 0),
-                    deductSales: Boolean(updatedDebt.deduct_from_sales) && (!prevDebt?.deduct_from_sales || diff > 0),
+                    postToExpense:
+                        Boolean(updatedDebt.auto_post_expense) &&
+                        (!prevDebt?.auto_post_expense || diff > 0),
+                    deductSales:
+                        Boolean(updatedDebt.deduct_from_sales) &&
+                        (!prevDebt?.deduct_from_sales || diff > 0),
                     recordPaymentEntry: true,
                 });
             }
 
             await logActivity({
-                user,
+                user: { ...liveUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'DEBT',
-                description: `Updated debt account #${updatedDebt.id}: "${updatedDebt.description}" (₱${newTotal.toFixed(2)}, ${updatedDebt.frequency || 'Weekly'}${updatedDebt.deduction_day && updatedDebt.frequency !== 'Daily' ? `, ${updatedDebt.deduction_day}` : ''}${updatedDebt.payoff_weeks ? `, ${updatedDebt.payoff_weeks} wks` : ''})`,
+                description: `Updated debt account #${numericDebtId}: "${updatedDebt.description}" (₱${newTotal.toFixed(2)}, ${updatedDebt.frequency || 'Weekly'}${updatedDebt.deduction_day && updatedDebt.frequency !== 'Daily' ? `, ${updatedDebt.deduction_day}` : ''}${updatedDebt.payoff_weeks ? `, ${updatedDebt.payoff_weeks} wks` : ''})`,
             });
 
             addToast({
                 title: 'Updated',
-                description: `Account #${updatedDebt.id} updated.`,
+                description: `Account #${numericDebtId} updated.`,
                 variant: 'success',
             });
             setEditingDebt(null);
             await invalidateAllDebtQueries();
         } catch (err) {
-            addToast({ title: 'Update Error', description: err.message, variant: 'destructive' });
+            addToast({
+                title: 'Update Error',
+                description: err.message,
+                variant: 'destructive',
+            });
         } finally {
             setIsUpdatingDebt(false);
         }
     };
 
     const handleDeleteDebt = async (debt) => {
-        if (isDemo) {
-            return addToast({
-                title: 'Demo Mode',
-                description: 'Deleting records is disabled in demo mode.',
-                variant: 'warning',
-            });
-        }
-        if (!isAdmin) {
-            return addToast({
-                title: 'Admin Only',
-                description: 'Only administrators can delete debt accounts.',
-                variant: 'destructive',
-            });
-        }
+        const ctx = guardWritableAdmin();
+        if (!ctx) return;
+        const { liveUser, storeId } = ctx;
+
         if (
             !window.confirm(
                 `Are you sure you want to delete "${debt.description}" (#${debt.id})? All recorded debt history and payments will also be deleted.`
@@ -618,32 +761,50 @@ export function useDebtMutations({
         }
 
         try {
-            await supabase.from('debt_additions').delete().eq('debt_id', debt.id);
-            await supabase.from('debt_payments').delete().eq('debt_id', debt.id);
-            const { error } = await supabase.from('debts').delete().eq('id', debt.id);
-            if (error) throw error;
+            const numericDebtId = await assertDebtBelongsToStore(debt?.id, storeId);
+
+            await supabase.from('debt_additions').delete().eq('debt_id', numericDebtId);
+            await supabase.from('debt_payments').delete().eq('debt_id', numericDebtId);
+
+            let delRes = await supabase
+                .from('debts')
+                .delete()
+                .eq('id', numericDebtId)
+                .eq('store_id', storeId);
+
+            if (delRes.error && isMissingStoreIdColumnError(delRes.error) && storeId === 1) {
+                delRes = await supabase.from('debts').delete().eq('id', numericDebtId);
+            }
+            if (delRes.error) throw delRes.error;
 
             await logActivity({
-                user,
+                user: { ...liveUser, store_id: storeId },
                 action: 'DELETE',
                 entity_type: 'DEBT',
-                description: `Deleted debt account #${debt.id}: "${debt.description}"`,
+                description: `Deleted debt account #${numericDebtId}: "${debt.description}"`,
             });
 
             addToast({
                 title: 'Deleted',
-                description: `Account #${debt.id} removed.`,
+                description: `Account #${numericDebtId} removed.`,
                 variant: 'success',
             });
             await invalidateAllDebtQueries();
         } catch (err) {
-            addToast({ title: 'Delete Error', description: err.message, variant: 'destructive' });
+            addToast({
+                title: 'Delete Error',
+                description: err.message,
+                variant: 'destructive',
+            });
         }
     };
 
     const handleAdminCreateLedgerEntry = async (e) => {
         e.preventDefault();
-        if (!historyModalTarget || !ledgerAddMode || isDemo || !isAdmin) return;
+        if (!historyModalTarget || !ledgerAddMode) return;
+        const ctx = guardWritableAdmin();
+        if (!ctx) return;
+        const { liveUser, storeId } = ctx;
 
         const numericAmt = currency(ledgerNewAmount).value;
         if (numericAmt <= 0) {
@@ -657,21 +818,26 @@ export function useDebtMutations({
         const cleanDate = String(ledgerNewDate || getManilaDateStr()).slice(0, 10);
         setIsLedgerMutating(true);
         try {
+            const numericDebtId = await assertDebtBelongsToStore(
+                historyModalTarget.id,
+                storeId
+            );
+
             if (ledgerAddMode === 'DEBT_ADDED') {
                 await recordDebtAdditionRow({
                     debtRecordForBaseline: historyModalTarget,
-                    debtId: historyModalTarget.id,
+                    debtId: numericDebtId,
                     amountAdded: numericAmt,
                     dateIncurred: cleanDate,
                     reason: String(ledgerNewReason || '').trim() || 'Additional Cash Advance',
                 });
-                const updatedTotal = await syncParentDebtTotalFromAdditions(historyModalTarget.id);
+                const updatedTotal = await syncParentDebtTotalFromAdditions(numericDebtId);
 
                 await logActivity({
-                    user,
+                    user: { ...liveUser, store_id: storeId },
                     action: 'UPDATE',
                     entity_type: 'DEBT',
-                    description: `Admin added ₱${numericAmt.toFixed(2)} loan entry to "${historyModalTarget.resolvedEmployeeName || historyModalTarget.description}" (#${historyModalTarget.id}). Total Incurred: ₱${updatedTotal.toFixed(2)}`,
+                    description: `Admin added ₱${numericAmt.toFixed(2)} loan entry to "${historyModalTarget.resolvedEmployeeName || historyModalTarget.description}" (#${numericDebtId}). Total Incurred: ₱${updatedTotal.toFixed(2)}`,
                 });
 
                 addToast({
@@ -681,16 +847,16 @@ export function useDebtMutations({
                 });
             } else {
                 await createPaymentMutation.mutateAsync({
-                    debt_id: parseInt(historyModalTarget.id, 10),
+                    debt_id: numericDebtId,
                     amount_paid: numericAmt,
                     date_paid: cleanDate,
                 });
 
                 await logActivity({
-                    user,
+                    user: { ...liveUser, store_id: storeId },
                     action: 'UPDATE',
                     entity_type: 'DEBT',
-                    description: `Admin recorded ₱${numericAmt.toFixed(2)} payment in ledger for "${historyModalTarget.resolvedEmployeeName || historyModalTarget.description}" (#${historyModalTarget.id})`,
+                    description: `Admin recorded ₱${numericAmt.toFixed(2)} payment in ledger for "${historyModalTarget.resolvedEmployeeName || historyModalTarget.description}" (#${numericDebtId})`,
                 });
 
                 addToast({
@@ -713,7 +879,10 @@ export function useDebtMutations({
     };
 
     const handleAdminSaveLedgerEdit = async () => {
-        if (!historyModalTarget || !editingLedgerEvent || isDemo || !isAdmin) return;
+        if (!historyModalTarget || !editingLedgerEvent) return;
+        const ctx = guardWritableAdmin();
+        if (!ctx) return;
+        const { liveUser, storeId } = ctx;
 
         const numericAmt = currency(editingLedgerEvent.amount).value;
         if (numericAmt <= 0) {
@@ -723,19 +892,29 @@ export function useDebtMutations({
                 variant: 'destructive',
             });
         }
-        const cleanDate = String(editingLedgerEvent.eventDate || getManilaDateStr()).slice(0, 10);
+        const cleanDate = String(editingLedgerEvent.eventDate || getManilaDateStr()).slice(
+            0,
+            10
+        );
 
         setIsLedgerMutating(true);
         try {
+            const numericDebtId = await assertDebtBelongsToStore(
+                historyModalTarget.id,
+                storeId
+            );
+
             if (editingLedgerEvent.entryType === 'DEBT_ADDED') {
                 if (editingLedgerEvent.isSyntheticInitial) {
                     const { error } = await supabase.from('debt_additions').insert([
                         {
-                            debt_id: parseInt(historyModalTarget.id, 10),
+                            debt_id: numericDebtId,
                             date_incurred: cleanDate,
                             amount_added: numericAmt,
-                            reason: String(editingLedgerEvent.note || '').trim() || 'Initial Debt Balance',
-                            created_by: user?.id || null,
+                            reason:
+                                String(editingLedgerEvent.note || '').trim() ||
+                                'Initial Debt Balance',
+                            created_by: toNumericUserId(liveUser?.id),
                         },
                     ]);
                     if (error) throw error;
@@ -745,19 +924,21 @@ export function useDebtMutations({
                         .update({
                             date_incurred: cleanDate,
                             amount_added: numericAmt,
-                            reason: String(editingLedgerEvent.note || '').trim() || 'Cash Advance',
+                            reason:
+                                String(editingLedgerEvent.note || '').trim() || 'Cash Advance',
                         })
-                        .eq('id', editingLedgerEvent.rawId);
+                        .eq('id', editingLedgerEvent.rawId)
+                        .eq('debt_id', numericDebtId);
                     if (error) throw error;
                 }
 
-                const newTotal = await syncParentDebtTotalFromAdditions(historyModalTarget.id);
+                const newTotal = await syncParentDebtTotalFromAdditions(numericDebtId);
 
                 await logActivity({
-                    user,
+                    user: { ...liveUser, store_id: storeId },
                     action: 'UPDATE',
                     entity_type: 'DEBT',
-                    description: `Admin updated loan history entry on account #${historyModalTarget.id} to ₱${numericAmt.toFixed(2)} (${cleanDate}). New Total Incurred: ₱${newTotal.toFixed(2)}`,
+                    description: `Admin updated loan history entry on account #${numericDebtId} to ₱${numericAmt.toFixed(2)} (${cleanDate}). New Total Incurred: ₱${newTotal.toFixed(2)}`,
                 });
 
                 addToast({
@@ -772,14 +953,15 @@ export function useDebtMutations({
                         date_paid: cleanDate,
                         amount_paid: numericAmt,
                     })
-                    .eq('id', editingLedgerEvent.rawId);
+                    .eq('id', editingLedgerEvent.rawId)
+                    .eq('debt_id', numericDebtId);
                 if (error) throw error;
 
                 await logActivity({
-                    user,
+                    user: { ...liveUser, store_id: storeId },
                     action: 'UPDATE',
                     entity_type: 'DEBT',
-                    description: `Admin updated payment entry #${editingLedgerEvent.rawId} on account #${historyModalTarget.id} to ₱${numericAmt.toFixed(2)} (${cleanDate})`,
+                    description: `Admin updated payment entry #${editingLedgerEvent.rawId} on account #${numericDebtId} to ₱${numericAmt.toFixed(2)} (${cleanDate})`,
                 });
 
                 addToast({
@@ -792,16 +974,24 @@ export function useDebtMutations({
             setEditingLedgerEvent(null);
             await invalidateAllDebtQueries();
         } catch (err) {
-            addToast({ title: 'Update Failed', description: err.message, variant: 'destructive' });
+            addToast({
+                title: 'Update Failed',
+                description: err.message,
+                variant: 'destructive',
+            });
         } finally {
             setIsLedgerMutating(false);
         }
     };
 
     const handleAdminDeleteLedgerEvent = async (ev) => {
-        if (!historyModalTarget || isDemo || !isAdmin) return;
+        if (!historyModalTarget) return;
+        const ctx = guardWritableAdmin();
+        if (!ctx) return;
+        const { liveUser, storeId } = ctx;
 
-        const label = ev.entryType === 'DEBT_ADDED' ? 'debt incurred entry' : 'payment entry';
+        const label =
+            ev.entryType === 'DEBT_ADDED' ? 'debt incurred entry' : 'payment entry';
         if (
             !window.confirm(
                 `Delete this ${label} of ₱${Number(ev.amount).toFixed(2)} (${formatManilaDisplayDate(ev.eventDate)})? The account balance will update automatically.`
@@ -812,27 +1002,35 @@ export function useDebtMutations({
 
         setIsLedgerMutating(true);
         try {
+            const numericDebtId = await assertDebtBelongsToStore(
+                historyModalTarget.id,
+                storeId
+            );
+
             if (ev.entryType === 'DEBT_ADDED') {
                 if (ev.isSyntheticInitial) {
-                    await supabase
-                        .from('debts')
-                        .update({ total_debt_amount: 0 })
-                        .eq('id', historyModalTarget.id);
+                    const { error } = await updateDebtRowScoped(
+                        numericDebtId,
+                        { total_debt_amount: 0 },
+                        storeId
+                    );
+                    if (error) throw error;
                 } else {
                     const { error } = await supabase
                         .from('debt_additions')
                         .delete()
-                        .eq('id', ev.rawId);
+                        .eq('id', ev.rawId)
+                        .eq('debt_id', numericDebtId);
                     if (error) throw error;
 
-                    await syncParentDebtTotalFromAdditions(historyModalTarget.id);
+                    await syncParentDebtTotalFromAdditions(numericDebtId);
                 }
 
                 await logActivity({
-                    user,
+                    user: { ...liveUser, store_id: storeId },
                     action: 'DELETE',
                     entity_type: 'DEBT',
-                    description: `Admin deleted ₱${Number(ev.amount).toFixed(2)} loan entry from account #${historyModalTarget.id}`,
+                    description: `Admin deleted ₱${Number(ev.amount).toFixed(2)} loan entry from account #${numericDebtId}`,
                 });
 
                 addToast({
@@ -844,14 +1042,15 @@ export function useDebtMutations({
                 const { error } = await supabase
                     .from('debt_payments')
                     .delete()
-                    .eq('id', ev.rawId);
+                    .eq('id', ev.rawId)
+                    .eq('debt_id', numericDebtId);
                 if (error) throw error;
 
                 await logActivity({
-                    user,
+                    user: { ...liveUser, store_id: storeId },
                     action: 'DELETE',
                     entity_type: 'DEBT',
-                    description: `Admin deleted ₱${Number(ev.amount).toFixed(2)} payment entry from account #${historyModalTarget.id}`,
+                    description: `Admin deleted ₱${Number(ev.amount).toFixed(2)} payment entry from account #${numericDebtId}`,
                 });
 
                 addToast({
@@ -866,7 +1065,11 @@ export function useDebtMutations({
             }
             await invalidateAllDebtQueries();
         } catch (err) {
-            addToast({ title: 'Delete Failed', description: err.message, variant: 'destructive' });
+            addToast({
+                title: 'Delete Failed',
+                description: err.message,
+                variant: 'destructive',
+            });
         } finally {
             setIsLedgerMutating(false);
         }

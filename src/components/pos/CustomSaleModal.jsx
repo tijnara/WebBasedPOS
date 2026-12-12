@@ -14,10 +14,9 @@ import { useStore } from '../../store/useStore';
 import { Sparkles, Tag, Plus } from 'lucide-react';
 
 const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) => {
-    const { addToast } = useStore();
-    const [mode, setMode] = useState('unlisted'); // 'unlisted' | 'existing'
+    const addToast = useStore((s) => s.addToast);
+    const [mode, setMode] = useState('unlisted');
 
-    // Mode 1: Unlisted Item State
     const [customName, setCustomName] = useState('');
     const [customPrice, setCustomPrice] = useState('');
     const [customQuantity, setCustomQuantity] = useState('1');
@@ -25,7 +24,6 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
     const nameInputRef = useRef(null);
     const productSelectRef = useRef(null);
 
-    // Mode 2: Existing Product Override State
     const [selectedProductId, setSelectedProductId] = useState('');
     const [overridePrice, setOverridePrice] = useState('');
     const [overrideQuantity, setOverrideQuantity] = useState('1');
@@ -59,6 +57,7 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
             }, 60);
             return () => clearTimeout(timer);
         }
+        return undefined;
     }, [isOpen]);
 
     const handleModeSwitch = (nextMode) => {
@@ -73,7 +72,7 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
     };
 
     const handleExistingProductChange = (productId) => {
-        const prod = products.find(p => String(p.id) === String(productId));
+        const prod = products.find((p) => String(p.id) === String(productId));
         if (prod) {
             setSelectedProductId(prod.id);
             setOverridePrice(String(prod.price || 0));
@@ -86,31 +85,40 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
     const handleSubmit = (e) => {
         e.preventDefault();
 
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Custom items and price overrides are disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
+
         if (mode === 'unlisted') {
             const parsedPrice = parseFloat(customPrice);
             const parsedQuantity = parseInt(customQuantity, 10);
 
             if (!customName.trim()) {
-                addToast({
+                addToast?.({
                     title: 'Name Required',
                     description: 'Please enter a name for the unlisted item.',
-                    variant: 'destructive'
+                    variant: 'destructive',
                 });
                 return;
             }
-            if (isNaN(parsedPrice) || parsedPrice < 0) {
-                addToast({
+            if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+                addToast?.({
                     title: 'Invalid Price',
                     description: 'Please enter a valid price (₱0 or higher).',
-                    variant: 'destructive'
+                    variant: 'destructive',
                 });
                 return;
             }
-            if (isNaN(parsedQuantity) || parsedQuantity <= 0) {
-                addToast({
+            if (Number.isNaN(parsedQuantity) || parsedQuantity <= 0) {
+                addToast?.({
                     title: 'Invalid Quantity',
                     description: 'Quantity must be at least 1.',
-                    variant: 'destructive'
+                    variant: 'destructive',
                 });
                 return;
             }
@@ -124,42 +132,44 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                 track_stock: false,
                 is_custom: true,
                 category: 'Custom / Unlisted',
-                note: customNote.trim() || undefined
+                note: customNote.trim() || undefined,
             };
 
-            onAddItem(syntheticProduct, parsedQuantity, parsedPrice);
-            addToast({
+            onAddItem?.(syntheticProduct, parsedQuantity, parsedPrice);
+            addToast?.({
                 title: 'Custom Item Added',
                 description: `${parsedQuantity} × ${customName.trim()} at ₱${parsedPrice.toFixed(2)} added to order.`,
-                variant: 'success'
+                variant: 'success',
             });
-            onClose();
+            onClose?.();
         } else {
-            const selectedProduct = products.find(p => String(p.id) === String(selectedProductId));
+            const selectedProduct = products.find(
+                (p) => String(p.id) === String(selectedProductId)
+            );
             const parsedPrice = parseFloat(overridePrice);
             const parsedQuantity = parseInt(overrideQuantity, 10);
 
             if (!selectedProduct) {
-                addToast({
+                addToast?.({
                     title: 'Select Product',
                     description: 'Please select an existing catalog item.',
-                    variant: 'destructive'
+                    variant: 'destructive',
                 });
                 return;
             }
-            if (isNaN(parsedPrice) || parsedPrice < 0) {
-                addToast({
+            if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+                addToast?.({
                     title: 'Invalid Price',
                     description: 'Please enter a valid price.',
-                    variant: 'destructive'
+                    variant: 'destructive',
                 });
                 return;
             }
-            if (isNaN(parsedQuantity) || parsedQuantity <= 0) {
-                addToast({
+            if (Number.isNaN(parsedQuantity) || parsedQuantity <= 0) {
+                addToast?.({
                     title: 'Invalid Quantity',
                     description: 'Quantity must be at least 1.',
-                    variant: 'destructive'
+                    variant: 'destructive',
                 });
                 return;
             }
@@ -169,28 +179,27 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                 selectedProduct.stock !== undefined &&
                 parsedQuantity > selectedProduct.stock
             ) {
-                addToast({
+                addToast?.({
                     title: 'Stock Limit',
                     description: `Only ${selectedProduct.stock} units currently on hand.`,
-                    variant: 'warning'
+                    variant: 'warning',
                 });
                 return;
             }
 
-            onAddItem(selectedProduct, parsedQuantity, parsedPrice);
-            addToast({
+            onAddItem?.(selectedProduct, parsedQuantity, parsedPrice);
+            addToast?.({
                 title: 'Item Added',
                 description: `${parsedQuantity} × ${selectedProduct.name} at ₱${parsedPrice.toFixed(2)} added.`,
-                variant: 'success'
+                variant: 'success',
             });
-            onClose();
+            onClose?.();
         }
     };
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
+        <Dialog open={isOpen && !isDemo} onOpenChange={onClose}>
             <DialogContent className="w-[94vw] sm:w-full max-w-md p-0 overflow-hidden rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xl border border-slate-200 dark:border-slate-800 dark:[color-scheme:dark]">
-                {/* Header */}
                 <div className="px-5 py-4 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
                     <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2.5 tracking-tight">
                         <div
@@ -210,7 +219,6 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
 
                 <form onSubmit={handleSubmit}>
                     <div className="p-5 space-y-4 max-h-[70dvh] overflow-y-auto modal-scroll modal-scrollbar bg-white dark:bg-slate-900">
-                        {/* Mode Segmented Switch */}
                         <div className="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200/80 dark:border-slate-800">
                             <button
                                 type="button"
@@ -241,7 +249,6 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                             </button>
                         </div>
 
-                        {/* MODE 1: UNLISTED ITEM FORM */}
                         {mode === 'unlisted' && (
                             <div className="space-y-3.5">
                                 <div>
@@ -325,7 +332,6 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                             </div>
                         )}
 
-                        {/* MODE 2: EXISTING PRODUCT OVERRIDE FORM */}
                         {mode === 'existing' && (
                             <div className="space-y-3.5">
                                 <div>
@@ -400,7 +406,6 @@ const CustomSaleModal = ({ isOpen, onClose, products = [], onAddItem, isDemo }) 
                         )}
                     </div>
 
-                    {/* Footer */}
                     <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-end gap-2">
                         <Button
                             variant="outline"

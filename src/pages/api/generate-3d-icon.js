@@ -1,4 +1,6 @@
 // src/pages/api/generate-3d-icon.js
+const DEMO_STORE_ID = 900001;
+
 const CATEGORY_PROMPT_GUIDES = {
     'Refills/Services':
         'isometric 3D water refilling station dispenser booth or purified 20L water jug refill icon, glossy aqua blue water and apple green (#8DB600) accents',
@@ -11,8 +13,17 @@ const CATEGORY_PROMPT_GUIDES = {
     Accessories:
         'isometric 3D water dispenser equipment, push-paddle faucet, or non-spill bottle caps in clean white, red, and apple green (#8DB600)',
     General:
-        'isometric 3D purified drinking water supply item with glossy aqua blue and apple green (#8DB600) studio accents'
+        'isometric 3D purified drinking water supply item with glossy aqua blue and apple green (#8DB600) studio accents',
 };
+
+function escapeXmlText(raw) {
+    return String(raw || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
 
 async function callGeminiGenerateContentImage(modelId, apiKey, prompt) {
     const response = await fetch(
@@ -21,23 +32,25 @@ async function callGeminiGenerateContentImage(modelId, apiKey, prompt) {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'x-goog-api-key': apiKey
+                'x-goog-api-key': apiKey,
             },
             body: JSON.stringify({
                 contents: [{ parts: [{ text: prompt }] }],
                 generationConfig: {
                     responseModalities: ['TEXT', 'IMAGE'],
                     imageConfig: {
-                        aspectRatio: '1:1'
-                    }
-                }
-            })
+                        aspectRatio: '1:1',
+                    },
+                },
+            }),
         }
     );
 
     const data = await response.json();
     if (!response.ok) {
-        throw new Error(data?.error?.message || `Model ${modelId} failed (${response.status}).`);
+        throw new Error(
+            data?.error?.message || `Model ${modelId} failed (${response.status}).`
+        );
     }
 
     const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -51,11 +64,13 @@ async function callGeminiGenerateContentImage(modelId, apiKey, prompt) {
 }
 
 function buildCategoryStudio3DFallbackDataUrl(label, category) {
-    const cleanTag = String(label || '3D')
-        .replace(/[^a-zA-Z0-9.+ -]/g, '')
-        .trim()
-        .slice(0, 12)
-        .toUpperCase();
+    const cleanTag = escapeXmlText(
+        String(label || '3D')
+            .replace(/[^a-zA-Z0-9.+ -]/g, '')
+            .trim()
+            .slice(0, 12)
+            .toUpperCase()
+    );
 
     let svgBody = '';
 
@@ -157,8 +172,28 @@ export default async function handler(req, res) {
         return res.status(405).json({ error: 'Method not allowed' });
     }
 
-    const { label, category = 'General', description = '' } = req.body || {};
-    if (!label || !String(label).trim()) {
+    const {
+        label,
+        category = 'General',
+        description = '',
+        storeId,
+        store_id,
+        isDemo,
+    } = req.body || {};
+
+    if (
+        isDemo === true ||
+        Number(storeId ?? store_id) === DEMO_STORE_ID
+    ) {
+        return res.status(403).json({
+            error: 'Demo Mode is read-only. AI 3D icon generation is disabled.',
+        });
+    }
+
+    const safeLabel = String(label || '').trim().slice(0, 64);
+    const safeDesc = String(description || '').trim().slice(0, 160);
+
+    if (!safeLabel) {
         return res.status(400).json({ error: 'Product or icon label is required.' });
     }
 
@@ -167,21 +202,24 @@ export default async function handler(req, res) {
         CATEGORY_PROMPT_GUIDES[category] || CATEGORY_PROMPT_GUIDES.General;
 
     const prompt = [
-        `Create a single centered 3D product icon for a Philippine water refilling station POS catalog.`,
-        `Product: "${String(label).trim()}"${description ? ` (${String(description).trim()})` : ''}.`,
+        'Create a single centered 3D product icon for a Philippine water refilling station POS catalog.',
+        `Product: "${safeLabel}"${safeDesc ? ` (${safeDesc})` : ''}.`,
         `Visual style: ${categoryStyle}.`,
-        `Strict rules: Stylized glossy 3D isometric UI icon, soft studio rim lighting, subtle soft shadow directly underneath, centered with generous padding, isolated on a solid pure white background (#FFFFFF), no text, no watermarks, no extra background objects.`
+        'Strict rules: Stylized glossy 3D isometric UI icon, soft studio rim lighting, subtle soft shadow directly underneath, centered with generous padding, isolated on a solid pure white background (#FFFFFF), no text, no watermarks, no extra background objects.',
     ].join(' ');
 
     if (apiKey) {
         const models = ['gemini-2.5-flash-image', 'gemini-3.1-flash-image-preview'];
         for (const modelId of models) {
             try {
-                const imageDataUrl = await callGeminiGenerateContentImage(modelId, apiKey, prompt);
+                const imageDataUrl = await callGeminiGenerateContentImage(
+                    modelId,
+                    apiKey,
+                    prompt
+                );
                 return res.status(200).json({
                     imageDataUrl,
-                    promptUsed: prompt,
-                    provider: modelId
+                    provider: modelId,
                 });
             } catch (err) {
                 console.warn(`[generate-3d-icon] ${modelId} failed:`, err.message);
@@ -189,10 +227,12 @@ export default async function handler(req, res) {
         }
     }
 
-    const fallbackDataUrl = buildCategoryStudio3DFallbackDataUrl(label, category);
+    const fallbackDataUrl = buildCategoryStudio3DFallbackDataUrl(
+        safeLabel,
+        category
+    );
     return res.status(200).json({
         imageDataUrl: fallbackDataUrl,
-        promptUsed: prompt,
-        provider: 'goodledger-3d-studio-fallback'
+        provider: 'goodledger-3d-studio-fallback',
     });
 }

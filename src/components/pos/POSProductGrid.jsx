@@ -2,7 +2,10 @@
 import React, { useState, useEffect } from 'react';
 import currency from 'currency.js';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useStore } from '../../store/useStore';
 import Product3DVisual from './Product3DVisual';
+
+const DEMO_STORE_ID = 900001;
 
 function isDirectImageUrl(url) {
     if (!url || typeof url !== 'string') return false;
@@ -51,8 +54,15 @@ const POSProductGrid = ({
                             currentPage = 1,
                             totalPages = 1,
                             setCurrentPage,
-                            currentSale = {}
+                            currentSale = {},
+                            isDemo: propIsDemo = false,
                         }) => {
+    const addToast = useStore((s) => s.addToast);
+    const storeIsDemo = useStore((s) =>
+        Boolean(s.user?.isDemo || Number(s.user?.store_id) === DEMO_STORE_ID)
+    );
+    const isDemo = Boolean(propIsDemo || storeIsDemo);
+
     const tenantActiveFillStyle = {
         background:
             'linear-gradient(135deg, rgba(var(--store-accent-rgb, 106, 191, 69), 0.96) 0%, rgba(var(--store-accent-rgb, 106, 191, 69), 0.82) 100%)',
@@ -82,6 +92,30 @@ const POSProductGrid = ({
             !p.name?.toLowerCase().includes('removed')
     );
 
+    const handleProductCardClick = (p) => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Order cart mutations are disabled in the Demo Sandbox.',
+                variant: 'warning',
+            });
+            return;
+        }
+        handleAdd?.(p);
+    };
+
+    const handleCustomSaleClick = () => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Custom items are disabled in the Demo Sandbox.',
+                variant: 'warning',
+            });
+            return;
+        }
+        openCustomSale?.();
+    };
+
     return (
         <div className="w-full flex-1 flex flex-col justify-between min-h-0">
             {isLoading ? (
@@ -101,30 +135,29 @@ const POSProductGrid = ({
                 </div>
             ) : (
                 <>
-                    {/* Mobile-First 2-Col -> Tablet 3-Col -> Desktop 4-Col Frosted Product Grid */}
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3 items-stretch">
-                        {/* --- FIRST SLOT: Frosted Open Sale • Custom Item (P) --- */}
-                        <button
-                            type="button"
-                            onClick={openCustomSale}
-                            style={{ borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.42)' }}
-                            className="pos-product-card group relative flex flex-col items-center justify-center text-center p-3 sm:p-4 min-h-[164px] sm:min-h-[186px] rounded-2xl border-2 border-dashed bg-white/45 dark:bg-slate-900/45 hover:bg-white/65 dark:hover:bg-slate-800/60 backdrop-blur-xl transition-all duration-150 cursor-pointer active:scale-[0.98] select-none shadow-xs"
-                        >
-                            <div
-                                style={tenantSoftBadgeStyle}
-                                className="w-11 h-11 rounded-2xl border group-hover:scale-105 flex items-center justify-center mb-2.5 transition-all shadow-2xs"
+                        {!isDemo && (
+                            <button
+                                type="button"
+                                onClick={handleCustomSaleClick}
+                                style={{ borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.42)' }}
+                                className="pos-product-card group relative flex flex-col items-center justify-center text-center p-3 sm:p-4 min-h-[164px] sm:min-h-[186px] rounded-2xl border-2 border-dashed bg-white/45 dark:bg-slate-900/45 hover:bg-white/65 dark:hover:bg-slate-800/60 backdrop-blur-xl transition-all duration-150 cursor-pointer active:scale-[0.98] select-none shadow-xs"
                             >
-                                <Plus className="w-5 h-5 stroke-[2.5]" style={{ color: 'var(--store-accent, #6abf45)' }} />
-                            </div>
-                            <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 leading-snug">
-                                Open Sale • Custom Item (P)
-                            </span>
-                            <span className="text-[10.5px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
-                                Tap to add custom price
-                            </span>
-                        </button>
+                                <div
+                                    style={tenantSoftBadgeStyle}
+                                    className="w-11 h-11 rounded-2xl border group-hover:scale-105 flex items-center justify-center mb-2.5 transition-all shadow-2xs"
+                                >
+                                    <Plus className="w-5 h-5 stroke-[2.5]" style={{ color: 'var(--store-accent, #6abf45)' }} />
+                                </div>
+                                <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 leading-snug">
+                                    Open Sale • Custom Item (P)
+                                </span>
+                                <span className="text-[10.5px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
+                                    Tap to add custom price
+                                </span>
+                            </button>
+                        )}
 
-                        {/* --- Frosted Glass Catalog Product Cards --- */}
                         {validProducts.map((p) => {
                             const hotkey = p.id === 30 ? '1' : p.id === 3 ? '2' : p.id === 2 ? '3' : null;
                             const stockNum = Number(p.stock ?? p.stock_quantity ?? 0);
@@ -137,14 +170,14 @@ const POSProductGrid = ({
                             }, 0);
 
                             const formattedStock = new Intl.NumberFormat('en-US', {
-                                maximumFractionDigits: 3
+                                maximumFractionDigits: 3,
                             }).format(stockNum);
 
                             return (
                                 <button
                                     key={p.id}
                                     type="button"
-                                    onClick={() => handleAdd(p)}
+                                    onClick={() => handleProductCardClick(p)}
                                     disabled={isOutOfStock}
                                     style={
                                         !isOutOfStock && qtyInCart > 0
@@ -163,7 +196,6 @@ const POSProductGrid = ({
                                                 : 'bg-white/62 dark:bg-slate-900/52 hover:bg-white/82 dark:hover:bg-slate-800/65 border-white/85 dark:border-white/12 shadow-xs hover:shadow-md active:scale-[0.98] cursor-pointer'
                                     }`}
                                 >
-                                    {/* Top Badges Row */}
                                     <div className="flex items-center justify-between gap-1 w-full z-10">
                                         <div className="flex items-center gap-1">
                                             {hotkey && (
@@ -199,12 +231,10 @@ const POSProductGrid = ({
                                         )}
                                     </div>
 
-                                    {/* Center Visual */}
                                     <div className="w-full my-auto py-1 flex items-center justify-center">
                                         <UniformPOSProductVisual product={p} />
                                     </div>
 
-                                    {/* Bottom Info & Add Pill */}
                                     <div className="w-full space-y-0.5 z-10">
                                         <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400 block truncate">
                                             {p.category || 'GENERAL'}
@@ -241,7 +271,6 @@ const POSProductGrid = ({
                         })}
                     </div>
 
-                    {/* Frosted Pagination Bar */}
                     {totalPages > 1 && (
                         <div className="flex items-center justify-between bg-white/55 dark:bg-slate-900/55 backdrop-blur-xl px-3.5 py-2 mt-3 rounded-xl border border-white/80 dark:border-white/12 text-[11px] text-slate-600 dark:text-slate-300 shadow-xs">
                             <span className="font-semibold text-slate-500 dark:text-slate-400">
@@ -251,7 +280,7 @@ const POSProductGrid = ({
                                 <button
                                     type="button"
                                     disabled={currentPage <= 1}
-                                    onClick={() => setCurrentPage && setCurrentPage((prev) => Math.max(1, prev - 1))}
+                                    onClick={() => setCurrentPage?.((prev) => Math.max(1, prev - 1))}
                                     className="h-7 px-2.5 bg-white/65 dark:bg-white/[0.06] border border-white/85 dark:border-white/12 rounded-lg hover:bg-white/90 dark:hover:bg-white/15 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
                                 >
                                     <ChevronLeft className="w-3.5 h-3.5" /> Prev
@@ -259,7 +288,7 @@ const POSProductGrid = ({
                                 <button
                                     type="button"
                                     disabled={currentPage >= totalPages}
-                                    onClick={() => setCurrentPage && setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                                    onClick={() => setCurrentPage?.((prev) => Math.min(totalPages, prev + 1))}
                                     className="h-7 px-2.5 bg-white/65 dark:bg-white/[0.06] border border-white/85 dark:border-white/12 rounded-lg hover:bg-white/90 dark:hover:bg-white/15 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1 transition-colors cursor-pointer"
                                 >
                                     Next <ChevronRight className="w-3.5 h-3.5" />

@@ -12,6 +12,7 @@ import { useStorePermissions } from '../../hooks/useStores';
 import { useDebounce } from '../../hooks/useDebounce';
 import { logActivity } from '../../hooks/useActivityLogs';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import {
     format,
     startOfWeek,
@@ -48,11 +49,25 @@ import FrequentOrdersTab from '../reports/FrequentOrdersTab';
 import LapsedCustomersTab from '../reports/LapsedCustomersTab';
 import ReportProductTour from '../reports/ReportProductTour';
 
+const DEMO_STORE_ID = 900001;
 const APPLE_GREEN_HEX = '#6abf45';
 
 const formatCurrency = (amount) => {
     return currency(amount, { symbol: '₱', precision: 2 }).format();
 };
+
+function getManilaYmd(dateObj = new Date()) {
+    try {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).format(dateObj);
+    } catch {
+        return format(dateObj, 'yyyy-MM-dd');
+    }
+}
 
 const ExecutiveKpiCard = ({
                               title,
@@ -63,13 +78,13 @@ const ExecutiveKpiCard = ({
                               isPositive = true,
                               isLoading = false,
                               icon: Icon,
-                              accent = 'lime'
+                              accent = 'lime',
                           }) => {
     const accentStyles = {
         lime: 'bg-lime-50 dark:bg-lime-950/50 text-[#659000] dark:text-lime-400 border-lime-200/70 dark:border-lime-800/50',
         cyan: 'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 border-cyan-200/70 dark:border-cyan-800/50',
         emerald: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-800/50',
-        blue: 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border-blue-200/70 dark:border-blue-800/50'
+        blue: 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border-blue-200/70 dark:border-blue-800/50',
     };
 
     return (
@@ -133,13 +148,16 @@ const ExecutiveKpiCard = ({
     );
 };
 
-const EditSaleModal = ({ sale, isOpen, onClose }) => {
+const EditSaleModal = ({ sale, isOpen, onClose, canEdit }) => {
     const updateSaleMutation = useUpdateSale();
+    const addToast = useStore((s) => s.addToast);
 
     const [status, setStatus] = useState(sale?.status || 'Completed');
     const [paymentMethod, setPaymentMethod] = useState(sale?.paymentMethod || 'Cash');
     const [customerName, setCustomerName] = useState(sale?.customerName || '');
-    const [amountReceived, setAmountReceived] = useState(String(sale?.amountReceived || sale?.totalAmount || 0));
+    const [amountReceived, setAmountReceived] = useState(
+        String(sale?.amountReceived || sale?.totalAmount || 0)
+    );
 
     useEffect(() => {
         if (sale) {
@@ -154,10 +172,19 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!canEdit) {
+            addToast?.({
+                title: 'Read-Only Mode',
+                description: 'Editing transactions is disabled in Demo Mode or for non-admin users.',
+                variant: 'warning',
+            });
+            return;
+        }
         const amt = parseFloat(amountReceived);
-        const change = paymentMethod === 'Cash' && amt >= sale.totalAmount
-            ? amt - sale.totalAmount
-            : 0;
+        const change =
+            paymentMethod === 'Cash' && amt >= sale.totalAmount
+                ? amt - sale.totalAmount
+                : 0;
 
         await updateSaleMutation.mutateAsync({
             saleId: sale.id,
@@ -166,9 +193,9 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                 status,
                 paymentMethod,
                 customerName: customerName.trim(),
-                amountReceived: isNaN(amt) ? sale.totalAmount : amt,
-                changeGiven: change
-            }
+                amountReceived: Number.isNaN(amt) ? sale.totalAmount : amt,
+                changeGiven: change,
+            },
         });
         onClose();
     };
@@ -196,7 +223,9 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                     <div className="p-6 space-y-4">
                         <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 flex justify-between items-center text-xs">
                             <span className="text-slate-500 dark:text-slate-400 font-semibold">Total Amount:</span>
-                            <span className="text-base font-black text-slate-900 dark:text-slate-100 font-mono">{formatCurrency(sale.totalAmount)}</span>
+                            <span className="text-base font-black text-slate-900 dark:text-slate-100 font-mono">
+                                {formatCurrency(sale.totalAmount)}
+                            </span>
                         </div>
 
                         <div>
@@ -205,6 +234,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 value={customerName}
                                 onChange={(e) => setCustomerName(e.target.value)}
                                 required
+                                disabled={!canEdit}
                                 className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 cursor-pointer"
                             />
                         </div>
@@ -215,6 +245,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={paymentMethod}
                                     onChange={(e) => setPaymentMethod(e.target.value)}
+                                    disabled={!canEdit}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
                                 >
                                     <option value="Cash" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Cash</option>
@@ -228,6 +259,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={status}
                                     onChange={(e) => setStatus(e.target.value)}
+                                    disabled={!canEdit}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
                                 >
                                     <option value="Completed" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Completed</option>
@@ -246,6 +278,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                     step="0.01"
                                     value={amountReceived}
                                     onChange={(e) => setAmountReceived(e.target.value)}
+                                    disabled={!canEdit}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono focus:bg-white dark:focus:bg-slate-900"
                                 />
                             </div>
@@ -259,7 +292,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                         <Button
                             type="submit"
                             variant="primary"
-                            disabled={updateSaleMutation.isPending}
+                            disabled={updateSaleMutation.isPending || !canEdit}
                             className="h-10 px-6 rounded-xl text-white text-xs font-bold shadow-md cursor-pointer active:scale-95 transition-all"
                         >
                             {updateSaleMutation.isPending ? 'Saving...' : 'Save Changes'}
@@ -271,7 +304,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
     );
 };
 
-const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, isDeleting }) => {
+const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, isDeleting, canEdit }) => {
     const [reason, setReason] = useState('');
 
     useEffect(() => {
@@ -281,10 +314,14 @@ const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, 
     if (!isOpen || !salesToDelete.length) return null;
 
     const count = salesToDelete.length;
-    const totalAmount = salesToDelete.reduce((sum, s) => sum + (Number(s.totalAmount || s.totalamount) || 0), 0);
+    const totalAmount = salesToDelete.reduce(
+        (sum, s) => sum + (Number(s.totalAmount ?? s.totalamount) || 0),
+        0
+    );
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        if (!canEdit) return;
         onConfirm(reason.trim());
     };
 
@@ -318,7 +355,7 @@ const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, 
                             </div>
                             {count <= 6 && (
                                 <div className="pt-1.5 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                    Customers: {salesToDelete.map(s => s.customerName || 'Walk-in').join(', ')}
+                                    Customers: {salesToDelete.map((s) => s.customerName || 'Walk-in').join(', ')}
                                 </div>
                             )}
                         </div>
@@ -334,6 +371,7 @@ const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, 
                             <Input
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
+                                disabled={!canEdit}
                                 placeholder="e.g. Duplicate scan entry, test order..."
                                 className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                             />
@@ -352,7 +390,7 @@ const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, 
                         </Button>
                         <Button
                             type="submit"
-                            disabled={isDeleting}
+                            disabled={isDeleting || !canEdit}
                             className="h-10 px-5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer"
                         >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -368,24 +406,33 @@ const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, 
 const ReportPage = () => {
     const searchParams = useSearchParams();
     const queryClient = useQueryClient();
-    const { user, addToast } = useStore();
-    const storeId = Number(user?.store_id) || 1;
+    const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
+
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const parsedStoreId = Number(user?.store_id);
+    const storeId = isDemo
+        ? DEMO_STORE_ID
+        : Number.isFinite(parsedStoreId) && parsedStoreId > 0 && parsedStoreId !== DEMO_STORE_ID
+            ? parsedStoreId
+            : null;
 
     const { data: businessSettings } = useSettings();
     const { data: publicStore } = usePublicStore();
-    const { data: storePermissions } = useStorePermissions(storeId);
+    const { data: storePermissions } = useStorePermissions(storeId ?? undefined);
 
     const activeStoreName = useMemo(() => {
+        if (isDemo) return 'GoodLedger Demo Station';
         const raw =
             businessSettings?.business_name ||
             publicStore?.name ||
             storePermissions?.name ||
             'GoodLedger';
         return String(raw).trim() || 'GoodLedger';
-    }, [businessSettings?.business_name, publicStore?.name, storePermissions?.name]);
+    }, [isDemo, businessSettings?.business_name, publicStore?.name, storePermissions?.name]);
 
     const activeBrandColor = useMemo(() => {
-        if (storeId === 1) return APPLE_GREEN_HEX;
+        if (isDemo || storeId === 1) return APPLE_GREEN_HEX;
         const candidate = String(user?.color || storePermissions?.brand_color || '').trim();
         if (/^#[0-9A-Fa-f]{6}$/.test(candidate)) return candidate;
         if (typeof document !== 'undefined') {
@@ -395,37 +442,17 @@ const ReportPage = () => {
             if (/^#[0-9A-Fa-f]{6}$/.test(cssVar)) return cssVar;
         }
         return APPLE_GREEN_HEX;
-    }, [storeId, user?.color, storePermissions?.brand_color]);
+    }, [isDemo, storeId, user?.color, storePermissions?.brand_color]);
 
-    const isAdmin = useMemo(() => {
-        if (!user) return false;
-        if (user.isAdmin || user.is_admin || user.isSuperAdmin) return true;
-
-        const role = String(user.role?.name || user.role || user.position || user.user_type || user.type || '').toLowerCase().trim();
-        if (['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k))) {
-            return true;
-        }
-
-        if (user.role_id === 1 || user.roleId === 1) return true;
-
-        const name = String(user.name || '').toLowerCase();
-        const username = String(user.username || '').toLowerCase();
-        if (name.includes('aranjit') || name.includes('admin') || username.includes('admin') || username.includes('aranjit')) {
-            return true;
-        }
-
-        if (role && !['staff', 'cashier', 'crew', 'employee'].includes(role)) {
-            return true;
-        }
-
-        return false;
-    }, [user]);
+    const isAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
+    const canMutateSales = Boolean(isAdmin && !isDemo && storeId);
 
     const [activeTab, setActiveTab] = useState('sales');
     const [currentPage, setCurrentPage] = useState(1);
     const [frequentPage, setFrequentPage] = useState(1);
 
-    const [frequentMonth, setFrequentMonth] = useState(format(new Date(), 'yyyy-MM'));
+    const manilaNowYmd = getManilaYmd(new Date());
+    const [frequentMonth, setFrequentMonth] = useState(manilaNowYmd.slice(0, 7));
     const [frequentSortCol, setFrequentSortCol] = useState('monthly');
     const [frequentSortDesc, setFrequentSortDesc] = useState(true);
 
@@ -436,9 +463,13 @@ const ReportPage = () => {
     const { data: allProductsData } = useProducts({ fetchAll: true, excludeHidden: true });
     const availableProducts = allProductsData?.products || [];
 
-    const _now = new Date();
-    const _weekFrom = format(startOfWeek(_now, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-    const _weekTo = format(endOfWeek(_now, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+    const [_weekFrom, _weekTo] = useMemo(() => {
+        const ref = new Date(`${manilaNowYmd}T12:00:00+08:00`);
+        return [
+            format(startOfWeek(ref, { weekStartsOn: 1 }), 'yyyy-MM-dd'),
+            format(endOfWeek(ref, { weekStartsOn: 1 }), 'yyyy-MM-dd'),
+        ];
+    }, [manilaNowYmd]);
 
     const [fromDate, setFromDate] = useState(_weekFrom);
     const [toDate, setToDate] = useState(_weekTo);
@@ -451,7 +482,10 @@ const ReportPage = () => {
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [editingSale, setEditingSale] = useState(null);
 
-    const weeklyGrowthDate = useMemo(() => toDate ? new Date(`${toDate}T12:00:00+08:00`) : new Date(), [toDate]);
+    const weeklyGrowthDate = useMemo(
+        () => (toDate ? new Date(`${toDate}T12:00:00+08:00`) : new Date()),
+        [toDate]
+    );
     const { data: weeklyGrowthData, isLoading: isWeeklyGrowthLoading } = useWeeklyGrowth(weeklyGrowthDate);
     const { data: monthlyGrowthData, isLoading: isMonthlyGrowthLoading } = useMonthlyGrowth(weeklyGrowthDate);
 
@@ -482,18 +516,20 @@ const ReportPage = () => {
 
     const activeRangeLabel = useMemo(() => {
         if (!interval.start && !interval.end) return 'All Time';
-        if (interval.start && interval.end && format(interval.start, 'yyyy-MM-dd') === format(interval.end, 'yyyy-MM-dd')) {
-            return format(interval.start, 'MMM d, yyyy');
+        const startYmd = interval.start ? getManilaYmd(interval.start) : null;
+        const endYmd = interval.end ? getManilaYmd(interval.end) : null;
+        if (startYmd && endYmd && startYmd === endYmd) {
+            return format(new Date(`${startYmd}T12:00:00+08:00`), 'MMM d, yyyy');
         }
-        const startStr = interval.start ? format(interval.start, 'MMM d, yyyy') : 'Start';
-        const endStr = interval.end ? format(interval.end, 'MMM d, yyyy') : 'Present';
+        const startStr = startYmd ? format(new Date(`${startYmd}T12:00:00+08:00`), 'MMM d, yyyy') : 'Start';
+        const endStr = endYmd ? format(new Date(`${endYmd}T12:00:00+08:00`), 'MMM d, yyyy') : 'Present';
         return `${startStr} — ${endStr}`;
     }, [interval]);
 
     const {
         data: allSalesData,
         isLoading: isLoadingSales,
-        error: salesError
+        error: salesError,
     } = useSales({
         startDate: interval.start,
         endDate: interval.end,
@@ -505,15 +541,25 @@ const ReportPage = () => {
     const {
         data: summaryData,
         isLoading: isLoadingSummary,
-        error: summaryError
+        error: summaryError,
     } = useSalesSummary({
         startDate: interval.start,
         endDate: interval.end,
-        productId: selectedProductId
+        productId: selectedProductId,
     });
 
     const { data: frequentData, isLoading: isLoadingFrequent } = useQuery({
-        queryKey: ['frequent-customers', user?.isDemo, frequentMonth, frequentPage, frequentSortCol, frequentSortDesc, debouncedCustomerSearch],
+        queryKey: [
+            'frequent-customers',
+            isDemo ? 'demo-sandbox' : (storeId ?? 'unresolved'),
+            isDemo,
+            frequentMonth,
+            frequentPage,
+            frequentSortCol,
+            frequentSortDesc,
+            debouncedCustomerSearch,
+        ],
+        enabled: Boolean(user) && (isDemo || storeId !== null),
         queryFn: async () => {
             if (!frequentMonth) return { customers: [], totalPages: 0, totalCount: 0 };
 
@@ -525,23 +571,24 @@ const ReportPage = () => {
             const startDate = new Date(`${year}-${paddedMonth}-01T00:00:00+08:00`).toISOString();
             const endDate = new Date(`${year}-${paddedMonth}-${paddedLastDay}T23:59:59.999+08:00`).toISOString();
 
-            const weekStartStr = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
-            const weekEndStr = format(endOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
+            const refNow = new Date(`${getManilaYmd(new Date())}T12:00:00+08:00`);
+            const weekStartStr = format(startOfWeek(refNow, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+            const weekEndStr = format(endOfWeek(refNow, { weekStartsOn: 1 }), 'yyyy-MM-dd');
             const weekStartIso = new Date(`${weekStartStr}T00:00:00+08:00`).toISOString();
             const weekEndIso = new Date(`${weekEndStr}T23:59:59.999+08:00`).toISOString();
 
             const from = (frequentPage - 1) * FREQUENT_PAGE_SIZE;
             const to = from + FREQUENT_PAGE_SIZE - 1;
 
-            if (user?.isDemo) {
+            if (isDemo) {
                 let mockCustomers = [
-                    { customername: 'Demo Customer A', monthly_order_count: 12, weekly_order_count: 3 },
-                    { customername: 'Demo Customer B', monthly_order_count: 8, weekly_order_count: 1 },
-                    { customername: 'Demo Customer C', monthly_order_count: 5, weekly_order_count: 0 },
+                    { customername: 'Greenleaf Bakery (Demo)', monthly_order_count: 14, weekly_order_count: 4 },
+                    { customername: 'Sunrise Eatery (Demo)', monthly_order_count: 11, weekly_order_count: 3 },
+                    { customername: 'Casa Verde Residences (Demo)', monthly_order_count: 8, weekly_order_count: 2 },
                 ];
 
                 if (debouncedCustomerSearch) {
-                    mockCustomers = mockCustomers.filter(c =>
+                    mockCustomers = mockCustomers.filter((c) =>
                         c.customername.toLowerCase().includes(debouncedCustomerSearch.toLowerCase())
                     );
                 }
@@ -554,13 +601,16 @@ const ReportPage = () => {
 
                 return {
                     customers: mockCustomers.slice(from, to + 1),
-                    totalPages: Math.ceil(mockCustomers.length / FREQUENT_PAGE_SIZE),
-                    totalCount: mockCustomers.length
+                    totalPages: Math.max(1, Math.ceil(mockCustomers.length / FREQUENT_PAGE_SIZE)),
+                    totalCount: mockCustomers.length,
                 };
             }
 
+            if (!storeId) return { customers: [], totalPages: 0, totalCount: 0 };
+
             const { data, error, count } = await supabase
-                .rpc('get_frequent_customers',
+                .rpc(
+                    'get_frequent_customers',
                     {
                         month_start: startDate,
                         month_end: endDate,
@@ -568,21 +618,22 @@ const ReportPage = () => {
                         week_end: weekEndIso,
                         sort_column: frequentSortCol,
                         sort_desc: frequentSortDesc,
-                        search_term: debouncedCustomerSearch || ''
+                        search_term: debouncedCustomerSearch || '',
+                        p_store_id: storeId,
                     },
                     { count: 'exact' }
                 )
                 .range(from, to);
 
             if (error) {
-                console.error("Error fetching frequent customers:", error);
+                console.error('Error fetching frequent customers:', error);
                 throw error;
             }
 
             return {
                 customers: data || [],
                 totalPages: Math.ceil((count || 0) / FREQUENT_PAGE_SIZE),
-                totalCount: count || 0
+                totalCount: count || 0,
             };
         },
         staleTime: 1000 * 60 * 5,
@@ -590,14 +641,21 @@ const ReportPage = () => {
 
     const bulkDeleteMutation = useMutation({
         mutationFn: async ({ targetSales, reason }) => {
+            if (!canMutateSales) {
+                throw new Error('Deleting transactions is disabled in Demo Mode or requires store admin privileges.');
+            }
             if (!targetSales || targetSales.length === 0) return 0;
 
             const saleIds = targetSales.map((s) => s.id);
-            const totalDeletedAmount = targetSales.reduce((sum, s) => sum + (Number(s.totalAmount || s.totalamount) || 0), 0);
+            const totalDeletedAmount = targetSales.reduce(
+                (sum, s) => sum + (Number(s.totalAmount ?? s.totalamount) || 0),
+                0
+            );
 
             const { data: itemsToRestock } = await supabase
                 .from('sale_items')
                 .select('sale_id, product_id, quantity')
+                .eq('store_id', storeId)
                 .in('sale_id', saleIds);
 
             if (Array.isArray(itemsToRestock) && itemsToRestock.length > 0) {
@@ -614,9 +672,10 @@ const ReportPage = () => {
                         .from('products')
                         .select('*')
                         .eq('id', prodId)
-                        .single();
+                        .eq('store_id', storeId)
+                        .maybeSingle();
 
-                    if (prod && prod.track_stock !== false) {
+                    if (prod && prod.track_stock !== false && prod.category !== 'Refills/Services') {
                         const stockField = ['stock_quantity', 'stock', 'quantity', 'inventory', 'current_stock'].find(
                             (field) => prod[field] !== undefined && prod[field] !== null
                         );
@@ -624,14 +683,19 @@ const ReportPage = () => {
                             await supabase
                                 .from('products')
                                 .update({ [stockField]: Number(prod[stockField]) + qtyToAdd })
-                                .eq('id', prodId);
+                                .eq('id', prodId)
+                                .eq('store_id', storeId);
                         }
                     }
                 }
             }
 
             const chargeSales = targetSales.filter(
-                (s) => s.paymentMethod === 'Charge' || s.paymentMethod === 'Credit' || s.paymentmethod === 'Charge' || s.paymentmethod === 'Credit'
+                (s) =>
+                    s.paymentMethod === 'Charge' ||
+                    s.paymentMethod === 'Credit' ||
+                    s.paymentmethod === 'Charge' ||
+                    s.paymentmethod === 'Credit'
             );
 
             if (chargeSales.length > 0) {
@@ -639,13 +703,15 @@ const ReportPage = () => {
                 await supabase
                     .from('customer_debts')
                     .delete()
+                    .eq('store_id', storeId)
                     .in('sale_id', chargeSaleIds);
 
                 const debtDeductions = {};
                 chargeSales.forEach((s) => {
-                    const cId = s.customerId || s.customerid;
+                    const cId = s.customerId ?? s.customerid;
                     if (cId) {
-                        debtDeductions[cId] = (debtDeductions[cId] || 0) + (Number(s.totalAmount || s.totalamount) || 0);
+                        debtDeductions[cId] =
+                            (debtDeductions[cId] || 0) + (Number(s.totalAmount ?? s.totalamount) || 0);
                     }
                 });
 
@@ -655,14 +721,16 @@ const ReportPage = () => {
                         .from('customers')
                         .select('credit_balance')
                         .eq('id', custId)
-                        .single();
+                        .eq('store_id', storeId)
+                        .maybeSingle();
 
                     if (cust) {
                         const newBal = Math.max(0, Number(cust.credit_balance || 0) - deductAmt);
                         await supabase
                             .from('customers')
                             .update({ credit_balance: newBal })
-                            .eq('id', custId);
+                            .eq('id', custId)
+                            .eq('store_id', storeId);
                     }
                 }
             }
@@ -670,6 +738,7 @@ const ReportPage = () => {
             const { error: itemsErr } = await supabase
                 .from('sale_items')
                 .delete()
+                .eq('store_id', storeId)
                 .in('sale_id', saleIds);
 
             if (itemsErr) throw itemsErr;
@@ -677,21 +746,23 @@ const ReportPage = () => {
             const { error: salesErr } = await supabase
                 .from('sales')
                 .delete()
+                .eq('store_id', storeId)
                 .in('id', saleIds);
 
             if (salesErr) throw salesErr;
 
             const reasonSuffix = reason ? ` — Reason: ${reason}` : '';
-            logActivity({
-                user,
+            await logActivity({
+                user: { ...user, store_id: storeId },
                 action: saleIds.length > 1 ? 'BULK_DELETE_SALES' : 'DELETE_SALE',
                 entity_type: 'SALE',
-                description: `Admin ${user?.name || 'Admin'} deleted ${saleIds.length} transaction(s) (Total: ₱${totalDeletedAmount.toFixed(2)})${reasonSuffix}`
+                description: `Admin ${user?.name || 'Admin'} deleted ${saleIds.length} transaction(s) (Total: ₱${totalDeletedAmount.toFixed(2)})${reasonSuffix}`,
             });
 
             return saleIds.length;
         },
         onSuccess: (deletedCount) => {
+            if (isDemo) return;
             setSelectedSaleIds([]);
             setIsDeleteModalOpen(false);
             setSalesToDelete([]);
@@ -705,27 +776,27 @@ const ReportPage = () => {
             queryClient.invalidateQueries({ queryKey: ['customers'] });
             queryClient.invalidateQueries({ queryKey: ['customer_debts'] });
             queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
+            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
 
-            addToast({
+            addToast?.({
                 title: deletedCount > 1 ? 'Transactions Deleted' : 'Transaction Deleted',
                 description: `Successfully removed ${deletedCount} transaction(s) and synchronized inventory.`,
-                variant: 'success'
+                variant: 'success',
             });
         },
         onError: (err) => {
-            addToast({
-                title: 'Deletion Failed',
-                description: err.message || 'Could not delete selected transactions.',
-                variant: 'destructive'
-            });
-        }
+            if (!isDemo) {
+                addToast?.({
+                    title: 'Deletion Failed',
+                    description: err.message || 'Could not delete selected transactions.',
+                    variant: 'destructive',
+                });
+            }
+        },
     });
 
-    const isLoading = activeTab === 'sales'
-        ? (isLoadingSales || isLoadingSummary)
-        : isLoadingFrequent;
-
-    const error = activeTab === 'sales' ? (salesError || summaryError) : null;
+    const isLoading = activeTab === 'sales' ? isLoadingSales || isLoadingSummary : isLoadingFrequent;
+    const error = activeTab === 'sales' ? salesError || summaryError : null;
 
     const allSales = allSalesData?.sales || [];
     const chartSalesData = allSales;
@@ -739,11 +810,13 @@ const ReportPage = () => {
         const groups = {};
         const dates = [];
 
-        const sortedSales = [...allSales].sort((a, b) => new Date(b.saleTimestamp) - new Date(a.saleTimestamp));
+        const sortedSales = [...allSales].sort(
+            (a, b) => new Date(b.saleTimestamp) - new Date(a.saleTimestamp)
+        );
 
-        sortedSales.forEach(sale => {
+        sortedSales.forEach((sale) => {
             const dateObj = new Date(sale.saleTimestamp);
-            const dateKey = format(dateObj, 'yyyy-MM-dd');
+            const dateKey = getManilaYmd(dateObj);
             if (!groups[dateKey]) {
                 groups[dateKey] = [];
                 dates.push(dateKey);
@@ -761,7 +834,7 @@ const ReportPage = () => {
     const totalSalesPages = Math.max(1, dateKeys.length);
     const safeCurrentPage = Math.min(Math.max(1, currentPage), totalSalesPages);
     const currentDateKey = dateKeys[safeCurrentPage - 1] || null;
-    const processedSales = currentDateKey ? (salesByDate[currentDateKey] || []) : [];
+    const processedSales = currentDateKey ? salesByDate[currentDateKey] || [] : [];
 
     useEffect(() => {
         if (currentPage > totalSalesPages && totalSalesPages > 0) {
@@ -769,30 +842,32 @@ const ReportPage = () => {
         }
     }, [currentPage, totalSalesPages]);
 
-    const totalPages = activeTab === 'sales'
-        ? totalSalesPages
-        : (frequentData?.totalPages || 1);
+    const totalPages = activeTab === 'sales' ? totalSalesPages : frequentData?.totalPages || 1;
 
     const totalRevenue = summaryData?.totalRevenue || 0;
     const totalGallonsSold = summaryData?.totalGallons || 0;
 
     const reportTitle = useMemo(() => {
         if (!interval.start && !interval.end) return 'Custom Report: All Time';
-        if (interval.start && interval.end && format(interval.start, 'yyyy-MM-dd') === format(interval.end, 'yyyy-MM-dd')) {
-            return `Daily Report: ${format(interval.start, 'MMMM d, yyyy')}`;
+        const startYmd = interval.start ? getManilaYmd(interval.start) : null;
+        const endYmd = interval.end ? getManilaYmd(interval.end) : null;
+        if (startYmd && endYmd && startYmd === endYmd) {
+            return `Daily Report: ${format(new Date(`${startYmd}T12:00:00+08:00`), 'MMMM d, yyyy')}`;
         }
-        const startStr = interval.start ? format(interval.start, 'MMM d, yyyy') : 'Start';
-        const endStr = interval.end ? format(interval.end, 'MMM d, yyyy') : 'Present';
+        const startStr = startYmd ? format(new Date(`${startYmd}T12:00:00+08:00`), 'MMM d, yyyy') : 'Start';
+        const endStr = endYmd ? format(new Date(`${endYmd}T12:00:00+08:00`), 'MMM d, yyyy') : 'Present';
         return `${startStr} — ${endStr}`;
     }, [interval]);
 
     const handleToggleSelectSale = (saleId) => {
+        if (!canMutateSales) return;
         setSelectedSaleIds((prev) =>
             prev.includes(saleId) ? prev.filter((id) => id !== saleId) : [...prev, saleId]
         );
     };
 
     const handleSelectAllDay = () => {
+        if (!canMutateSales) return;
         const dayIds = processedSales.map((s) => s.id);
         const allSelected = dayIds.length > 0 && dayIds.every((id) => selectedSaleIds.includes(id));
         if (allSelected) {
@@ -807,14 +882,17 @@ const ReportPage = () => {
     };
 
     const openDeleteModal = (saleOrId) => {
-        const saleObj = typeof saleOrId === 'object'
-            ? saleOrId
-            : allSales.find((s) => s.id === saleOrId) || { id: saleOrId, totalAmount: 0 };
+        if (!canMutateSales) return;
+        const saleObj =
+            typeof saleOrId === 'object'
+                ? saleOrId
+                : allSales.find((s) => s.id === saleOrId) || { id: saleOrId, totalAmount: 0 };
         setSalesToDelete([saleObj]);
         setIsDeleteModalOpen(true);
     };
 
     const openBulkDeleteModal = () => {
+        if (!canMutateSales) return;
         const selectedObjects = allSales.filter((s) => selectedSaleIds.includes(s.id));
         if (selectedObjects.length === 0) return;
         setSalesToDelete(selectedObjects);
@@ -827,6 +905,7 @@ const ReportPage = () => {
     };
 
     const handleConfirmDelete = (reason) => {
+        if (!canMutateSales) return;
         if (salesToDelete.length > 0) {
             bulkDeleteMutation.mutate({ targetSales: salesToDelete, reason });
         }
@@ -849,7 +928,7 @@ const ReportPage = () => {
     };
 
     const handlePresetRange = (preset) => {
-        const today = new Date();
+        const today = new Date(`${getManilaYmd(new Date())}T12:00:00+08:00`);
         setCurrentPage(1);
 
         switch (preset) {
@@ -905,6 +984,7 @@ const ReportPage = () => {
     };
 
     const openEditModal = (sale) => {
+        if (!canMutateSales) return;
         setEditingSale(sale);
     };
 
@@ -912,13 +992,15 @@ const ReportPage = () => {
         setEditingSale(null);
     };
 
-    const monthComparisonRange = monthlyGrowthData?.thisMonthStart && monthlyGrowthData?.lastMonthStart
-        ? `${format(new Date(monthlyGrowthData.thisMonthStart), 'MMM d')}–${format(new Date(monthlyGrowthData.thisMonthEnd), 'd')} vs ${format(new Date(monthlyGrowthData.lastMonthStart), 'MMM d')}–${format(new Date(monthlyGrowthData.lastMonthEnd), 'd')}`
-        : undefined;
+    const monthComparisonRange =
+        monthlyGrowthData?.thisMonthStart && monthlyGrowthData?.lastMonthStart
+            ? `${format(new Date(monthlyGrowthData.thisMonthStart), 'MMM d')}–${format(new Date(monthlyGrowthData.thisMonthEnd), 'd')} vs ${format(new Date(monthlyGrowthData.lastMonthStart), 'MMM d')}–${format(new Date(monthlyGrowthData.lastMonthEnd), 'd')}`
+            : undefined;
 
-    const weekComparisonRange = weeklyGrowthData?.thisWeekStart && weeklyGrowthData?.lastWeekStart
-        ? `${format(new Date(weeklyGrowthData.thisWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.thisWeekEnd), 'd')} vs ${format(new Date(weeklyGrowthData.lastWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.lastWeekEnd), 'd')}`
-        : undefined;
+    const weekComparisonRange =
+        weeklyGrowthData?.thisWeekStart && weeklyGrowthData?.lastWeekStart
+            ? `${format(new Date(weeklyGrowthData.thisWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.thisWeekEnd), 'd')} vs ${format(new Date(weeklyGrowthData.lastWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.lastWeekEnd), 'd')}`
+            : undefined;
 
     const activeTabButtonStyle = {
         backgroundColor: 'var(--store-accent, #6abf45)',
@@ -926,7 +1008,7 @@ const ReportPage = () => {
 
     return (
         <div className="report-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 md:pb-8 space-y-3 sm:space-y-5 transition-colors">
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 767px) {
                     .app:has(.report-page) .main,
                     .app:has(.report-page) .container {
@@ -1139,7 +1221,7 @@ const ReportPage = () => {
                         openDeleteModal={openDeleteModal}
                         openEditModal={openEditModal}
                         onEditSale={openEditModal}
-                        isAdmin={isAdmin}
+                        isAdmin={canMutateSales}
                         currentDateKey={currentDateKey}
                         selectedSaleIds={selectedSaleIds}
                         onToggleSelectSale={handleToggleSelectSale}
@@ -1160,12 +1242,14 @@ const ReportPage = () => {
                 onClose={closeDeleteModal}
                 onConfirm={handleConfirmDelete}
                 isDeleting={bulkDeleteMutation.isPending}
+                canEdit={canMutateSales}
             />
 
             <EditSaleModal
                 sale={editingSale}
-                isOpen={!!editingSale}
+                isOpen={Boolean(editingSale)}
                 onClose={closeEditModal}
+                canEdit={canMutateSales}
             />
 
             <ReportProductTour

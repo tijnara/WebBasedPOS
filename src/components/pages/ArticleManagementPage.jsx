@@ -1,7 +1,8 @@
 // src/components/pages/ArticleManagementPage.jsx
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import {
     useArticles,
     useCreateArticle,
@@ -77,34 +78,16 @@ const ImageUploader = ({ previewUrl, onFileSelect, disabled }) => {
 
 export default function ArticleManagementPage() {
     const router = useRouter();
-    const { addToast, user } = useStore();
+    const addToast = useStore((s) => s.addToast);
+    const user = useStore((s) => s.user);
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
         setMounted(true);
     }, []);
 
-    const isAdmin = useMemo(() => {
-        if (!user) return false;
-        if (user.isAdmin || user.isadmin || user.is_admin || user.isSuperAdmin) return true;
-
-        const role = String(user.role?.name || user.role || user.position || user.user_type || user.type || '').toLowerCase().trim();
-        if (['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k))) {
-            return true;
-        }
-
-        if (user.role_id === 1 || user.roleId === 1) return true;
-
-        const name = String(user.name || '').toLowerCase();
-        const username = String(user.username || '').toLowerCase();
-        if (name.includes('aranjit') || name.includes('admin') || username.includes('admin') || username.includes('aranjit')) {
-            return true;
-        }
-
-        return false;
-    }, [user]);
-
-    const isDemo = Boolean(user?.isDemo);
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === 900001);
+    const isAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
 
     const { data: articles = [], isLoading } = useArticles();
     const createArticle = useCreateArticle();
@@ -112,7 +95,6 @@ export default function ArticleManagementPage() {
     const deleteArticle = useDeleteArticle();
     const uploadImage = useUploadArticleImage();
 
-    // Filters & Pagination State
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
     const [currentPage, setCurrentPage] = useState(1);
@@ -120,7 +102,6 @@ export default function ArticleManagementPage() {
     const [copiedSlug, setCopiedSlug] = useState(null);
     const searchInputRef = useRef(null);
 
-    // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [title, setTitle] = useState('');
@@ -134,20 +115,23 @@ export default function ArticleManagementPage() {
 
     const metrics = useMemo(() => {
         const total = articles.length;
-        const published = articles.filter(a => a.is_published).length;
+        const published = articles.filter((a) => a.is_published).length;
         const drafts = Math.max(0, total - published);
         return { total, published, drafts };
     }, [articles]);
 
     const filteredArticles = useMemo(() => {
-        return articles.filter(item => {
+        return articles.filter((item) => {
             const matchesStatus =
-                statusFilter === 'all' ? true :
-                    statusFilter === 'published' ? item.is_published :
-                        !item.is_published;
+                statusFilter === 'all'
+                    ? true
+                    : statusFilter === 'published'
+                        ? item.is_published
+                        : !item.is_published;
 
             const q = searchTerm.toLowerCase().trim();
-            const matchesSearch = !q ||
+            const matchesSearch =
+                !q ||
                 item.title?.toLowerCase().includes(q) ||
                 item.slug?.toLowerCase().includes(q) ||
                 item.description?.toLowerCase().includes(q);
@@ -166,7 +150,6 @@ export default function ArticleManagementPage() {
         setCurrentPage(1);
     }, [statusFilter, searchTerm]);
 
-    // Keyboard Shortcuts
     useEffect(() => {
         const handleKeyDown = (e) => {
             const activeTag = document.activeElement?.tagName;
@@ -187,6 +170,207 @@ export default function ArticleManagementPage() {
         }
     };
 
+    const resetForm = useCallback(() => {
+        setImagePreview((prev) => {
+            if (prev && prev.startsWith('blob:')) {
+                URL.revokeObjectURL(prev);
+            }
+            return null;
+        });
+        setEditing(null);
+        setTitle('');
+        setSlug('');
+        setDescription('');
+        setContent('');
+        setIconName('BookOpen');
+        setIsPublished(false);
+        setImageFile(null);
+    }, []);
+
+    const handleEdit = useCallback((article) => {
+        setImagePreview((prev) => {
+            if (prev && prev.startsWith('blob:')) {
+                URL.revokeObjectURL(prev);
+            }
+            return article.image_url || null;
+        });
+        setEditing(article);
+        setTitle(article.title || '');
+        setSlug(article.slug || '');
+        setDescription(article.description || '');
+        setContent(article.content || '');
+        setIconName(article.icon_name || 'BookOpen');
+        setIsPublished(Boolean(article.is_published));
+        setImageFile(null);
+        setIsModalOpen(true);
+    }, []);
+
+    const handleTitleChange = (e) => {
+        const val = e.target.value;
+        setTitle(val);
+        if (!editing) {
+            setSlug(sanitizeSlug(val));
+        }
+    };
+
+    const handleFileSelect = (file) => {
+        if (isDemo) return;
+        setImagePreview((prev) => {
+            if (prev && prev.startsWith('blob:')) {
+                URL.revokeObjectURL(prev);
+            }
+            return URL.createObjectURL(file);
+        });
+        setImageFile(file);
+    };
+
+    const handleCopySlug = (articleSlug) => {
+        const cleanSlug = sanitizeSlug(articleSlug);
+        const fullUrl = `${window.location.origin}/resources/${cleanSlug}`;
+        navigator.clipboard?.writeText?.(fullUrl);
+        setCopiedSlug(articleSlug);
+        addToast?.({
+            title: 'Link Copied',
+            description: 'Resource article URL copied to clipboard.',
+            variant: 'success',
+        });
+        setTimeout(() => setCopiedSlug(null), 2500);
+    };
+
+    const handleTogglePublish = useCallback(async (article) => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Action disabled in demo.',
+                variant: 'warning',
+            });
+            return;
+        }
+        try {
+            await updateArticle.mutateAsync({
+                id: article.id,
+                is_published: !article.is_published,
+                updated_at: new Date().toISOString(),
+            });
+            addToast?.({
+                title: !article.is_published ? 'Article Published' : 'Moved to Drafts',
+                description: `"${article.title}" status updated.`,
+                variant: 'success',
+            });
+        } catch (error) {
+            addToast?.({
+                title: 'Error',
+                description: error.message,
+                variant: 'destructive',
+            });
+        }
+    }, [isDemo, updateArticle, addToast]);
+
+    const handleSubmit = useCallback(async (e) => {
+        if (e?.preventDefault) e.preventDefault();
+        if (e?.stopPropagation) e.stopPropagation();
+
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Actions are disabled in demo mode.',
+                variant: 'warning',
+            });
+            return;
+        }
+
+        const cleanSlug = sanitizeSlug(slug);
+
+        if (!title.trim() || !cleanSlug || !description.trim()) {
+            addToast?.({
+                title: 'Missing Required Fields',
+                description: 'Title, valid URL slug, and short summary are required.',
+                variant: 'destructive',
+            });
+            return;
+        }
+
+        try {
+            let finalImageUrl = editing?.image_url || null;
+            if (imageFile) {
+                const uploadedUrl = await uploadImage.mutateAsync(imageFile);
+                if (uploadedUrl) {
+                    finalImageUrl = uploadedUrl;
+                } else {
+                    addToast?.({
+                        title: 'Upload Error',
+                        description: 'Failed to upload image.',
+                        variant: 'destructive',
+                    });
+                    return;
+                }
+            }
+            const payload = {
+                title: title.trim(),
+                slug: cleanSlug,
+                description: description.trim(),
+                content,
+                icon_name: iconName,
+                image_url: finalImageUrl,
+                is_published: isPublished,
+                updated_at: new Date().toISOString(),
+            };
+            if (editing) {
+                await updateArticle.mutateAsync({ id: editing.id, ...payload });
+                addToast?.({
+                    title: 'Article Updated',
+                    description: `Saved changes to "${title}".`,
+                    variant: 'success',
+                });
+            } else {
+                await createArticle.mutateAsync(payload);
+                addToast?.({
+                    title: 'Article Created',
+                    description: `"${title}" has been created.`,
+                    variant: 'success',
+                });
+            }
+            setIsModalOpen(false);
+            resetForm();
+        } catch (error) {
+            if (!error.message?.includes('Demo Mode')) {
+                addToast?.({
+                    title: 'Error',
+                    description: error.message,
+                    variant: 'destructive',
+                });
+            }
+        }
+    }, [isDemo, slug, title, description, content, iconName, isPublished, editing, imageFile, uploadImage, updateArticle, createArticle, addToast, resetForm]);
+
+    const handleDelete = useCallback(async (article) => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Actions are disabled in demo mode.',
+                variant: 'warning',
+            });
+            return;
+        }
+        if (!window.confirm(`Delete article "${article.title}"? This cannot be undone.`)) return;
+        try {
+            await deleteArticle.mutateAsync(article.id);
+            addToast?.({
+                title: 'Deleted',
+                description: 'Article was removed.',
+                variant: 'success',
+            });
+        } catch (error) {
+            if (!error.message?.includes('Demo Mode')) {
+                addToast?.({
+                    title: 'Error',
+                    description: error.message,
+                    variant: 'destructive',
+                });
+            }
+        }
+    }, [isDemo, deleteArticle, addToast]);
+
     if (!mounted) {
         return (
             <div className="flex items-center justify-center min-h-[60vh] text-slate-400 text-sm font-medium">
@@ -201,7 +385,9 @@ export default function ArticleManagementPage() {
             <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6">
                 <ShieldAlert className="w-16 h-16 text-rose-500 mb-4" />
                 <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Access Denied</h1>
-                <p className="text-slate-500 dark:text-slate-400 mt-2 text-sm">Administrator privileges are required to view and manage resource articles.</p>
+                <p className="text-slate-500 dark:text-slate-400 mt-2 text-sm">
+                    Administrator privileges are required to view and manage resource articles.
+                </p>
                 <Button
                     type="button"
                     variant="outline"
@@ -214,157 +400,11 @@ export default function ArticleManagementPage() {
         );
     }
 
-    const resetForm = () => {
-        if (imagePreview && imagePreview.startsWith('blob:')) {
-            URL.revokeObjectURL(imagePreview);
-        }
-        setEditing(null);
-        setTitle('');
-        setSlug('');
-        setDescription('');
-        setContent('');
-        setIconName('BookOpen');
-        setIsPublished(false);
-        setImageFile(null);
-        setImagePreview(null);
-    };
-
-    const handleEdit = (article) => {
-        if (imagePreview && imagePreview.startsWith('blob:')) {
-            URL.revokeObjectURL(imagePreview);
-        }
-        setEditing(article);
-        setTitle(article.title || '');
-        setSlug(article.slug || '');
-        setDescription(article.description || '');
-        setContent(article.content || '');
-        setIconName(article.icon_name || 'BookOpen');
-        setIsPublished(Boolean(article.is_published));
-        setImagePreview(article.image_url || null);
-        setImageFile(null);
-        setIsModalOpen(true);
-    };
-
-    const handleTitleChange = (e) => {
-        const val = e.target.value;
-        setTitle(val);
-        if (!editing) {
-            setSlug(sanitizeSlug(val));
-        }
-    };
-
-    const handleFileSelect = (file) => {
-        if (imagePreview && imagePreview.startsWith('blob:')) {
-            URL.revokeObjectURL(imagePreview);
-        }
-        setImageFile(file);
-        setImagePreview(URL.createObjectURL(file));
-    };
-
-    const handleCopySlug = (articleSlug) => {
-        const cleanSlug = sanitizeSlug(articleSlug);
-        const fullUrl = `${window.location.origin}/resources/${cleanSlug}`;
-        navigator.clipboard.writeText(fullUrl);
-        setCopiedSlug(articleSlug);
-        addToast({ title: 'Link Copied', description: 'Resource article URL copied to clipboard.', variant: 'success' });
-        setTimeout(() => setCopiedSlug(null), 2500);
-    };
-
-    const handleTogglePublish = async (article) => {
-        if (isDemo) return addToast({ title: 'Demo Mode', description: 'Action disabled in demo.', variant: 'warning' });
-        try {
-            await updateArticle.mutateAsync({
-                id: article.id,
-                is_published: !article.is_published,
-                updated_at: new Date().toISOString()
-            });
-            addToast({
-                title: !article.is_published ? 'Article Published' : 'Moved to Drafts',
-                description: `"${article.title}" status updated.`,
-                variant: 'success'
-            });
-        } catch (error) {
-            addToast({ title: 'Error', description: error.message, variant: 'destructive' });
-        }
-    };
-
-    const handleSubmit = async (e) => {
-        if (e?.preventDefault) e.preventDefault();
-        if (e?.stopPropagation) e.stopPropagation();
-
-        if (isDemo) {
-            addToast({ title: 'Demo Mode', description: 'Actions are disabled in demo mode.', variant: 'warning' });
-            return;
-        }
-
-        const cleanSlug = sanitizeSlug(slug);
-
-        if (!title.trim() || !cleanSlug || !description.trim()) {
-            addToast({
-                title: 'Missing Required Fields',
-                description: 'Title, valid URL slug, and short summary are required.',
-                variant: 'destructive'
-            });
-            return;
-        }
-
-        try {
-            let finalImageUrl = editing?.image_url || null;
-            if (imageFile) {
-                const uploadedUrl = await uploadImage.mutateAsync(imageFile);
-                if (uploadedUrl) finalImageUrl = uploadedUrl;
-                else {
-                    addToast({ title: 'Upload Error', description: 'Failed to upload image.', variant: 'destructive' });
-                    return;
-                }
-            }
-            const payload = {
-                title: title.trim(),
-                slug: cleanSlug,
-                description: description.trim(),
-                content,
-                icon_name: iconName,
-                image_url: finalImageUrl,
-                is_published: isPublished,
-                updated_at: new Date().toISOString()
-            };
-            if (editing) {
-                await updateArticle.mutateAsync({ id: editing.id, ...payload });
-                addToast({ title: 'Article Updated', description: `Saved changes to "${title}".`, variant: 'success' });
-            } else {
-                await createArticle.mutateAsync(payload);
-                addToast({ title: 'Article Created', description: `"${title}" has been created.`, variant: 'success' });
-            }
-            setIsModalOpen(false);
-            resetForm();
-        } catch (error) {
-            if (!error.message?.includes('Demo Mode')) {
-                addToast({ title: 'Error', description: error.message, variant: 'destructive' });
-            }
-        }
-    };
-
-    const handleDelete = async (article) => {
-        if (isDemo) {
-            addToast({ title: 'Demo Mode', description: 'Actions are disabled in demo mode.', variant: 'warning' });
-            return;
-        }
-        if (!window.confirm(`Delete article "${article.title}"? This cannot be undone.`)) return;
-        try {
-            await deleteArticle.mutateAsync(article.id);
-            addToast({ title: 'Deleted', description: 'Article was removed.', variant: 'success' });
-        } catch (error) {
-            if (!error.message?.includes('Demo Mode')) {
-                addToast({ title: 'Error', description: error.message, variant: 'destructive' });
-            }
-        }
-    };
-
     const isSaving = createArticle.isPending || updateArticle.isPending || uploadImage.isPending;
 
     return (
         <div className="article-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-5 md:p-6 space-y-2.5 sm:space-y-6 pb-24 md:pb-8 overflow-x-hidden transition-colors dark:[color-scheme:dark]">
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 639px) {
                     .app:has(.article-page) .container {
                         max-width: 100% !important;
@@ -396,7 +436,10 @@ export default function ArticleManagementPage() {
                 <div id="tour-article-new-btn" className="flex items-center gap-2 w-full sm:w-auto">
                     <Button
                         type="button"
-                        onClick={() => { resetForm(); setIsModalOpen(true); }}
+                        onClick={() => {
+                            resetForm();
+                            setIsModalOpen(true);
+                        }}
                         variant="primary"
                         disabled={isDemo}
                         className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
@@ -465,11 +508,11 @@ export default function ArticleManagementPage() {
                         ref={searchInputRef}
                         placeholder="Search articles by title, summary, or slug... (/)"
                         value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
+                        onChange={(e) => setSearchTerm(e.target.value)}
                         onKeyDown={preventEnterReload}
                         style={{
                             paddingLeft: '2.25rem',
-                            paddingRight: searchTerm ? '2.25rem' : '0.75rem'
+                            paddingRight: searchTerm ? '2.25rem' : '0.75rem',
                         }}
                         className="w-full bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs sm:text-sm h-9 sm:h-10 rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500"
                     />
@@ -595,7 +638,10 @@ export default function ArticleManagementPage() {
                                                                     src={item.image_url}
                                                                     alt={item.title}
                                                                     className="w-full h-full object-cover"
-                                                                    onError={(e) => { e.target.onerror = null; e.target.src = '/logo-square.png'; }}
+                                                                    onError={(e) => {
+                                                                        e.target.onerror = null;
+                                                                        e.target.src = '/logo-square.png';
+                                                                    }}
                                                                 />
                                                             ) : (
                                                                 <BookOpen className="w-4 h-4 text-slate-400 dark:text-slate-500" />
@@ -671,7 +717,7 @@ export default function ArticleManagementPage() {
                             <Pagination
                                 currentPage={currentPage}
                                 totalPages={totalPages}
-                                onPageChange={page => setCurrentPage(page)}
+                                onPageChange={(page) => setCurrentPage(page)}
                             />
                         </div>
                     </CardContent>
@@ -703,7 +749,10 @@ export default function ArticleManagementPage() {
                                                     src={item.image_url}
                                                     alt={item.title}
                                                     className="w-full h-full object-cover"
-                                                    onError={(e) => { e.target.onerror = null; e.target.src = '/logo-square.png'; }}
+                                                    onError={(e) => {
+                                                        e.target.onerror = null;
+                                                        e.target.src = '/logo-square.png';
+                                                    }}
                                                 />
                                             ) : (
                                                 <BookOpen className="w-4 h-4 text-slate-400 dark:text-slate-500" />
@@ -789,17 +838,16 @@ export default function ArticleManagementPage() {
                         <Pagination
                             currentPage={currentPage}
                             totalPages={totalPages}
-                            onPageChange={page => setCurrentPage(page)}
+                            onPageChange={(page) => setCurrentPage(page)}
                         />
                     </div>
                 )}
             </div>
 
-            {/* EXPANDED ARTICLE EDITOR MODAL (Reload-safe div container) */}
+            {/* EXPANDED ARTICLE EDITOR MODAL */}
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
                 <DialogContent className="p-0 w-[95vw] sm:max-w-4xl h-[88vh] bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl flex flex-col dark:[color-scheme:dark] transition-colors">
                     <div onKeyDown={preventEnterReload} className="flex flex-col h-full min-h-0 overflow-hidden">
-                        {/* Pinned Sticky Header */}
                         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-800/80 flex-shrink-0 flex items-center justify-between">
                             <div>
                                 <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
@@ -813,9 +861,7 @@ export default function ArticleManagementPage() {
                             <DialogCloseButton type="button" onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" />
                         </div>
 
-                        {/* Full-Height Scrollable Body */}
                         <div className="px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5 overflow-y-auto flex-1 min-h-0">
-                            {/* Row 1: Details & Artwork */}
                             <div id="tour-article-modal-meta" className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
                                 <div className="space-y-3.5">
                                     <div>
@@ -853,7 +899,7 @@ export default function ArticleManagementPage() {
                                             className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600]"
                                             disabled={isDemo}
                                         >
-                                            {ICON_OPTIONS.map(icon => (
+                                            {ICON_OPTIONS.map((icon) => (
                                                 <option key={icon} value={icon} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">{icon}</option>
                                             ))}
                                         </Select>
@@ -867,7 +913,6 @@ export default function ArticleManagementPage() {
                             </div>
 
                             <div id="tour-article-modal-body" className="space-y-4 sm:space-y-5">
-                                {/* Row 2: Short SEO Summary */}
                                 <div>
                                     <Label htmlFor="description" className="text-xs font-bold text-slate-700 dark:text-slate-300">
                                         Short Summary / Meta Description <span className="text-rose-500">*</span>
@@ -882,7 +927,6 @@ export default function ArticleManagementPage() {
                                     />
                                 </div>
 
-                                {/* Row 3: Main Article Content */}
                                 <div className="space-y-1">
                                     <div className="flex flex-wrap items-center justify-between gap-1">
                                         <Label htmlFor="content" className="text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -901,7 +945,6 @@ export default function ArticleManagementPage() {
                                     />
                                 </div>
 
-                                {/* Row 4: Publishing Toggle */}
                                 <div className="p-3 sm:p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
                                     <div className="flex items-start sm:items-center gap-2">
                                         <Globe className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5 sm:mt-0" />
@@ -926,7 +969,6 @@ export default function ArticleManagementPage() {
                             </div>
                         </div>
 
-                        {/* Pinned Sticky Footer */}
                         <div
                             id="tour-article-modal-footer"
                             className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-800/80 flex items-center justify-end gap-2.5 flex-shrink-0"

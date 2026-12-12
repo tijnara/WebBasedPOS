@@ -1,8 +1,10 @@
 // src/hooks/usePwaAutoUpdate.js
 import { useEffect, useRef } from 'react';
+import { useStore } from '../store/useStore';
 
 const RELOADED_BUILD_KEY = 'goodledger_pwa_reloaded_build_id';
 const CURRENT_BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || 'local-dev';
+const MIN_CHECK_INTERVAL_MS = 60 * 1000;
 
 function isUserEditingField() {
     if (typeof document === 'undefined') return false;
@@ -42,24 +44,31 @@ async function syncServiceWorkerBeforeReload() {
 
 export function usePwaAutoUpdate() {
     const isReloadingRef = useRef(false);
+    const lastCheckAtRef = useRef(0);
 
     useEffect(() => {
-        if (typeof window === 'undefined') return;
-        if (CURRENT_BUILD_ID === 'local-dev') return;
+        if (typeof window === 'undefined') return undefined;
+        if (CURRENT_BUILD_ID === 'local-dev') return undefined;
 
         let cancelled = false;
 
         const checkForNewDeployment = async () => {
             if (cancelled || isReloadingRef.current) return;
+            if (useStore.getState()?.user?.isDemo) return;
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
             if (isUserEditingField()) return;
 
+            const now = Date.now();
+            if (now - lastCheckAtRef.current < MIN_CHECK_INTERVAL_MS) return;
+            lastCheckAtRef.current = now;
+
             try {
-                const response = await fetch(`/api/version?_t=${Date.now()}`, {
+                const response = await fetch(`/api/version?_t=${now}`, {
                     cache: 'no-store',
                     headers: {
                         'Cache-Control': 'no-store',
-                        Pragma: 'no-cache'
-                    }
+                        Pragma: 'no-cache',
+                    },
                 });
 
                 if (!response.ok) return;
@@ -68,12 +77,22 @@ export function usePwaAutoUpdate() {
 
                 if (!remoteBuildId || remoteBuildId === 'local-dev') return;
                 if (remoteBuildId === CURRENT_BUILD_ID) return;
+                if (useStore.getState()?.user?.isDemo) return;
 
-                const alreadyReloadedForBuild = sessionStorage.getItem(RELOADED_BUILD_KEY);
+                let alreadyReloadedForBuild = null;
+                try {
+                    alreadyReloadedForBuild = sessionStorage.getItem(RELOADED_BUILD_KEY);
+                } catch {
+                    alreadyReloadedForBuild = null;
+                }
                 if (alreadyReloadedForBuild === remoteBuildId) return;
 
                 isReloadingRef.current = true;
-                sessionStorage.setItem(RELOADED_BUILD_KEY, remoteBuildId);
+                try {
+                    sessionStorage.setItem(RELOADED_BUILD_KEY, remoteBuildId);
+                } catch {
+                    // Ignore storage restrictions
+                }
 
                 await syncServiceWorkerBeforeReload();
                 window.location.reload();

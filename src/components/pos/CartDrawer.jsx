@@ -36,7 +36,7 @@ export default function CartDrawer({
                                        setAmountReceived,
                                    }) {
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) return undefined;
         const onKey = (e) => {
             if (e.key === 'Escape') onClose?.();
         };
@@ -57,7 +57,6 @@ export default function CartDrawer({
                 onClick={(e) => e.stopPropagation()}
                 className="pos-cart-drawer w-full max-h-[90dvh] h-[86dvh] rounded-t-3xl overflow-hidden flex flex-col bg-white/88 dark:bg-slate-950/90 backdrop-blur-2xl border-t border-white/85 dark:border-white/15 shadow-2xl"
             >
-                {/* Grab Handle + Minimize Bar */}
                 <button
                     type="button"
                     onClick={onClose}
@@ -68,7 +67,6 @@ export default function CartDrawer({
                     <ChevronDown className="w-3.5 h-3.5 ml-1" />
                 </button>
 
-                {/* Full Desktop-Parity Current Order Component */}
                 <div className="flex-1 min-h-0 overflow-hidden p-2">
                     <POSCart
                         currentSale={currentSale}
@@ -79,7 +77,7 @@ export default function CartDrawer({
                         handleRemoveItem={handleRemoveItem}
                         openPaymentModal={openPaymentModal}
                         createSaleMutation={createSaleMutation}
-                        lastCustomer={lastCustomer}
+                        lastCustomer={isDemo ? null : lastCustomer}
                         selectedCustomer={selectedCustomer}
                         onSelectCustomer={onSelectCustomer}
                         customerSearchTerm={customerSearchTerm}

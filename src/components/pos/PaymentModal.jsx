@@ -10,6 +10,7 @@ import { useStore } from '../../store/useStore';
 import { CUSTOMER_SEARCH_LIMIT } from '../../config/constants';
 import PaymentModalTour from './PaymentModalTour';
 
+const DEMO_STORE_ID = 900001;
 const DENOMINATIONS = [50, 100, 200, 500, 1000];
 
 const PaymentModal = ({
@@ -36,7 +37,7 @@ const PaymentModal = ({
                           handleFinalizeSale,
                           createSaleMutation = { isPending: false },
                           customerPaymentInputRef,
-                          isDemo
+                          isDemo: propIsDemo
                       }) => {
     const inputRef = useRef(null);
     const [isTourActive, setIsTourActive] = useState(false);
@@ -44,7 +45,14 @@ const PaymentModal = ({
     const [localSearching, setLocalSearching] = useState(false);
 
     const user = useStore((s) => s.user);
-    const targetStoreId = Number(user?.store_id) || 1;
+    const isDemo = Boolean(
+        propIsDemo || user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID
+    );
+    const parsedStoreId = Number(user?.store_id);
+    const targetStoreId =
+        !isDemo && Number.isFinite(parsedStoreId) && parsedStoreId > 0
+            ? parsedStoreId
+            : null;
 
     const tenantBannerStyle = {
         background:
@@ -60,36 +68,38 @@ const PaymentModal = ({
     };
 
     const lastCustomer = useMemo(() => {
+        if (isDemo) return null;
         if (propLastCustomer) return propLastCustomer;
-        if (typeof window === 'undefined') return null;
+        if (typeof window === 'undefined' || !targetStoreId) return null;
         try {
-            const raw =
-                localStorage.getItem(`lastCustomer_${targetStoreId}`) ||
-                localStorage.getItem('lastCustomer');
+            const raw = localStorage.getItem(`lastCustomer_store_${targetStoreId}`);
             return raw ? JSON.parse(raw) : null;
         } catch {
             return null;
         }
-    }, [propLastCustomer, targetStoreId]);
+    }, [isDemo, propLastCustomer, targetStoreId]);
 
-    // Fallback store-scoped customer search when parent doesn't supply pre-fetched results
     useEffect(() => {
-        if (Array.isArray(propCustomerSearchResults)) return;
+        if (Array.isArray(propCustomerSearchResults)) return undefined;
         const trimmed = String(searchTerm || '').trim();
-        if (!trimmed) {
+        if (!trimmed || isDemo || !targetStoreId) {
             setLocalResults([]);
             setLocalSearching(false);
-            return;
+            return undefined;
         }
 
         let cancelled = false;
         setLocalSearching(true);
         const timer = setTimeout(async () => {
             try {
-                const sanitized = trimmed.replace(/["',()]/g, '');
+                const sanitized = trimmed.replace(/[%_\\"',()]/g, '');
+                if (!sanitized) {
+                    if (!cancelled) setLocalResults([]);
+                    return;
+                }
                 const { data, error } = await supabase
                     .from('customers')
-                    .select('id, name, phone, address, credit_balance')
+                    .select('id, store_id, name, phone, address, credit_balance')
                     .eq('store_id', targetStoreId)
                     .or(`name.ilike."*${sanitized}*",phone.ilike."*${sanitized}*"`)
                     .order('name', { ascending: true })
@@ -108,10 +118,13 @@ const PaymentModal = ({
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [searchTerm, propCustomerSearchResults, targetStoreId]);
+    }, [searchTerm, propCustomerSearchResults, isDemo, targetStoreId]);
 
     const isSearchingCustomers =
-        typeof propIsSearchingCustomers === 'boolean' ? propIsSearchingCustomers : localSearching;
+        !isDemo &&
+        (typeof propIsSearchingCustomers === 'boolean'
+            ? propIsSearchingCustomers
+            : localSearching);
 
     const changeDue = useMemo(() => {
         const received = parseFloat(amountReceived) || 0;
@@ -131,14 +144,16 @@ const PaymentModal = ({
         return Math.max(0, total - received);
     }, [amountReceived, subtotal]);
 
-    const results = Array.isArray(propCustomerSearchResults)
-        ? propCustomerSearchResults
-        : localResults;
-    const showResults = Boolean(searchTerm && searchTerm.trim().length > 0);
+    const results = isDemo
+        ? []
+        : Array.isArray(propCustomerSearchResults)
+            ? propCustomerSearchResults
+            : localResults;
+    const showResults = Boolean(!isDemo && searchTerm && searchTerm.trim().length > 0);
 
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (e.key === 'Enter' && isOpen && !isTourActive) {
+            if (e.key === 'Enter' && isOpen && !isTourActive && !isDemo) {
                 const isValid =
                     !createSaleMutation.isPending &&
                     !(paymentMethod === 'Cash' && parseFloat(amountReceived || 0) < parseFloat(subtotal)) &&
@@ -147,7 +162,7 @@ const PaymentModal = ({
 
                 if (isValid) {
                     e.preventDefault();
-                    handleFinalizeSale();
+                    handleFinalizeSale?.();
                 }
             }
         };
@@ -156,6 +171,7 @@ const PaymentModal = ({
     }, [
         isOpen,
         isTourActive,
+        isDemo,
         createSaleMutation.isPending,
         paymentMethod,
         amountReceived,
@@ -165,7 +181,7 @@ const PaymentModal = ({
     ]);
 
     useEffect(() => {
-        if (!isOpen || isTourActive) return;
+        if (!isOpen || isTourActive) return undefined;
         const timer = setTimeout(() => {
             const targetInput = customerPaymentInputRef?.current || inputRef.current;
             if (targetInput) {
@@ -192,7 +208,6 @@ const PaymentModal = ({
                     }}
                     closeOnBackdropClick={false}
                 >
-                    {/* 1. Frosted Glass Header */}
                     <div className="px-4 sm:px-5 py-3 border-b border-white/75 dark:border-white/10 flex justify-between items-center bg-white/45 dark:bg-slate-900/50 backdrop-blur-xl shrink-0 transition-colors">
                         <div className="flex items-center gap-2">
                             <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 tracking-tight">
@@ -208,9 +223,7 @@ const PaymentModal = ({
                         <DialogCloseButton onClick={() => setIsOpen(false)} />
                     </div>
 
-                    {/* 2. Scrollable Frosted Body */}
                     <div className="p-4 sm:p-5 bg-transparent overflow-y-auto modal-scrollbar flex-1 min-h-0 space-y-4">
-                        {/* Crystal Total Due Banner */}
                         <div
                             id="tour-pay-total-banner"
                             style={tenantBannerStyle}
@@ -235,7 +248,6 @@ const PaymentModal = ({
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                            {/* Column 1: Customer Account & Timestamps */}
                             <div id="tour-pay-customer-section" className="space-y-3">
                                 <div className="relative">
                                     <Label
@@ -291,7 +303,7 @@ const PaymentModal = ({
                                                 type="button"
                                                 className="w-full text-left py-2 px-3 text-xs font-semibold hover:bg-white/70 dark:hover:bg-white/[0.06] flex items-center gap-2 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                                                 onClick={() => {
-                                                    handleSelectCustomerInPayment(null);
+                                                    handleSelectCustomerInPayment?.(null);
                                                     setSearchTerm('');
                                                 }}
                                                 disabled={isDemo}
@@ -317,7 +329,7 @@ const PaymentModal = ({
                                                         type="button"
                                                         className="w-full text-left py-2 px-3 hover:bg-black/5 dark:hover:bg-white/[0.05] transition-colors flex justify-between items-center group cursor-pointer"
                                                         onClick={() => {
-                                                            handleSelectCustomerInPayment(customer);
+                                                            handleSelectCustomerInPayment?.(customer);
                                                             setSearchTerm('');
                                                         }}
                                                         disabled={isDemo}
@@ -362,7 +374,6 @@ const PaymentModal = ({
                                     )}
                                 </div>
 
-                                {/* Assigned Customer Glass Card */}
                                 <div className="p-3 rounded-2xl bg-white/55 dark:bg-white/[0.04] backdrop-blur-md border border-white/80 dark:border-white/10 flex items-center justify-between shadow-2xs">
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         <div
@@ -395,7 +406,7 @@ const PaymentModal = ({
                                     {selectedCustomer && (
                                         <button
                                             type="button"
-                                            onClick={() => handleSelectCustomerInPayment(null)}
+                                            onClick={() => handleSelectCustomerInPayment?.(null)}
                                             className="text-[11px] font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0 cursor-pointer"
                                         >
                                             Reset
@@ -403,7 +414,6 @@ const PaymentModal = ({
                                     )}
                                 </div>
 
-                                {/* Date / Time Row */}
                                 <div className="grid grid-cols-2 gap-2">
                                     <div>
                                         <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1 block">
@@ -432,7 +442,6 @@ const PaymentModal = ({
                                 </div>
                             </div>
 
-                            {/* Column 2: Payment Method, Cash Input, Denominations, & Change Due */}
                             <div id="tour-pay-method-section" className="space-y-3">
                                 <div>
                                     <Label
@@ -485,7 +494,6 @@ const PaymentModal = ({
                                             </div>
                                         </div>
 
-                                        {/* Frosted Denomination Chips */}
                                         <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                                             <Button
                                                 type="button"
@@ -512,7 +520,6 @@ const PaymentModal = ({
                                             ))}
                                         </div>
 
-                                        {/* Frosted Change Due / Shortage Banner */}
                                         <div
                                             style={isSufficientCash ? tenantPillStyle : undefined}
                                             className={`flex justify-between items-center py-2.5 px-3.5 sm:px-4 rounded-2xl border backdrop-blur-md transition-all ${
@@ -588,7 +595,6 @@ const PaymentModal = ({
                         </div>
                     </div>
 
-                    {/* 3. Frosted Glass Footer */}
                     <div className="px-4 sm:px-5 py-3 bg-white/45 dark:bg-slate-900/50 backdrop-blur-xl border-t border-white/75 dark:border-white/10 flex items-center justify-between gap-2.5 shrink-0 transition-colors">
                         <Button
                             type="button"

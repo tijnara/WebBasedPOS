@@ -2,13 +2,12 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import Head from 'next/head';
 import currency from 'currency.js';
-import { parseISO, format, subWeeks, addWeeks, subDays, addDays } from 'date-fns';
+import { format } from 'date-fns';
 import { Utensils, Car, ShoppingBag, Zap, Receipt, BarChart3 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { isSameStoreAdmin } from '../../utils/storePermissions';
 import { useQueryClient } from '@tanstack/react-query';
 
-// Extracted Hooks
 import {
     useExpenses, useCreateExpense, useUpdateExpense, useDeleteExpense,
     useExpenseSummary, useExpenseCategories, useCreateExpenseCategory,
@@ -26,7 +25,6 @@ import {
 import { useMonthlyComparison } from '../../hooks/useMonthlyComparison';
 import { useWeeklyComparison } from '../../hooks/useWeeklyComparison';
 
-// Extracted Components
 import ExpenseForm from '../expenses/ExpenseForm';
 import ExpenseFilters from '../expenses/ExpenseFilters';
 import ExpenseList from '../expenses/ExpenseList';
@@ -34,28 +32,43 @@ import ExpenseModals from '../expenses/ExpenseModals';
 import FinancialPerformanceSection from '../expenses/FinancialPerformanceSection';
 import ExpensesProductTour from '../expenses/ExpensesProductTour';
 
+const DEMO_STORE_ID = 900001;
+
 const categoryStyles = {
-    'Food': { icon: Utensils, colorClass: 'bg-orange-100 text-orange-600' },
-    'Transport': { icon: Car, colorClass: 'bg-blue-100 text-blue-600' },
-    'Shopping': { icon: ShoppingBag, colorClass: 'bg-pink-100 text-pink-600' },
-    'Bills': { icon: Zap, colorClass: 'bg-emerald-100 text-emerald-600' }
+    Food: { icon: Utensils, colorClass: 'bg-orange-100 text-orange-600' },
+    Transport: { icon: Car, colorClass: 'bg-blue-100 text-blue-600' },
+    Shopping: { icon: ShoppingBag, colorClass: 'bg-pink-100 text-pink-600' },
+    Bills: { icon: Zap, colorClass: 'bg-emerald-100 text-emerald-600' },
 };
 
-const capitalizeWords = (str) => {
-    return str.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-};
+const capitalizeWords = (str) =>
+    String(str || '')
+        .toLowerCase()
+        .split(' ')
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ');
 
-const formatPeso = (val) => currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
+const formatPeso = (val) =>
+    currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
+
+function shiftManilaYmd(ymd, deltaDays) {
+    const [y, m, d] = String(ymd).split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+}
 
 const getManilaWeekBounds = (dateObj = new Date()) => {
     const manila = getManilaNowParts(dateObj);
     const daysSinceMonday = (manila.dayOfWeek + 6) % 7;
-    const mondayUtc = new Date(Date.UTC(manila.year, manila.month - 1, manila.day - daysSinceMonday));
-    const sundayUtc = new Date(Date.UTC(manila.year, manila.month - 1, manila.day - daysSinceMonday + 6));
+    const mondayUtc = new Date(
+        Date.UTC(manila.year, manila.month - 1, manila.day - daysSinceMonday)
+    );
+    const sundayUtc = new Date(
+        Date.UTC(manila.year, manila.month - 1, manila.day - daysSinceMonday + 6)
+    );
     return {
         todayStr: manila.dateStr,
         weekStartStr: mondayUtc.toISOString().slice(0, 10),
-        weekEndStr: sundayUtc.toISOString().slice(0, 10)
+        weekEndStr: sundayUtc.toISOString().slice(0, 10),
     };
 };
 
@@ -68,17 +81,23 @@ export default function ExpensesPage() {
     const queryClient = useQueryClient();
     const user = useStore((s) => s.user);
     const addToast = useStore((s) => s.addToast);
-    const isDemo = Boolean(user?.isDemo);
-    const targetStoreId = Number(user?.store_id) || 1;
+
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const parsedStoreId = Number(user?.store_id);
+    const targetStoreId = isDemo
+        ? DEMO_STORE_ID
+        : Number.isFinite(parsedStoreId) && parsedStoreId > 0 && parsedStoreId !== DEMO_STORE_ID
+            ? parsedStoreId
+            : null;
     const isStoreAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
-    const canManageExpenses = !isDemo && isStoreAdmin;
+    const canManageExpenses = !isDemo && isStoreAdmin && targetStoreId !== null;
 
     const { todayStr, initialDateFrom, initialDateTo } = useMemo(() => {
         const bounds = getManilaWeekBounds(new Date());
         return {
             todayStr: bounds.todayStr,
             initialDateFrom: bounds.weekStartStr,
-            initialDateTo: bounds.weekEndStr
+            initialDateTo: bounds.weekEndStr,
         };
     }, []);
 
@@ -86,7 +105,7 @@ export default function ExpensesPage() {
     const initialFilterCategory = 'All';
     const initialFilterEmployee = 'all';
 
-    const [mobileTab, setMobileTab] = useState('operations'); // 'operations' | 'analytics'
+    const [mobileTab, setMobileTab] = useState('operations');
 
     const [dateFrom, setDateFrom] = useState(initialDateFrom);
     const [dateTo, setDateTo] = useState(initialDateTo);
@@ -106,8 +125,8 @@ export default function ExpensesPage() {
 
     const { data: employees = [] } = useEmployees();
 
-    const fetchStart = dateFrom ? format(subDays(parseISO(`${dateFrom}T12:00:00+08:00`), 1), 'yyyy-MM-dd') : undefined;
-    const fetchEnd = dateTo ? format(addDays(parseISO(`${dateTo}T12:00:00+08:00`), 1), 'yyyy-MM-dd') : undefined;
+    const fetchStart = dateFrom ? shiftManilaYmd(dateFrom, -1) : undefined;
+    const fetchEnd = dateTo ? shiftManilaYmd(dateTo, 1) : undefined;
 
     const { data: expensesQueryData, isLoading, isFetching } = useExpenses({
         startDate: fetchStart,
@@ -116,7 +135,7 @@ export default function ExpensesPage() {
         pageSize,
         searchTerm: debouncedSearch,
         category: filterCategory,
-        employeeName: filterEmployee
+        employeeName: filterEmployee,
     });
 
     const rawExpenses = expensesQueryData?.expenses || EMPTY_EXPENSES;
@@ -158,14 +177,16 @@ export default function ExpensesPage() {
 
     const { data: salesSummary } = useSalesSummary({
         startDate: dateFrom ? new Date(`${dateFrom}T00:00:00+08:00`) : undefined,
-        endDate: dateTo ? new Date(`${dateTo}T23:59:59.999+08:00`) : undefined
+        endDate: dateTo ? new Date(`${dateTo}T23:59:59.999+08:00`) : undefined,
     });
 
     const { validExpenses, localTotalSum, localTotalCount } = useMemo(() => {
-        if (!expenses || expenses.length === 0) return { validExpenses: EMPTY_EXPENSES, localTotalSum: 0, localTotalCount: 0 };
+        if (!expenses || expenses.length === 0) {
+            return { validExpenses: EMPTY_EXPENSES, localTotalSum: 0, localTotalCount: 0 };
+        }
         const start = new Date(`${dateFrom}T00:00:00+08:00`);
         const end = new Date(`${dateTo}T23:59:59.999+08:00`);
-        const valid = expenses.filter(exp => {
+        const valid = expenses.filter((exp) => {
             const rawDate = String(exp.expense_date || '');
             const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
                 ? `${rawDate}T12:00:00+08:00`
@@ -174,7 +195,7 @@ export default function ExpensesPage() {
             if (Number.isNaN(expDate.getTime())) return false;
             return expDate >= start && expDate <= end;
         });
-        const sum = valid.reduce((acc, exp) => acc + Number(exp.amount), 0);
+        const sum = valid.reduce((acc, exp) => acc + Number(exp.amount || 0), 0);
         return { validExpenses: valid, localTotalSum: sum, localTotalCount: valid.length };
     }, [expenses, dateFrom, dateTo]);
 
@@ -189,7 +210,8 @@ export default function ExpensesPage() {
 
     const weekGrossSales = salesSummary?.totalRevenue || 0;
     const weekNetSales = weekGrossSales - localTotalSum;
-    const weekNetMargin = weekGrossSales > 0 ? ((weekNetSales / weekGrossSales) * 100).toFixed(1) : '0.0';
+    const weekNetMargin =
+        weekGrossSales > 0 ? ((weekNetSales / weekGrossSales) * 100).toFixed(1) : '0.0';
 
     const { monthlyComparisonData, momNetGrowth } = useMonthlyComparison(selectedMonth);
     const { data: previousWeekData } = useWeeklyComparison(dateFrom, dateTo);
@@ -200,7 +222,7 @@ export default function ExpensesPage() {
         const prev = previousWeekData.net;
         if (!prev || prev === 0) return cur > 0 ? 100 : 0;
         const pct = ((cur - prev) / Math.abs(prev)) * 100;
-        if (!isFinite(pct) || Math.abs(pct) > 9999) return cur >= prev ? 999 : -999;
+        if (!Number.isFinite(pct) || Math.abs(pct) > 9999) return cur >= prev ? 999 : -999;
         return Number(pct.toFixed(1));
     }, [weekNetSales, previousWeekData]);
 
@@ -219,12 +241,14 @@ export default function ExpensesPage() {
         createExpense: stableCreateExpense,
         queryClient,
         addToast,
-        syncTick
+        syncTick,
     });
 
     const groupedExpenses = useMemo(() => {
         if (groupBy === 'none') return { 'All Expenses': validExpenses };
-        const sortedExpenses = [...validExpenses].sort((a, b) => new Date(b.expense_date) - new Date(a.expense_date));
+        const sortedExpenses = [...validExpenses].sort(
+            (a, b) => new Date(b.expense_date) - new Date(a.expense_date)
+        );
 
         if (groupBy === 'category') {
             return sortedExpenses.reduce((acc, exp) => {
@@ -249,7 +273,7 @@ export default function ExpensesPage() {
                         weekday: 'short',
                         month: 'long',
                         day: 'numeric',
-                        year: 'numeric'
+                        year: 'numeric',
                     }).format(d);
                 if (!acc[key]) acc[key] = [];
                 acc[key].push(exp);
@@ -279,18 +303,18 @@ export default function ExpensesPage() {
         default_description: '',
         is_recurring: false,
         is_recurring_daily: false,
-        recurring_day: 1
+        recurring_day: 1,
     });
     const [reasonModal, setReasonModal] = useState({ show: false, expense: null });
     const [reasonText, setReasonText] = useState('');
 
-    const notify = useCallback((title, description, variant = 'success') => {
+    const notify = useCallback((title, descText, variant = 'success') => {
         addToast?.({
             title,
-            description,
-            message: description,
+            description: descText,
+            message: descText,
             variant,
-            type: variant === 'destructive' ? 'error' : variant
+            type: variant === 'destructive' ? 'error' : variant,
         });
     }, [addToast]);
 
@@ -322,7 +346,13 @@ export default function ExpensesPage() {
     const handleBulkDeleteClick = async () => {
         if (!selectedExpenseIds.length || isBulkDeleting) return;
         if (!canManageExpenses) {
-            notify('Admin Only', 'Only this store owner’s administrator can delete expenses.', 'destructive');
+            notify(
+                isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+                isDemo
+                    ? 'Deleting expenses is disabled in Demo Mode.'
+                    : 'Only this store owner’s administrator can delete expenses.',
+                isDemo ? 'warning' : 'destructive'
+            );
             return;
         }
 
@@ -336,11 +366,11 @@ export default function ExpensesPage() {
             const idsToDelete = [...selectedExpenseIds];
             const targetsToDelete = validExpenses.filter((e) => idsToDelete.includes(e.id));
             await Promise.all(idsToDelete.map((id) => deleteExpense.mutateAsync(id)));
-            targetsToDelete.forEach((exp) => clearAutoSyncMarkersForExpense(exp));
+            targetsToDelete.forEach((exp) => clearAutoSyncMarkersForExpense(exp, targetStoreId));
             setSelectedExpenseIds((prev) => prev.filter((id) => !idsToDelete.includes(id)));
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ['expenses'] }),
-                queryClient.invalidateQueries({ queryKey: ['expense-summary'] })
+                queryClient.invalidateQueries({ queryKey: ['expense-summary'] }),
             ]);
             setSyncTick((n) => n + 1);
             notify('Expenses Deleted', `Removed ${count} selected ${count === 1 ? 'expense' : 'expenses'}.`, 'success');
@@ -364,13 +394,13 @@ export default function ExpensesPage() {
                 default_description: '',
                 is_recurring: false,
                 is_recurring_daily: false,
-                recurring_day: 1
+                recurring_day: 1,
             });
             setShowCategoryModal(true);
             return;
         }
         setCategory(val);
-        const selectedCat = categories.find(c => c.name === val);
+        const selectedCat = categories.find((c) => c.name === val);
         if (selectedCat) {
             setAmount(selectedCat.default_amount ? selectedCat.default_amount.toString() : '');
             setDescription(selectedCat.default_description || 'Payment for ');
@@ -401,11 +431,11 @@ export default function ExpensesPage() {
                     default_description: capitalizedDescription,
                     is_recurring,
                     is_recurring_daily,
-                    recurring_day
+                    recurring_day,
                 });
                 notify('Success', 'Category updated.', 'success');
             } else {
-                if (categories.some(c => c.name.toLowerCase() === capitalizedName.toLowerCase())) {
+                if (categories.some((c) => c.name.toLowerCase() === capitalizedName.toLowerCase())) {
                     notify('Error', 'Category already exists.', 'destructive');
                     return;
                 }
@@ -415,7 +445,7 @@ export default function ExpensesPage() {
                     default_description: capitalizedDescription,
                     is_recurring,
                     is_recurring_daily,
-                    recurring_day
+                    recurring_day,
                 });
                 notify('Success', 'Category created.', 'success');
             }
@@ -433,7 +463,7 @@ export default function ExpensesPage() {
             notify('Admin Only', 'Only this store owner’s administrator can edit expense categories.', 'destructive');
             return;
         }
-        const selectedCat = categories.find(c => c.name === category);
+        const selectedCat = categories.find((c) => c.name === category);
         if (selectedCat) {
             setCatForm({
                 id: selectedCat.id,
@@ -442,7 +472,7 @@ export default function ExpensesPage() {
                 default_description: selectedCat.default_description || '',
                 is_recurring: selectedCat.is_recurring || false,
                 is_recurring_daily: selectedCat.is_recurring_daily || false,
-                recurring_day: selectedCat.recurring_day ?? 1
+                recurring_day: selectedCat.recurring_day ?? 1,
             });
             setShowCategoryModal(true);
         }
@@ -451,17 +481,21 @@ export default function ExpensesPage() {
     const handleManualSubmit = async (e) => {
         e.preventDefault();
         if (!canManageExpenses) {
-            notify('Admin Only', 'Only this store owner’s administrator can add or edit expenses.', 'destructive');
+            notify(
+                isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+                isDemo
+                    ? 'Adding or editing expenses is disabled in Demo Mode.'
+                    : 'Only this store owner’s administrator can add or edit expenses.',
+                isDemo ? 'warning' : 'destructive'
+            );
             return;
         }
         if (!amount || !description || !category || !expenseDate) return;
 
         const capitalizedDescription = capitalizeWords(description);
-
         const manilaNow = getManilaNowParts(new Date());
         const localISOString = `${expenseDate}T${manilaNow.hour}:${manilaNow.minute}:${manilaNow.second}+08:00`;
         const exactCreatedAt = new Date().toISOString();
-
         const currentStaffName = user?.name || user?.username || 'Admin';
 
         try {
@@ -476,7 +510,7 @@ export default function ExpensesPage() {
                     category,
                     description: capitalizedDescription,
                     expense_date: localISOString,
-                    employee_name: category === 'Salary' ? employeeName : null
+                    employee_name: category === 'Salary' ? employeeName : null,
                 });
                 setEditingExpense(null);
                 notify('Expense Updated', 'Transaction updated.', 'success');
@@ -491,7 +525,7 @@ export default function ExpensesPage() {
                     user_id: user?.id || null,
                     created_by: user?.id || null,
                     staff_name: currentStaffName,
-                    employee_name: category === 'Salary' ? employeeName : null
+                    employee_name: category === 'Salary' ? employeeName : null,
                 });
                 notify('Expense Added', 'Transaction saved.', 'success');
             }
@@ -506,8 +540,14 @@ export default function ExpensesPage() {
     };
 
     const handleEditClick = (exp) => {
-        if (!isSameStoreAdmin(user, exp)) {
-            notify('Admin Only', 'Only this store owner’s administrator can edit expenses.', 'destructive');
+        if (!canManageExpenses || !isSameStoreAdmin(user, exp)) {
+            notify(
+                isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+                isDemo
+                    ? 'Editing expenses is disabled in Demo Mode.'
+                    : 'Only this store owner’s administrator can edit expenses.',
+                isDemo ? 'warning' : 'destructive'
+            );
             return;
         }
         setEditingExpense(exp);
@@ -525,20 +565,26 @@ export default function ExpensesPage() {
 
     const handleDeleteClick = async (id) => {
         const targetExp = validExpenses.find((e) => e.id === id) || expenses.find((e) => e.id === id);
-        if (!isSameStoreAdmin(user, targetExp)) {
-            notify('Admin Only', 'Only this store owner’s administrator can delete expenses.', 'destructive');
+        if (!canManageExpenses || !isSameStoreAdmin(user, targetExp)) {
+            notify(
+                isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+                isDemo
+                    ? 'Deleting expenses is disabled in Demo Mode.'
+                    : 'Only this store owner’s administrator can delete expenses.',
+                isDemo ? 'warning' : 'destructive'
+            );
             return;
         }
         if (window.confirm('Are you sure you want to delete this expense?')) {
             try {
                 await deleteExpense.mutateAsync(id);
                 if (targetExp) {
-                    clearAutoSyncMarkersForExpense(targetExp);
+                    clearAutoSyncMarkersForExpense(targetExp, targetStoreId);
                 }
                 setSelectedExpenseIds((prev) => prev.filter((itemId) => itemId !== id));
                 await Promise.all([
                     queryClient.invalidateQueries({ queryKey: ['expenses'] }),
-                    queryClient.invalidateQueries({ queryKey: ['expense-summary'] })
+                    queryClient.invalidateQueries({ queryKey: ['expense-summary'] }),
                 ]);
                 setSyncTick((n) => n + 1);
                 notify('Deleted', 'Expense removed.', 'success');
@@ -560,7 +606,7 @@ export default function ExpensesPage() {
                 amount: 0,
                 category: reasonModal.expense.category,
                 description: `[SKIPPED] ${reasonText} (Was: ${reasonModal.expense.description})`,
-                expense_date: reasonModal.expense.expense_date
+                expense_date: reasonModal.expense.expense_date,
             });
             notify('Item Skipped', 'Recurring item voided for this week.', 'success');
             setReasonModal({ show: false, expense: null });
@@ -580,16 +626,16 @@ export default function ExpensesPage() {
     };
 
     const handleNextPage = () => {
-        setPage(prev => prev + 1);
-        setDateFrom(format(subWeeks(parseISO(`${dateFrom}T12:00:00+08:00`), 1), 'yyyy-MM-dd'));
-        setDateTo(format(subWeeks(parseISO(`${dateTo}T12:00:00+08:00`), 1), 'yyyy-MM-dd'));
+        setPage((prev) => prev + 1);
+        setDateFrom((prev) => shiftManilaYmd(prev, -7));
+        setDateTo((prev) => shiftManilaYmd(prev, -7));
     };
 
     const handlePrevPage = () => {
         if (page <= 1) return;
-        setPage(prev => prev - 1);
-        setDateFrom(format(addWeeks(parseISO(`${dateFrom}T12:00:00+08:00`), 1), 'yyyy-MM-dd'));
-        setDateTo(format(addWeeks(parseISO(`${dateTo}T12:00:00+08:00`), 1), 'yyyy-MM-dd'));
+        setPage((prev) => prev - 1);
+        setDateFrom((prev) => shiftManilaYmd(prev, 7));
+        setDateTo((prev) => shiftManilaYmd(prev, 7));
     };
 
     const handleResetFilters = () => {
@@ -603,9 +649,11 @@ export default function ExpensesPage() {
 
     return (
         <div className="expenses-page w-full min-h-screen bg-transparent px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 lg:p-8 md:pb-8 dark:[color-scheme:dark]">
-            <Head><title>Expenses &amp; Financial Performance | GoodLedger</title></Head>
+            <Head>
+                <title>Expenses &amp; Financial Performance | GoodLedger</title>
+            </Head>
 
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 767px) {
                     .app:has(.expenses-page) .main,
                     .app:has(.expenses-page) .container {
@@ -633,8 +681,6 @@ export default function ExpensesPage() {
             `}</style>
 
             <div className="w-full max-w-7xl mx-auto space-y-2 sm:space-y-6">
-
-                {/* Mobile Sub-Tab Navigation Bar */}
                 <div
                     id="tour-exp-mobile-tabs"
                     className="flex lg:hidden bg-white/55 dark:bg-slate-900/55 backdrop-blur-md p-1 rounded-xl sm:rounded-2xl border border-white/80 dark:border-white/12 shadow-xs"
@@ -651,11 +697,13 @@ export default function ExpensesPage() {
                         <Receipt className="w-3.5 h-3.5 shrink-0" />
                         <span>{canManageExpenses ? 'Receipts & Add' : 'Expenses'}</span>
                         {localTotalCount > 0 && (
-                            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                                mobileTab === 'operations'
-                                    ? 'bg-black/20 text-white'
-                                    : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                            }`}>
+                            <span
+                                className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                                    mobileTab === 'operations'
+                                        ? 'bg-black/20 text-white'
+                                        : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                }`}
+                            >
                                 {localTotalCount}
                             </span>
                         )}
@@ -674,7 +722,6 @@ export default function ExpensesPage() {
                     </button>
                 </div>
 
-                {/* 1. FINANCIAL PERFORMANCE & MARGINS SECTION */}
                 <div id="tour-exp-performance" className={mobileTab === 'analytics' ? 'block' : 'hidden lg:block'}>
                     <FinancialPerformanceSection
                         dateFrom={dateFrom}
@@ -695,7 +742,6 @@ export default function ExpensesPage() {
                     />
                 </div>
 
-                {/* 2. EXPENSE LOGGING & TRANSACTION MANAGEMENT */}
                 <div className={mobileTab === 'operations' ? 'block' : 'hidden lg:block'}>
                     <div className="w-full glass-panel flex flex-col lg:flex-row rounded-2xl overflow-hidden space-y-2 sm:space-y-0">
                         <div className="w-full lg:w-7/12 flex flex-col bg-transparent">
@@ -729,19 +775,29 @@ export default function ExpensesPage() {
                                         <p className="text-slate-500 dark:text-slate-400 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider mt-1">
                                             {dateFrom === initialDateFrom ? 'Week Net' : 'Period Net'}
                                         </p>
-                                        <p className="text-base sm:text-xl font-black font-mono" style={{ color: weekNetSales >= 0 ? '#10b981' : '#ef4444' }}>
-                                            {weekNetSales >= 0 ? '+' : ''}{formatPeso(weekNetSales)}
+                                        <p
+                                            className="text-base sm:text-xl font-black font-mono"
+                                            style={{ color: weekNetSales >= 0 ? '#10b981' : '#ef4444' }}
+                                        >
+                                            {weekNetSales >= 0 ? '+' : ''}
+                                            {formatPeso(weekNetSales)}
                                         </p>
                                     </div>
                                 </div>
 
-                                <p className="text-slate-500 dark:text-slate-400 text-[10px] sm:text-xs font-semibold uppercase tracking-wider">Selected Period Expenses</p>
-                                <h2 className="text-2xl sm:text-4xl font-extrabold font-mono mb-2.5 sm:mb-4 text-rose-600 dark:text-rose-400">{formatPeso(localTotalSum || 0)}</h2>
+                                <p className="text-slate-500 dark:text-slate-400 text-[10px] sm:text-xs font-semibold uppercase tracking-wider">
+                                    Selected Period Expenses
+                                </p>
+                                <h2 className="text-2xl sm:text-4xl font-extrabold font-mono mb-2.5 sm:mb-4 text-rose-600 dark:text-rose-400">
+                                    {formatPeso(localTotalSum || 0)}
+                                </h2>
 
                                 <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 sm:gap-8 border-t border-slate-200/60 dark:border-white/10 pt-2.5 sm:pt-3 items-start sm:items-end">
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                            <p className="text-[10px] sm:text-xs uppercase font-semibold text-slate-500 dark:text-slate-400">Monthly Filter</p>
+                                            <p className="text-[10px] sm:text-xs uppercase font-semibold text-slate-500 dark:text-slate-400">
+                                                Monthly Filter
+                                            </p>
                                             <input
                                                 type="month"
                                                 value={selectedMonth}
@@ -749,11 +805,17 @@ export default function ExpensesPage() {
                                                 className="text-xs font-semibold rounded-lg px-2.5 py-1 text-slate-900 dark:text-slate-100 cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:[color-scheme:dark]"
                                             />
                                         </div>
-                                        <p className="text-sm sm:text-base font-bold font-mono text-slate-900 dark:text-white">{formatPeso(summary?.monthlyTotal || 0)}</p>
+                                        <p className="text-sm sm:text-base font-bold font-mono text-slate-900 dark:text-white">
+                                            {formatPeso(summary?.monthlyTotal || 0)}
+                                        </p>
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="text-[10px] sm:text-xs uppercase font-semibold text-slate-500 dark:text-slate-400 mb-1 pb-0.5 sm:pb-1">All-Time Expenses</p>
-                                        <p className="text-sm sm:text-base font-bold font-mono text-slate-900 dark:text-white">{formatPeso(summary?.grandTotal || 0)}</p>
+                                        <p className="text-[10px] sm:text-xs uppercase font-semibold text-slate-500 dark:text-slate-400 mb-1 pb-0.5 sm:pb-1">
+                                            All-Time Expenses
+                                        </p>
+                                        <p className="text-sm sm:text-base font-bold font-mono text-slate-900 dark:text-white">
+                                            {formatPeso(summary?.grandTotal || 0)}
+                                        </p>
                                     </div>
                                 </div>
                             </div>

@@ -1,7 +1,11 @@
 // src/hooks/usePOSModals.js
-import { useState } from 'react';
+import { useState, useCallback, useEffect } from 'react';
+import { useStore } from '../store/useStore';
 
 export const usePOSModals = () => {
+    const userId = useStore((s) => s.user?.id ?? null);
+    const isDemo = Boolean(useStore((s) => s.user?.isDemo));
+
     const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
     const [isCustomSaleModalOpen, setIsCustomSaleModalOpen] = useState(false);
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
@@ -9,32 +13,37 @@ export const usePOSModals = () => {
     const [isScannerOpen, setIsScannerOpen] = useState(false);
     const [editItemKey, setEditItemKey] = useState(null);
 
-    const openCustomerModal = () => setIsCustomerModalOpen(true);
-    const closeCustomerModal = () => setIsCustomerModalOpen(false);
+    const openCustomerModal = useCallback(() => setIsCustomerModalOpen(true), []);
+    const closeCustomerModal = useCallback(() => setIsCustomerModalOpen(false), []);
 
-    const openCustomSale = () => setIsCustomSaleModalOpen(true);
-    const closeCustomSale = () => setIsCustomSaleModalOpen(false);
+    const openCustomSale = useCallback(() => setIsCustomSaleModalOpen(true), []);
+    const closeCustomSale = useCallback(() => setIsCustomSaleModalOpen(false), []);
 
-    const openPaymentModal = () => setIsPaymentModalOpen(true);
-    const closePaymentModal = () => setIsPaymentModalOpen(false);
+    const openPaymentModal = useCallback(() => setIsPaymentModalOpen(true), []);
+    const closePaymentModal = useCallback(() => setIsPaymentModalOpen(false), []);
 
-    const openCartDrawer = () => setIsCartDrawerOpen(true);
-    const closeCartDrawer = () => setIsCartDrawerOpen(false);
+    const openCartDrawer = useCallback(() => setIsCartDrawerOpen(true), []);
+    const closeCartDrawer = useCallback(() => setIsCartDrawerOpen(false), []);
 
-    const openScanner = () => setIsScannerOpen(true);
-    const closeScanner = () => setIsScannerOpen(false);
+    const openScanner = useCallback(() => setIsScannerOpen(true), []);
+    const closeScanner = useCallback(() => setIsScannerOpen(false), []);
 
-    const openEditItem = (key) => setEditItemKey(key);
-    const closeEditItem = () => setEditItemKey(null);
+    const openEditItem = useCallback((key) => setEditItemKey(key), []);
+    const closeEditItem = useCallback(() => setEditItemKey(null), []);
 
-    const closeAllModals = () => {
+    const closeAllModals = useCallback(() => {
         setIsCustomerModalOpen(false);
         setIsCustomSaleModalOpen(false);
         setIsPaymentModalOpen(false);
         setIsCartDrawerOpen(false);
         setIsScannerOpen(false);
         setEditItemKey(null);
-    };
+    }, []);
+
+    // Reset open modals whenever switching users or entering/exiting Demo Mode
+    useEffect(() => {
+        closeAllModals();
+    }, [userId, isDemo, closeAllModals]);
 
     return {
         isCustomerModalOpen,

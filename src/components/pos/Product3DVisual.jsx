@@ -7,7 +7,7 @@ export const BUILTIN_WRS_3D_ASSETS = [
     { asset_key: 'refill-30', label: 'Express / Extended Refill (₱30)', category: 'Refills/Services', description: 'Extended-route doorstep refill combo', is_builtin: true, suggested_price: 30 },
     { asset_key: 'alkaline-refill', label: 'Alkaline / Mineral Refill (pH 8.5+)', category: 'Refills/Services', description: 'Remineralized alkaline 20L water refill', is_builtin: true, suggested_price: 35 },
     { asset_key: 'delivery-multicab', label: 'Doorstep Multicab Delivery', category: 'Refills/Services', description: 'Barangay delivery dispatch service', is_builtin: true, suggested_price: 10 },
-    { asset_key: 'round-container', label: '20L Round Carboy (Apple Green • SEASIDE)', category: 'Containers', description: 'Apple Green polycarbonate round gallon with SEASIDE label', is_builtin: true, suggested_price: 200 },
+    { asset_key: 'round-container', label: '20L Round Carboy (Apple Green)', category: 'Containers', description: 'Apple Green polycarbonate round gallon refill', is_builtin: true, suggested_price: 200 },
     { asset_key: 'round-carboy-blue', label: '20L Round Carboy (Classic Aqua Blue)', category: 'Containers', description: 'Standard clear-blue polycarbonate round gallon', is_builtin: true, suggested_price: 200 },
     { asset_key: 'slim', label: '20L Slim Container w/ Faucet (Apple Green)', category: 'Containers', description: 'Apple Green slim gallon with red push-paddle faucet', is_builtin: true, suggested_price: 200 },
     { asset_key: 'slim-blue', label: '20L Slim Container w/ Faucet (Classic Blue)', category: 'Containers', description: 'Standard blue HDPE slim container with faucet', is_builtin: true, suggested_price: 200 },
@@ -19,7 +19,7 @@ export const BUILTIN_WRS_3D_ASSETS = [
     { asset_key: 'ice-cubes', label: 'Crystal Ice Cubes Pack', category: 'Ice Cubes/Tubes', description: 'Food-grade crystal beverage ice cubes', is_builtin: true, suggested_price: 25 },
     { asset_key: 'caps-seals', label: 'Non-Spill Caps & Heat-Shrink Seals', category: 'Accessories', description: '5-gallon replacement snap caps & tamper neck seals', is_builtin: true, suggested_price: 15 },
     { asset_key: 'faucet-replacement', label: 'Tomlinson Push-Paddle Faucet', category: 'Accessories', description: 'Replacement white spout & red thumb lever faucet', is_builtin: true, suggested_price: 45 },
-    { asset_key: 'water-dispenser', label: 'Hot & Cold Tabletop Dispenser', category: 'Accessories', description: 'Top-load hot & cold water dispenser unit', is_builtin: true, suggested_price: 1850 }
+    { asset_key: 'water-dispenser', label: 'Hot & Cold Tabletop Dispenser', category: 'Accessories', description: 'Top-load hot & cold water dispenser unit', is_builtin: true, suggested_price: 1850 },
 ];
 
 const BUILTIN_KEYS = new Set(BUILTIN_WRS_3D_ASSETS.map((a) => a.asset_key));
@@ -27,7 +27,7 @@ const CUSTOM_ASSET_URL_MAP = new Map();
 
 export function registerCustom3DAssetsCache(assets = []) {
     CUSTOM_ASSET_URL_MAP.clear();
-    assets.forEach((item) => {
+    (Array.isArray(assets) ? assets : []).forEach((item) => {
         if (item?.asset_key && item?.image_url) {
             CUSTOM_ASSET_URL_MAP.set(item.asset_key, item.image_url);
         }
@@ -40,11 +40,6 @@ export function getCustom3DAssetUrl(key) {
     return CUSTOM_ASSET_URL_MAP.get(cleanKey) || null;
 }
 
-/**
- * Resolves the 3D asset key for a product:
- * 1) Explicit database selection (`product.icon_3d_key` or `image_url: "3d:<key>"`)
- * 2) Smart fallback based on product name & category
- */
 export function resolveProduct3DType(product) {
     if (!product) return 'refill-25';
 
@@ -96,22 +91,35 @@ export default function Product3DVisual({
                                             product,
                                             assetKey,
                                             customImageUrl,
-                                            className = 'w-16 h-16 sm:w-20 sm:h-20'
+                                            className = 'w-16 h-16 sm:w-20 sm:h-20',
                                         }) {
     const uid = useId().replace(/:/g, '');
-    const resolvedKey = assetKey ? String(assetKey).replace(/^3d:/, '').trim() : resolveProduct3DType(product);
+    const resolvedKey = assetKey
+        ? String(assetKey).replace(/^3d:/, '').trim()
+        : resolveProduct3DType(product);
     const resolvedCustomUrl =
         customImageUrl ||
         getCustom3DAssetUrl(resolvedKey) ||
         (product?.image_url &&
         !String(product.image_url).startsWith('3d:') &&
-        (String(product.image_url).startsWith('http') || String(product.image_url).startsWith('data:'))
+        (String(product.image_url).startsWith('http') ||
+            String(product.image_url).startsWith('data:'))
             ? product.image_url
             : null);
 
-    const type = BUILTIN_KEYS.has(resolvedKey) ? resolvedKey : resolvedCustomUrl ? 'custom-image' : 'droplet';
+    const type = BUILTIN_KEYS.has(resolvedKey)
+        ? resolvedKey
+        : resolvedCustomUrl
+            ? 'custom-image'
+            : 'droplet';
 
-    const isAppleGreen = ['slim', 'round-container', 'refill-25', 'refill-30', 'delivery-multicab'].includes(type);
+    const isAppleGreen = [
+        'slim',
+        'round-container',
+        'refill-25',
+        'refill-30',
+        'delivery-multicab',
+    ].includes(type);
     const glowClass = isAppleGreen
         ? 'bg-[#8DB600]/35'
         : type === 'alkaline-refill'
@@ -124,7 +132,6 @@ export default function Product3DVisual({
         >
             <div className={`absolute inset-2 rounded-full blur-md opacity-45 transition-opacity group-hover:opacity-75 ${glowClass}`} />
 
-            {/* CUSTOM ADMIN-ADDED 3D ICON / IMAGE (Uniform 1:1 Normalized Box) */}
             {type === 'custom-image' && resolvedCustomUrl && (
                 <div className="relative z-10 w-full h-full p-1 flex items-center justify-center">
                     <img
@@ -135,7 +142,6 @@ export default function Product3DVisual({
                 </div>
             )}
 
-            {/* 1. WALK-IN REFILL DISPENSER BOOTH */}
             {type === 'dispenser' && (
                 <svg viewBox="0 0 96 96" className="relative z-10 w-full h-full drop-shadow-[0_8px_12px_rgba(0,0,0,0.45)]">
                     <defs>
@@ -173,7 +179,6 @@ export default function Product3DVisual({
                 </svg>
             )}
 
-            {/* 2. REFILL(25) & REFILL(30) — MIX OF APPLE GREEN ROUND + SLIM CONTAINER */}
             {(type === 'refill-25' || type === 'refill-30') && (
                 <svg viewBox="0 0 96 96" className="relative z-10 w-full h-full drop-shadow-[0_8px_12px_rgba(101,144,0,0.4)]">
                     <defs>
@@ -203,7 +208,7 @@ export default function Product3DVisual({
                     <rect x="11.2" y="74" width="37.6" height="3.8" rx="1.8" fill="#bef264" opacity="0.82" />
                     <rect x="13.5" y="47.5" width="33" height="11.5" rx="2" fill="#ffffff" opacity="0.96" />
                     <rect x="13.5" y="47.5" width="33" height="2" rx="1" fill="#0284c7" />
-                    <text x="30" y="56" textAnchor="middle" fill="#0f172a" fontSize="6" fontWeight="900">SEASIDE</text>
+                    <text x="30" y="56" textAnchor="middle" fill="#0f172a" fontSize="5.6" fontWeight="900">REFILL</text>
 
                     <path d="M62 18 C62 13.5, 74 13.5, 74 18.5 L74 23" fill="none" stroke="#659000" strokeWidth="3.8" strokeLinecap="round" />
                     <rect x="46" y="22" width="25" height="61" rx="5" fill={`url(#mixSlimF_${uid})`} />
@@ -227,7 +232,6 @@ export default function Product3DVisual({
                 </svg>
             )}
 
-            {/* 3. ROUND CARBOY (APPLE GREEN SEASIDE / AQUA BLUE / ALKALINE) */}
             {(type === 'round-container' || type === 'round-carboy-blue' || type === 'alkaline-refill') && (
                 <svg viewBox="0 0 96 96" className="relative z-10 w-full h-full drop-shadow-[0_8px_12px_rgba(2,132,199,0.35)]">
                     <defs>
@@ -266,14 +270,13 @@ export default function Product3DVisual({
                     <rect x="24" y="77" width="48" height="4.5" rx="2" fill="#ffffff" opacity="0.5" />
                     <rect x="26.5" y="49.5" width="43" height="13" rx="2.5" fill="#ffffff" opacity="0.96" />
                     <rect x="26.5" y="49.5" width="43" height="2.2" rx="1" fill={type === 'alkaline-refill' ? '#4f46e5' : '#0284c7'} />
-                    <text x="48" y="58.8" textAnchor="middle" fill="#0f172a" fontSize="7.2" fontWeight="900">
-                        {type === 'alkaline-refill' ? 'pH 8.5+' : 'SEASIDE'}
+                    <text x="48" y="58.8" textAnchor="middle" fill="#0f172a" fontSize="6.8" fontWeight="900">
+                        {type === 'alkaline-refill' ? 'pH 8.5+' : '20L JUG'}
                     </text>
                     <path d="M30 33 L30 78" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" opacity="0.6" />
                 </svg>
             )}
 
-            {/* 4. SLIM CONTAINER W/ FAUCET (APPLE GREEN OR CLASSIC BLUE) & 10L MINI JUG */}
             {(type === 'slim' || type === 'slim-blue' || type === 'mini-dispenser-10l') && (
                 <svg viewBox="0 0 96 96" className="relative z-10 w-full h-full drop-shadow-[0_8px_12px_rgba(101,144,0,0.38)]">
                     <defs>
@@ -315,7 +318,6 @@ export default function Product3DVisual({
                 </svg>
             )}
 
-            {/* 5. PET BOTTLES (SINGLE / CASE / 6L) */}
             {(type === 'bottle' || type === 'bottle-case' || type === 'pet-6l') && (
                 <svg viewBox="0 0 96 96" className="relative z-10 w-full h-full drop-shadow-[0_8px_12px_rgba(2,132,199,0.35)]">
                     <defs>
@@ -352,15 +354,14 @@ export default function Product3DVisual({
                             />
                             <rect x={type === 'pet-6l' ? 28 : 35} y="42" width={type === 'pet-6l' ? 40 : 26} height="16" fill="#0369a1" />
                             <rect x={type === 'pet-6l' ? 28 : 35} y="42" width={type === 'pet-6l' ? 40 : 26} height="2.5" fill="#8DB600" />
-                            <text x="48" y="52" textAnchor="middle" fill="#ffffff" fontSize="5.5" fontWeight="900">
-                                {type === 'pet-6l' ? 'SEASIDE 6L' : 'SEASIDE'}
+                            <text x="48" y="52" textAnchor="middle" fill="#ffffff" fontSize="5.2" fontWeight="900">
+                                {type === 'pet-6l' ? 'PURE 6L' : 'PURE H2O'}
                             </text>
                         </>
                     )}
                 </svg>
             )}
 
-            {/* 6. PURIFIED TUBE ICE & CRYSTAL ICE CUBES */}
             {(type === 'ice' || type === 'ice-cubes') && (
                 <svg viewBox="0 0 96 96" className="relative z-10 w-full h-full drop-shadow-[0_8px_12px_rgba(56,189,248,0.32)]">
                     <defs>
@@ -392,7 +393,6 @@ export default function Product3DVisual({
                 </svg>
             )}
 
-            {/* 7. ACCESSORIES & EQUIPMENT */}
             {type === 'delivery-multicab' && (
                 <svg viewBox="0 0 96 96" className="relative z-10 w-full h-full drop-shadow-[0_8px_12px_rgba(101,144,0,0.35)]">
                     <ellipse cx="48" cy="84" rx="34" ry="4" fill="rgba(101, 144, 0, 0.3)" />
@@ -400,7 +400,7 @@ export default function Product3DVisual({
                     <path d="M58 40 L74 40 L82 52 L82 66 L58 66 Z" fill="#f8fafc" />
                     <path d="M61 43 L72 43 L78 52 L61 52 Z" fill="#38bdf8" />
                     <rect x="20" y="42" width="32" height="11" rx="2" fill="#ffffff" />
-                    <text x="36" y="49.5" textAnchor="middle" fill="#0f172a" fontSize="6.5" fontWeight="900">SEASIDE</text>
+                    <text x="36" y="49.5" textAnchor="middle" fill="#0f172a" fontSize="6" fontWeight="900">DELIVERY</text>
                     <circle cx="28" cy="68" r="8" fill="#1e293b" />
                     <circle cx="28" cy="68" r="3.5" fill="#94a3b8" />
                     <circle cx="70" cy="68" r="8" fill="#1e293b" />

@@ -17,13 +17,11 @@ import {
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 
-// Custom Hooks
 import { useSalesSummary } from '../../hooks/useSalesSummary';
 import { useDailySales } from '../../hooks/useDailySales';
 import { useWeeklyGrowth } from '../../hooks/useWeeklyGrowth';
 import { useMonthlyGrowth } from '../../hooks/useMonthlyGrowth';
 
-// Modular Subcomponents
 import KpiMatrix from '../dashboard/KpiMatrix';
 import OperationsRow from '../dashboard/OperationsRow';
 import SalesPerformanceCard from '../dashboard/SalesPerformanceCard';
@@ -32,6 +30,7 @@ import ProductSalesDonutCard from '../dashboard/ProductSalesDonutCard';
 import TopCustomersCard from '../dashboard/TopCustomersCard';
 import DashboardProductTour from '../dashboard/DashboardProductTour';
 
+const DEMO_STORE_ID = 900001;
 const REFILL_PRODUCT_IDS = [2, 3, 30];
 
 const formatPeso = (val) =>
@@ -40,16 +39,26 @@ const formatPeso = (val) =>
 export default function DashboardPage() {
     const queryClient = useQueryClient();
     const user = useStore((state) => state.user);
-    const cashDrawerBalance = useStore((state) => state.cashDrawer ?? state.drawerBalance ?? null);
-    const targetStoreId = Number(user?.store_id) || 1;
+    const addToast = useStore((state) => state.addToast);
+    const cashDrawerBalance = useStore(
+        (state) => state.cashDrawer ?? state.drawerBalance ?? null
+    );
 
-    const [focusSection, setFocusSection] = useState('all'); // 'all' | 'analytics' | 'operations'
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const parsedStoreId = Number(user?.store_id);
+    const targetStoreId = isDemo
+        ? DEMO_STORE_ID
+        : Number.isFinite(parsedStoreId) && parsedStoreId > 0 && parsedStoreId !== DEMO_STORE_ID
+            ? parsedStoreId
+            : null;
+
+    const [focusSection, setFocusSection] = useState('all');
     const [quickSaleDelta, setQuickSaleDelta] = useState(0);
     const [quickOrdersDelta, setQuickOrdersDelta] = useState(0);
 
     const { data: summaryData, isLoading: isSummaryLoading } = useSalesSummary();
     const baseOverallSalesTotal = Number(summaryData?.totalRevenue) || 0;
-    const overallSalesTotal = baseOverallSalesTotal + quickSaleDelta;
+    const overallSalesTotal = baseOverallSalesTotal + (isDemo ? 0 : quickSaleDelta);
 
     const firstTransactionDate = summaryData?.firstTransactionDate
         ? new Date(summaryData.firstTransactionDate).toLocaleDateString('en-US', {
@@ -57,28 +66,33 @@ export default function DashboardPage() {
             weekday: 'short',
             month: 'short',
             day: 'numeric',
-            year: 'numeric'
+            year: 'numeric',
         })
         : null;
 
     const { data: dailySalesData, isLoading: isTodayLoading } = useDailySales();
     const baseTodaySales = Number(dailySalesData?.todaySales) || 0;
-    const todaySales = baseTodaySales + quickSaleDelta;
+    const todaySales = baseTodaySales + (isDemo ? 0 : quickSaleDelta);
     const yesterdaySales = Number(dailySalesData?.yesterdaySales) || 0;
     const recentSalesPct =
         yesterdaySales > 0
             ? parseFloat((((todaySales - yesterdaySales) / yesterdaySales) * 100).toFixed(2))
             : null;
 
-    // Store-scoped live query for today's completed orders (Asia/Manila UTC+8)
     const { data: liveTodayOrders, isLoading: isOrdersLoading } = useQuery({
-        queryKey: ['dashboard-today-orders-count', targetStoreId, user?.isDemo],
-        enabled: Boolean(user),
+        queryKey: [
+            'dashboard-today-orders-count',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+        ],
+        enabled: Boolean(user) && (isDemo || targetStoreId !== null),
         queryFn: async () => {
-            if (user?.isDemo) return 18;
+            if (isDemo) return 18;
+            if (!targetStoreId) return 0;
+
             try {
                 const manilaDateStr = new Intl.DateTimeFormat('en-CA', {
-                    timeZone: 'Asia/Manila'
+                    timeZone: 'Asia/Manila',
                 }).format(new Date());
                 const startOfTodayIso = new Date(`${manilaDateStr}T00:00:00+08:00`).toISOString();
                 const endOfTodayIso = new Date(`${manilaDateStr}T23:59:59.999+08:00`).toISOString();
@@ -105,7 +119,7 @@ export default function DashboardPage() {
                 return 0;
             }
         },
-        staleTime: 1000 * 60 * 2
+        staleTime: 1000 * 60 * 2,
     });
 
     const baseTodayOrdersCount =
@@ -114,18 +128,24 @@ export default function DashboardPage() {
         dailySalesData?.orderCount ??
         liveTodayOrders ??
         0;
-    const todayOrdersCount = Number(baseTodayOrdersCount) + quickOrdersDelta;
+    const todayOrdersCount = Number(baseTodayOrdersCount) + (isDemo ? 0 : quickOrdersDelta);
 
-    // Store-scoped lifetime refill containers query
     const { data: refillStats, isLoading: isRefillStatsLoading } = useQuery({
-        queryKey: ['dashboard-lifetime-refills-by-product-id', targetStoreId, user?.isDemo],
-        enabled: Boolean(user),
+        queryKey: [
+            'dashboard-lifetime-refills-by-product-id',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+        ],
+        enabled: Boolean(user) && (isDemo || targetStoreId !== null),
         queryFn: async () => {
-            if (user?.isDemo) {
+            if (isDemo) {
                 return {
-                    totalContainers: 24092,
-                    breakdown: { 2: 8420, 3: 12150, 30: 3522 }
+                    totalContainers: 1140,
+                    breakdown: { 2: 240, 3: 380, 30: 520 },
                 };
+            }
+            if (!targetStoreId) {
+                return { totalContainers: 0, breakdown: { 2: 0, 3: 0, 30: 0 } };
             }
 
             try {
@@ -136,39 +156,12 @@ export default function DashboardPage() {
                 const breakdown = { 2: 0, 3: 0, 30: 0 };
 
                 while (hasMore) {
-                    let query = supabase
+                    const { data, error } = await supabase
                         .from('sale_items')
                         .select('product_id, quantity')
-                        .in('product_id', REFILL_PRODUCT_IDS);
-
-                    if (targetStoreId !== 1) {
-                        query = query.eq('store_id', targetStoreId);
-                    }
-
-                    const { data, error } = await query.range(from, from + PAGE_SIZE - 1);
-
-                    if (error && String(error.message || '').includes('store_id')) {
-                        const { data: legacyData, error: legacyErr } = await supabase
-                            .from('sale_items')
-                            .select('product_id, quantity')
-                            .in('product_id', REFILL_PRODUCT_IDS)
-                            .range(from, from + PAGE_SIZE - 1);
-                        if (legacyErr) throw legacyErr;
-                        if (legacyData && legacyData.length > 0) {
-                            legacyData.forEach((item) => {
-                                const qty = Number(item.quantity) || 0;
-                                total += qty;
-                                if (breakdown[item.product_id] !== undefined) {
-                                    breakdown[item.product_id] += qty;
-                                }
-                            });
-                            hasMore = legacyData.length >= PAGE_SIZE;
-                            from += PAGE_SIZE;
-                        } else {
-                            hasMore = false;
-                        }
-                        continue;
-                    }
+                        .eq('store_id', targetStoreId)
+                        .in('product_id', REFILL_PRODUCT_IDS)
+                        .range(from, from + PAGE_SIZE - 1);
 
                     if (error) throw error;
 
@@ -196,11 +189,11 @@ export default function DashboardPage() {
                 console.error('Error calculating refill containers by ID:', err);
                 return {
                     totalContainers: 0,
-                    breakdown: { 2: 0, 3: 0, 30: 0 }
+                    breakdown: { 2: 0, 3: 0, 30: 0 },
                 };
             }
         },
-        staleTime: 1000 * 60 * 10
+        staleTime: 1000 * 60 * 10,
     });
 
     const { data: weeklyGrowthData, isLoading: isWeeklyGrowthLoading } = useWeeklyGrowth();
@@ -215,18 +208,30 @@ export default function DashboardPage() {
         isMonthlyGrowthLoading;
 
     const liveCashDrawer = useMemo(() => {
-        if (cashDrawerBalance !== null && cashDrawerBalance !== undefined && !Number.isNaN(Number(cashDrawerBalance))) {
+        if (isDemo) return todaySales;
+        if (
+            cashDrawerBalance !== null &&
+            cashDrawerBalance !== undefined &&
+            !Number.isNaN(Number(cashDrawerBalance))
+        ) {
             return Number(cashDrawerBalance) + quickSaleDelta;
         }
         return todaySales;
-    }, [cashDrawerBalance, quickSaleDelta, todaySales]);
+    }, [isDemo, cashDrawerBalance, quickSaleDelta, todaySales]);
 
     const handleQuickSaleRecord = useCallback(async (amountToAdd = 25) => {
+        if (isDemo || !targetStoreId) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Quick sales and dashboard mutations are disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
+
         const numericAmount = Number(amountToAdd) || 25;
         setQuickSaleDelta((prev) => prev + numericAmount);
         setQuickOrdersDelta((prev) => prev + 1);
-
-        if (!user || user.isDemo) return;
 
         try {
             const { error } = await supabase.from('sales').insert([
@@ -235,8 +240,8 @@ export default function DashboardPage() {
                     customername: 'Quick Walk-in Refill',
                     totalamount: numericAmount,
                     status: 'Completed',
-                    saletimestamp: new Date().toISOString()
-                }
+                    saletimestamp: new Date().toISOString(),
+                },
             ]);
             if (!error) {
                 queryClient.invalidateQueries({ queryKey: ['dashboard-today-orders-count'] });
@@ -245,10 +250,21 @@ export default function DashboardPage() {
         } catch (err) {
             console.error('Quick sale insert skipped/failed:', err);
         }
-    }, [user, targetStoreId, queryClient]);
+    }, [isDemo, targetStoreId, addToast, queryClient]);
 
     const handleExportSummary = () => {
-        const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Summary exports are disabled in the Demo Sandbox.',
+                variant: 'warning',
+            });
+            return;
+        }
+
+        const manilaDate = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Manila',
+        }).format(new Date());
         const rows = [
             ['Metric', 'Value'],
             ['Date (Manila)', manilaDate],
@@ -259,7 +275,7 @@ export default function DashboardPage() {
             ['This Month Revenue', formatPeso(monthlyGrowthData?.thisMonthSales ?? 0)],
             ['This Week Revenue', formatPeso(weeklyGrowthData?.thisWeekSales ?? 0)],
             ['Lifetime Sales', formatPeso(overallSalesTotal)],
-            ['Lifetime Refill Containers', String(refillStats?.totalContainers ?? 0)]
+            ['Lifetime Refill Containers', String(refillStats?.totalContainers ?? 0)],
         ];
         const csvContent = rows
             .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
@@ -284,7 +300,7 @@ export default function DashboardPage() {
                 <title>Dashboard | GoodLedger</title>
             </Head>
 
-            <style jsx global>{`
+            <style>{`
                 .seaside-lift-card {
                     transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
                     box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -375,7 +391,6 @@ export default function DashboardPage() {
 
             <main className="w-full max-w-7xl mx-auto px-1.5 sm:px-6 mt-1.5 sm:mt-6">
                 <div className="flex flex-col gap-2.5 sm:gap-6">
-                    {/* WORKSPACE COMMAND BAR */}
                     <section
                         aria-label="Workspace Command Bar"
                         className="seaside-lift-card glass-panel rounded-2xl p-2.5 sm:p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3"
@@ -413,7 +428,7 @@ export default function DashboardPage() {
                                 {[
                                     { id: 'all', label: 'All Metrics', icon: Activity },
                                     { id: 'analytics', label: 'Sales & Charts', icon: TrendingUp },
-                                    { id: 'operations', label: 'Station Ops', icon: Users }
+                                    { id: 'operations', label: 'Station Ops', icon: Users },
                                 ].map((tab) => {
                                     const TabIcon = tab.icon;
                                     const active = focusSection === tab.id;
@@ -446,14 +461,16 @@ export default function DashboardPage() {
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                            <button
-                                type="button"
-                                onClick={handleExportSummary}
-                                className="seaside-hover-pill flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-white/80 dark:border-white/12 bg-white/60 hover:bg-white/85 dark:bg-slate-800/60 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer shadow-2xs"
-                            >
-                                <Download className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }} />
-                                <span>Export Summary</span>
-                            </button>
+                            {!isDemo && (
+                                <button
+                                    type="button"
+                                    onClick={handleExportSummary}
+                                    className="seaside-hover-pill flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-white/80 dark:border-white/12 bg-white/60 hover:bg-white/85 dark:bg-slate-800/60 dark:hover:bg-slate-800/85 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer shadow-2xs"
+                                >
+                                    <Download className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }} />
+                                    <span>Export Summary</span>
+                                </button>
+                            )}
 
                             <Link
                                 href="/pos"
@@ -472,7 +489,6 @@ export default function DashboardPage() {
                         </div>
                     </section>
 
-                    {/* ROW 1: 4-CARD EXECUTIVE KPI MATRIX */}
                     {showKpisAndAnalytics && (
                         <div id="tour-dash-kpis" className="seaside-lift-card rounded-2xl">
                             <KpiMatrix
@@ -497,14 +513,12 @@ export default function DashboardPage() {
                         </div>
                     )}
 
-                    {/* ROW 2: OPERATIONS */}
                     {showStationOps && (
                         <div id="tour-dash-operations" className="seaside-lift-card rounded-2xl">
                             <OperationsRow />
                         </div>
                     )}
 
-                    {/* ROW 3 & 4: ANALYTICS CHARTS, PRODUCT BREAKDOWN & TOP CUSTOMERS */}
                     {showKpisAndAnalytics && (
                         <div id="tour-dash-analytics" className="flex flex-col gap-2.5 sm:gap-6">
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-6 mt-0.5 sm:mt-1">

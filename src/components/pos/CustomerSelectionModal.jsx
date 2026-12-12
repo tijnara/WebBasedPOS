@@ -13,6 +13,7 @@ import {
     Label,
     ScrollArea
 } from '../ui';
+import { useStore } from '../../store/useStore';
 import {
     Users,
     Search,
@@ -41,7 +42,20 @@ const CustomerSelectionModal = ({
                                     createCustomerMutation,
                                     isDemo
                                 }) => {
+    const addToast = useStore((s) => s.addToast);
     const isWalkInSelected = selectedCustomer === null || selectedCustomer === undefined;
+
+    const triggerCreateCustomer = () => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Creating customer profiles is disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
+        handleAddCustomer?.(debouncedSearchTerm);
+    };
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -50,7 +64,6 @@ const CustomerSelectionModal = ({
                 style={{ zIndex: 50 }}
             >
                 <div className="flex flex-col h-full max-h-[calc(100dvh-2rem)] bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                    {/* Header */}
                     <DialogHeader className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between flex-shrink-0 z-10">
                         <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-xl bg-lime-100 dark:bg-lime-950/60 border border-lime-200/80 dark:border-lime-800/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0">
@@ -65,12 +78,10 @@ const CustomerSelectionModal = ({
                         />
                     </DialogHeader>
 
-                    {/* Body */}
                     <div
                         className="flex-1 overflow-y-auto p-5 space-y-4 modal-scroll modal-scrollbar bg-white dark:bg-slate-900"
                         style={{ minHeight: '0' }}
                     >
-                        {/* Search Input */}
                         <div className="space-y-1.5">
                             <Label
                                 htmlFor="customer-search-modal"
@@ -88,7 +99,7 @@ const CustomerSelectionModal = ({
                                     onChange={(e) => setSearchTerm(e.target.value)}
                                     style={{
                                         paddingLeft: '2.5rem',
-                                        paddingRight: searchTerm ? '2.25rem' : '0.875rem'
+                                        paddingRight: searchTerm ? '2.25rem' : '0.875rem',
                                     }}
                                     className="w-full h-10 !pl-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-lime-500"
                                     autoFocus
@@ -106,10 +117,8 @@ const CustomerSelectionModal = ({
                             </div>
                         </div>
 
-                        {/* Customer List */}
                         <ScrollArea className="h-[290px] rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60">
                             <div className="p-2 space-y-1.5">
-                                {/* Default Walk-In Option */}
                                 <button
                                     type="button"
                                     onClick={() => handleSelectCustomerFromModal(null)}
@@ -120,11 +129,13 @@ const CustomerSelectionModal = ({
                                     }`}
                                 >
                                     <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                                            isWalkInSelected
-                                                ? 'bg-[#8DB600] text-white'
-                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                                        }`}>
+                                        <div
+                                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                                isWalkInSelected
+                                                    ? 'bg-[#8DB600] text-white'
+                                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                                            }`}
+                                        >
                                             <UserCheck className="w-4 h-4" />
                                         </div>
                                         <div className="min-w-0">
@@ -204,21 +215,27 @@ const CustomerSelectionModal = ({
                                         {customerSearchResults.length === 0 && debouncedSearchTerm && (
                                             <div className="py-8 px-4 text-center space-y-3">
                                                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                    No existing customer matched <span className="font-bold text-slate-800 dark:text-slate-200">&ldquo;{debouncedSearchTerm}&rdquo;</span>.
-                                                </p>
-                                                <Button
-                                                    type="button"
-                                                    onClick={() => handleAddCustomer(debouncedSearchTerm)}
-                                                    disabled={createCustomerMutation?.isPending || isDemo}
-                                                    className="h-9 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
-                                                >
-                                                    <UserPlus className="w-3.5 h-3.5" />
-                                                    <span>
-                                                        {createCustomerMutation?.isPending
-                                                            ? 'Adding...'
-                                                            : `Add "${debouncedSearchTerm}"`}
+                                                    No existing customer matched{' '}
+                                                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                                                        &ldquo;{debouncedSearchTerm}&rdquo;
                                                     </span>
-                                                </Button>
+                                                    .
+                                                </p>
+                                                {!isDemo && (
+                                                    <Button
+                                                        type="button"
+                                                        onClick={triggerCreateCustomer}
+                                                        disabled={createCustomerMutation?.isPending}
+                                                        className="h-9 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+                                                    >
+                                                        <UserPlus className="w-3.5 h-3.5" />
+                                                        <span>
+                                                            {createCustomerMutation?.isPending
+                                                                ? 'Adding...'
+                                                                : `Add "${debouncedSearchTerm}"`}
+                                                        </span>
+                                                    </Button>
+                                                )}
                                             </div>
                                         )}
 
@@ -233,7 +250,6 @@ const CustomerSelectionModal = ({
                         </ScrollArea>
                     </div>
 
-                    {/* Footer */}
                     <DialogFooter className="px-5 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex-shrink-0">
                         <div className="flex w-full justify-end">
                             <Button

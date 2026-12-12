@@ -7,18 +7,39 @@ import { logActivity } from './useActivityLogs';
 
 const EXPENSES_KEY = ['expenses'];
 const CATEGORIES_KEY = ['expense-categories'];
+const DEMO_STORE_ID = 900001;
 
-function resolveStoreId(override, userStoreId) {
+function resolveStoreId(override, userStoreId, isDemo = false) {
+    if (isDemo) return DEMO_STORE_ID;
     if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsedUser = Number(userStoreId);
-        return Number.isFinite(parsedUser) && parsedUser > 0 ? parsedUser : 1;
+    if (override !== undefined && override !== '') {
+        const parsedOverride = Number(override);
+        return Number.isFinite(parsedOverride) &&
+        parsedOverride > 0 &&
+        parsedOverride !== DEMO_STORE_ID
+            ? parsedOverride
+            : null;
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedUser = Number(userStoreId);
+    return Number.isFinite(parsedUser) &&
+    parsedUser > 0 &&
+    parsedUser !== DEMO_STORE_ID
+        ? parsedUser
+        : null;
+}
+
+function toNumericUserId(rawId) {
+    if (typeof rawId === 'number' && Number.isFinite(rawId)) return rawId;
+    if (/^\d+$/.test(String(rawId || ''))) return Number(rawId);
+    return null;
+}
+
+function escapeSqlLike(str) {
+    return String(str || '').replace(/[%_\\]/g, '\\$&');
 }
 
 const getManilaStartOfDay = (dateStr) => {
+    if (dateStr instanceof Date) return dateStr.toISOString();
     const clean = String(dateStr || '').trim().slice(0, 10);
     if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
         return new Date(`${clean}T00:00:00+08:00`).toISOString();
@@ -27,6 +48,7 @@ const getManilaStartOfDay = (dateStr) => {
 };
 
 const getManilaEndOfDay = (dateStr) => {
+    if (dateStr instanceof Date) return dateStr.toISOString();
     const clean = String(dateStr || '').trim().slice(0, 10);
     if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
         return new Date(`${clean}T23:59:59.999+08:00`).toISOString();
@@ -41,6 +63,97 @@ const parseRecurringDay = (value) => {
     return Number.isInteger(parsed) && parsed >= 0 && parsed <= 6 ? parsed : 1;
 };
 
+function getSyntheticDemoExpenses() {
+    const now = Date.now();
+    return [
+        {
+            id: 9601,
+            store_id: DEMO_STORE_ID,
+            category: 'Supplies',
+            description: 'Heat Seal & Sanitary Cap Liners (Demo Sample)',
+            amount: 180,
+            expense_date: new Date(now - 3 * 3600 * 1000).toISOString(),
+            employee_name: null,
+            staffName: 'Demo Admin',
+            userColor: '#6ABF45',
+        },
+        {
+            id: 9602,
+            store_id: DEMO_STORE_ID,
+            category: 'Delivery Fuel',
+            description: 'Delivery Trike Route Fuel (Demo Sample)',
+            amount: 150,
+            expense_date: new Date(now - 26 * 3600 * 1000).toISOString(),
+            employee_name: 'Sample Delivery Rider (Demo)',
+            staffName: 'Demo Admin',
+            userColor: '#6ABF45',
+        },
+        {
+            id: 9603,
+            store_id: DEMO_STORE_ID,
+            category: 'Utilities',
+            description: 'RO Booster Pump Electricity Allocation (Demo Sample)',
+            amount: 420,
+            expense_date: new Date(now - 72 * 3600 * 1000).toISOString(),
+            employee_name: null,
+            staffName: 'Demo Admin',
+            userColor: '#6ABF45',
+        },
+    ];
+}
+
+const DEMO_EXPENSE_CATEGORIES = [
+    {
+        id: 9651,
+        store_id: DEMO_STORE_ID,
+        name: 'Supplies',
+        default_amount: 180,
+        default_description: 'Cap seals & liners (Demo)',
+        is_recurring: false,
+        is_recurring_daily: false,
+        recurring_day: 1,
+    },
+    {
+        id: 9652,
+        store_id: DEMO_STORE_ID,
+        name: 'Delivery Fuel',
+        default_amount: 150,
+        default_description: 'Route fuel (Demo)',
+        is_recurring: false,
+        is_recurring_daily: false,
+        recurring_day: 1,
+    },
+    {
+        id: 9653,
+        store_id: DEMO_STORE_ID,
+        name: 'Utilities',
+        default_amount: 420,
+        default_description: 'Station power & water (Demo)',
+        is_recurring: false,
+        is_recurring_daily: false,
+        recurring_day: 1,
+    },
+];
+
+function assertWritableAdminSession(fallbackUser, actionLabel = 'manage expenses') {
+    const currentUser = useStore.getState().user || fallbackUser;
+    if (
+        !currentUser ||
+        currentUser.isDemo ||
+        Number(currentUser.store_id) === DEMO_STORE_ID
+    ) {
+        throw new Error('Demo Mode is read-only. Expense changes are not recorded.');
+    }
+    if (!isSameStoreAdmin(currentUser)) {
+        throw new Error(`Only this store owner’s administrator can ${actionLabel}.`);
+    }
+    const storeId = resolveStoreId(undefined, currentUser?.store_id, false);
+    if (!storeId) {
+        throw new Error(`A valid store_id is required to ${actionLabel}.`);
+    }
+    return { currentUser, storeId };
+}
+
 export function useExpenses({
                                 startDate,
                                 endDate,
@@ -49,17 +162,66 @@ export function useExpenses({
                                 searchTerm = '',
                                 category = 'All',
                                 employeeName = 'all',
-                                storeId = undefined
+                                storeId = undefined,
                             } = {}) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+    const isDemo = Boolean(useStore((s) => s.user?.isDemo));
+    const userStoreId = useStore((s) => s.user?.store_id);
+    const targetStoreId = resolveStoreId(storeId, userStoreId, isDemo);
 
     return useQuery({
-        queryKey: [...EXPENSES_KEY, targetStoreId ?? 'unresolved', isDemo, startDate, endDate, page, pageSize, searchTerm, category, employeeName],
-        enabled: !isDemo && targetStoreId !== null,
+        queryKey: [
+            ...EXPENSES_KEY,
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+            startDate,
+            endDate,
+            page,
+            pageSize,
+            searchTerm,
+            category,
+            employeeName,
+        ],
+        enabled: isDemo || targetStoreId !== null,
         queryFn: async () => {
-            if (isDemo || !targetStoreId) {
+            const cleanTerm = String(searchTerm || '').trim().toLowerCase();
+
+            if (isDemo) {
+                let list = getSyntheticDemoExpenses();
+
+                if (startDate) {
+                    const minMs = new Date(getManilaStartOfDay(startDate)).getTime();
+                    list = list.filter((e) => new Date(e.expense_date).getTime() >= minMs);
+                }
+                if (endDate) {
+                    const maxMs = new Date(getManilaEndOfDay(endDate)).getTime();
+                    list = list.filter((e) => new Date(e.expense_date).getTime() <= maxMs);
+                }
+                if (category && category !== 'All') {
+                    list = list.filter((e) => e.category === category);
+                }
+                if (employeeName && employeeName !== 'all') {
+                    list = list.filter((e) => e.employee_name === employeeName);
+                }
+                if (cleanTerm) {
+                    list = list.filter((e) =>
+                        String(e.description || '').toLowerCase().includes(cleanTerm)
+                    );
+                }
+
+                const totalSum = list.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+                const totalCount = list.length;
+                const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+                const from = (page - 1) * pageSize;
+
+                return {
+                    expenses: list.slice(from, from + pageSize),
+                    totalCount,
+                    totalPages,
+                    totalSum,
+                };
+            }
+
+            if (!targetStoreId) {
                 return { expenses: [], totalCount: 0, totalPages: 1, totalSum: 0 };
             }
 
@@ -80,8 +242,8 @@ export function useExpenses({
                     query = query.eq('employee_name', employeeName);
                 }
 
-                if (searchTerm) {
-                    query = query.ilike('description', `%${searchTerm}%`);
+                if (cleanTerm) {
+                    query = query.ilike('description', `%${escapeSqlLike(cleanTerm)}%`);
                 }
                 return query;
             };
@@ -92,9 +254,7 @@ export function useExpenses({
                 .order('expense_date', { ascending: false })
                 .range(from, to);
 
-            let sumQuery = supabase
-                .from('expenses')
-                .select('amount');
+            let sumQuery = supabase.from('expenses').select('amount');
 
             mainQuery = applyFilters(mainQuery);
             sumQuery = applyFilters(sumQuery);
@@ -104,19 +264,24 @@ export function useExpenses({
             if (mainRes.error) throw mainRes.error;
             if (sumRes.error) throw sumRes.error;
 
-            const totalSum = (sumRes.data || []).reduce((acc, curr) => acc + Number(curr.amount), 0);
+            const totalSum = (sumRes.data || []).reduce(
+                (acc, curr) => acc + (Number(curr.amount) || 0),
+                0
+            );
 
-            const expenses = (mainRes.data || []).map(e => ({
+            const expenses = (mainRes.data || []).map((e) => ({
                 ...e,
                 staffName: e.users?.name || 'Unknown',
                 userColor: e.users?.color || '#374151',
             }));
 
+            const totalCount = mainRes.count || 0;
+
             return {
                 expenses,
-                totalCount: mainRes.count || 0,
-                totalPages: Math.ceil((mainRes.count || 0) / pageSize),
-                totalSum
+                totalCount,
+                totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+                totalSum,
             };
         },
     });
@@ -124,33 +289,35 @@ export function useExpenses({
 
 export function useCreateExpense() {
     const queryClient = useQueryClient();
-    const user = useStore(s => s.user);
+    const user = useStore((s) => s.user);
 
     return useMutation({
         mutationFn: async (expenseData) => {
-            const currentUser = useStore.getState().user || user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only this store owner’s administrator can create expenses.');
+            const { currentUser, storeId } = assertWritableAdminSession(
+                user,
+                'create expenses'
+            );
+
+            const parsedAmount = parseFloat(expenseData?.amount);
+            if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+                throw new Error('A valid non-negative expense amount is required.');
             }
 
-            const storeId = resolveStoreId(expenseData.store_id, currentUser?.store_id);
-            if (!storeId) {
-                throw new Error('A valid store_id is required to create an expense.');
-            }
-
-            const rawDate = String(expenseData.expense_date || '').trim();
-            const normalizedIso = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
-                ? new Date(`${rawDate}T12:00:00+08:00`).toISOString()
-                : new Date(rawDate).toISOString();
+            const rawDate = String(expenseData?.expense_date || '').trim();
+            const normalizedIso = !rawDate
+                ? new Date().toISOString()
+                : /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+                    ? new Date(`${rawDate}T12:00:00+08:00`).toISOString()
+                    : new Date(rawDate).toISOString();
 
             const payload = {
                 store_id: storeId,
-                amount: parseFloat(expenseData.amount),
+                amount: parsedAmount,
                 category: expenseData.category,
                 description: expenseData.description,
                 expense_date: normalizedIso,
-                created_by: expenseData.created_by ?? currentUser?.id ?? null,
-                employee_name: expenseData.employee_name || null
+                created_by: toNumericUserId(expenseData.created_by ?? currentUser?.id),
+                employee_name: expenseData.employee_name || null,
             };
             const { error } = await supabase.from('expenses').insert([payload]);
             if (error) throw error;
@@ -159,10 +326,11 @@ export function useCreateExpense() {
                 user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'EXPENSE',
-                description: `Recorded expense of ₱${payload.amount} for ${payload.category} (${payload.description})`
+                description: `Recorded expense of ₱${payload.amount} for ${payload.category} (${payload.description})`,
             });
         },
         onSuccess: () => {
+            if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
             queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
@@ -171,31 +339,53 @@ export function useCreateExpense() {
 }
 
 export function useExpenseSummary(dateFrom, dateTo, selectedMonth, storeId = undefined) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+    const isDemo = Boolean(useStore((s) => s.user?.isDemo));
+    const userStoreId = useStore((s) => s.user?.store_id);
+    const targetStoreId = resolveStoreId(storeId, userStoreId, isDemo);
 
     return useQuery({
-        queryKey: ['expense-summary', targetStoreId ?? 'unresolved', isDemo, dateFrom, dateTo, selectedMonth],
-        enabled: !isDemo && targetStoreId !== null,
+        queryKey: [
+            'expense-summary',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+            dateFrom,
+            dateTo,
+            selectedMonth,
+        ],
+        enabled: isDemo || targetStoreId !== null,
         queryFn: async () => {
-            if (isDemo || !targetStoreId) {
+            if (isDemo) {
+                const demoList = getSyntheticDemoExpenses();
+                const grandTotal = demoList.reduce((acc, e) => acc + Number(e.amount || 0), 0);
+                return {
+                    weeklyTotal: 330,
+                    monthlyTotal: grandTotal,
+                    grandTotal,
+                };
+            }
+
+            if (!targetStoreId) {
                 return { weeklyTotal: 0, monthlyTotal: 0, grandTotal: 0 };
             }
 
+            const baselineCutoffIso = new Date('2026-04-20T00:00:00+08:00').toISOString();
             const { data: allTimeData, error: allTimeError } = await supabase
                 .from('expenses')
                 .select('amount')
                 .eq('store_id', targetStoreId)
-                .gte('expense_date', '2026-04-20T00:00:00+08:00');
+                .gte('expense_date', baselineCutoffIso);
 
             if (allTimeError) throw allTimeError;
-            const grandTotal = allTimeData?.reduce((acc, curr) => acc + Number(curr.amount), 0) || 0;
+            const grandTotal =
+                allTimeData?.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0) || 0;
 
             let monthlyTotal = 0;
-            if (selectedMonth) {
-                const [year, month] = selectedMonth.split('-');
-                const endDay = String(new Date(Number(year), Number(month), 0).getDate()).padStart(2, '0');
+            if (selectedMonth && /^\d{4}-\d{2}$/.test(String(selectedMonth))) {
+                const [year, month] = String(selectedMonth).split('-');
+                const endDay = String(new Date(Number(year), Number(month), 0).getDate()).padStart(
+                    2,
+                    '0'
+                );
 
                 const startOfMonthStr = `${selectedMonth}-01`;
                 const endOfMonthStr = `${selectedMonth}-${endDay}`;
@@ -208,7 +398,8 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth, storeId = und
                     .lte('expense_date', getManilaEndOfDay(endOfMonthStr));
 
                 if (monthError) throw monthError;
-                monthlyTotal = monthData?.reduce((acc, curr) => acc + Number(curr.amount), 0) || 0;
+                monthlyTotal =
+                    monthData?.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0) || 0;
             }
 
             let weeklyTotal = 0;
@@ -221,13 +412,14 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth, storeId = und
                     .lte('expense_date', getManilaEndOfDay(dateTo));
 
                 if (weekError) throw weekError;
-                weeklyTotal = weekData?.reduce((acc, curr) => acc + Number(curr.amount), 0) || 0;
+                weeklyTotal =
+                    weekData?.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0) || 0;
             }
 
             return {
                 weeklyTotal,
                 monthlyTotal,
-                grandTotal
+                grandTotal,
             };
         },
         staleTime: 1000 * 60 * 3,
@@ -235,15 +427,20 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth, storeId = und
 }
 
 export function useExpenseCategories(storeId = undefined) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+    const isDemo = Boolean(useStore((s) => s.user?.isDemo));
+    const userStoreId = useStore((s) => s.user?.store_id);
+    const targetStoreId = resolveStoreId(storeId, userStoreId, isDemo);
 
     return useQuery({
-        queryKey: [...CATEGORIES_KEY, targetStoreId ?? 'unresolved', isDemo],
-        enabled: !isDemo && targetStoreId !== null,
+        queryKey: [
+            ...CATEGORIES_KEY,
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+        ],
+        enabled: isDemo || targetStoreId !== null,
         queryFn: async () => {
-            if (isDemo || !targetStoreId) return [];
+            if (isDemo) return DEMO_EXPENSE_CATEGORIES;
+            if (!targetStoreId) return [];
 
             const { data, error } = await supabase
                 .from('expense_categories')
@@ -260,40 +457,48 @@ export function useExpenseCategories(storeId = undefined) {
 
 export function useCreateExpenseCategory() {
     const queryClient = useQueryClient();
-    const user = useStore(s => s.user);
+    const user = useStore((s) => s.user);
 
     return useMutation({
-        mutationFn: async ({ name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day }) => {
-            const currentUser = useStore.getState().user || user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only this store owner’s administrator can create expense categories.');
-            }
+        mutationFn: async ({
+                               name,
+                               default_amount,
+                               default_description,
+                               is_recurring,
+                               is_recurring_daily,
+                               recurring_day,
+                           }) => {
+            const { currentUser, storeId } = assertWritableAdminSession(
+                user,
+                'create expense categories'
+            );
 
-            const storeId = resolveStoreId(undefined, currentUser?.store_id);
-            if (!storeId) {
-                throw new Error('A valid store_id is required to create an expense category.');
-            }
+            const cleanName = String(name || '').trim();
+            if (!cleanName) throw new Error('Category name is required.');
 
-            const { error } = await supabase.from('expense_categories').insert([{
-                store_id: storeId,
-                name,
-                default_amount: default_amount ? parseFloat(default_amount) : null,
-                default_description: default_description || null,
-                is_recurring: !!is_recurring,
-                is_recurring_daily: !!is_recurring_daily,
-                recurring_day: parseRecurringDay(recurring_day),
-                created_by: currentUser?.id || null
-            }]);
+            const { error } = await supabase.from('expense_categories').insert([
+                {
+                    store_id: storeId,
+                    name: cleanName,
+                    default_amount: default_amount ? parseFloat(default_amount) : null,
+                    default_description: default_description || null,
+                    is_recurring: Boolean(is_recurring),
+                    is_recurring_daily: Boolean(is_recurring_daily),
+                    recurring_day: parseRecurringDay(recurring_day),
+                    created_by: toNumericUserId(currentUser?.id),
+                },
+            ]);
             if (error) throw error;
 
             await logActivity({
                 user: { ...currentUser, store_id: storeId },
                 action: 'CREATE',
                 entity_type: 'CATEGORY',
-                description: `Created new expense category: ${name}`
+                description: `Created new expense category: ${cleanName}`,
             });
         },
         onSuccess: () => {
+            if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
         },
@@ -304,26 +509,32 @@ export function useUpdateExpenseCategory() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ id, name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day }) => {
-            const currentUser = useStore.getState().user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only this store owner’s administrator can update expense categories.');
-            }
+        mutationFn: async ({
+                               id,
+                               name,
+                               default_amount,
+                               default_description,
+                               is_recurring,
+                               is_recurring_daily,
+                               recurring_day,
+                           }) => {
+            const { currentUser, storeId } = assertWritableAdminSession(
+                null,
+                'update expense categories'
+            );
 
-            const storeId = resolveStoreId(undefined, currentUser?.store_id);
-            if (!storeId) {
-                throw new Error('A valid store_id is required to update an expense category.');
-            }
+            const cleanName = String(name || '').trim();
+            if (!id || !cleanName) throw new Error('Category ID and name are required.');
 
             const { error } = await supabase
                 .from('expense_categories')
                 .update({
-                    name,
+                    name: cleanName,
                     default_amount: default_amount ? parseFloat(default_amount) : null,
                     default_description: default_description || null,
-                    is_recurring: !!is_recurring,
-                    is_recurring_daily: !!is_recurring_daily,
-                    recurring_day: parseRecurringDay(recurring_day)
+                    is_recurring: Boolean(is_recurring),
+                    is_recurring_daily: Boolean(is_recurring_daily),
+                    recurring_day: parseRecurringDay(recurring_day),
                 })
                 .eq('id', id)
                 .eq('store_id', storeId);
@@ -333,10 +544,11 @@ export function useUpdateExpenseCategory() {
                 user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'CATEGORY',
-                description: `Updated expense category: ${name}`
+                description: `Updated expense category: ${cleanName}`,
             });
         },
         onSuccess: () => {
+            if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
         },
@@ -348,14 +560,15 @@ export function useUpdateExpense() {
 
     return useMutation({
         mutationFn: async ({ id, ...expenseData }) => {
-            const currentUser = useStore.getState().user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only this store owner’s administrator can update expenses.');
-            }
+            const { currentUser, storeId } = assertWritableAdminSession(
+                null,
+                'update expenses'
+            );
+            if (!id) throw new Error('Expense ID is required.');
 
-            const storeId = resolveStoreId(undefined, currentUser?.store_id);
-            if (!storeId) {
-                throw new Error('A valid store_id is required to update an expense.');
+            const parsedAmount = parseFloat(expenseData?.amount);
+            if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+                throw new Error('A valid non-negative expense amount is required.');
             }
 
             const rawDate = String(expenseData.expense_date || '').trim();
@@ -366,11 +579,11 @@ export function useUpdateExpense() {
             const { error } = await supabase
                 .from('expenses')
                 .update({
-                    amount: parseFloat(expenseData.amount),
+                    amount: parsedAmount,
                     category: expenseData.category,
                     description: expenseData.description,
                     expense_date: normalizedIso,
-                    employee_name: expenseData.employee_name || null
+                    employee_name: expenseData.employee_name || null,
                 })
                 .eq('id', id)
                 .eq('store_id', storeId);
@@ -380,10 +593,11 @@ export function useUpdateExpense() {
                 user: { ...currentUser, store_id: storeId },
                 action: 'UPDATE',
                 entity_type: 'EXPENSE',
-                description: `Updated expense details for ${expenseData.category} (₱${expenseData.amount})`
+                description: `Updated expense details for ${expenseData.category} (₱${parsedAmount})`,
             });
         },
         onSuccess: () => {
+            if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
             queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
@@ -396,15 +610,11 @@ export function useDeleteExpense() {
 
     return useMutation({
         mutationFn: async (id) => {
-            const currentUser = useStore.getState().user;
-            if (!currentUser || currentUser.isDemo || !isSameStoreAdmin(currentUser)) {
-                throw new Error('Only this store owner’s administrator can delete expenses.');
-            }
-
-            const storeId = resolveStoreId(undefined, currentUser?.store_id);
-            if (!storeId) {
-                throw new Error('A valid store_id is required to delete an expense.');
-            }
+            const { currentUser, storeId } = assertWritableAdminSession(
+                null,
+                'delete expenses'
+            );
+            if (!id) throw new Error('Expense ID is required.');
 
             const { data: expenseToDelete } = await supabase
                 .from('expenses')
@@ -425,11 +635,12 @@ export function useDeleteExpense() {
                     user: { ...currentUser, store_id: storeId },
                     action: 'DELETE',
                     entity_type: 'EXPENSE',
-                    description: `Deleted expense: ${expenseToDelete.category} (₱${expenseToDelete.amount})`
+                    description: `Deleted expense: ${expenseToDelete.category} (₱${expenseToDelete.amount})`,
                 });
             }
         },
         onSuccess: () => {
+            if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
             queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });

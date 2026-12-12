@@ -4,6 +4,8 @@ import currency from 'currency.js';
 import { ShoppingBag, ArrowRight, Trash2, ChevronUp } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
+const DEMO_STORE_ID = 900001;
+
 export default function MobileCartBar({
                                           itemCount = 0,
                                           totalQty = 0,
@@ -18,9 +20,12 @@ export default function MobileCartBar({
 
     const clearSaleStore = useStore((state) => state.clearSale);
     const currentCustomer = useStore((state) => state.currentCustomer);
-    const isDemo = useStore((state) => Boolean(state.user?.isDemo));
+    const addToast = useStore((state) => state.addToast);
+    const isDemo = useStore((state) =>
+        Boolean(state.user?.isDemo || Number(state.user?.store_id) === DEMO_STORE_ID)
+    );
 
-    const activeCustomer = selectedCustomer || currentCustomer;
+    const activeCustomer = isDemo ? null : (selectedCustomer || currentCustomer);
     const hasItems = itemCount > 0 && totalQty > 0;
 
     const tenantPrimaryStyle = {
@@ -53,6 +58,14 @@ export default function MobileCartBar({
     const triggerConfirmDelete = (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Modifying order state is disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
         setConfirmDelete(true);
         if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
         confirmTimerRef.current = setTimeout(() => {
@@ -71,6 +84,16 @@ export default function MobileCartBar({
         e.preventDefault();
         e.stopPropagation();
 
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Modifying order state is disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            setConfirmDelete(false);
+            return;
+        }
+
         if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
 
         if (typeof onClearCart === 'function') {
@@ -82,13 +105,29 @@ export default function MobileCartBar({
                 clearSaleStore();
             }
             useStore.setState({ currentSale: {} });
-            localStorage.removeItem('currentSale');
-            localStorage.removeItem('pos_cart');
+            if (typeof window !== 'undefined') {
+                localStorage.removeItem('currentSale');
+                localStorage.removeItem('pos_cart');
+            }
         } catch (err) {
             console.error('Failed to clear cart from mobile bar:', err);
         }
 
         setConfirmDelete(false);
+    };
+
+    const handleCheckoutTrigger = (e) => {
+        if (isDemo) {
+            e.preventDefault();
+            e.stopPropagation();
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Checkout is disabled in Demo Mode. No transactions are recorded.',
+                variant: 'warning',
+            });
+            return;
+        }
+        onDirectCheckout?.(e);
     };
 
     return (
@@ -99,7 +138,6 @@ export default function MobileCartBar({
             }}
         >
             <div className="mx-auto max-w-md rounded-2xl bg-white/78 dark:bg-slate-900/82 backdrop-blur-2xl border border-white/85 dark:border-white/14 shadow-[0_12px_32px_rgba(15,23,42,0.18)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.62)] p-2 px-3 flex items-center justify-between gap-2.5 transition-colors">
-                {/* Left Area: 2-Step Trash Confirmation + Current Order Trigger */}
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                     {hasItems && !isDemo && (
                         confirmDelete ? (
@@ -184,12 +222,11 @@ export default function MobileCartBar({
                     </button>
                 </div>
 
-                {/* Right Area: Crystal Pay CTA or Order Drawer Trigger */}
                 {hasItems ? (
                     <button
                         type="button"
                         disabled={isDemo}
-                        onClick={onDirectCheckout}
+                        onClick={handleCheckoutTrigger}
                         style={!isDemo ? tenantPrimaryStyle : undefined}
                         className={`h-10 px-3.5 rounded-xl font-black text-xs sm:text-sm flex items-center gap-1.5 shrink-0 transition-all ${
                             isDemo

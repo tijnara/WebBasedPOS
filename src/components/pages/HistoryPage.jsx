@@ -5,6 +5,7 @@ import { useProducts } from '../../hooks/useProducts';
 import { useSettings } from '../../hooks/useSettings';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useStore } from '../../store/useStore';
+import { isSameStoreAdmin } from '../../utils/storePermissions';
 import {
     Button, Card, CardContent, Table, TableHeader, TableBody, TableRow,
     TableHead, TableCell, Input, Select, Dialog, DialogContent,
@@ -14,14 +15,15 @@ import InlineWaterLoader from '../ui/InlineWaterLoader';
 import Pagination from '../Pagination';
 import HistoryProductTour from '../history/HistoryProductTour';
 
-import { format } from 'date-fns';
 import currency from 'currency.js';
 import { ViewIcon, ReceiptIcon } from '../Icons';
 import { Pencil, Trash2, AlertTriangle, ShieldAlert, X } from 'lucide-react';
 
+const DEMO_STORE_ID = 900001;
+
 const formatCurrency = (amount) => {
-    const numericAmount = typeof amount === 'string' ? currency(amount).value : currency(amount).value;
-    if (isNaN(numericAmount)) {
+    const numericAmount = currency(amount).value;
+    if (Number.isNaN(numericAmount)) {
         return 'N/A';
     }
     return currency(numericAmount, { symbol: '₱', precision: 2 }).format();
@@ -29,13 +31,32 @@ const formatCurrency = (amount) => {
 
 const formatDate = (dateString) => {
     try {
-        return format(new Date(dateString), 'MMM d, yyyy h:mm a');
+        const d = new Date(dateString);
+        if (Number.isNaN(d.getTime())) return 'Invalid Date';
+        return new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Asia/Manila',
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+        }).format(d);
     } catch {
         return 'Invalid Date';
     }
 };
 
-function resolveReceiptStoreBranding(settings, user) {
+function resolveReceiptStoreBranding(settings, user, isDemo = false) {
+    if (isDemo) {
+        return {
+            businessName: 'GoodLedger Demo Station',
+            location: '100 Sandbox Ave, Sample District (Demo)',
+            contactNumber: '0900-000-0000',
+            logoUrl: '/logo-square.png',
+        };
+    }
+
     const s = settings || {};
     const u = user || {};
 
@@ -46,25 +67,25 @@ function resolveReceiptStoreBranding(settings, user) {
             s.name ||
             u.business_name ||
             u.store_name ||
-            'Seaside Water Refilling Station',
+            'GoodLedger',
         location:
             s.physical_address ||
             s.address ||
             s.location ||
             s.store_address ||
             u.address ||
-            'Laois, Labrador Pangasinan',
+            '',
         contactNumber:
             s.contact_number ||
             s.phone ||
             s.tel ||
             u.phone ||
-            '09686786072',
+            '',
         logoUrl:
             s.logo_url ||
             s.logo ||
             u.logo_url ||
-            '/seaside.png'
+            '/logo-square.png',
     };
 }
 
@@ -89,15 +110,17 @@ const StatusBadge = ({ status }) => {
     return <span className={className}>{status}</span>;
 };
 
-// Admin Edit Modal
-const EditSaleModal = ({ sale, isOpen, onClose }) => {
+const EditSaleModal = ({ sale, isOpen, onClose, isDemo }) => {
     if (!sale) return null;
     const updateSaleMutation = useUpdateSale();
+    const addToast = useStore((s) => s.addToast);
 
     const [status, setStatus] = useState(sale.status || 'Completed');
     const [paymentMethod, setPaymentMethod] = useState(sale.paymentMethod || 'Cash');
     const [customerName, setCustomerName] = useState(sale.customerName || '');
-    const [amountReceived, setAmountReceived] = useState(String(sale.amountReceived || sale.totalAmount || 0));
+    const [amountReceived, setAmountReceived] = useState(
+        String(sale.amountReceived || sale.totalAmount || 0)
+    );
 
     useEffect(() => {
         if (sale) {
@@ -110,10 +133,21 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
 
     const handleSave = async (e) => {
         if (e?.preventDefault) e.preventDefault();
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Editing transactions is disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
         if (!customerName.trim()) return;
 
         const amt = parseFloat(amountReceived);
-        const change = paymentMethod === 'Cash' && amt >= sale.totalAmount ? amt - sale.totalAmount : 0;
+        const change =
+            paymentMethod === 'Cash' && amt >= sale.totalAmount
+                ? amt - sale.totalAmount
+                : 0;
 
         await updateSaleMutation.mutateAsync({
             saleId: sale.id,
@@ -122,9 +156,9 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                 status,
                 paymentMethod,
                 customerName: customerName.trim(),
-                amountReceived: isNaN(amt) ? sale.totalAmount : amt,
-                changeGiven: change
-            }
+                amountReceived: Number.isNaN(amt) ? sale.totalAmount : amt,
+                changeGiven: change,
+            },
         });
         onClose();
     };
@@ -153,7 +187,9 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                     <div className="p-6 space-y-4">
                         <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 flex justify-between items-center text-xs">
                             <span className="text-slate-500 dark:text-slate-400 font-semibold">Total Amount:</span>
-                            <span className="text-base font-black text-slate-900 dark:text-slate-100 font-mono">{formatCurrency(sale.totalAmount)}</span>
+                            <span className="text-base font-black text-slate-900 dark:text-slate-100 font-mono">
+                                {formatCurrency(sale.totalAmount)}
+                            </span>
                         </div>
 
                         <div>
@@ -216,7 +252,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                         <Button
                             type="button"
                             onClick={handleSave}
-                            disabled={updateSaleMutation.isPending}
+                            disabled={updateSaleMutation.isPending || isDemo}
                             className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md cursor-pointer"
                         >
                             {updateSaleMutation.isPending ? 'Saving...' : 'Save Changes'}
@@ -228,12 +264,20 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
     );
 };
 
-// Admin Delete Confirmation Dialog
-const DeleteSaleDialog = ({ sale, isOpen, onClose }) => {
+const DeleteSaleDialog = ({ sale, isOpen, onClose, isDemo }) => {
     if (!sale) return null;
     const deleteSaleMutation = useDeleteSale();
+    const addToast = useStore((s) => s.addToast);
 
     const handleConfirm = async () => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Deleting transactions is disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
         await deleteSaleMutation.mutateAsync(sale);
         onClose();
     };
@@ -261,7 +305,9 @@ const DeleteSaleDialog = ({ sale, isOpen, onClose }) => {
                         <ul className="list-disc pl-4 space-y-1 text-[11px] text-rose-700 dark:text-rose-300">
                             <li>Physical goods sold in this transaction will be returned to stock inventory.</li>
                             {sale.paymentMethod === 'Charge' && (
-                                <li>The customer&apos;s utang balance will be reduced by {formatCurrency(sale.totalAmount)} and removed from the debt ledger.</li>
+                                <li>
+                                    The customer&apos;s utang balance will be reduced by {formatCurrency(sale.totalAmount)} and removed from the debt ledger.
+                                </li>
                             )}
                             <li>This deletion will be logged in the activity audit trail.</li>
                         </ul>
@@ -275,7 +321,7 @@ const DeleteSaleDialog = ({ sale, isOpen, onClose }) => {
                     <Button
                         type="button"
                         onClick={handleConfirm}
-                        disabled={deleteSaleMutation.isPending}
+                        disabled={deleteSaleMutation.isPending || isDemo}
                         className="h-10 px-6 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md cursor-pointer"
                     >
                         {deleteSaleMutation.isPending ? 'Deleting...' : 'Confirm Delete'}
@@ -286,14 +332,22 @@ const DeleteSaleDialog = ({ sale, isOpen, onClose }) => {
     );
 };
 
-// Sale Receipt Details Modal (Tenant-Aware Store Branding)
-const SaleDetailsModal = ({ sale, isOpen, onClose, settings, user }) => {
+const SaleDetailsModal = ({ sale, isOpen, onClose, settings, user, isDemo }) => {
+    const addToast = useStore((s) => s.addToast);
     if (!sale) return null;
 
-    const branding = resolveReceiptStoreBranding(settings, user);
+    const branding = resolveReceiptStoreBranding(settings, user, isDemo);
 
     const handlePrintReceipt = () => {
-        alert("Printing receipt... (This would connect to a thermal printer)");
+        if (typeof window !== 'undefined' && typeof window.print === 'function') {
+            window.print();
+        } else {
+            addToast?.({
+                title: 'Receipt Preview',
+                description: `Receipt #${sale.id} ready for display.`,
+                variant: 'info',
+            });
+        }
     };
 
     const displayId = sale.id ? String(sale.id).slice(0, 8).toUpperCase() : '---';
@@ -317,10 +371,8 @@ const SaleDetailsModal = ({ sale, isOpen, onClose, settings, user }) => {
                                 alt={`${branding.businessName} Logo`}
                                 className="object-contain w-full h-full"
                                 onError={(e) => {
-                                    if (typeof window !== 'undefined' && e.currentTarget.src !== `${window.location.origin}/seaside.png`) {
-                                        e.currentTarget.onerror = null;
-                                        e.currentTarget.src = '/seaside.png';
-                                    }
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.src = '/logo-square.png';
                                 }}
                             />
                         </div>
@@ -364,7 +416,8 @@ const SaleDetailsModal = ({ sale, isOpen, onClose, settings, user }) => {
 
                     <div className="border-t-2 border-dashed border-gray-300 pt-4 mt-4 space-y-2">
                         <div className="flex justify-between items-center text-lg font-bold text-gray-700">
-                            <span>TOTAL</span><span className="font-mono text-[#8DB600] font-black">{formatCurrency(sale.totalAmount)}</span>
+                            <span>TOTAL</span>
+                            <span className="font-mono text-[#8DB600] font-black">{formatCurrency(sale.totalAmount)}</span>
                         </div>
                         <div className="pt-2 space-y-1 text-xs text-gray-500 font-mono">
                             <div className="flex justify-between"><span>Payment Method:</span><span className="uppercase">{sale.paymentMethod}</span></div>
@@ -382,7 +435,9 @@ const SaleDetailsModal = ({ sale, isOpen, onClose, settings, user }) => {
 
                     <div className="text-center pt-5 pb-1">
                         <p className="text-xs font-medium text-gray-400 uppercase tracking-widest">Thank You!</p>
-                        <p className="text-[10px] text-gray-400 mt-1">Please keep this receipt for your records.</p>
+                        <p className="text-[10px] text-gray-400 mt-1">
+                            {isDemo ? 'Synthetic Demo Sandbox receipt preview.' : 'Please keep this receipt for your records.'}
+                        </p>
                     </div>
                 </div>
 
@@ -400,33 +455,13 @@ const SaleDetailsModal = ({ sale, isOpen, onClose, settings, user }) => {
 };
 
 export default function HistoryPage() {
-    const { user } = useStore();
-    const isDemo = user?.isDemo;
+    const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
     const { data: settings } = useSettings();
 
-    const isAdmin = useMemo(() => {
-        if (!user) return false;
-        if (user.isAdmin || user.is_admin || user.isSuperAdmin) return true;
-
-        const role = String(user.role?.name || user.role || user.position || user.user_type || user.type || '').toLowerCase().trim();
-        if (['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k))) {
-            return true;
-        }
-
-        if (user.role_id === 1 || user.roleId === 1) return true;
-
-        const name = String(user.name || '').toLowerCase();
-        const username = String(user.username || '').toLowerCase();
-        if (name.includes('aranjit') || name.includes('admin') || username.includes('admin') || username.includes('aranjit')) {
-            return true;
-        }
-
-        if (role && !['staff', 'cashier', 'crew', 'employee'].includes(role)) {
-            return true;
-        }
-
-        return false;
-    }, [user]);
+    const isAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
+    const canMutateSales = isAdmin && !isDemo;
 
     const [searchTerm, setSearchTerm] = useState('');
     const debouncedSearchTerm = useDebounce(searchTerm, 300);
@@ -459,17 +494,25 @@ export default function HistoryPage() {
         startDate: interval.start,
         endDate: interval.end,
         page: currentPage,
-        itemsPerPage
+        itemsPerPage,
     });
 
     const settleSale = useSettleSale();
 
     const handleSettle = (sale) => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Settling unpaid sales is disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
         if (window.confirm(`Settle ₱${sale.totalAmount} for ${sale.customerName}?`)) {
             settleSale.mutate({
                 saleId: sale.id,
                 customerId: sale.customerId,
-                amount: sale.totalAmount
+                amount: sale.totalAmount,
             });
         }
     };
@@ -485,7 +528,7 @@ export default function HistoryPage() {
 
     useEffect(() => {
         const handleKeyDown = (e) => {
-            const activeTag = document.activeElement.tagName;
+            const activeTag = document.activeElement?.tagName;
             if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
             if ((e.ctrlKey && e.key === 'f') || e.key === '/') {
                 if (searchInputRef.current) searchInputRef.current.focus();
@@ -514,11 +557,13 @@ export default function HistoryPage() {
         setCurrentPage(1);
     };
 
-    const sortedSales = [...sales].sort((a, b) => new Date(b.saleTimestamp) - new Date(a.saleTimestamp));
+    const sortedSales = [...sales].sort(
+        (a, b) => new Date(b.saleTimestamp) - new Date(a.saleTimestamp)
+    );
 
     return (
         <div className="history-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-6 space-y-2.5 sm:space-y-6 transition-colors">
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 639px) {
                     .app:has(.history-page) .container {
                         max-width: 100% !important;
@@ -539,7 +584,9 @@ export default function HistoryPage() {
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-2.5 sm:mb-5 px-0.5 sm:px-0 gap-2">
                     <div>
                         <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Sales History</h1>
-                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">View and manage all completed station transactions</p>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                            View and manage all completed station transactions
+                        </p>
                     </div>
                 </div>
 
@@ -553,21 +600,21 @@ export default function HistoryPage() {
                                 ref={searchInputRef}
                                 placeholder="Search customer, staff, status... (/)"
                                 value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
+                                onChange={(e) => setSearchTerm(e.target.value)}
                                 className="h-9 sm:h-10 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                             />
                         </div>
                         <div className="col-span-2 md:col-span-1">
                             <Select
                                 value={productSearch}
-                                onChange={e => {
+                                onChange={(e) => {
                                     setProductSearch(e.target.value);
                                     setCurrentPage(1);
                                 }}
                                 className="h-9 sm:h-10 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
                             >
                                 <option value="" className="bg-white dark:bg-slate-900">All Products</option>
-                                {availableProducts.map(p => (
+                                {availableProducts.map((p) => (
                                     <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900">{p.name}</option>
                                 ))}
                             </Select>
@@ -577,7 +624,7 @@ export default function HistoryPage() {
                             <Input
                                 type="date"
                                 value={fromDate}
-                                onChange={e => setFromDate(e.target.value)}
+                                onChange={(e) => setFromDate(e.target.value)}
                                 className="h-9 sm:h-10 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 dark:[color-scheme:dark]"
                             />
                         </div>
@@ -586,7 +633,7 @@ export default function HistoryPage() {
                             <Input
                                 type="date"
                                 value={toDate}
-                                onChange={e => setToDate(e.target.value)}
+                                onChange={(e) => setToDate(e.target.value)}
                                 className="h-9 sm:h-10 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 dark:[color-scheme:dark]"
                             />
                         </div>
@@ -606,7 +653,6 @@ export default function HistoryPage() {
                     )}
                 </div>
 
-                {/* --- DESKTOP TABLE --- */}
                 <div id="tour-history-desktop-table">
                     <Card className="mb-4 hidden md:block border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 overflow-hidden rounded-2xl">
                         <CardContent className="p-0 overflow-hidden">
@@ -633,9 +679,13 @@ export default function HistoryPage() {
                                                 </TableCell>
                                             </TableRow>
                                         ) : sortedSales.length === 0 ? (
-                                            <TableRow><TableCell colSpan={9} className="text-center py-8 text-slate-400">No sales found.</TableCell></TableRow>
+                                            <TableRow>
+                                                <TableCell colSpan={9} className="text-center py-8 text-slate-400">
+                                                    No sales found.
+                                                </TableCell>
+                                            </TableRow>
                                         ) : (
-                                            sortedSales.map(s => {
+                                            sortedSales.map((s) => {
                                                 const items = s.sale_items || [];
                                                 const displayItems = items.slice(0, 2);
                                                 const remainingCount = items.length - 2;
@@ -680,7 +730,10 @@ export default function HistoryPage() {
                                                                 {remainingCount > 0 && (
                                                                     <span
                                                                         className="text-[10px] text-blue-600 dark:text-blue-400 font-bold cursor-pointer hover:underline"
-                                                                        onClick={(e) => { e.stopPropagation(); openModal(s); }}
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            openModal(s);
+                                                                        }}
                                                                     >
                                                                         +{remainingCount} more
                                                                     </span>
@@ -701,7 +754,7 @@ export default function HistoryPage() {
                                                                     <ViewIcon />
                                                                 </button>
 
-                                                                {s.status === 'Unpaid' && (
+                                                                {s.status === 'Unpaid' && canMutateSales && (
                                                                     <button
                                                                         type="button"
                                                                         className="px-2 py-1 text-[10px] font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-lg shadow-2xs transition-colors shrink-0 cursor-pointer"
@@ -711,14 +764,13 @@ export default function HistoryPage() {
                                                                     </button>
                                                                 )}
 
-                                                                {isAdmin && (
+                                                                {canMutateSales && (
                                                                     <>
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => setEditingSale(s)}
                                                                             className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
                                                                             title="Edit Transaction"
-                                                                            disabled={isDemo}
                                                                         >
                                                                             <Pencil className="w-3.5 h-3.5" />
                                                                         </button>
@@ -727,7 +779,6 @@ export default function HistoryPage() {
                                                                             onClick={() => setDeletingSale(s)}
                                                                             className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
                                                                             title="Delete Transaction & Restock"
-                                                                            disabled={isDemo}
                                                                         >
                                                                             <Trash2 className="w-3.5 h-3.5" />
                                                                         </button>
@@ -743,13 +794,12 @@ export default function HistoryPage() {
                                 </Table>
                             </div>
                             <div id="tour-history-pagination" className="p-3.5 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-                                <Pagination currentPage={currentPage} totalPages={totalPages || 1} onPageChange={page => setCurrentPage(page)} />
+                                <Pagination currentPage={currentPage} totalPages={totalPages || 1} onPageChange={(page) => setCurrentPage(page)} />
                             </div>
                         </CardContent>
                     </Card>
                 </div>
 
-                {/* --- MOBILE CARD LIST --- */}
                 <div id="tour-history-mobile-list" className="block md:hidden">
                     <Card className="border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xs overflow-hidden bg-white dark:bg-slate-900">
                         <CardContent className="p-0">
@@ -759,7 +809,7 @@ export default function HistoryPage() {
                                 <div className="text-center text-slate-400 p-6 text-xs">No sales found.</div>
                             ) : (
                                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                                    {sortedSales.map(s => (
+                                    {sortedSales.map((s) => (
                                         <div
                                             key={s.id}
                                             className="p-3 flex items-center gap-2.5 active:bg-slate-50 dark:active:bg-slate-800/60 transition-colors cursor-pointer"
@@ -792,7 +842,7 @@ export default function HistoryPage() {
                                                     <StatusBadge status={s.status} />
                                                 </div>
                                             </div>
-                                            <div className="flex-shrink-0" onClick={e => e.stopPropagation()}>
+                                            <div className="flex-shrink-0" onClick={(e) => e.stopPropagation()}>
                                                 <div className="flex flex-col items-end gap-1.5">
                                                     <div className="flex items-center gap-1">
                                                         <button
@@ -803,13 +853,12 @@ export default function HistoryPage() {
                                                         >
                                                             <ViewIcon />
                                                         </button>
-                                                        {isAdmin && (
+                                                        {canMutateSales && (
                                                             <>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setEditingSale(s)}
                                                                     className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
-                                                                    disabled={isDemo}
                                                                     aria-label="Edit Transaction"
                                                                 >
                                                                     <Pencil className="w-3.5 h-3.5" />
@@ -818,7 +867,6 @@ export default function HistoryPage() {
                                                                     type="button"
                                                                     onClick={() => setDeletingSale(s)}
                                                                     className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
-                                                                    disabled={isDemo}
                                                                     aria-label="Delete Transaction"
                                                                 >
                                                                     <Trash2 className="w-3.5 h-3.5" />
@@ -827,7 +875,7 @@ export default function HistoryPage() {
                                                         )}
                                                     </div>
 
-                                                    {s.status === 'Unpaid' && (
+                                                    {s.status === 'Unpaid' && canMutateSales && (
                                                         <button
                                                             type="button"
                                                             className="px-2.5 py-1 text-[11px] font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-lg shadow-2xs cursor-pointer"
@@ -845,14 +893,20 @@ export default function HistoryPage() {
                         </CardContent>
                     </Card>
                     <div className="pt-2">
-                        <Pagination currentPage={currentPage} totalPages={totalPages || 1} onPageChange={page => setCurrentPage(page)} />
+                        <Pagination currentPage={currentPage} totalPages={totalPages || 1} onPageChange={(page) => setCurrentPage(page)} />
                     </div>
                 </div>
 
-                {/* Modals */}
-                <SaleDetailsModal sale={selectedSale} isOpen={isModalOpen} onClose={closeModal} settings={settings} user={user} />
-                <EditSaleModal sale={editingSale} isOpen={!!editingSale} onClose={() => setEditingSale(null)} />
-                <DeleteSaleDialog sale={deletingSale} isOpen={!!deletingSale} onClose={() => setDeletingSale(null)} />
+                <SaleDetailsModal
+                    sale={selectedSale}
+                    isOpen={isModalOpen}
+                    onClose={closeModal}
+                    settings={settings}
+                    user={user}
+                    isDemo={isDemo}
+                />
+                <EditSaleModal sale={editingSale} isOpen={Boolean(editingSale)} onClose={() => setEditingSale(null)} isDemo={isDemo} />
+                <DeleteSaleDialog sale={deletingSale} isOpen={Boolean(deletingSale)} onClose={() => setDeletingSale(null)} isDemo={isDemo} />
             </div>
 
             <HistoryProductTour isSalesLoading={isLoading} isAdmin={isAdmin} />

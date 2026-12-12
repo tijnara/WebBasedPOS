@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { HelpCircle, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 
+const DEMO_STORE_ID = 900001;
 const PAYMENT_TOUR_STORAGE_KEY = 'seaside_has_seen_payment_modal_tour';
 
 const PAYMENT_TOUR_STEPS = [
@@ -50,7 +51,7 @@ const PAYMENT_TOUR_STEPS = [
 ];
 
 function isElementVisible(el) {
-    if (!el) return false;
+    if (!el || typeof window === 'undefined') return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return (
@@ -73,6 +74,9 @@ function resolveIsDark(storeDarkMode) {
 
 export default function PaymentModalTour({ isModalOpen = false, onTourActiveChange }) {
     const storeDarkMode = useStore((s) => s.darkMode);
+    const isDemo = useStore((s) =>
+        Boolean(s.user?.isDemo || Number(s.user?.store_id) === DEMO_STORE_ID)
+    );
     const isDark = resolveIsDark(storeDarkMode);
 
     const [mounted, setMounted] = useState(false);
@@ -88,12 +92,13 @@ export default function PaymentModalTour({ isModalOpen = false, onTourActiveChan
     const closeTour = useCallback(() => {
         setIsOpen(false);
         onTourActiveChange?.(false);
+        if (isDemo || typeof window === 'undefined') return;
         try {
             localStorage.setItem(PAYMENT_TOUR_STORAGE_KEY, 'true');
         } catch {
             // Ignore storage restrictions
         }
-    }, [onTourActiveChange]);
+    }, [isDemo, onTourActiveChange]);
 
     const openTour = useCallback(() => {
         if (!isModalOpen) return;
@@ -102,7 +107,6 @@ export default function PaymentModalTour({ isModalOpen = false, onTourActiveChan
         onTourActiveChange?.(true);
     }, [isModalOpen, onTourActiveChange]);
 
-    // Close tour automatically if the payment modal closes
     useEffect(() => {
         if (!isModalOpen && isOpen) {
             setIsOpen(false);
@@ -110,20 +114,21 @@ export default function PaymentModalTour({ isModalOpen = false, onTourActiveChan
         }
     }, [isModalOpen, isOpen, onTourActiveChange]);
 
-    // Auto-launch once on first time opening PaymentModal
     useEffect(() => {
-        if (!isModalOpen || hasAutoTriggered || typeof window === 'undefined') return;
+        if (!isModalOpen || hasAutoTriggered || typeof window === 'undefined') return undefined;
 
         let hasSeen = false;
-        try {
-            hasSeen = Boolean(localStorage.getItem(PAYMENT_TOUR_STORAGE_KEY));
-        } catch {
-            hasSeen = false;
+        if (!isDemo) {
+            try {
+                hasSeen = Boolean(localStorage.getItem(PAYMENT_TOUR_STORAGE_KEY));
+            } catch {
+                hasSeen = false;
+            }
         }
 
         if (hasSeen) {
             setHasAutoTriggered(true);
-            return;
+            return undefined;
         }
 
         const timer = setTimeout(() => {
@@ -138,25 +143,24 @@ export default function PaymentModalTour({ isModalOpen = false, onTourActiveChan
         }, 260);
 
         return () => clearTimeout(timer);
-    }, [isModalOpen, hasAutoTriggered, onTourActiveChange]);
+    }, [isModalOpen, isDemo, hasAutoTriggered, onTourActiveChange]);
 
-    // Measure current step target element and scroll into view when needed
     useEffect(() => {
         if (!isOpen || typeof window === 'undefined') {
             setTargetRect(null);
-            return;
+            return undefined;
         }
 
         const step = PAYMENT_TOUR_STEPS[stepIndex];
         if (!step?.targetId) {
             setTargetRect(null);
-            return;
+            return undefined;
         }
 
         const el = document.getElementById(step.targetId);
         if (!el || !isElementVisible(el)) {
             setTargetRect(null);
-            return;
+            return undefined;
         }
 
         if (step.id !== 'confirm-btn') {
@@ -193,9 +197,8 @@ export default function PaymentModalTour({ isModalOpen = false, onTourActiveChan
         };
     }, [isOpen, stepIndex]);
 
-    // Keyboard support for Esc, ArrowLeft, ArrowRight
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) return undefined;
 
         const handleKeyDown = (e) => {
             if (e.key === 'Escape') {
@@ -217,7 +220,9 @@ export default function PaymentModalTour({ isModalOpen = false, onTourActiveChan
         return () => window.removeEventListener('keydown', handleKeyDown, true);
     }, [isOpen, closeTour]);
 
-    if (!mounted || !isModalOpen) return null;
+    if (!mounted || !isModalOpen || typeof document === 'undefined' || !document.body) {
+        return null;
+    }
 
     const currentStep = PAYMENT_TOUR_STEPS[stepIndex] || PAYMENT_TOUR_STEPS[0];
     const isLastStep = stepIndex === PAYMENT_TOUR_STEPS.length - 1;
@@ -312,7 +317,6 @@ export default function PaymentModalTour({ isModalOpen = false, onTourActiveChan
                     aria-modal="true"
                     aria-label="Complete Sale Guide"
                 >
-                    {/* Dimmed Backdrop */}
                     <div
                         onClick={closeTour}
                         className="fixed inset-0"
@@ -321,7 +325,6 @@ export default function PaymentModalTour({ isModalOpen = false, onTourActiveChan
                         }}
                     />
 
-                    {/* Highlight Ring Around Active Target */}
                     {targetRect && (
                         <div
                             className="fixed rounded-2xl pointer-events-none transition-all duration-200"
@@ -338,7 +341,6 @@ export default function PaymentModalTour({ isModalOpen = false, onTourActiveChan
                         />
                     )}
 
-                    {/* Step Popover */}
                     <div
                         onClick={(e) => e.stopPropagation()}
                         style={popoverStyle}

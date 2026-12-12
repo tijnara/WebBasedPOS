@@ -3,37 +3,61 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
+const DEMO_STORE_ID = 900001;
+const EXCLUDED_SALE_STATUSES = new Set(['voided', 'cancelled', 'refunded']);
+
 function getManilaDateStr(offsetDays = 0) {
     const target = new Date(Date.now() + offsetDays * 86400000);
     return new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Manila',
         year: 'numeric',
         month: '2-digit',
-        day: '2-digit'
+        day: '2-digit',
     }).format(target);
 }
 
-function resolveStoreId(override, userStoreId) {
+function resolveStoreId(override, userStoreId, isDemo = false) {
+    if (isDemo) return DEMO_STORE_ID;
     if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsed = Number(userStoreId);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    if (override !== undefined && override !== '') {
+        const parsedOverride = Number(override);
+        return Number.isFinite(parsedOverride) &&
+        parsedOverride > 0 &&
+        parsedOverride !== DEMO_STORE_ID
+            ? parsedOverride
+            : null;
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedUser = Number(userStoreId);
+    return Number.isFinite(parsedUser) &&
+    parsedUser > 0 &&
+    parsedUser !== DEMO_STORE_ID
+        ? parsedUser
+        : null;
+}
+
+function sumActiveSales(rows) {
+    return (rows || []).reduce((sum, s) => {
+        const status = String(s?.status || '').trim().toLowerCase();
+        if (EXCLUDED_SALE_STATUSES.has(status)) return sum;
+        return sum + (parseFloat(s?.totalamount) || 0);
+    }, 0);
 }
 
 export function useDailySales(storeId = undefined) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+    const isDemo = Boolean(useStore((s) => s.user?.isDemo));
+    const userStoreId = useStore((s) => s.user?.store_id);
+    const targetStoreId = resolveStoreId(storeId, userStoreId, isDemo);
 
     return useQuery({
-        queryKey: ['daily-sales', targetStoreId ?? 'unresolved', isDemo],
-        enabled: Boolean(isDemo) || targetStoreId !== null,
+        queryKey: [
+            'daily-sales',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+        ],
+        enabled: isDemo || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) {
-                return { todaySales: 3160.46, yesterdaySales: 2896.50 };
+                return { todaySales: 3400.0, yesterdaySales: 2950.0 };
             }
 
             if (!targetStoreId) {
@@ -51,13 +75,13 @@ export function useDailySales(storeId = undefined) {
             const [todayRes, yesterdayRes] = await Promise.all([
                 supabase
                     .from('sales')
-                    .select('totalamount')
+                    .select('totalamount, status')
                     .eq('store_id', targetStoreId)
                     .gte('saletimestamp', todayStart)
                     .lte('saletimestamp', todayEnd),
                 supabase
                     .from('sales')
-                    .select('totalamount')
+                    .select('totalamount, status')
                     .eq('store_id', targetStoreId)
                     .gte('saletimestamp', yesterdayStart)
                     .lte('saletimestamp', yesterdayEnd),
@@ -66,10 +90,10 @@ export function useDailySales(storeId = undefined) {
             if (todayRes.error) throw todayRes.error;
             if (yesterdayRes.error) throw yesterdayRes.error;
 
-            const todaySales = (todayRes.data || []).reduce((sum, s) => sum + parseFloat(s.totalamount || 0), 0);
-            const yesterdaySales = (yesterdayRes.data || []).reduce((sum, s) => sum + parseFloat(s.totalamount || 0), 0);
-
-            return { todaySales, yesterdaySales };
+            return {
+                todaySales: sumActiveSales(todayRes.data),
+                yesterdaySales: sumActiveSales(yesterdayRes.data),
+            };
         },
         staleTime: 1000 * 60 * 2,
     });

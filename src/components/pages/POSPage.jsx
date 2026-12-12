@@ -1,5 +1,5 @@
 // src/components/pages/POSPage.jsx
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from '../../store/useStore';
 import { useProducts } from '../../hooks/useProducts';
@@ -36,9 +36,95 @@ import POSProductTour from '../pos/POSProductTour';
 import DailyScanQuotaBadge from '../scanned-logs/DailyScanQuotaBadge';
 import { supabase } from '../../lib/supabaseClient';
 
+const DEMO_STORE_ID = 900001;
+
+const DEMO_HOTKEY_PRODUCTS = {
+    '1': {
+        id: 9201,
+        store_id: DEMO_STORE_ID,
+        name: 'Refill-Walk-in(20)',
+        price: 20.0,
+        cost: 4.0,
+        category: 'Refills/Services',
+        stock: 0,
+        track_stock: false,
+    },
+    '2': {
+        id: 9202,
+        store_id: DEMO_STORE_ID,
+        name: 'Refill(25)',
+        price: 25.0,
+        cost: 5.0,
+        category: 'Refills/Services',
+        stock: 0,
+        track_stock: false,
+    },
+    '3': {
+        id: 9203,
+        store_id: DEMO_STORE_ID,
+        name: 'Refill(30)',
+        price: 30.0,
+        cost: 6.0,
+        category: 'Refills/Services',
+        stock: 0,
+        track_stock: false,
+    },
+};
+
+const DEMO_POS_CUSTOMERS = [
+    {
+        id: 9301,
+        store_id: DEMO_STORE_ID,
+        name: 'Sunrise Eatery (Demo)',
+        phone: '0900-000-0101',
+        address: '12 Sample Market Rd (Demo)',
+        credit_balance: 250,
+    },
+    {
+        id: 9302,
+        store_id: DEMO_STORE_ID,
+        name: 'Greenleaf Bakery (Demo)',
+        phone: '0900-000-0102',
+        address: '45 Sandbox Ave (Demo)',
+        credit_balance: 0,
+    },
+    {
+        id: 9303,
+        store_id: DEMO_STORE_ID,
+        name: 'Casa Verde Residences (Demo)',
+        phone: '0900-000-0103',
+        address: 'Blk 4 Lot 8 Sample Subd. (Demo)',
+        credit_balance: 150,
+    },
+];
+
+function isBarcodePattern(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return false;
+    return /^(?:[0-9]{3,}|DEMO-[0-9]{3,})$/i.test(trimmed);
+}
+
 export default function POSPage() {
     const queryClient = useQueryClient();
     const { data: scanQuota } = useScanQuota();
+
+    const user = useStore((s) => s.user);
+    const currentSale = useStore((s) => s.currentSale);
+    const addItemToSale = useStore((s) => s.addItemToSale);
+    const clearSale = useStore((s) => s.clearSale);
+    const getTotalAmount = useStore((s) => s.getTotalAmount);
+    const addToast = useStore((s) => s.addToast);
+    const currentCustomer = useStore((s) => s.currentCustomer);
+    const setCurrentCustomer = useStore((s) => s.setCurrentCustomer);
+    const updateCartItem = useStore((s) => s.updateCartItem);
+    const removeItemFromSale = useStore((s) => s.removeItemFromSale);
+
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const parsedStoreId = Number(user?.store_id);
+    const targetStoreId =
+        !isDemo && Number.isFinite(parsedStoreId) && parsedStoreId > 0
+            ? parsedStoreId
+            : null;
 
     useEffect(() => {
         const originalBodyOverflow = document.body.style.overflow;
@@ -74,33 +160,29 @@ export default function POSPage() {
     const [customerSearchTerm, setCustomerSearchTerm] = useState('');
     const [debouncedCustomerSearchTerm, setDebouncedCustomerSearchTerm] = useState('');
     const [stockWarningKey, setStockWarningKey] = useState(null);
-    const { user } = useStore();
-    const isDemo = user?.isDemo;
+    const stockWarningTimerRef = useRef(null);
 
-    const triggerStockWarning = (key) => {
+    const triggerStockWarning = useCallback((key) => {
         setStockWarningKey(key);
-        setTimeout(() => setStockWarningKey(null), 3000);
-    };
+        if (stockWarningTimerRef.current) {
+            clearTimeout(stockWarningTimerRef.current);
+        }
+        stockWarningTimerRef.current = setTimeout(() => {
+            setStockWarningKey(null);
+        }, 3000);
+    }, []);
 
     useEffect(() => {
-        const fetchCategories = async () => {
-            const { data, error } = await supabase
-                .from('products')
-                .select('category')
-                .not('category', 'is', null)
-                .eq('is_hidden', false);
-
-            if (!error && data) {
-                const uniqueCats = Array.from(new Set(data.map(item => item.category || 'General')));
-                setAvailableCategories(['All', ...uniqueCats.sort()]);
+        return () => {
+            if (stockWarningTimerRef.current) {
+                clearTimeout(stockWarningTimerRef.current);
             }
         };
-        fetchCategories();
     }, []);
 
     useEffect(() => {
         const handler = setTimeout(() => {
-            if (!/^[0-9]{3,}$/.test(searchTerm)) {
+            if (!isBarcodePattern(searchTerm)) {
                 setDebouncedSearchTerm(searchTerm);
             } else {
                 setDebouncedSearchTerm('');
@@ -126,31 +208,72 @@ export default function POSPage() {
         return () => clearTimeout(handler);
     }, [customerSearchTerm]);
 
-    const { data: productsData = { products: [], totalPages: 1 }, isLoading: isLoadingProducts } = useProducts({
+    const {
+        data: productsData = { products: [], totalPages: 1, categories: [] },
+        isLoading: isLoadingProducts,
+    } = useProducts({
         searchTerm: debouncedSearchTerm,
         category: categoryFilter,
         page: currentPage,
         itemsPerPage,
-        excludeHidden: true
+        excludeHidden: true,
     });
-    const products = productsData.products || [];
+
+    const products = useMemo(() => productsData.products || [], [productsData.products]);
     const totalPages = productsData.totalPages || 1;
 
-    const isBarcodeScan = /^[0-9]{3,}$/.test(searchTerm.trim());
-    const { data: scannedProduct } = useProductByBarcode(isBarcodeScan ? searchTerm.trim() : null);
+    // Store-scoped POS categories; strictly in-memory during Demo Mode
+    useEffect(() => {
+        if (isDemo) {
+            const demoCats = Array.isArray(productsData.categories) && productsData.categories.length > 0
+                ? [...productsData.categories].sort()
+                : ['Bottled Water', 'Containers', 'Ice Cubes/Tubes', 'Refills/Services'];
+            setAvailableCategories(['All', ...demoCats]);
+            return;
+        }
 
-    const {
-        currentSale, addItemToSale, clearSale, getTotalAmount, addToast,
-        currentCustomer, setCurrentCustomer, updateCartItem
-    } = useStore();
+        if (!targetStoreId) {
+            setAvailableCategories(['All']);
+            return;
+        }
 
-    const isServiceProduct = (p) => {
+        let cancelled = false;
+        const fetchCategories = async () => {
+            const { data, error } = await supabase
+                .from('products')
+                .select('category')
+                .eq('store_id', targetStoreId)
+                .not('category', 'is', null)
+                .eq('is_hidden', false);
+
+            if (!cancelled && !error && Array.isArray(data)) {
+                const uniqueCats = Array.from(
+                    new Set(data.map((item) => (item.category || 'General').trim()).filter(Boolean))
+                );
+                setAvailableCategories(['All', ...uniqueCats.sort()]);
+            }
+        };
+
+        fetchCategories();
+        return () => {
+            cancelled = true;
+        };
+    }, [isDemo, targetStoreId, productsData.categories]);
+
+    const isBarcodeScan = isBarcodePattern(searchTerm);
+    const { data: scannedProduct } = useProductByBarcode(
+        isBarcodeScan ? searchTerm.trim() : null
+    );
+
+    const isServiceProduct = useCallback((p) => {
         if (!p) return false;
-        if (p.is_custom || p.track_stock === false || String(p.id).startsWith('custom_')) return true;
+        if (p.is_custom || p.track_stock === false || String(p.id).startsWith('custom_')) {
+            return true;
+        }
         const cat = (p.category || '').toLowerCase();
         const name = (p.name || '').toLowerCase();
         return cat.includes('refill') || cat.includes('service') || name.startsWith('refill');
-    };
+    }, []);
 
     const handleAdd = useCallback((product) => {
         if (!product) return;
@@ -160,13 +283,29 @@ export default function POSPage() {
         const isService = isServiceProduct(product);
 
         if (!isService && stock !== null && stock !== undefined && currentQtyInCart + 1 > stock) {
-            addToast({ title: 'Stock Limit', description: `Cannot add more than the ${stock} available.`, variant: 'warning' });
+            addToast({
+                title: 'Stock Limit',
+                description: `Cannot add more than the ${stock} available.`,
+                variant: 'warning',
+            });
             triggerStockWarning(itemKey);
             return;
         }
 
-        addItemToSale({ ...product, stock }, 1);
-    }, [currentSale, addItemToSale, addToast]);
+        addItemToSale({ ...product, stock: isService ? null : stock }, 1);
+    }, [currentSale, isServiceProduct, addItemToSale, addToast, triggerStockWarning]);
+
+    const handleOpenCustomSale = useCallback(() => {
+        if (isDemo) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description: 'Custom open-price items are disabled in the Demo Sandbox.',
+                variant: 'warning',
+            });
+            return;
+        }
+        openCustomSale();
+    }, [isDemo, addToast, openCustomSale]);
 
     const handleClearCart = useCallback(() => {
         try {
@@ -178,9 +317,11 @@ export default function POSPage() {
         }
 
         try {
-            useStore.setState({ currentSale: {} });
-            localStorage.removeItem('currentSale');
-            localStorage.removeItem('pos_cart');
+            useStore.setState({ currentSale: {}, currentCustomer: null });
+            if (!isDemo && typeof window !== 'undefined') {
+                localStorage.removeItem('currentSale');
+                localStorage.removeItem('pos_cart');
+            }
         } catch (err) {
             console.error('Error wiping cart state:', err);
         }
@@ -190,9 +331,9 @@ export default function POSPage() {
         addToast({
             title: 'Cart Cleared',
             description: 'All items removed from current order.',
-            variant: 'info'
+            variant: 'info',
         });
-    }, [clearSale, closeCartDrawer, addToast]);
+    }, [clearSale, isDemo, closeCartDrawer, addToast]);
 
     const createSaleMutation = useCreateSale();
     const createCustomerMutation = useCreateCustomer();
@@ -205,24 +346,56 @@ export default function POSPage() {
     const desktopCustomerInputRef = useRef(null);
     const customerPaymentInputRef = useRef(null);
 
-    const [lastCustomer, setLastCustomer] = useState(() => {
+    const [lastCustomer, setLastCustomer] = useState(null);
+
+    // Strictly tenant-scoped lastCustomer; always null in Demo Mode so real customer names never leak
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
         try {
-            const stored = localStorage.getItem('lastCustomer');
-            return stored ? JSON.parse(stored) : null;
-        } catch { return null; }
-    });
+            localStorage.removeItem('lastCustomer');
+        } catch {
+            // Ignore storage restrictions
+        }
+
+        if (isDemo || !targetStoreId) {
+            setLastCustomer(null);
+            return;
+        }
+
+        try {
+            const scopedRaw = localStorage.getItem(`lastCustomer_store_${targetStoreId}`);
+            if (!scopedRaw) {
+                setLastCustomer(null);
+                return;
+            }
+            const parsed = JSON.parse(scopedRaw);
+            if (
+                parsed &&
+                (!parsed.store_id || Number(parsed.store_id) === targetStoreId)
+            ) {
+                setLastCustomer(parsed);
+            } else {
+                setLastCustomer(null);
+            }
+        } catch {
+            setLastCustomer(null);
+        }
+    }, [isDemo, targetStoreId]);
 
     useEffect(() => {
         setSelectedCustomer(currentCustomer);
     }, [currentCustomer]);
 
-    const handleSetSelectedCustomer = (customer) => {
+    const handleSetSelectedCustomer = useCallback((customer) => {
         setSelectedCustomer(customer);
         setCurrentCustomer(customer);
-    };
+    }, [setCurrentCustomer]);
 
     const subtotal = getTotalAmount();
-    const totalQty = Object.values(currentSale).reduce((sum, item) => sum + (item.quantity || 0), 0);
+    const totalQty = Object.values(currentSale).reduce(
+        (sum, item) => sum + (item.quantity || 0),
+        0
+    );
 
     const {
         paymentMethod, setPaymentMethod,
@@ -242,7 +415,7 @@ export default function POSPage() {
 
     useEffect(() => {
         const cur = parseFloat(amountReceived);
-        if (subtotal <= 0 || isNaN(cur) || cur < subtotal) {
+        if (subtotal <= 0 || Number.isNaN(cur) || cur < subtotal) {
             setAmountReceived(subtotal > 0 ? subtotal.toFixed(2) : '');
         }
     }, [subtotal, amountReceived, setAmountReceived]);
@@ -250,34 +423,48 @@ export default function POSPage() {
     const handleScanResult = (code) => {
         closeScanner();
         setSearchTerm(code);
-        addToast({ title: 'Scanned', description: `Searching for code: ${code}`, variant: 'info' });
+        addToast({
+            title: 'Scanned',
+            description: `Searching for code: ${code}`,
+            variant: 'info',
+        });
     };
 
     useEffect(() => {
         if (scannedProduct) {
             handleAdd(scannedProduct);
-            addToast({ title: 'Added', description: `${scannedProduct.name} added to cart.`, variant: 'success' });
-            logActivity({
-                user,
-                action: 'SCAN',
-                entity_type: 'SALE',
-                description: `Scanned barcode for ${scannedProduct.name} (₱${Number(scannedProduct.price).toFixed(2)}) in POS`
+            addToast({
+                title: 'Added',
+                description: `${scannedProduct.name} added to cart.`,
+                variant: 'success',
             });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                logActivity({
+                    user,
+                    action: 'SCAN',
+                    entity_type: 'SALE',
+                    description: `Scanned barcode for ${scannedProduct.name} (₱${Number(scannedProduct.price).toFixed(2)}) in POS`,
+                });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
             setSearchTerm('');
             productSearchInputRef.current?.focus();
         }
-    }, [scannedProduct, handleAdd, addToast, user, queryClient]);
+    }, [scannedProduct, handleAdd, addToast, isDemo, user, queryClient]);
 
     const openPaymentModal = useCallback(() => {
         const currentTotal = getTotalAmount();
         if (Object.keys(currentSale).length === 0) {
-            addToast({ title: 'Empty Cart', description: 'Add items before proceeding.', variant: 'warning' });
+            addToast({
+                title: 'Empty Cart',
+                description: 'Add items before proceeding.',
+                variant: 'warning',
+            });
             return;
         }
 
         const currentTendered = parseFloat(amountReceived);
-        if (!amountReceived || isNaN(currentTendered) || currentTendered < currentTotal) {
+        if (!amountReceived || Number.isNaN(currentTendered) || currentTendered < currentTotal) {
             setAmountReceived(currentTotal.toFixed(2));
         }
         if (!paymentMethod) {
@@ -305,31 +492,96 @@ export default function POSPage() {
 
     const [hotkeyProducts, setHotkeyProducts] = useState({});
 
+    // Store-scoped 1-2-3 Refill Hotkeys (works across Store #1, multi-tenant stores, and Demo Sandbox)
     useEffect(() => {
+        if (isDemo) {
+            setHotkeyProducts(DEMO_HOTKEY_PRODUCTS);
+            return;
+        }
+
+        if (!targetStoreId) {
+            setHotkeyProducts({});
+            return;
+        }
+
+        let cancelled = false;
         const fetchHotkeys = async () => {
             const { data, error } = await supabase
                 .from('products')
                 .select('*')
-                .in('id', [30, 3, 2]);
+                .eq('store_id', targetStoreId)
+                .eq('is_hidden', false);
 
-            if (!error && data) {
-                const mapping = {};
-                data.forEach(p => {
-                    mapping[p.id] = {
-                        ...p,
-                        price: Number(p.price) || 0,
-                        stock: p.stock_quantity ?? p.stock ?? 0,
-                    };
+            if (cancelled || error || !Array.isArray(data)) return;
+
+            const normalizedList = data.map((p) => ({
+                ...p,
+                price: Number(p.price) || 0,
+                cost: Number(p.cost_price ?? p.cost) || 0,
+                stock: p.stock_quantity ?? p.stock ?? 0,
+            }));
+
+            const slotMap = {};
+
+            // 1. Explicit hotkey column ('1', '2', '3') if configured on products
+            normalizedList.forEach((p) => {
+                const hk = String(p.hotkey || '').trim();
+                if (['1', '2', '3'].includes(hk) && !slotMap[hk]) {
+                    slotMap[hk] = p;
+                }
+            });
+
+            // 2. Preserve legacy Store #1 exact ID mapping [30 -> '1', 3 -> '2', 2 -> '3']
+            if (targetStoreId === 1) {
+                const legacyPairs = [
+                    ['1', 30],
+                    ['2', 3],
+                    ['3', 2],
+                ];
+                legacyPairs.forEach(([slot, legacyId]) => {
+                    if (!slotMap[slot]) {
+                        const found = normalizedList.find((p) => Number(p.id) === legacyId);
+                        if (found) slotMap[slot] = found;
+                    }
                 });
-                setHotkeyProducts(mapping);
             }
+
+            // 3. Auto-fill remaining 1-2-3 hotkey slots from this store's own Refill/Service items
+            const usedIds = new Set(Object.values(slotMap).map((p) => p.id));
+            const refillCandidates = normalizedList
+                .filter(
+                    (p) =>
+                        !usedIds.has(p.id) &&
+                        ((p.category || '').toLowerCase().includes('refill') ||
+                            (p.name || '').toLowerCase().includes('refill'))
+                )
+                .sort((a, b) => a.price - b.price || Number(a.id) - Number(b.id));
+
+            ['1', '2', '3'].forEach((slot) => {
+                if (!slotMap[slot] && refillCandidates.length > 0) {
+                    const nextProd = refillCandidates.shift();
+                    if (nextProd) {
+                        slotMap[slot] = nextProd;
+                        usedIds.add(nextProd.id);
+                    }
+                }
+            });
+
+            setHotkeyProducts(slotMap);
         };
+
         fetchHotkeys();
-    }, [productsData]);
+        return () => {
+            cancelled = true;
+        };
+    }, [isDemo, targetStoreId, productsData.totalCount]);
 
     useEffect(() => {
         const handleKeyDown = (event) => {
-            const isTyping = ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName) || document.activeElement.isContentEditable;
+            const activeEl = document.activeElement;
+            const isTyping =
+                ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl?.tagName) ||
+                activeEl?.isContentEditable;
 
             if (event.key === 'F1' || (!isTyping && event.key === '/')) {
                 event.preventDefault();
@@ -353,9 +605,7 @@ export default function POSPage() {
             }
 
             if (!isTyping && ['1', '2', '3'].includes(event.key)) {
-                const idMap = { '1': 30, '2': 3, '3': 2 };
-                const productId = idMap[event.key];
-                const product = hotkeyProducts[productId];
+                const product = hotkeyProducts[event.key];
 
                 if (product) {
                     event.preventDefault();
@@ -363,15 +613,15 @@ export default function POSPage() {
                     addToast({
                         title: 'Quick Add',
                         description: `${product.name} added to cart.`,
-                        variant: 'success'
+                        variant: 'success',
                     });
                 }
             }
 
             if (event.key === 'F3' || (!isTyping && (event.key === 'p' || event.key === 'P'))) {
                 event.preventDefault();
-                if (!isCustomSaleModalOpen && !isPaymentModalOpen && !isDemo) {
-                    openCustomSale();
+                if (!isCustomSaleModalOpen && !isPaymentModalOpen) {
+                    handleOpenCustomSale();
                 }
             }
 
@@ -396,6 +646,8 @@ export default function POSPage() {
                     closeCustomSale();
                 } else if (isScannerOpen) {
                     closeScanner();
+                } else if (isScanSalesModalOpen) {
+                    setIsScanSalesModalOpen(false);
                 } else if (editItemKey) {
                     closeEditItem();
                 } else if (isCartDrawerOpen) {
@@ -411,14 +663,35 @@ export default function POSPage() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [
         isPaymentModalOpen, isCustomerModalOpen, isCustomSaleModalOpen,
-        isScannerOpen, editItemKey, isCartDrawerOpen, isDemo, selectedCustomer,
-        customerSearchTerm, openPaymentModal, closePaymentModal, openCustomerModal,
-        closeCustomerModal, openCustomSale, closeCustomSale, closeScanner,
-        closeEditItem, closeCartDrawer, setSearchTerm, hotkeyProducts, handleClearCart, handleAdd, addToast
+        isScannerOpen, isScanSalesModalOpen, editItemKey, isCartDrawerOpen,
+        selectedCustomer, customerSearchTerm, openPaymentModal, closePaymentModal,
+        openCustomerModal, closeCustomerModal, handleOpenCustomSale, closeCustomSale,
+        closeScanner, closeEditItem, closeCartDrawer, hotkeyProducts,
+        handleClearCart, handleAdd, handleSetSelectedCustomer, addToast
     ]);
 
+    // Strictly tenant-scoped customer search; pure in-memory synthetic search during Demo Mode
     useEffect(() => {
         if (!debouncedCustomerSearchTerm) {
+            setCustomerSearchResults([]);
+            setIsSearchingCustomers(false);
+            return;
+        }
+
+        if (isDemo) {
+            const lower = debouncedCustomerSearchTerm.trim().toLowerCase();
+            const matches = DEMO_POS_CUSTOMERS.filter(
+                (c) =>
+                    c.name.toLowerCase().includes(lower) ||
+                    c.phone.toLowerCase().includes(lower) ||
+                    c.address.toLowerCase().includes(lower)
+            );
+            setCustomerSearchResults(matches);
+            setIsSearchingCustomers(false);
+            return;
+        }
+
+        if (!targetStoreId) {
             setCustomerSearchResults([]);
             setIsSearchingCustomers(false);
             return;
@@ -429,13 +702,22 @@ export default function POSPage() {
         const searchCustomers = async () => {
             setIsSearchingCustomers(true);
             try {
-                const term = debouncedCustomerSearchTerm.trim();
-                const sanitized = term.replace(/["',()]/g, '');
+                const safeTerm = debouncedCustomerSearchTerm
+                    .trim()
+                    .replace(/[%_\\"',()]/g, '');
+
+                if (!safeTerm) {
+                    if (isMounted) setCustomerSearchResults([]);
+                    return;
+                }
 
                 const { data, error } = await supabase
                     .from('customers')
-                    .select('id, name, phone, address, credit_balance')
-                    .or(`name.ilike."*${sanitized}*",phone.ilike."*${sanitized}*",address.ilike."*${sanitized}*"`)
+                    .select('id, store_id, name, phone, address, credit_balance')
+                    .eq('store_id', targetStoreId)
+                    .or(
+                        `name.ilike."%${safeTerm}%",phone.ilike."%${safeTerm}%",address.ilike."%${safeTerm}%"`
+                    )
                     .order('name', { ascending: true })
                     .limit(CUSTOMER_SEARCH_LIMIT || 25);
 
@@ -443,8 +725,9 @@ export default function POSPage() {
                     console.warn('Customer search .or() fallback engaged:', error.message);
                     const { data: fallbackData } = await supabase
                         .from('customers')
-                        .select('id, name, phone, address, credit_balance')
-                        .ilike('name', `%${sanitized}%`)
+                        .select('id, store_id, name, phone, address, credit_balance')
+                        .eq('store_id', targetStoreId)
+                        .ilike('name', `%${safeTerm}%`)
                         .order('name', { ascending: true })
                         .limit(CUSTOMER_SEARCH_LIMIT || 25);
 
@@ -465,28 +748,38 @@ export default function POSPage() {
         return () => {
             isMounted = false;
         };
-    }, [debouncedCustomerSearchTerm]);
+    }, [debouncedCustomerSearchTerm, isDemo, targetStoreId]);
 
     const handleIncreaseQuantity = (key) => {
         const item = currentSale[key];
-        if (item) {
-            const isCustom = item.is_custom || item.track_stock === false || String(item.productId || item.id).startsWith('custom_');
-            if (isCustom) {
-                addItemToSale({ ...item, id: item.productId || item.id, stock: null }, 1);
-                return;
-            }
+        if (!item) return;
 
-            const product = products.find(p => p.id === item.productId);
-            const stock = product ? (product.stock ?? product.stock_quantity) : null;
-            const isService = isServiceProduct(product);
+        const isCustom =
+            item.is_custom ||
+            item.track_stock === false ||
+            String(item.productId || item.id).startsWith('custom_');
 
-            if (product && !isService && stock !== null && item.quantity + 1 > stock) {
-                addToast({ title: 'Stock Limit', description: `Cannot add more than the ${stock} available.`, variant: 'warning' });
-                triggerStockWarning(key);
-                return;
-            }
-            addItemToSale({ ...item, id: item.productId, stock }, 1);
+        if (isCustom) {
+            addItemToSale({ ...item, id: item.productId || item.id, stock: null }, 1);
+            return;
         }
+
+        const product = products.find((p) => String(p.id) === String(item.productId));
+        const stock = product
+            ? (product.stock ?? product.stock_quantity)
+            : (item.stock ?? null);
+        const isService = product ? isServiceProduct(product) : isServiceProduct(item);
+
+        if (!isService && stock !== null && stock !== undefined && item.quantity + 1 > stock) {
+            addToast({
+                title: 'Stock Limit',
+                description: `Cannot add more than the ${stock} available.`,
+                variant: 'warning',
+            });
+            triggerStockWarning(key);
+            return;
+        }
+        addItemToSale({ ...item, id: item.productId, stock }, 1);
     };
 
     const handleDecreaseQuantity = (key) => {
@@ -495,30 +788,38 @@ export default function POSPage() {
     };
 
     const handleRemoveItem = (key) => {
-        useStore.getState().removeItemFromSale(key);
+        removeItemFromSale(key);
     };
 
     const handleSetQuantity = (key, qty) => {
         const item = currentSale[key];
         if (!item) return;
 
-        const isCustom = item.is_custom || item.track_stock === false || String(item.productId || item.id).startsWith('custom_');
+        const isCustom =
+            item.is_custom ||
+            item.track_stock === false ||
+            String(item.productId || item.id).startsWith('custom_');
+
         if (isCustom) {
             updateCartItem(key, { quantity: qty });
             return;
         }
 
-        const product = products.find(p => p.id === item.productId);
-        const stock = product ? (product.stock ?? product.stock_quantity) : null;
-        const isService = isServiceProduct(product);
+        const product = products.find((p) => String(p.id) === String(item.productId));
+        const stock = product
+            ? (product.stock ?? product.stock_quantity)
+            : (item.stock ?? null);
+        const isService = product ? isServiceProduct(product) : isServiceProduct(item);
         let finalQty = qty;
 
-        if (product && !isService && stock !== null && stock !== undefined) {
-            if (qty > stock) {
-                addToast({ title: 'Stock Limit', description: `Cannot add more than the ${stock} available.`, variant: 'warning' });
-                triggerStockWarning(key);
-                finalQty = stock;
-            }
+        if (!isService && stock !== null && stock !== undefined && qty > stock) {
+            addToast({
+                title: 'Stock Limit',
+                description: `Cannot add more than the ${stock} available.`,
+                variant: 'warning',
+            });
+            triggerStockWarning(key);
+            finalQty = stock;
         }
 
         updateCartItem(key, { quantity: finalQty });
@@ -540,6 +841,14 @@ export default function POSPage() {
 
     const handleAddCustomer = async (name) => {
         if (!name?.trim()) return;
+        if (isDemo) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description: 'Creating new customer accounts is disabled in the Demo Sandbox.',
+                variant: 'warning',
+            });
+            return;
+        }
         try {
             const added = await createCustomerMutation.mutateAsync({ name: name.trim() });
             handleSelectCustomerFromModal(added);
@@ -562,6 +871,16 @@ export default function POSPage() {
     };
 
     const handleOpenScanList = () => {
+        if (isDemo) {
+            addToast({
+                title: 'Demo Mode — Read-Only',
+                description:
+                    'AI Delivery Sheet uploads and batch sales encoding are disabled in Demo Mode so no scans or transactions are recorded.',
+                variant: 'warning',
+            });
+            return;
+        }
+
         if (scanQuota?.exhaustedByGoogle429) {
             addToast({
                 title: 'Daily Scan Limit Reached',
@@ -590,7 +909,7 @@ export default function POSPage() {
             user,
             action: 'SCAN',
             entity_type: 'SCAN_LIST',
-            description: 'Opened Scan Sales List modal on POS'
+            description: 'Opened Scan Sales List modal on POS',
         });
         queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
     };
@@ -606,7 +925,7 @@ export default function POSPage() {
 
     return (
         <div className="pos-page flex flex-col md:flex-row gap-2.5 h-full max-h-full w-full overflow-hidden p-1.5 md:p-2.5 bg-slate-100 dark:bg-[#0b111e] box-border">
-            <style jsx global>{`
+            <style>{`
                 .pos-page .category-scroll-container,
                 .pos-page .no-scrollbar {
                     -ms-overflow-style: none !important;
@@ -635,7 +954,7 @@ export default function POSPage() {
                             onChange={(e) => setSearchTerm(e.target.value)}
                             style={{
                                 paddingLeft: '2.25rem',
-                                paddingRight: searchTerm ? '4.25rem' : '2.75rem'
+                                paddingRight: searchTerm ? '4.25rem' : '2.75rem',
                             }}
                             className="w-full h-9 sm:h-10 rounded-xl bg-slate-50 dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600] dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all font-medium text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none"
                         />
@@ -689,14 +1008,18 @@ export default function POSPage() {
                             variant="outline"
                             onClick={handleOpenScanList}
                             className={`h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                                scanQuota?.exhaustedByGoogle429
-                                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 opacity-75'
-                                    : 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50'
+                                isDemo
+                                    ? 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                                    : scanQuota?.exhaustedByGoogle429
+                                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 opacity-75'
+                                        : 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50'
                             }`}
                             title={
-                                scanQuota
-                                    ? `Scan Sales List (${scanQuota.remainingToday}/${scanQuota.dailyLimit} daily uploads left)`
-                                    : 'Scan Sales List'
+                                isDemo
+                                    ? 'Disabled in Demo Mode (Read-Only)'
+                                    : scanQuota
+                                        ? `Scan Sales List (${scanQuota.remainingToday}/${scanQuota.dailyLimit} daily uploads left)`
+                                        : 'Scan Sales List'
                             }
                         >
                             <ScanLine className="w-3.5 h-3.5 shrink-0" />
@@ -716,7 +1039,10 @@ export default function POSPage() {
                                 <button
                                     key={cat}
                                     type="button"
-                                    onClick={() => { setCategoryFilter(cat); setCurrentPage(1); }}
+                                    onClick={() => {
+                                        setCategoryFilter(cat);
+                                        setCurrentPage(1);
+                                    }}
                                     className={`flex-shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all select-none cursor-pointer ${
                                         isActive
                                             ? 'bg-[#8DB600] text-white shadow-2xs'
@@ -731,25 +1057,29 @@ export default function POSPage() {
 
                     <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5 border-t border-slate-100 dark:border-slate-800/70">
                         <div className="flex items-center gap-1 pr-1.5 text-slate-400 shrink-0">
-                            <img src="/seasidelogo_.png" alt="Seaside" className="w-3.5 h-3.5 object-contain" />
+                            <img
+                                src="/logo-square.png"
+                                alt="GoodLedger"
+                                className="w-3.5 h-3.5 object-contain rounded-xs"
+                            />
                             <span className="text-[10px] font-bold uppercase tracking-wider">QUICK</span>
                         </div>
 
-                        {[
-                            { id: 30, key: '1' },
-                            { id: 3, key: '2' },
-                            { id: 2, key: '3' }
-                        ].map(({ id, key }) => {
-                            const prod = hotkeyProducts[id];
+                        {['1', '2', '3'].map((key) => {
+                            const prod = hotkeyProducts[key];
                             if (!prod) return null;
 
                             return (
                                 <button
-                                    key={id}
+                                    key={key}
                                     type="button"
                                     onClick={() => {
                                         handleAdd(prod);
-                                        addToast({ title: 'Quick Add', description: `${prod.name} added.`, variant: 'success' });
+                                        addToast({
+                                            title: 'Quick Add',
+                                            description: `${prod.name} added.`,
+                                            variant: 'success',
+                                        });
                                     }}
                                     className="flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-[#1a2333] border border-slate-200 dark:border-slate-700/80 hover:border-emerald-500/60 rounded-lg text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-all flex-shrink-0 active:scale-95 group cursor-pointer"
                                 >
@@ -772,9 +1102,11 @@ export default function POSPage() {
                             <span className="flex items-center gap-1">
                                 <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F2</kbd> Cust
                             </span>
-                            <span className="flex items-center gap-1">
-                                <kbd className="font-mono font-bold text-[#5f7d00] dark:text-emerald-400 bg-lime-100 dark:bg-emerald-950/60 px-1 rounded text-[9px]">F3</kbd> Custom
-                            </span>
+                            {!isDemo && (
+                                <span className="flex items-center gap-1">
+                                    <kbd className="font-mono font-bold text-[#5f7d00] dark:text-emerald-400 bg-lime-100 dark:bg-emerald-950/60 px-1 rounded text-[9px]">F3</kbd> Custom
+                                </span>
+                            )}
                             <span className="flex items-center gap-1">
                                 <kbd className="font-mono font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-1 rounded text-[9px]">F4</kbd> Pay
                             </span>
@@ -793,11 +1125,12 @@ export default function POSPage() {
                             isLoading={false}
                             products={products}
                             handleAdd={handleAdd}
-                            openCustomSale={openCustomSale}
+                            openCustomSale={handleOpenCustomSale}
                             currentPage={currentPage}
                             totalPages={totalPages}
                             setCurrentPage={setCurrentPage}
                             currentSale={currentSale}
+                            isDemo={isDemo}
                         />
                     )}
                 </div>
@@ -816,7 +1149,7 @@ export default function POSPage() {
                     handleRemoveItem={handleRemoveItem}
                     openPaymentModal={openPaymentModal}
                     createSaleMutation={createSaleMutation}
-                    lastCustomer={lastCustomer}
+                    lastCustomer={isDemo ? null : lastCustomer}
                     selectedCustomer={selectedCustomer}
                     onSelectCustomer={handleSetSelectedCustomer}
                     desktopCustomerInputRef={desktopCustomerInputRef}
@@ -866,7 +1199,7 @@ export default function POSPage() {
                 customerSearchResults={customerSearchResults}
                 handleAddCustomer={handleAddCustomer}
                 createCustomerMutation={createCustomerMutation}
-                lastCustomer={lastCustomer}
+                lastCustomer={isDemo ? null : lastCustomer}
                 paymentMethod={paymentMethod}
                 setPaymentMethod={setPaymentMethod}
                 amountReceived={amountReceived}
@@ -883,16 +1216,17 @@ export default function POSPage() {
             />
 
             <CustomSaleModal
-                isOpen={isCustomSaleModalOpen}
+                isOpen={isCustomSaleModalOpen && !isDemo}
                 onClose={closeCustomSale}
                 products={products}
                 onAddItem={(product, quantity, price) => {
+                    if (isDemo) return;
                     addItemToSale(product, quantity, price);
                     logActivity({
                         user,
                         action: 'CREATE',
                         entity_type: 'SALE',
-                        description: `Added custom POS item: ${product.name} × ${quantity} @ ₱${Number(price).toFixed(2)}`
+                        description: `Added custom POS item: ${product.name} × ${quantity} @ ₱${Number(price).toFixed(2)}`,
                     });
                     queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
                 }}
@@ -901,18 +1235,38 @@ export default function POSPage() {
 
             {editItemKey && (
                 <EditCartItemModal
-                    isOpen={!!editItemKey}
+                    isOpen={Boolean(editItemKey)}
                     onClose={closeEditItem}
                     item={currentSale[editItemKey]}
                     onSave={(updatedItem) => {
                         const targetProductId = updatedItem.productId || updatedItem.id;
-                        const isCustom = updatedItem.is_custom || updatedItem.track_stock === false || String(targetProductId).startsWith('custom_');
+                        const isCustom =
+                            updatedItem.is_custom ||
+                            updatedItem.track_stock === false ||
+                            String(targetProductId).startsWith('custom_');
+
                         if (!isCustom) {
-                            const product = products.find(p => p.id === targetProductId);
-                            const stock = product ? (product.stock ?? product.stock_quantity) : null;
-                            const isService = isServiceProduct(product);
-                            if (product && !isService && stock !== null && updatedItem.quantity > stock) {
-                                addToast({ title: 'Stock Limit', description: `Limited to ${stock} items.`, variant: 'warning' });
+                            const product = products.find(
+                                (p) => String(p.id) === String(targetProductId)
+                            );
+                            const stock = product
+                                ? (product.stock ?? product.stock_quantity)
+                                : (currentSale[editItemKey]?.stock ?? null);
+                            const isService = product
+                                ? isServiceProduct(product)
+                                : isServiceProduct(updatedItem);
+
+                            if (
+                                !isService &&
+                                stock !== null &&
+                                stock !== undefined &&
+                                updatedItem.quantity > stock
+                            ) {
+                                addToast({
+                                    title: 'Stock Limit',
+                                    description: `Limited to ${stock} items.`,
+                                    variant: 'warning',
+                                });
                                 updatedItem.quantity = stock;
                             }
                         }
@@ -931,25 +1285,28 @@ export default function POSPage() {
                 />
             )}
 
-            <ScanSalesListModal
-                isOpen={isScanSalesModalOpen}
-                onClose={() => {
-                    setIsScanSalesModalOpen(false);
-                    queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
-                }}
-                products={products}
-                onSuccess={() => {
-                    queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
-                    queryClient.invalidateQueries({ queryKey: ['scanned-sales-logs'] });
-                    queryClient.invalidateQueries({ queryKey: ['products'] });
-                    queryClient.invalidateQueries({ queryKey: ['sales'] });
-                    queryClient.invalidateQueries({ queryKey: ['daily-sales'] });
-                    queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
-                    queryClient.invalidateQueries({ queryKey: ['weekly-growth'] });
-                    queryClient.invalidateQueries({ queryKey: ['monthly-growth'] });
-                    queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-                }}
-            />
+            {!isDemo && (
+                <ScanSalesListModal
+                    isOpen={isScanSalesModalOpen}
+                    onClose={() => {
+                        setIsScanSalesModalOpen(false);
+                        queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+                    }}
+                    products={products}
+                    onSuccess={() => {
+                        if (useStore.getState()?.user?.isDemo) return;
+                        queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+                        queryClient.invalidateQueries({ queryKey: ['scanned-sales-logs'] });
+                        queryClient.invalidateQueries({ queryKey: ['products'] });
+                        queryClient.invalidateQueries({ queryKey: ['sales'] });
+                        queryClient.invalidateQueries({ queryKey: ['daily-sales'] });
+                        queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
+                        queryClient.invalidateQueries({ queryKey: ['weekly-growth'] });
+                        queryClient.invalidateQueries({ queryKey: ['monthly-growth'] });
+                        queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+                    }}
+                />
+            )}
 
             {!isAnyModalOpen && (
                 <div id="tour-pos-mobile-cart">

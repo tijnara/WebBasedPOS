@@ -3,56 +3,76 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
-const MOCK_CUSTOMERS = [
-    {
-        id: 'mock-c-1',
-        name: 'Demo Customer A',
-        phone: '09110000001',
-        address: '123 Demo St.',
-        credit_balance: 0,
-        created_by_name: 'Demo Staff',
-        created_by_color: '#3b82f6',
-        created_at: new Date(),
-        last_seen: new Date(),
-        utang_approved_at: null,
-        utang_approved_by: null
-    },
-    {
-        id: 'mock-c-2',
-        name: 'Demo Customer B',
-        phone: '09110000002',
-        address: '456 Demo Ave.',
-        credit_balance: 250,
-        created_by_name: 'Demo Staff',
-        created_by_color: '#10b981',
-        created_at: new Date(Date.now() - 86400000 * 5),
-        last_seen: new Date(Date.now() - 86400000 * 2),
-        utang_approved_at: new Date(Date.now() - 86400000 * 2),
-        utang_approved_by: 'Estelita Archita'
-    },
-    {
-        id: 'mock-c-3',
-        name: 'Demo Customer C',
-        phone: '09110000003',
-        address: '789 Demo Blvd.',
-        credit_balance: 0,
-        created_by_name: 'Demo Staff',
-        created_by_color: '#f59e0b',
-        created_at: new Date(Date.now() - 86400000 * 20),
-        last_seen: null,
-        utang_approved_at: null,
-        utang_approved_by: null
-    },
-];
+const DEMO_STORE_ID = 900001;
 
-function resolveStoreId(override, userStoreId) {
+function getSyntheticDemoCustomers() {
+    const now = Date.now();
+    return [
+        {
+            id: 9301,
+            store_id: DEMO_STORE_ID,
+            name: 'Sunrise Eatery (Demo)',
+            email: 'sunrise.demo@goodledger.app',
+            phone: '0900-000-0101',
+            address: '12 Sample Market Rd (Demo)',
+            credit_balance: 250,
+            created_by_name: 'Demo Admin',
+            created_by_color: '#6ABF45',
+            created_at: new Date(now - 86400000 * 6).toISOString(),
+            last_seen: new Date(now - 145 * 60 * 1000).toISOString(),
+            utang_approved_at: new Date(now - 145 * 60 * 1000).toISOString(),
+            utang_approved_by: 'Demo Admin',
+        },
+        {
+            id: 9302,
+            store_id: DEMO_STORE_ID,
+            name: 'Greenleaf Bakery (Demo)',
+            email: 'bakery.demo@goodledger.app',
+            phone: '0900-000-0102',
+            address: '45 Sandbox Ave (Demo)',
+            credit_balance: 0,
+            created_by_name: 'Demo Admin',
+            created_by_color: '#10B981',
+            created_at: new Date(now - 86400000 * 12).toISOString(),
+            last_seen: new Date(now - 22 * 60 * 1000).toISOString(),
+            utang_approved_at: null,
+            utang_approved_by: null,
+        },
+        {
+            id: 9303,
+            store_id: DEMO_STORE_ID,
+            name: 'Casa Verde Residences (Demo)',
+            email: 'casaverde.demo@goodledger.app',
+            phone: '0900-000-0103',
+            address: 'Blk 4 Lot 8 Sample Subd. (Demo)',
+            credit_balance: 150,
+            created_by_name: 'Sample Delivery Rider (Demo)',
+            created_by_color: '#06B6D4',
+            created_at: new Date(now - 86400000 * 18).toISOString(),
+            last_seen: new Date(now - 86400000 * 2).toISOString(),
+            utang_approved_at: new Date(now - 86400000 * 2).toISOString(),
+            utang_approved_by: 'Demo Admin',
+        },
+    ];
+}
+
+function resolveStoreId(override, userStoreId, isDemo = false) {
+    if (isDemo) return DEMO_STORE_ID;
     if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsedUser = Number(userStoreId);
-        return Number.isFinite(parsedUser) && parsedUser > 0 ? parsedUser : 1;
+    if (override !== undefined && override !== '') {
+        const parsedOverride = Number(override);
+        return Number.isFinite(parsedOverride) &&
+        parsedOverride > 0 &&
+        parsedOverride !== DEMO_STORE_ID
+            ? parsedOverride
+            : null;
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedUser = Number(userStoreId);
+    return Number.isFinite(parsedUser) &&
+    parsedUser > 0 &&
+    parsedUser !== DEMO_STORE_ID
+        ? parsedUser
+        : null;
 }
 
 const normalizeName = (name) => {
@@ -97,6 +117,38 @@ const compareNullable = (aVal, bVal, isAscending, compareFn) => {
     return isAscending ? result : -result;
 };
 
+function applyDateBounds(list, startDate, endDate) {
+    let filtered = list;
+    if (startDate) {
+        const startIso =
+            startDate instanceof Date
+                ? startDate.toISOString()
+                : new Date(`${String(startDate).trim()}T00:00:00+08:00`).toISOString();
+        const startMs = new Date(startIso).getTime();
+        if (!Number.isNaN(startMs)) {
+            filtered = filtered.filter((c) => {
+                const createdMs = toTimestamp(c.created_at);
+                return createdMs !== null && createdMs >= startMs;
+            });
+        }
+    }
+
+    if (endDate) {
+        const endIso =
+            endDate instanceof Date
+                ? endDate.toISOString()
+                : new Date(`${String(endDate).trim()}T23:59:59.999+08:00`).toISOString();
+        const endMs = new Date(endIso).getTime();
+        if (!Number.isNaN(endMs)) {
+            filtered = filtered.filter((c) => {
+                const createdMs = toTimestamp(c.created_at);
+                return createdMs !== null && createdMs <= endMs;
+            });
+        }
+    }
+    return filtered;
+}
+
 export function useCustomers({
                                  searchTerm = '',
                                  page = 1,
@@ -106,16 +158,16 @@ export function useCustomers({
                                  sortDirection = 'asc',
                                  startDate = null,
                                  endDate = null,
-                                 storeId = undefined
+                                 storeId = undefined,
                              } = {}) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+    const isDemo = Boolean(useStore((s) => s.user?.isDemo));
+    const userStoreId = useStore((s) => s.user?.store_id);
+    const targetStoreId = resolveStoreId(storeId, userStoreId, isDemo);
 
     return useQuery({
         queryKey: [
             'customers',
-            targetStoreId ?? 'unresolved',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
             isDemo,
             searchTerm,
             page,
@@ -124,45 +176,49 @@ export function useCustomers({
             sortBy,
             sortDirection,
             startDate?.toISOString?.() || startDate || null,
-            endDate?.toISOString?.() || endDate || null
+            endDate?.toISOString?.() || endDate || null,
         ],
-        enabled: Boolean(isDemo) || targetStoreId !== null,
+        enabled: isDemo || targetStoreId !== null,
         queryFn: async () => {
             const term = searchTerm.trim().toLowerCase();
             const isAscending = sortDirection === 'asc';
 
             if (isDemo) {
-                await new Promise(resolve => setTimeout(resolve, 300));
-                let enriched = MOCK_CUSTOMERS.map(c => ({
+                let enriched = getSyntheticDemoCustomers().map((c) => ({
                     ...c,
                     dateAdded: c.created_at ? new Date(c.created_at) : null,
                     lastOrderDate: c.last_seen || null,
                     lastSeen: c.last_seen || null,
                     utangApprovedAt: c.utang_approved_at || null,
                     utangApprovedBy: c.utang_approved_by || null,
-                    users: { name: c.created_by_name, color: c.created_by_color }
+                    users: { name: c.created_by_name, color: c.created_by_color },
                 }));
 
-                if (term) {
-                    enriched = enriched.filter(c =>
-                        (c.name && c.name.toLowerCase().includes(term)) ||
-                        (c.phone && c.phone.toLowerCase().includes(term)) ||
-                        (c.address && c.address.toLowerCase().includes(term)) ||
-                        (c.utangApprovedBy && c.utangApprovedBy.toLowerCase().includes(term))
-                    );
+                if (balanceFilter === 'debt') {
+                    enriched = enriched.filter((c) => Number(c.credit_balance || 0) > 0);
+                } else if (balanceFilter === 'zero') {
+                    enriched = enriched.filter((c) => Number(c.credit_balance || 0) <= 0);
                 }
 
-                if (balanceFilter === 'debt') {
-                    enriched = enriched.filter(c => Number(c.credit_balance) > 0);
-                } else if (balanceFilter === 'zero') {
-                    enriched = enriched.filter(c => Number(c.credit_balance) <= 0);
+                enriched = applyDateBounds(enriched, startDate, endDate);
+
+                if (term) {
+                    enriched = enriched.filter(
+                        (c) =>
+                            (c.name && c.name.toLowerCase().includes(term)) ||
+                            (c.email && c.email.toLowerCase().includes(term)) ||
+                            (c.phone && c.phone.toLowerCase().includes(term)) ||
+                            (c.address && c.address.toLowerCase().includes(term)) ||
+                            (c.utangApprovedBy && c.utangApprovedBy.toLowerCase().includes(term))
+                    );
                 }
 
                 enriched.sort((a, b) => sortCustomers(a, b, sortBy, isAscending));
 
                 const totalCount = enriched.length;
                 const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
-                const startIdx = (page - 1) * itemsPerPage;
+                const safePage = Math.min(Math.max(1, page), totalPages);
+                const startIdx = (safePage - 1) * itemsPerPage;
                 const paginated = enriched.slice(startIdx, startIdx + itemsPerPage);
 
                 return { customers: paginated, totalPages, totalCount };
@@ -183,7 +239,7 @@ export function useCustomers({
                     .select('customerid, customername, saletimestamp, status')
                     .eq('store_id', targetStoreId)
                     .order('saletimestamp', { ascending: false })
-                    .limit(10000)
+                    .limit(10000),
             ]);
 
             if (customersRes.error) {
@@ -197,7 +253,9 @@ export function useCustomers({
             if (!salesRes.error && Array.isArray(salesRes.data)) {
                 for (const s of salesRes.data) {
                     const status = (s.status || '').toLowerCase();
-                    if (status === 'voided' || status === 'cancelled') continue;
+                    if (status === 'voided' || status === 'cancelled' || status === 'refunded') {
+                        continue;
+                    }
                     if (!s.saletimestamp) continue;
 
                     const ms = toTimestamp(s.saletimestamp);
@@ -221,7 +279,7 @@ export function useCustomers({
                 }
             }
 
-            let allCustomers = (customersRes.data || []).map(c => {
+            let allCustomers = (customersRes.data || []).map((c) => {
                 const byId = latestById.get(String(c.id));
                 const byName = latestByName.get(normalizeName(c.name));
                 const viewMs = toTimestamp(c.last_seen);
@@ -229,7 +287,7 @@ export function useCustomers({
                 const candidates = [
                     byId,
                     byName,
-                    viewMs !== null ? { raw: c.last_seen, ms: viewMs } : null
+                    viewMs !== null ? { raw: c.last_seen, ms: viewMs } : null,
                 ].filter(Boolean);
 
                 candidates.sort((a, b) => b.ms - a.ms);
@@ -244,46 +302,27 @@ export function useCustomers({
                     utangApprovedBy: c.utang_approved_by || null,
                     users: {
                         name: c.created_by_name || null,
-                        color: c.created_by_color || null
-                    }
+                        color: c.created_by_color || null,
+                    },
                 };
             });
 
             if (balanceFilter === 'debt') {
-                allCustomers = allCustomers.filter(c => Number(c.credit_balance || 0) > 0);
+                allCustomers = allCustomers.filter((c) => Number(c.credit_balance || 0) > 0);
             } else if (balanceFilter === 'zero') {
-                allCustomers = allCustomers.filter(c => Number(c.credit_balance || 0) <= 0);
+                allCustomers = allCustomers.filter((c) => Number(c.credit_balance || 0) <= 0);
             }
 
-            if (startDate) {
-                const startIso = startDate instanceof Date
-                    ? startDate.toISOString()
-                    : new Date(`${String(startDate).trim()}T00:00:00+08:00`).toISOString();
-                const startMs = new Date(startIso).getTime();
-                allCustomers = allCustomers.filter(c => {
-                    const createdMs = toTimestamp(c.created_at);
-                    return createdMs !== null && createdMs >= startMs;
-                });
-            }
-
-            if (endDate) {
-                const endIso = endDate instanceof Date
-                    ? endDate.toISOString()
-                    : new Date(`${String(endDate).trim()}T23:59:59.999+08:00`).toISOString();
-                const endMs = new Date(endIso).getTime();
-                allCustomers = allCustomers.filter(c => {
-                    const createdMs = toTimestamp(c.created_at);
-                    return createdMs !== null && createdMs <= endMs;
-                });
-            }
+            allCustomers = applyDateBounds(allCustomers, startDate, endDate);
 
             if (term) {
-                allCustomers = allCustomers.filter(c =>
-                    (c.name && c.name.toLowerCase().includes(term)) ||
-                    (c.email && c.email.toLowerCase().includes(term)) ||
-                    (c.phone && c.phone.toLowerCase().includes(term)) ||
-                    (c.address && c.address.toLowerCase().includes(term)) ||
-                    (c.utangApprovedBy && c.utangApprovedBy.toLowerCase().includes(term))
+                allCustomers = allCustomers.filter(
+                    (c) =>
+                        (c.name && c.name.toLowerCase().includes(term)) ||
+                        (c.email && c.email.toLowerCase().includes(term)) ||
+                        (c.phone && c.phone.toLowerCase().includes(term)) ||
+                        (c.address && c.address.toLowerCase().includes(term)) ||
+                        (c.utangApprovedBy && c.utangApprovedBy.toLowerCase().includes(term))
                 );
             }
 
@@ -293,7 +332,10 @@ export function useCustomers({
             const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
             const safePage = Math.min(Math.max(1, page), totalPages);
             const startIndex = (safePage - 1) * itemsPerPage;
-            const paginatedCustomers = allCustomers.slice(startIndex, startIndex + itemsPerPage);
+            const paginatedCustomers = allCustomers.slice(
+                startIndex,
+                startIndex + itemsPerPage
+            );
 
             return {
                 customers: paginatedCustomers,
@@ -317,13 +359,19 @@ function sortCustomers(a, b, sortBy, isAscending) {
 
         case 'phone':
             primary = compareNullable(a.phone, b.phone, isAscending, (x, y) =>
-                String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' })
+                String(x).localeCompare(String(y), undefined, {
+                    numeric: true,
+                    sensitivity: 'base',
+                })
             );
             break;
 
         case 'address':
             primary = compareNullable(a.address, b.address, isAscending, (x, y) =>
-                String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' })
+                String(x).localeCompare(String(y), undefined, {
+                    numeric: true,
+                    sensitivity: 'base',
+                })
             );
             break;
 
@@ -384,27 +432,43 @@ function sortCustomers(a, b, sortBy, isAscending) {
     }
 
     if (primary === 0 && sortBy !== 'name') {
-        return String(a.name || '').trim().localeCompare(String(b.name || '').trim(), undefined, { sensitivity: 'base' });
+        return String(a.name || '')
+            .trim()
+            .localeCompare(String(b.name || '').trim(), undefined, { sensitivity: 'base' });
     }
 
     return primary;
 }
 
 export function useCustomerStats(storeIdOverride = undefined) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeIdOverride, userStoreId);
+    const isDemo = Boolean(useStore((s) => s.user?.isDemo));
+    const userStoreId = useStore((s) => s.user?.store_id);
+    const targetStoreId = resolveStoreId(storeIdOverride, userStoreId, isDemo);
 
     return useQuery({
-        queryKey: ['customer-stats', targetStoreId ?? 'unresolved', isDemo],
-        enabled: Boolean(isDemo) || targetStoreId !== null,
+        queryKey: [
+            'customer-stats',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+        ],
+        enabled: isDemo || targetStoreId !== null,
         queryFn: async () => {
             if (isDemo) {
+                const demoList = getSyntheticDemoCustomers();
+                let totalDebt = 0;
+                let customersWithDebt = 0;
+                demoList.forEach((c) => {
+                    const bal = Number(c.credit_balance) || 0;
+                    if (bal > 0) {
+                        totalDebt += bal;
+                        customersWithDebt += 1;
+                    }
+                });
                 return {
-                    totalCustomers: 3,
-                    totalDebt: 250,
-                    customersWithDebt: 1,
-                    cleanAccounts: 2
+                    totalCustomers: demoList.length,
+                    totalDebt,
+                    customersWithDebt,
+                    cleanAccounts: Math.max(0, demoList.length - customersWithDebt),
                 };
             }
 
@@ -413,7 +477,7 @@ export function useCustomerStats(storeIdOverride = undefined) {
                     totalCustomers: 0,
                     totalDebt: 0,
                     customersWithDebt: 0,
-                    cleanAccounts: 0
+                    cleanAccounts: 0,
                 };
             }
 
@@ -428,7 +492,7 @@ export function useCustomerStats(storeIdOverride = undefined) {
             let totalDebt = 0;
             let customersWithDebt = 0;
 
-            (data || []).forEach(c => {
+            (data || []).forEach((c) => {
                 const bal = parseFloat(c.credit_balance) || 0;
                 if (bal > 0) {
                     totalDebt += bal;
@@ -440,7 +504,7 @@ export function useCustomerStats(storeIdOverride = undefined) {
                 totalCustomers,
                 totalDebt,
                 customersWithDebt,
-                cleanAccounts: Math.max(0, totalCustomers - customersWithDebt)
+                cleanAccounts: Math.max(0, totalCustomers - customersWithDebt),
             };
         },
         staleTime: 1000 * 60 * 2,

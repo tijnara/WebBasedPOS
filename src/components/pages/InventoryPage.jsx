@@ -17,6 +17,8 @@ import {
     Boxes, ArrowRight, XCircle, X, Infinity as InfinityIcon
 } from 'lucide-react';
 
+const DEMO_STORE_ID = 900001;
+
 const isServiceProduct = (product) =>
     product?.category === 'Refills/Services' || product?.track_stock === false;
 
@@ -25,48 +27,67 @@ const isValidCatalogItem = (product) => {
     return Boolean(cleanName) && cleanName !== 'unknown' && !cleanName.includes('removed');
 };
 
-// --- Sub-Component: Break Bulk Grid ---
-function BreakBulk({ products, onSuccess, isDemo }) {
-    const childProducts = products.filter(p => p.parent_product_id && p.conversion_rate > 1);
-    const { user, addToast } = useStore();
+function BreakBulk({ products, onSuccess, isDemo, targetStoreId }) {
+    const childProducts = products.filter(
+        (p) => p.parent_product_id && p.conversion_rate > 1
+    );
+    const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
     const queryClient = useQueryClient();
 
     const handleBreak = async (child) => {
-        const parent = products.find(p => p.id === child.parent_product_id);
-        if (!parent || parent.stock < 1) {
-            addToast({
-                title: 'No Stock Available',
-                description: `No ${parent?.name || 'parent pack'} left to unbox.`,
-                variant: 'destructive'
+        if (isDemo || !targetStoreId) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Unboxing bulk cases is disabled in Demo Mode.',
+                variant: 'warning',
             });
             return;
         }
+
+        const parent = products.find((p) => String(p.id) === String(child.parent_product_id));
+        if (!parent || parent.stock < 1) {
+            addToast?.({
+                title: 'No Stock Available',
+                description: `No ${parent?.name || 'parent pack'} left to unbox.`,
+                variant: 'destructive',
+            });
+            return;
+        }
+
+        const numericStaffId =
+            typeof user?.id === 'number'
+                ? user.id
+                : /^\d+$/.test(String(user?.id || ''))
+                    ? Number(user.id)
+                    : null;
+
         try {
             const { error } = await supabase.rpc('break_bulk_stock', {
                 p_parent_id: parent.id,
                 p_child_id: child.id,
                 p_quantity_cases: 1,
-                p_staff_id: user?.id
+                p_staff_id: numericStaffId,
             });
             if (error) throw error;
 
             await logActivity({
-                user,
+                user: { ...user, store_id: targetStoreId },
                 action: 'UPDATE',
                 entity_type: 'INVENTORY',
-                description: `Unboxed 1 case of ${parent.name} into +${child.conversion_rate} units of ${child.name}`
+                description: `Unboxed 1 case of ${parent.name} into +${child.conversion_rate} units of ${child.name}`,
             });
 
-            addToast({
+            addToast?.({
                 title: 'Case Unboxed Successfully',
                 description: `Converted 1 ${parent.name} into ${child.conversion_rate} ${child.name}s.`,
-                variant: 'success'
+                variant: 'success',
             });
             await queryClient.invalidateQueries({ queryKey: ['products'] });
             await queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-            onSuccess();
+            onSuccess?.();
         } catch (error) {
-            addToast({ title: 'Error', description: error.message, variant: 'destructive' });
+            addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
         }
     };
 
@@ -113,9 +134,9 @@ function BreakBulk({ products, onSuccess, isDemo }) {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
-                {childProducts.map(child => {
-                    const parent = products.find(p => p.id === child.parent_product_id);
-                    const canBreak = parent && parent.stock >= 1;
+                {childProducts.map((child) => {
+                    const parent = products.find((p) => String(p.id) === String(child.parent_product_id));
+                    const canBreak = Boolean(parent && parent.stock >= 1 && !isDemo);
 
                     return (
                         <Card key={child.id} className={`rounded-xl sm:rounded-2xl transition-all duration-200 hover:shadow-md ${!canBreak ? 'opacity-70' : ''}`}>
@@ -167,7 +188,7 @@ function BreakBulk({ products, onSuccess, isDemo }) {
                                     type="button"
                                     variant={canBreak ? 'primary' : 'outline'}
                                     onClick={() => handleBreak(child)}
-                                    disabled={!canBreak || isDemo}
+                                    disabled={!canBreak}
                                     className="w-full h-9 text-xs font-bold rounded-xl cursor-pointer"
                                 >
                                     {canBreak ? (
@@ -187,19 +208,25 @@ function BreakBulk({ products, onSuccess, isDemo }) {
     );
 }
 
-// --- Main Page Component ---
 export default function InventoryPage() {
     const router = useRouter();
     const queryClient = useQueryClient();
-    const { user, addToast } = useStore();
-    const isDemo = user?.isDemo;
-    const targetStoreId = Number(user?.store_id) || 1;
+    const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
+
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const parsedStoreId = Number(user?.store_id);
+    const targetStoreId = isDemo
+        ? DEMO_STORE_ID
+        : Number.isFinite(parsedStoreId) && parsedStoreId > 0 && parsedStoreId !== DEMO_STORE_ID
+            ? parsedStoreId
+            : null;
 
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
-    const [viewMode, setViewMode] = useState('inventory'); // 'inventory' | 'convert'
-    const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'low' | 'out'
+    const [viewMode, setViewMode] = useState('inventory');
+    const [statusFilter, setStatusFilter] = useState('all');
     const itemsPerPage = 10;
     const searchInputRef = useRef(null);
 
@@ -215,8 +242,10 @@ export default function InventoryPage() {
         }
     };
 
-    // Handle deep linked restock from router (scoped to active store_id)
     useEffect(() => {
+        if (isDemo || !targetStoreId) return;
+        let cancelled = false;
+
         const fetchProductForRestock = async () => {
             if (!restockProductId) return;
 
@@ -227,17 +256,17 @@ export default function InventoryPage() {
                 .eq('store_id', targetStoreId)
                 .maybeSingle();
 
-            if (data && !error) {
+            if (!cancelled && data && !error) {
                 setRestockModal({
                     isOpen: true,
                     product: {
                         id: data.id,
                         name: data.name,
                         stock: data.stock_quantity,
-                        minStock: data.min_stock_level || data.min_stock || 10
+                        minStock: data.min_stock_level || data.min_stock || 10,
                     },
                     qty: '',
-                    expiry: ''
+                    expiry: '',
                 });
                 router.replace('/inventory', undefined, { shallow: true });
             }
@@ -246,7 +275,11 @@ export default function InventoryPage() {
         if (router.isReady && restockProductId) {
             fetchProductForRestock();
         }
-    }, [router.isReady, restockProductId, targetStoreId, router]);
+
+        return () => {
+            cancelled = true;
+        };
+    }, [router.isReady, restockProductId, isDemo, targetStoreId, router]);
 
     useEffect(() => {
         const handler = setTimeout(() => {
@@ -272,14 +305,14 @@ export default function InventoryPage() {
     const { data: productsData, refetch, isLoading } = useProducts({
         searchTerm: debouncedSearchTerm,
         page: currentPage,
-        itemsPerPage: itemsPerPage,
-        fetchAll: viewMode === 'convert'
+        itemsPerPage,
+        fetchAll: viewMode === 'convert',
     });
 
     const rawProducts = (productsData?.products || []).filter(isValidCatalogItem);
     const totalPages = productsData?.totalPages || 1;
 
-    const filteredProducts = rawProducts.filter(p => {
+    const filteredProducts = rawProducts.filter((p) => {
         const isService = isServiceProduct(p);
         if (statusFilter === 'low') return !isService && p.stock <= (p.minStock || 10) && p.stock > 0;
         if (statusFilter === 'out') return !isService && p.stock === 0;
@@ -287,119 +320,165 @@ export default function InventoryPage() {
     });
 
     const totalSKUs = rawProducts.length;
-    const outOfStockCount = rawProducts.filter(p => !isServiceProduct(p) && p.stock === 0).length;
-    const lowStockCount = rawProducts.filter(p => !isServiceProduct(p) && p.stock <= (p.minStock || 10) && p.stock > 0).length;
-    const healthyStockCount = rawProducts.filter(p => isServiceProduct(p) || p.stock > (p.minStock || 10)).length;
+    const outOfStockCount = rawProducts.filter((p) => !isServiceProduct(p) && p.stock === 0).length;
+    const lowStockCount = rawProducts.filter(
+        (p) => !isServiceProduct(p) && p.stock <= (p.minStock || 10) && p.stock > 0
+    ).length;
+    const healthyStockCount = rawProducts.filter(
+        (p) => isServiceProduct(p) || p.stock > (p.minStock || 10)
+    ).length;
 
     const handleConfirmRestock = async (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (isDemo) return addToast({ title: 'Demo Mode', description: 'Adding stock is disabled in demo mode.', variant: 'warning' });
+        if (isDemo || !targetStoreId) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Adding stock is disabled in demo mode.',
+                variant: 'warning',
+            });
+            return;
+        }
         const { product, qty, expiry } = restockModal;
         const addQty = parseInt(qty, 10);
 
-        if (!product || isNaN(addQty) || addQty <= 0) {
-            addToast({ title: 'Invalid Quantity', description: 'Enter a valid positive number.', variant: 'destructive' });
+        if (!product || Number.isNaN(addQty) || addQty <= 0) {
+            addToast?.({
+                title: 'Invalid Quantity',
+                description: 'Enter a valid positive number.',
+                variant: 'destructive',
+            });
             return;
         }
 
-        const movementPayload = {
+        const numericStaffId =
+            typeof user?.id === 'number'
+                ? user.id
+                : /^\d+$/.test(String(user?.id || ''))
+                    ? Number(user.id)
+                    : null;
+
+        const { error: moveError } = await supabase.from('stock_movements').insert({
             store_id: targetStoreId,
             product_id: product.id,
             quantity_change: addQty,
             type: 'restock',
             expiry_date: expiry || null,
-            staff_id: user?.id
-        };
-
-        let { error: moveError } = await supabase.from('stock_movements').insert(movementPayload);
-        if (moveError && String(moveError.message || '').includes('store_id')) {
-            const { store_id, ...fallbackPayload } = movementPayload;
-            const retry = await supabase.from('stock_movements').insert(fallbackPayload);
-            moveError = retry.error;
-        }
+            staff_id: numericStaffId,
+        });
 
         const { error: prodError } = await supabase.rpc('increment_stock', {
             p_product_id: product.id,
-            p_quantity: addQty
+            p_quantity: addQty,
         });
 
         if (!moveError && !prodError) {
             await logActivity({
-                user,
+                user: { ...user, store_id: targetStoreId },
                 action: 'UPDATE',
                 entity_type: 'INVENTORY',
-                description: `Restocked +${addQty} units of ${product.name}${expiry ? ` (Expiry: ${expiry})` : ''}`
+                description: `Restocked +${addQty} units of ${product.name}${expiry ? ` (Expiry: ${expiry})` : ''}`,
             });
 
-            addToast({ title: 'Stock Updated', description: `Added ${addQty} units to ${product.name}.`, variant: 'success' });
+            addToast?.({
+                title: 'Stock Updated',
+                description: `Added ${addQty} units to ${product.name}.`,
+                variant: 'success',
+            });
             setRestockModal({ isOpen: false, product: null, qty: '', expiry: '' });
             await queryClient.invalidateQueries({ queryKey: ['products'] });
             await queryClient.invalidateQueries({ queryKey: ['navbar-low-stock-products'] });
             await queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-            refetch();
+            refetch?.();
         } else {
-            addToast({ title: 'Error', description: 'Failed to record restock.', variant: 'destructive' });
+            addToast?.({
+                title: 'Error',
+                description: 'Failed to record restock.',
+                variant: 'destructive',
+            });
         }
     };
 
     const handleConfirmAdjustment = async (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (isDemo) return addToast({ title: 'Demo Mode', description: 'Adjusting stock is disabled in demo mode.', variant: 'warning' });
+        if (isDemo || !targetStoreId) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Adjusting stock is disabled in demo mode.',
+                variant: 'warning',
+            });
+            return;
+        }
         const { product, qty, reason } = adjustModal;
         const adjQty = parseInt(qty, 10);
 
-        if (!product || isNaN(adjQty) || adjQty <= 0) {
-            addToast({ title: 'Invalid Quantity', description: 'Enter a valid positive quantity.', variant: 'destructive' });
+        if (!product || Number.isNaN(adjQty) || adjQty <= 0) {
+            addToast?.({
+                title: 'Invalid Quantity',
+                description: 'Enter a valid positive quantity.',
+                variant: 'destructive',
+            });
             return;
         }
 
         if (adjQty > product.stock) {
-            addToast({ title: 'Quantity Exceeds Stock', description: `Cannot remove more than the current stock (${product.stock}).`, variant: 'destructive' });
+            addToast?.({
+                title: 'Quantity Exceeds Stock',
+                description: `Cannot remove more than the current stock (${product.stock}).`,
+                variant: 'destructive',
+            });
             return;
         }
 
-        const movementPayload = {
+        const numericStaffId =
+            typeof user?.id === 'number'
+                ? user.id
+                : /^\d+$/.test(String(user?.id || ''))
+                    ? Number(user.id)
+                    : null;
+
+        const { error: moveError } = await supabase.from('stock_movements').insert({
             store_id: targetStoreId,
             product_id: product.id,
             quantity_change: -adjQty,
             type: reason,
-            staff_id: user?.id
-        };
-
-        let { error: moveError } = await supabase.from('stock_movements').insert(movementPayload);
-        if (moveError && String(moveError.message || '').includes('store_id')) {
-            const { store_id, ...fallbackPayload } = movementPayload;
-            const retry = await supabase.from('stock_movements').insert(fallbackPayload);
-            moveError = retry.error;
-        }
+            staff_id: numericStaffId,
+        });
 
         const { error: prodError } = await supabase.rpc('decrement_stock', {
             p_product_id: product.id,
-            p_quantity: adjQty
+            p_quantity: adjQty,
         });
 
         if (!moveError && !prodError) {
             await logActivity({
-                user,
+                user: { ...user, store_id: targetStoreId },
                 action: 'UPDATE',
                 entity_type: 'INVENTORY',
-                description: `Adjusted stock for ${product.name}: -${adjQty} units (Reason: ${reason})`
+                description: `Adjusted stock for ${product.name}: -${adjQty} units (Reason: ${reason})`,
             });
 
-            addToast({ title: 'Stock Adjusted', description: `Deducted ${adjQty} units from ${product.name}.`, variant: 'success' });
+            addToast?.({
+                title: 'Stock Adjusted',
+                description: `Deducted ${adjQty} units from ${product.name}.`,
+                variant: 'success',
+            });
             setAdjustModal({ isOpen: false, product: null, qty: '', reason: 'damaged' });
             await queryClient.invalidateQueries({ queryKey: ['products'] });
             await queryClient.invalidateQueries({ queryKey: ['navbar-low-stock-products'] });
             await queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-            refetch();
+            refetch?.();
         } else {
-            addToast({ title: 'Error', description: 'Failed to record adjustment.', variant: 'destructive' });
+            addToast?.({
+                title: 'Error',
+                description: 'Failed to record adjustment.',
+                variant: 'destructive',
+            });
         }
     };
 
     return (
         <div className="inventory-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-5 sm:pt-5 sm:pb-32 md:p-6 space-y-2.5 sm:space-y-6 transition-colors">
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 767px) {
                     .app:has(.inventory-page) .main,
                     .app:has(.inventory-page) .container {
@@ -429,7 +508,6 @@ export default function InventoryPage() {
                 }
             `}</style>
 
-            {/* Header & Main Toggle (Synced with <Boxes /> Sidebar Icon) */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div className="flex items-center gap-3">
                     <div
@@ -458,7 +536,10 @@ export default function InventoryPage() {
                 >
                     <button
                         type="button"
-                        onClick={() => { setViewMode('inventory'); setSearchTerm(''); }}
+                        onClick={() => {
+                            setViewMode('inventory');
+                            setSearchTerm('');
+                        }}
                         style={
                             viewMode === 'inventory'
                                 ? { color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }
@@ -474,7 +555,10 @@ export default function InventoryPage() {
                     </button>
                     <button
                         type="button"
-                        onClick={() => { setViewMode('convert'); setSearchTerm(''); }}
+                        onClick={() => {
+                            setViewMode('convert');
+                            setSearchTerm('');
+                        }}
                         style={
                             viewMode === 'convert'
                                 ? { color: 'var(--store-accent-text, var(--store-accent, #6abf45))' }
@@ -492,7 +576,6 @@ export default function InventoryPage() {
                 </div>
             </div>
 
-            {/* KPI Summary Cards */}
             {viewMode === 'inventory' && (
                 <div id="tour-inv-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
                     <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 min-w-0 transition-colors">
@@ -556,14 +639,17 @@ export default function InventoryPage() {
                 </div>
             )}
 
-            {/* Break Bulk View */}
             {viewMode === 'convert' && (
                 <div id="tour-inv-break-bulk">
-                    <BreakBulk products={rawProducts} onSuccess={refetch} isDemo={isDemo} />
+                    <BreakBulk
+                        products={rawProducts}
+                        onSuccess={refetch}
+                        isDemo={isDemo}
+                        targetStoreId={targetStoreId}
+                    />
                 </div>
             )}
 
-            {/* Standard Inventory View */}
             {viewMode === 'inventory' && (
                 <div className="space-y-2.5 sm:space-y-4">
                     <div
@@ -576,11 +662,11 @@ export default function InventoryPage() {
                                 ref={searchInputRef}
                                 placeholder="Search by item name or barcode... (/)"
                                 value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
+                                onChange={(e) => setSearchTerm(e.target.value)}
                                 onKeyDown={preventEnterReload}
                                 style={{
                                     paddingLeft: '2.5rem',
-                                    paddingRight: searchTerm ? '2.25rem' : '0.875rem'
+                                    paddingRight: searchTerm ? '2.25rem' : '0.875rem',
                                 }}
                                 className="!pl-10 h-9 sm:h-10 text-xs sm:text-sm rounded-xl"
                             />
@@ -600,8 +686,8 @@ export default function InventoryPage() {
                             {[
                                 { id: 'all', label: 'All Items' },
                                 { id: 'low', label: 'Low Stock Only' },
-                                { id: 'out', label: 'Out of Stock' }
-                            ].map(filter => {
+                                { id: 'out', label: 'Out of Stock' },
+                            ].map((filter) => {
                                 const isFilterActive = statusFilter === filter.id;
                                 return (
                                     <button
@@ -629,7 +715,6 @@ export default function InventoryPage() {
                         </div>
                     </div>
 
-                    {/* Mobile Stock Cards */}
                     <div id="tour-inv-mobile-list" className="block md:hidden space-y-2">
                         {isLoading ? (
                             <div className="text-center text-slate-400 p-6 text-xs bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -642,7 +727,7 @@ export default function InventoryPage() {
                                 <p className="text-[11px] text-slate-400">Try adjusting your search or active filter</p>
                             </div>
                         ) : (
-                            filteredProducts.map(product => {
+                            filteredProducts.map((product) => {
                                 const isService = isServiceProduct(product);
                                 const minStock = product.minStock || 10;
                                 const isOut = !isService && product.stock === 0;
@@ -713,14 +798,17 @@ export default function InventoryPage() {
                                                             Unlimited
                                                         </span>
                                                     ) : (
-                                                        <span className={`font-mono font-black text-sm ${
-                                                            isOut
-                                                                ? 'text-rose-600 dark:text-rose-400'
-                                                                : isLow
-                                                                    ? 'text-amber-600 dark:text-amber-400'
-                                                                    : 'text-slate-900 dark:text-slate-100'
-                                                        }`}>
-                                                            {product.stock.toLocaleString()} <span className="text-[10px] font-semibold text-slate-400">/ min {minStock}</span>
+                                                        <span
+                                                            className={`font-mono font-black text-sm ${
+                                                                isOut
+                                                                    ? 'text-rose-600 dark:text-rose-400'
+                                                                    : isLow
+                                                                        ? 'text-amber-600 dark:text-amber-400'
+                                                                        : 'text-slate-900 dark:text-slate-100'
+                                                            }`}
+                                                        >
+                                                            {product.stock.toLocaleString()}{' '}
+                                                            <span className="text-[10px] font-semibold text-slate-400">/ min {minStock}</span>
                                                         </span>
                                                     )}
                                                 </div>
@@ -761,12 +849,11 @@ export default function InventoryPage() {
                             <Pagination
                                 currentPage={currentPage}
                                 totalPages={totalPages}
-                                onPageChange={page => setCurrentPage(page)}
+                                onPageChange={(page) => setCurrentPage(page)}
                             />
                         </div>
                     </div>
 
-                    {/* Desktop Table Card */}
                     <div
                         id="tour-inv-desktop-table"
                         className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors"
@@ -800,7 +887,7 @@ export default function InventoryPage() {
                                         </td>
                                     </tr>
                                 ) : (
-                                    filteredProducts.map(product => {
+                                    filteredProducts.map((product) => {
                                         const isService = isServiceProduct(product);
                                         const minStock = product.minStock || 10;
                                         const isOut = !isService && product.stock === 0;
@@ -824,16 +911,16 @@ export default function InventoryPage() {
                                                             }}
                                                             className="inline-flex items-center gap-1 text-[11px] font-bold border px-2.5 py-0.5 rounded-full"
                                                         >
-                                                            <InfinityIcon className="w-3 h-3" /> SERVICE
-                                                        </span>
+                                                                <InfinityIcon className="w-3 h-3" /> SERVICE
+                                                            </span>
                                                     ) : isOut ? (
                                                         <span className="inline-flex items-center gap-1 text-[11px] font-black text-rose-700 dark:text-rose-400 bg-rose-500/15 border border-rose-500/25 px-2.5 py-0.5 rounded-full">
-                                                            <XCircle className="w-3 h-3" /> OUT
-                                                        </span>
+                                                                <XCircle className="w-3 h-3" /> OUT
+                                                            </span>
                                                     ) : isLow ? (
                                                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/15 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
-                                                            <AlertTriangle className="w-3 h-3" /> LOW
-                                                        </span>
+                                                                <AlertTriangle className="w-3 h-3" /> LOW
+                                                            </span>
                                                     ) : (
                                                         <span
                                                             style={{
@@ -843,22 +930,24 @@ export default function InventoryPage() {
                                                             }}
                                                             className="inline-flex items-center gap-1 text-[11px] font-bold border px-2.5 py-0.5 rounded-full"
                                                         >
-                                                            <CheckCircle2 className="w-3 h-3" /> OK
-                                                        </span>
+                                                                <CheckCircle2 className="w-3 h-3" /> OK
+                                                            </span>
                                                     )}
                                                 </td>
                                                 <td className="px-4 py-3.5 text-right font-mono text-slate-400 dark:text-slate-500">
                                                     {isService ? '—' : minStock}
                                                 </td>
-                                                <td className={`px-4 py-3.5 text-right font-mono font-black text-sm ${
-                                                    isService
-                                                        ? 'text-slate-500 dark:text-slate-400 font-semibold text-xs'
-                                                        : isOut
-                                                            ? 'text-rose-600 dark:text-rose-400'
-                                                            : isLow
-                                                                ? 'text-amber-600 dark:text-amber-400'
-                                                                : 'text-slate-800 dark:text-slate-100'
-                                                }`}>
+                                                <td
+                                                    className={`px-4 py-3.5 text-right font-mono font-black text-sm ${
+                                                        isService
+                                                            ? 'text-slate-500 dark:text-slate-400 font-semibold text-xs'
+                                                            : isOut
+                                                                ? 'text-rose-600 dark:text-rose-400'
+                                                                : isLow
+                                                                    ? 'text-amber-600 dark:text-amber-400'
+                                                                    : 'text-slate-800 dark:text-slate-100'
+                                                    }`}
+                                                >
                                                     {isService ? 'Unlimited' : product.stock.toLocaleString()}
                                                 </td>
                                                 <td className="px-5 py-3.5 text-right">
@@ -902,17 +991,16 @@ export default function InventoryPage() {
                             <Pagination
                                 currentPage={currentPage}
                                 totalPages={totalPages}
-                                onPageChange={page => setCurrentPage(page)}
+                                onPageChange={(page) => setCurrentPage(page)}
                             />
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* RESTOCK DIALOG MODAL */}
             <Dialog
-                open={restockModal.isOpen}
-                onOpenChange={(open) => !open && setRestockModal(prev => ({ ...prev, isOpen: false }))}
+                open={restockModal.isOpen && !isDemo}
+                onOpenChange={(open) => !open && setRestockModal((prev) => ({ ...prev, isOpen: false }))}
             >
                 <DialogContent className="w-[95vw] sm:w-full max-w-md rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader>
@@ -946,16 +1034,16 @@ export default function InventoryPage() {
                                 min="1"
                                 placeholder="e.g. 50"
                                 value={restockModal.qty}
-                                onChange={e => setRestockModal(prev => ({ ...prev, qty: e.target.value }))}
+                                onChange={(e) => setRestockModal((prev) => ({ ...prev, qty: e.target.value }))}
                                 autoFocus
                                 className="h-10 mt-1 font-mono font-bold text-base"
                             />
                             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-2">
-                                {[5, 10, 25, 50, 100].map(val => (
+                                {[5, 10, 25, 50, 100].map((val) => (
                                     <button
                                         key={val}
                                         type="button"
-                                        onClick={() => setRestockModal(prev => ({ ...prev, qty: String(val) }))}
+                                        onClick={() => setRestockModal((prev) => ({ ...prev, qty: String(val) }))}
                                         className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/65 dark:bg-slate-800/75 border border-white/80 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:bg-white/90 transition-colors cursor-pointer"
                                     >
                                         +{val}
@@ -969,7 +1057,7 @@ export default function InventoryPage() {
                             <Input
                                 type="date"
                                 value={restockModal.expiry}
-                                onChange={e => setRestockModal(prev => ({ ...prev, expiry: e.target.value }))}
+                                onChange={(e) => setRestockModal((prev) => ({ ...prev, expiry: e.target.value }))}
                                 className="h-10 mt-1 cursor-pointer"
                             />
                         </div>
@@ -978,7 +1066,7 @@ export default function InventoryPage() {
                             <Button
                                 type="button"
                                 variant="outline"
-                                onClick={() => setRestockModal(prev => ({ ...prev, isOpen: false }))}
+                                onClick={() => setRestockModal((prev) => ({ ...prev, isOpen: false }))}
                                 className="cursor-pointer"
                             >
                                 Cancel
@@ -996,10 +1084,9 @@ export default function InventoryPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* ADJUSTMENT DIALOG MODAL */}
             <Dialog
-                open={adjustModal.isOpen}
-                onOpenChange={(open) => !open && setAdjustModal(prev => ({ ...prev, isOpen: false }))}
+                open={adjustModal.isOpen && !isDemo}
+                onOpenChange={(open) => !open && setAdjustModal((prev) => ({ ...prev, isOpen: false }))}
             >
                 <DialogContent className="w-[95vw] sm:w-full max-w-md rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader>
@@ -1027,7 +1114,7 @@ export default function InventoryPage() {
                                 max={adjustModal.product?.stock || 9999}
                                 placeholder="e.g. 2"
                                 value={adjustModal.qty}
-                                onChange={e => setAdjustModal(prev => ({ ...prev, qty: e.target.value }))}
+                                onChange={(e) => setAdjustModal((prev) => ({ ...prev, qty: e.target.value }))}
                                 autoFocus
                                 className="h-10 mt-1 font-mono font-bold text-base"
                             />
@@ -1037,7 +1124,7 @@ export default function InventoryPage() {
                             <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Reason for Adjustment</Label>
                             <Select
                                 value={adjustModal.reason}
-                                onChange={e => setAdjustModal(prev => ({ ...prev, reason: e.target.value }))}
+                                onChange={(e) => setAdjustModal((prev) => ({ ...prev, reason: e.target.value }))}
                                 className="h-10 mt-1 text-xs cursor-pointer"
                             >
                                 <option value="damaged" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Damaged / Leaking Jug</option>
@@ -1052,7 +1139,7 @@ export default function InventoryPage() {
                             <Button
                                 type="button"
                                 variant="outline"
-                                onClick={() => setAdjustModal(prev => ({ ...prev, isOpen: false }))}
+                                onClick={() => setAdjustModal((prev) => ({ ...prev, isOpen: false }))}
                                 className="cursor-pointer"
                             >
                                 Cancel

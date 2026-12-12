@@ -19,13 +19,15 @@ import currency from 'currency.js';
 import DailyScanQuotaBadge from '../scanned-logs/DailyScanQuotaBadge';
 import ScanSalesListTour from './ScanSalesListTour';
 
+const DEMO_STORE_ID = 900001;
+
 const getManilaTodayStr = () => {
     try {
         return new Intl.DateTimeFormat('en-CA', {
             timeZone: 'Asia/Manila',
             year: 'numeric',
             month: '2-digit',
-            day: '2-digit'
+            day: '2-digit',
         }).format(new Date());
     } catch {
         return format(new Date(), 'yyyy-MM-dd');
@@ -39,7 +41,7 @@ const getManilaTimeStr = (date = new Date()) => {
             hour: '2-digit',
             minute: '2-digit',
             second: '2-digit',
-            hour12: false
+            hour12: false,
         }).format(date);
     } catch {
         return format(date, 'HH:mm:ss');
@@ -47,9 +49,10 @@ const getManilaTimeStr = (date = new Date()) => {
 };
 
 const extractReadableErrorMessage = (rawErr) => {
-    const text = typeof rawErr === 'string'
-        ? rawErr
-        : rawErr?.error?.message || rawErr?.message || 'Failed to extract sales';
+    const text =
+        typeof rawErr === 'string'
+            ? rawErr
+            : rawErr?.error?.message || rawErr?.message || 'Failed to extract sales';
 
     const trimmed = String(text).trim();
     const jsonStart = trimmed.indexOf('{');
@@ -107,7 +110,7 @@ const dataUrlToBlob = (dataUrl) => {
     const mime = header.match(/:(.*?);/)?.[1] || 'image/jpeg';
     const binary = atob(base64);
     const array = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
+    for (let i = 0; i < binary.length; i += 1) {
         array[i] = binary.charCodeAt(i);
     }
     return new Blob([array], { type: mime });
@@ -117,11 +120,11 @@ const normalize = (str) => (str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 const getLevenshteinDistance = (a, b) => {
     const matrix = [];
-    for (let i = 0; i <= b.length; i++) matrix[i] = [i];
-    for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+    for (let i = 0; i <= b.length; i += 1) matrix[i] = [i];
+    for (let j = 0; j <= a.length; j += 1) matrix[0][j] = j;
 
-    for (let i = 1; i <= b.length; i++) {
-        for (let j = 1; j <= a.length; j++) {
+    for (let i = 1; i <= b.length; i += 1) {
+        for (let j = 1; j <= a.length; j += 1) {
             if (b.charAt(i - 1) === a.charAt(j - 1)) {
                 matrix[i][j] = matrix[i - 1][j - 1];
             } else {
@@ -141,12 +144,15 @@ const matchCustomerAccount = (rawName, customerList = []) => {
     const cleanRaw = normalize(rawName);
     if (cleanRaw.length < 2 || cleanRaw === 'walkin' || cleanRaw.includes('walkin')) return null;
 
-    const exact = customerList.find(c => normalize(c.name) === cleanRaw);
+    const exact = customerList.find((c) => normalize(c.name) === cleanRaw);
     if (exact) return exact;
 
-    const substring = customerList.find(c => {
+    const substring = customerList.find((c) => {
         const normC = normalize(c.name);
-        return (normC.includes(cleanRaw) || cleanRaw.includes(normC)) && Math.min(normC.length, cleanRaw.length) >= 3;
+        return (
+            (normC.includes(cleanRaw) || cleanRaw.includes(normC)) &&
+            Math.min(normC.length, cleanRaw.length) >= 3
+        );
     });
     if (substring) return substring;
 
@@ -166,16 +172,22 @@ const matchCustomerAccount = (rawName, customerList = []) => {
 
 export default function ScanSalesListModal({ isOpen, onClose, products = [], onSuccess }) {
     const queryClient = useQueryClient();
-    const { user, addToast } = useStore();
+    const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
     const saveCustomerEntry = useSaveCustomerEntry();
     const { data: businessSettings } = useSettings();
     const { data: scanQuota } = useScanQuota();
     const { data: savedLogs = [], isLoading: isLoadingLogs } = useScannedLogs();
 
-    const targetStoreId = Number(user?.store_id) || 1;
-    const modalLogo = businessSettings?.logo_url || '/seaside.png';
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const parsedStoreId = Number(user?.store_id);
+    const targetStoreId =
+        !isDemo && Number.isFinite(parsedStoreId) && parsedStoreId > 0
+            ? parsedStoreId
+            : null;
+    const modalLogo = isDemo ? '/logo-square.png' : (businessSettings?.logo_url || '/logo-square.png');
 
-    const [modalTab, setModalTab] = useState('scan'); // 'scan' | 'history'
+    const [modalTab, setModalTab] = useState('scan');
     const [previewLog, setPreviewLog] = useState(null);
     const [imagePreview, setImagePreview] = useState(null);
     const [parsedItems, setParsedItems] = useState([]);
@@ -191,9 +203,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     const cameraInputRef = useRef(null);
     const uploadInputRef = useRef(null);
 
-    // Sync background 429 cooldown from useScanQuota when modal opens or quota refreshes
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen || isDemo) return;
         const quotaCooldown = Number(scanQuota?.cooldownSeconds) || 0;
         if (quotaCooldown > 0) {
             setCooldownSec((prev) => Math.max(prev, quotaCooldown));
@@ -201,11 +212,10 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
         if (scanQuota && !scanQuota.exhaustedByGoogle429 && scanQuota.remainingToday > 0) {
             setDailyExhaustedLocal(false);
         }
-    }, [isOpen, scanQuota]);
+    }, [isOpen, isDemo, scanQuota]);
 
-    // Live 1-second 429 countdown ticker
     useEffect(() => {
-        if (!isOpen || cooldownSec <= 0) return;
+        if (!isOpen || isDemo || cooldownSec <= 0) return undefined;
 
         const timer = setInterval(() => {
             setCooldownSec((prev) => {
@@ -218,34 +228,23 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [isOpen, cooldownSec > 0, queryClient]);
+    }, [isOpen, isDemo, cooldownSec, queryClient]);
 
-    // Fetch store-scoped customers with safe schema fallback
     useEffect(() => {
-        if (!isOpen) return;
-        let cancelled = false;
+        if (!isOpen) return undefined;
+        if (isDemo || !targetStoreId) {
+            setCustomers([]);
+            return undefined;
+        }
 
+        let cancelled = false;
         const fetchCustomers = async () => {
             try {
-                let query = supabase
+                const { data, error } = await supabase
                     .from('customers')
                     .select('id, name, credit_balance, phone, address')
+                    .eq('store_id', targetStoreId)
                     .order('name');
-
-                if (user?.store_id) {
-                    query = query.eq('store_id', targetStoreId);
-                }
-
-                let { data, error } = await query;
-
-                if (error && String(error.message || '').includes('store_id')) {
-                    const fallback = await supabase
-                        .from('customers')
-                        .select('id, name, credit_balance, phone, address')
-                        .order('name');
-                    data = fallback.data;
-                    error = fallback.error;
-                }
 
                 if (!cancelled && !error && data) {
                     setCustomers(data);
@@ -259,16 +258,16 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
         return () => {
             cancelled = true;
         };
-    }, [isOpen, targetStoreId, user?.store_id]);
+    }, [isOpen, isDemo, targetStoreId]);
 
     if (!isOpen) return null;
 
-    const isDailyExhausted = dailyExhaustedLocal || Boolean(scanQuota?.exhaustedByGoogle429);
-    const isScanBlocked = isAnalyzing || isSaving || isDailyExhausted || cooldownSec > 0;
+    const isDailyExhausted = !isDemo && (dailyExhaustedLocal || Boolean(scanQuota?.exhaustedByGoogle429));
+    const isScanBlocked = isDemo || !targetStoreId || isAnalyzing || isSaving || isDailyExhausted || cooldownSec > 0;
 
     const grandTotal = parsedItems.reduce((sum, item) => sum + (Number(item.total_amount) || 0), 0);
     const totalCreditAmount = parsedItems
-        .filter(item => item.payment_method === 'Credit')
+        .filter((item) => item.payment_method === 'Credit')
         .reduce((sum, item) => sum + (Number(item.total_amount) || 0), 0);
 
     const tenantPrimaryBtnStyle = {
@@ -284,22 +283,122 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
         color: 'var(--store-accent-text, var(--store-accent, #059669))',
     };
 
+    const processImage = async (base64String) => {
+        if (!base64String) return;
+        if (isDemo || !targetStoreId) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'AI delivery sheet scanning is disabled in the Demo Sandbox.',
+                variant: 'warning',
+            });
+            return;
+        }
+
+        try {
+            setErrorMessage('');
+            setIsAnalyzing(true);
+
+            const res = await fetch('/api/scan-sales-list', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    imageBase64: base64String,
+                    mimeType: 'image/jpeg',
+                    storeId: targetStoreId,
+                    staffId: user?.id || null,
+                    staffName: user?.name || 'Staff',
+                    products: products.map((p) => ({
+                        id: p.id,
+                        name: p.name,
+                        price: Number(p.price) || 0,
+                    })),
+                }),
+            });
+
+            const result = await res.json();
+            queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+
+            if (!res.ok) {
+                if (res.status === 429 || result?.rateLimited) {
+                    if (result?.quotaType === 'RPD') {
+                        setDailyExhaustedLocal(true);
+                    } else {
+                        const waitSec = Math.max(1, Number(result?.retryAfterSec) || 60);
+                        setCooldownSec(waitSec);
+                    }
+                }
+                const msg = extractReadableErrorMessage(result?.error || result);
+                setErrorMessage(msg);
+                addToast?.({
+                    title: res.status === 503 ? 'AI Model Busy' : 'Scan Error',
+                    description: msg,
+                    variant: 'destructive',
+                });
+                return;
+            }
+
+            const rawData = result.data || [];
+            const enrichedData = rawData.map((item) => {
+                const matched = matchCustomerAccount(item.customer_name, customers);
+                return {
+                    ...item,
+                    customer_id: matched?.id || null,
+                    matched_account_name: matched?.name || null,
+                };
+            });
+
+            setParsedItems(enrichedData);
+
+            await logActivity({
+                user: { ...user, store_id: targetStoreId },
+                action: 'SCAN',
+                entity_type: 'SCAN_LIST',
+                description:
+                    enrichedData.length > 0
+                        ? `Scanned delivery list image on POS (${enrichedData.length} rows detected for ${deliveryDate})`
+                        : 'Scanned delivery list image on POS (no readable sales rows detected)',
+            });
+            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+
+            if (enrichedData.length === 0) {
+                const msg = 'Could not detect clear sales rows in this photo.';
+                setErrorMessage(msg);
+                addToast?.({ title: 'No entries detected', description: msg, variant: 'warning' });
+            }
+        } catch (err) {
+            const msg = extractReadableErrorMessage(err);
+            setErrorMessage(msg);
+            addToast?.({ title: 'Scan Error', description: msg, variant: 'destructive' });
+        } finally {
+            setIsAnalyzing(false);
+        }
+    };
+
     const handleFileChange = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         e.target.value = '';
 
+        if (isDemo || !targetStoreId) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'AI delivery sheet scanning is disabled in the Demo Sandbox.',
+                variant: 'warning',
+            });
+            return;
+        }
+
         if (isDailyExhausted) {
             const msg = `Daily scan limit reached. Quota resets at ${scanQuota?.manilaResetTime || '4:00 PM'} PHT.`;
             setErrorMessage(msg);
-            addToast({ title: 'Daily Limit Reached', description: msg, variant: 'destructive' });
+            addToast?.({ title: 'Daily Limit Reached', description: msg, variant: 'destructive' });
             return;
         }
 
         if (cooldownSec > 0) {
             const msg = `Please wait ${cooldownSec}s for the 1-minute speed cooldown to finish.`;
             setErrorMessage(msg);
-            addToast({ title: 'Cooldown Active', description: msg, variant: 'warning' });
+            addToast?.({ title: 'Cooldown Active', description: msg, variant: 'warning' });
             return;
         }
 
@@ -317,97 +416,13 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             setIsAnalyzing(false);
             const msg = extractReadableErrorMessage(err);
             setErrorMessage(msg);
-            addToast({ title: 'Image Error', description: msg, variant: 'destructive' });
-        }
-    };
-
-    const processImage = async (base64String) => {
-        if (!base64String) return;
-
-        try {
-            setErrorMessage('');
-            setIsAnalyzing(true);
-
-            const res = await fetch('/api/scan-sales-list', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    imageBase64: base64String,
-                    mimeType: 'image/jpeg',
-                    storeId: targetStoreId,
-                    staffId: user?.id || null,
-                    staffName: user?.name || 'Staff',
-                    products: products.map(p => ({
-                        id: p.id,
-                        name: p.name,
-                        price: Number(p.price) || 0
-                    }))
-                })
-            });
-
-            const result = await res.json();
-
-            // Refresh live quota gauge immediately after every Gemini API attempt
-            queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
-
-            if (!res.ok) {
-                if (res.status === 429 || result?.rateLimited) {
-                    if (result?.quotaType === 'RPD') {
-                        setDailyExhaustedLocal(true);
-                    } else {
-                        const waitSec = Math.max(1, Number(result?.retryAfterSec) || 60);
-                        setCooldownSec(waitSec);
-                    }
-                }
-                const msg = extractReadableErrorMessage(result?.error || result);
-                setErrorMessage(msg);
-                addToast({
-                    title: res.status === 503 ? 'AI Model Busy' : 'Scan Error',
-                    description: msg,
-                    variant: 'destructive'
-                });
-                return;
-            }
-
-            const rawData = result.data || [];
-
-            const enrichedData = rawData.map(item => {
-                const matched = matchCustomerAccount(item.customer_name, customers);
-                return {
-                    ...item,
-                    customer_id: matched?.id || null,
-                    matched_account_name: matched?.name || null
-                };
-            });
-
-            setParsedItems(enrichedData);
-
-            await logActivity({
-                user,
-                action: 'SCAN',
-                entity_type: 'SCAN_LIST',
-                description: enrichedData.length > 0
-                    ? `Scanned delivery list image on POS (${enrichedData.length} rows detected for ${deliveryDate})`
-                    : `Scanned delivery list image on POS (no readable sales rows detected)`
-            });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-
-            if (enrichedData.length === 0) {
-                const msg = 'Could not detect clear sales rows in this photo.';
-                setErrorMessage(msg);
-                addToast({ title: 'No entries detected', description: msg, variant: 'warning' });
-            }
-        } catch (err) {
-            const msg = extractReadableErrorMessage(err);
-            setErrorMessage(msg);
-            addToast({ title: 'Scan Error', description: msg, variant: 'destructive' });
-        } finally {
-            setIsAnalyzing(false);
+            addToast?.({ title: 'Image Error', description: msg, variant: 'destructive' });
         }
     };
 
     const updateItem = (index, field, value) => {
-        setParsedItems(prev => {
+        if (isDemo) return;
+        setParsedItems((prev) => {
             const updated = [...prev];
             updated[index] = { ...updated[index], [field]: value };
 
@@ -419,11 +434,16 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
 
             if (field === 'customer_id') {
                 const custId = value ? Number(value) : null;
-                const cust = customers.find(c => c.id === custId);
+                const cust = customers.find((c) => c.id === custId);
                 updated[index].customer_id = custId;
                 updated[index].matched_account_name = cust ? cust.name : null;
 
-                if (cust && (!updated[index].customer_name || updated[index].customer_name.toLowerCase() === 'walk-in' || updated[index].customer_name.toLowerCase() === 'new')) {
+                if (
+                    cust &&
+                    (!updated[index].customer_name ||
+                        updated[index].customer_name.toLowerCase() === 'walk-in' ||
+                        updated[index].customer_name.toLowerCase() === 'new')
+                ) {
                     updated[index].customer_name = cust.name;
                 }
             }
@@ -433,14 +453,18 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     };
 
     const removeItem = (index) => {
-        setParsedItems(prev => prev.filter((_, i) => i !== index));
+        if (isDemo) return;
+        setParsedItems((prev) => prev.filter((_, i) => i !== index));
     };
 
     const handleAddNewItem = () => {
-        const defaultProduct = products.find(p => p.name?.toLowerCase().includes('refill')) || products[0] || { id: 1, name: 'Water Refill', price: 20 };
+        if (isDemo) return;
+        const defaultProduct =
+            products.find((p) => p.name?.toLowerCase().includes('refill')) ||
+            products[0] || { id: 1, name: 'Water Refill', price: 20 };
         const price = Number(defaultProduct.price) || 20;
 
-        setParsedItems(prev => [
+        setParsedItems((prev) => [
             ...prev,
             {
                 customer_name: '',
@@ -451,19 +475,19 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 quantity: 1,
                 unit_price: price,
                 total_amount: price,
-                payment_method: 'Cash'
-            }
+                payment_method: 'Cash',
+            },
         ]);
     };
 
     const persistScannedImage = async (targetDate, manilaIso) => {
-        if (!imagePreview) return;
+        if (!imagePreview || isDemo || !targetStoreId) return;
 
         let finalImageUrl = imagePreview;
 
         try {
             const blob = dataUrlToBlob(imagePreview);
-            const filePath = `${targetDate}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+            const filePath = `store-${targetStoreId}/${targetDate}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
             const { error: uploadErr } = await supabase.storage
                 .from('scanned-sheets')
                 .upload(filePath, blob, { contentType: 'image/jpeg', upsert: false });
@@ -480,17 +504,17 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             // Fall back cleanly to compressed base64 data URL
         }
 
-        const snapshot = parsedItems.map(item => ({
+        const snapshot = parsedItems.map((item) => ({
             customer_name: (item.customer_name || 'Walk-in').trim(),
             product_name: item.product_name || 'Water Refill',
             quantity: Number(item.quantity) || 1,
             unit_price: Number(item.unit_price) || 0,
             total_amount: Number(item.total_amount) || 0,
-            payment_method: item.payment_method || 'Cash'
+            payment_method: item.payment_method || 'Cash',
         }));
 
         const logPayload = {
-            ...(user?.store_id ? { store_id: targetStoreId } : {}),
+            store_id: targetStoreId,
             image_url: finalImageUrl,
             delivery_date: targetDate,
             items_count: parsedItems.length,
@@ -498,18 +522,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             items_snapshot: snapshot,
             scanned_by: user?.id || null,
             scanned_by_name: user?.name || 'Staff',
-            created_at: manilaIso
+            created_at: manilaIso,
         };
 
-        let { error: logErr } = await supabase
+        const { error: logErr } = await supabase
             .from('scanned_sales_logs')
             .insert([logPayload]);
-
-        if (logErr && (logErr.code === 'PGRST204' || String(logErr.message || '').includes('store_id'))) {
-            const { store_id, ...legacyLogPayload } = logPayload;
-            const retry = await supabase.from('scanned_sales_logs').insert([legacyLogPayload]);
-            logErr = retry.error;
-        }
 
         if (logErr) {
             console.warn('Could not save scanned sheet archive:', logErr.message);
@@ -520,8 +538,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     };
 
     const handleConfirmAndRecord = async () => {
-        if (user?.isDemo) {
-            addToast({ title: 'Demo Mode', description: 'Recording sales from scanned lists is disabled in demo mode.', variant: 'warning' });
+        if (isDemo || !targetStoreId) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Recording sales from scanned lists is disabled in the Demo Sandbox.',
+                variant: 'warning',
+            });
             return;
         }
         if (!parsedItems.length) return;
@@ -533,7 +555,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             const targetDate = deliveryDate || getManilaTodayStr();
             const manilaIso = new Date(`${targetDate}T${timeOfDay}+08:00`).toISOString();
 
-            const defaultCatalogProduct = products.find(p => p.name?.toLowerCase().includes('refill')) || products[0];
+            const defaultCatalogProduct =
+                products.find((p) => p.name?.toLowerCase().includes('refill')) || products[0];
 
             const customerCreditIncrements = {};
             const stockDeductions = {};
@@ -542,7 +565,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
             for (const item of parsedItems) {
                 const qty = Number(item.quantity) || 1;
                 const unitPrice = Number(item.unit_price) || 0;
-                const total = Number(item.total_amount) || (qty * unitPrice);
+                const total = Number(item.total_amount) || qty * unitPrice;
                 const customerName = (item.customer_name || 'Walk-in').trim();
                 const isCredit = item.payment_method === 'Credit';
 
@@ -561,7 +584,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                 mode: 'existing',
                                 existingCustomerId: existingMatch.id,
                                 name: customerName,
-                                linkSales: true
+                                linkSales: true,
                             });
                             finalCustomerId = mergeRes.customerId;
                             newlyCreatedCustomers[cleanName] = mergeRes.customerId;
@@ -569,7 +592,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                             const newCustRes = await saveCustomerEntry.mutateAsync({
                                 mode: 'new',
                                 name: customerName,
-                                linkSales: true
+                                linkSales: true,
                             });
                             finalCustomerId = newCustRes.customerId;
                             newlyCreatedCustomers[cleanName] = newCustRes.customerId;
@@ -578,53 +601,32 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 }
 
                 const salePayload = {
-                    ...(user?.store_id ? { store_id: targetStoreId } : {}),
+                    store_id: targetStoreId,
                     customername: customerName,
                     totalamount: total,
                     paymentmethod: item.payment_method || 'Cash',
                     status: isCredit ? 'Unpaid' : 'Completed',
                     saletimestamp: manilaIso,
-                    created_by: user?.id || null
+                    created_by: user?.id || null,
+                    ...(finalCustomerId ? { customerid: finalCustomerId } : {}),
                 };
 
-                if (finalCustomerId) {
-                    salePayload.customerid = finalCustomerId;
-                }
-
-                let { data: saleData, error: saleErr } = await supabase
+                const { data: saleData, error: saleErr } = await supabase
                     .from('sales')
                     .insert([salePayload])
                     .select('id')
                     .single();
 
-                if (saleErr && (saleErr.code === 'PGRST204' || String(saleErr.message || '').includes('store_id'))) {
-                    if (String(saleErr.message || '').includes('store_id')) {
-                        delete salePayload.store_id;
-                    } else {
-                        delete salePayload.customerid;
-                    }
-                    const retry = await supabase.from('sales').insert([salePayload]).select('id').single();
-                    saleData = retry.data;
-                    saleErr = retry.error;
-                }
-
-                if (saleErr && saleErr.code === 'PGRST204') {
-                    delete salePayload.customerid;
-                    delete salePayload.store_id;
-                    const retry2 = await supabase.from('sales').insert([salePayload]).select('id').single();
-                    saleData = retry2.data;
-                    saleErr = retry2.error;
-                }
-
                 if (saleErr) throw saleErr;
 
                 const finalProductId = item.product_id || defaultCatalogProduct?.id;
-                const finalProductName = item.product_name || defaultCatalogProduct?.name || 'Water Refill';
+                const finalProductName =
+                    item.product_name || defaultCatalogProduct?.name || 'Water Refill';
 
                 if (finalProductId) {
-                    const { error: itemErr } = await supabase
-                        .from('sale_items')
-                        .insert([{
+                    const { error: itemErr } = await supabase.from('sale_items').insert([
+                        {
+                            store_id: targetStoreId,
                             sale_id: saleData.id,
                             product_id: finalProductId,
                             product_name: finalProductName,
@@ -632,32 +634,33 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                             price_at_sale: unitPrice,
                             subtotal: total,
                             cost_at_sale: 0,
-                            discount_amount: 0
-                        }]);
+                            discount_amount: 0,
+                        },
+                    ]);
 
                     if (itemErr) throw itemErr;
                     stockDeductions[finalProductId] = (stockDeductions[finalProductId] || 0) + qty;
                 }
 
                 if (isCredit && finalCustomerId) {
-                    customerCreditIncrements[finalCustomerId] = (customerCreditIncrements[finalCustomerId] || 0) + total;
+                    customerCreditIncrements[finalCustomerId] =
+                        (customerCreditIncrements[finalCustomerId] || 0) + total;
                 }
             }
 
-            // Update credit balances
             for (const [custIdStr, addedCredit] of Object.entries(customerCreditIncrements)) {
                 const custId = Number(custIdStr);
-                const currentCustomer = customers.find(c => c.id === custId);
-                const currentBalance = Number(currentCustomer?.credit_balance || 0);
+                const currentCust = customers.find((c) => c.id === custId);
+                const currentBalance = Number(currentCust?.credit_balance || 0);
                 const newBalance = currentBalance + addedCredit;
 
                 await supabase
                     .from('customers')
                     .update({ credit_balance: newBalance })
-                    .eq('id', custId);
+                    .eq('id', custId)
+                    .eq('store_id', targetStoreId);
             }
 
-            // Sync stock deductions
             for (const [prodIdStr, deductQty] of Object.entries(stockDeductions)) {
                 const prodId = Number(prodIdStr);
                 try {
@@ -665,14 +668,25 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                         .from('products')
                         .select('*')
                         .eq('id', prodId)
-                        .single();
+                        .eq('store_id', targetStoreId)
+                        .maybeSingle();
 
                     if (!prodFetchErr && prodData) {
-                        if (prodData.track_stock === false || prodData.is_tracked === false) continue;
+                        if (
+                            prodData.track_stock === false ||
+                            prodData.is_tracked === false ||
+                            prodData.category === 'Refills/Services'
+                        ) {
+                            continue;
+                        }
 
-                        const stockField = ['stock_quantity', 'stock', 'quantity', 'inventory', 'current_stock'].find(
-                            field => prodData[field] !== undefined && prodData[field] !== null
-                        );
+                        const stockField = [
+                            'stock_quantity',
+                            'stock',
+                            'quantity',
+                            'inventory',
+                            'current_stock',
+                        ].find((field) => prodData[field] !== undefined && prodData[field] !== null);
 
                         if (stockField) {
                             const currentStock = Number(prodData[stockField]) || 0;
@@ -680,7 +694,8 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                             await supabase
                                 .from('products')
                                 .update({ [stockField]: newStock })
-                                .eq('id', prodId);
+                                .eq('id', prodId)
+                                .eq('store_id', targetStoreId);
                         }
                     }
                 } catch (stockSyncErr) {
@@ -688,35 +703,39 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                 }
             }
 
-            // Save the scanned sheet image + extracted snapshot
             await persistScannedImage(targetDate, manilaIso);
 
-            // Log Activity with full user & module metadata
             const addedCustomersCount = Object.keys(newlyCreatedCustomers).length;
-            const creditCount = parsedItems.filter(i => i.payment_method === 'Credit').length;
+            const creditCount = parsedItems.filter((i) => i.payment_method === 'Credit').length;
             const cashCount = parsedItems.length - creditCount;
-            const autoAddText = addedCustomersCount > 0 ? ` • Auto-created/merged ${addedCustomersCount} customer(s)` : '';
+            const autoAddText =
+                addedCustomersCount > 0
+                    ? ` • Auto-created/merged ${addedCustomersCount} customer(s)`
+                    : '';
 
             await logActivity({
-                user,
+                user: { ...user, store_id: targetStoreId },
                 action: 'CREATE',
                 entity_type: 'SCAN_LIST',
-                description: `Recorded ${parsedItems.length} sales via Scan List (${currency(grandTotal, { symbol: '₱' }).format()} — ${cashCount} Cash, ${creditCount} Utang) for delivery date ${targetDate}${autoAddText}`
+                description: `Recorded ${parsedItems.length} sales via Scan List (${currency(grandTotal, { symbol: '₱' }).format()} — ${cashCount} Cash, ${creditCount} Utang) for delivery date ${targetDate}${autoAddText}`,
             });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
 
-            const formattedDeliveryDate = format(new Date(`${targetDate}T00:00:00+08:00`), 'MMM d, yyyy');
-            addToast({
+            const formattedDeliveryDate = format(
+                new Date(`${targetDate}T00:00:00+08:00`),
+                'MMM d, yyyy'
+            );
+            addToast?.({
                 title: 'Sales & Scan Image Saved',
                 description: `Logged ${parsedItems.length} transactions and saved scan sheet for ${formattedDeliveryDate}!`,
-                variant: 'success'
+                variant: 'success',
             });
 
-            if (onSuccess) onSuccess();
-            onClose();
+            onSuccess?.();
+            onClose?.();
         } catch (err) {
             console.error('Batch save error:', err);
-            addToast({ title: 'Recording Error', description: err.message, variant: 'destructive' });
+            addToast?.({ title: 'Recording Error', description: err.message, variant: 'destructive' });
         } finally {
             setIsSaving(false);
         }
@@ -725,8 +744,6 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
     return (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[120] flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-200 dark:border-slate-800 transition-colors">
-
-                {/* Header (Styled with Store Owner Accent) */}
                 <div
                     style={{
                         background:
@@ -748,7 +765,9 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                         </div>
                         <div>
                             <h2 className="text-base font-bold leading-tight tracking-tight">Scan Sales Sheet / Log</h2>
-                            <p className="text-[11px] text-white/85 font-medium">AI extracts orders &amp; saves sheet photos automatically</p>
+                            <p className="text-[11px] text-white/85 font-medium">
+                                AI extracts orders &amp; saves sheet photos automatically
+                            </p>
                         </div>
                     </div>
 
@@ -785,7 +804,6 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     </div>
                 </div>
 
-                {/* Modal Sub-Navigation Tabs + Live Quota Pill */}
                 <div
                     id="tour-scan-sub-tabs"
                     className="px-5 pt-3 pb-2.5 bg-slate-50 dark:bg-slate-850 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5"
@@ -839,18 +857,20 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     </div>
                 </div>
 
-                {/* TAB 1: SCAN NEW SHEET */}
                 {modalTab === 'scan' && (
                     <>
                         <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-                            {/* Daily Quota Exhausted Banner (RPD 429) */}
+                            {isDemo && (
+                                <div className="p-3.5 bg-amber-50 dark:bg-amber-950/45 border border-amber-200 dark:border-amber-800/70 rounded-xl text-xs text-amber-900 dark:text-amber-200 font-semibold">
+                                    Demo Mode is read-only. AI sheet uploads and transaction recording are disabled.
+                                </div>
+                            )}
+
                             {isDailyExhausted && (
                                 <div className="p-3.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 rounded-xl text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2.5">
                                     <Ban className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                                     <div className="space-y-0.5">
-                                        <p className="font-extrabold">
-                                            Daily Gemini Scan Limit Reached
-                                        </p>
+                                        <p className="font-extrabold">Daily Gemini Scan Limit Reached</p>
                                         <p className="text-[11px] text-rose-700/90 dark:text-rose-300/90">
                                             All free daily scan uploads have been used across this project. New uploads unlock at{' '}
                                             <strong>{scanQuota?.manilaResetTime || '4:00 PM'} PHT</strong>
@@ -860,15 +880,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                 </div>
                             )}
 
-                            {/* Live 1-Minute Rate Limit Countdown Banner (RPM 429) */}
                             {!isDailyExhausted && cooldownSec > 0 && (
                                 <div className="p-3.5 bg-amber-50 dark:bg-amber-950/45 border border-amber-200 dark:border-amber-800/70 rounded-xl text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-pulse shrink-0" />
                                         <div className="min-w-0">
-                                            <p className="font-extrabold">
-                                                1-Minute Scan Speed Limit Active
-                                            </p>
+                                            <p className="font-extrabold">1-Minute Scan Speed Limit Active</p>
                                             <p className="text-[11px] text-amber-700 dark:text-amber-300/90">
                                                 Next photo upload unlocks automatically when the timer finishes.
                                             </p>
@@ -880,7 +897,6 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                 </div>
                             )}
 
-                            {/* Standard Error Alert (Hidden when covered by dedicated 429 banners above unless non-quota error) */}
                             {errorMessage && !isDailyExhausted && cooldownSec <= 0 && (
                                 <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-xl text-xs text-red-700 dark:text-red-400 flex items-center gap-2">
                                     <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -943,11 +959,13 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                         >
                                             <Camera className="w-4 h-4" />
                                             <span>
-                                                {cooldownSec > 0
-                                                    ? `Wait ${cooldownSec}s...`
-                                                    : isDailyExhausted
-                                                        ? 'Daily Limit Reached'
-                                                        : 'Take Photo'}
+                                                {isDemo
+                                                    ? 'Read-Only in Demo'
+                                                    : cooldownSec > 0
+                                                        ? `Wait ${cooldownSec}s...`
+                                                        : isDailyExhausted
+                                                            ? 'Daily Limit Reached'
+                                                            : 'Take Photo'}
                                             </span>
                                         </button>
                                         <button
@@ -997,7 +1015,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                     </div>
 
                                     <div className="flex items-center gap-2 ml-auto shrink-0">
-                                        {!isAnalyzing && parsedItems.length === 0 && !isDailyExhausted && (
+                                        {!isAnalyzing && parsedItems.length === 0 && !isDailyExhausted && !isDemo && (
                                             <button
                                                 type="button"
                                                 disabled={cooldownSec > 0 || isSaving}
@@ -1064,7 +1082,11 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                     <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900">
                                         {parsedItems.map((item, idx) => {
                                             const isCredit = item.payment_method === 'Credit';
-                                            const isUnlinkedNewCustomer = !item.customer_id && item.customer_name && item.customer_name.toLowerCase() !== 'walk-in' && item.customer_name !== '';
+                                            const isUnlinkedNewCustomer =
+                                                !item.customer_id &&
+                                                item.customer_name &&
+                                                item.customer_name.toLowerCase() !== 'walk-in' &&
+                                                item.customer_name !== '';
 
                                             return (
                                                 <div key={idx} className="p-3 flex flex-wrap sm:flex-nowrap items-center gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
@@ -1101,10 +1123,12 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                             className="w-full text-[10px] mt-1 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5 outline-none truncate cursor-pointer"
                                                         >
                                                             <option value="" className="bg-white dark:bg-slate-900 font-bold text-slate-800 dark:text-white">
-                                                                {isUnlinkedNewCustomer ? "✨ [+ Create New Customer]" : "-- Unlinked / Walk-in --"}
+                                                                {isUnlinkedNewCustomer
+                                                                    ? '✨ [+ Create New Customer]'
+                                                                    : '-- Unlinked / Walk-in --'}
                                                             </option>
                                                             <optgroup label="🔗 Merge / Link to Existing:">
-                                                                {customers.map(c => (
+                                                                {customers.map((c) => (
                                                                     <option key={c.id} value={c.id} className="bg-white dark:bg-slate-900">
                                                                         {c.name} {Number(c.credit_balance) > 0 ? `(Debt: ₱${c.credit_balance})` : ''}
                                                                     </option>
@@ -1119,7 +1143,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                             value={item.product_id || ''}
                                                             onChange={(e) => {
                                                                 const pid = parseInt(e.target.value, 10);
-                                                                const prod = products.find(p => p.id === pid);
+                                                                const prod = products.find((p) => p.id === pid);
                                                                 if (prod) {
                                                                     updateItem(idx, 'product_id', prod.id);
                                                                     updateItem(idx, 'product_name', prod.name);
@@ -1128,7 +1152,7 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                                             }}
                                                             className="w-full text-xs font-semibold text-slate-700 dark:text-slate-200 bg-transparent border-b border-slate-200 dark:border-slate-700 outline-none pb-0.5 truncate cursor-pointer"
                                                         >
-                                                            {products.map(p => (
+                                                            {products.map((p) => (
                                                                 <option key={p.id} value={p.id} className="bg-white dark:bg-slate-900">{p.name}</option>
                                                             ))}
                                                         </select>
@@ -1188,16 +1212,18 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                                         })}
                                     </div>
 
-                                    <div className="flex justify-end pt-1">
-                                        <button
-                                            type="button"
-                                            onClick={handleAddNewItem}
-                                            style={tenantSoftPillStyle}
-                                            className="text-xs font-bold dark:text-lime-300 hover:brightness-95 border px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
-                                        >
-                                            <Plus className="w-3.5 h-3.5" /> Add Customer Row
-                                        </button>
-                                    </div>
+                                    {!isDemo && (
+                                        <div className="flex justify-end pt-1">
+                                            <button
+                                                type="button"
+                                                onClick={handleAddNewItem}
+                                                style={tenantSoftPillStyle}
+                                                className="text-xs font-bold dark:text-lime-300 hover:brightness-95 border px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-2xs cursor-pointer"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" /> Add Customer Row
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -1218,9 +1244,9 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                             <button
                                 type="button"
                                 onClick={handleConfirmAndRecord}
-                                disabled={isSaving || isAnalyzing || parsedItems.length === 0}
+                                disabled={isDemo || !targetStoreId || isSaving || isAnalyzing || parsedItems.length === 0}
                                 style={
-                                    !isSaving && !isAnalyzing && parsedItems.length > 0
+                                    !isDemo && targetStoreId && !isSaving && !isAnalyzing && parsedItems.length > 0
                                         ? tenantPrimaryBtnStyle
                                         : undefined
                                 }
@@ -1240,7 +1266,6 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     </>
                 )}
 
-                {/* TAB 2: SAVED SCAN IMAGES */}
                 {modalTab === 'history' && (
                     <div className="p-5 max-h-[72vh] overflow-y-auto space-y-4">
                         {isLoadingLogs ? (
@@ -1304,7 +1329,6 @@ export default function ScanSalesListModal({ isOpen, onClose, products = [], onS
                     </div>
                 )}
 
-                {/* Lightbox Modal for Full-Screen Image Inspection */}
                 {previewLog && (
                     <div className="fixed inset-0 bg-black/80 z-[140] flex items-center justify-center p-4" onClick={() => setPreviewLog(null)}>
                         <div

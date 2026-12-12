@@ -29,14 +29,14 @@ import {
     buildManilaIsoString
 } from '../customers/customerFormatters';
 
+const DEMO_STORE_ID = 900001;
+
 export default function CustomerManagementPage() {
     const router = useRouter();
     const queryClient = useQueryClient();
 
-    // Top-level sub-page switcher: 'directory' | 'utang'
     const [activeSection, setActiveSection] = useState('directory');
 
-    // Directory state
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
@@ -44,12 +44,10 @@ export default function CustomerManagementPage() {
     const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
     const itemsPerPage = 10;
 
-    // Utang & Debt Manager sub-page state
-    const [utangSubTab, setUtangSubTab] = useState('debtors'); // 'debtors' | 'ledger'
-    const [debtStatusFilter, setDebtStatusFilter] = useState('open'); // 'open' | 'all' | 'paid'
+    const [utangSubTab, setUtangSubTab] = useState('debtors');
+    const [debtStatusFilter, setDebtStatusFilter] = useState('open');
     const [debtSearch, setDebtSearch] = useState('');
 
-    // Modal state
     const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
     const [editingCustomer, setEditingCustomer] = useState(null);
     const [isAddDebtOpen, setIsAddDebtOpen] = useState(false);
@@ -60,9 +58,17 @@ export default function CustomerManagementPage() {
     const searchInputRef = useRef(null);
     const utangSearchInputRef = useRef(null);
 
-    const { user, addToast, setCurrentCustomer } = useStore();
-    const isDemo = Boolean(user?.isDemo);
-    const targetStoreId = Number(user?.store_id) || 1;
+    const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
+    const setCurrentCustomer = useStore((s) => s.setCurrentCustomer);
+
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const parsedStoreId = Number(user?.store_id);
+    const targetStoreId = isDemo
+        ? DEMO_STORE_ID
+        : Number.isFinite(parsedStoreId) && parsedStoreId > 0 && parsedStoreId !== DEMO_STORE_ID
+            ? parsedStoreId
+            : null;
     const isStoreAdmin = useMemo(() => isSameStoreAdmin(user), [user]);
 
     useEffect(() => {
@@ -100,36 +106,51 @@ export default function CustomerManagementPage() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [activeSection]);
 
-    // Data Queries
     const { data: customersData = { customers: [], totalPages: 1 }, isLoading } = useCustomers({
         page: currentPage,
         itemsPerPage,
         searchTerm: debouncedSearchTerm,
         balanceFilter,
         sortBy: sortConfig.key,
-        sortDirection: sortConfig.direction
+        sortDirection: sortConfig.direction,
     });
 
     const { data: rawStats } = useCustomerStats();
 
     const { data: allCustomersList = [], isLoading: isLookupLoading } = useQuery({
-        queryKey: ['customers-all-lookup', targetStoreId, isDemo],
-        enabled: Boolean(user),
+        queryKey: [
+            'customers-all-lookup',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+        ],
+        enabled: Boolean(user) && (isDemo || targetStoreId !== null),
         queryFn: async () => {
             if (isDemo) {
                 return [
                     {
-                        id: 1,
-                        name: 'Sample Customer',
-                        phone: '0917 000 0000',
-                        address: 'Brgy. 1',
-                        email: '',
-                        credit_balance: 80,
+                        id: 9301,
+                        name: 'Sunrise Eatery (Demo)',
+                        phone: '0900-000-0101',
+                        address: '12 Sample Market Rd (Demo)',
+                        email: 'sunrise.demo@goodledger.app',
+                        credit_balance: 250,
                         created_at: getManilaTodayStr(),
-                        store_id: targetStoreId
-                    }
+                        store_id: DEMO_STORE_ID,
+                    },
+                    {
+                        id: 9302,
+                        name: 'Greenleaf Bakery (Demo)',
+                        phone: '0900-000-0102',
+                        address: '45 Sandbox Ave (Demo)',
+                        email: 'bakery.demo@goodledger.app',
+                        credit_balance: 0,
+                        created_at: getManilaTodayStr(),
+                        store_id: DEMO_STORE_ID,
+                    },
                 ];
             }
+            if (!targetStoreId) return [];
+
             const { data, error } = await supabase
                 .from('customers')
                 .select('id, name, phone, address, email, credit_balance, created_at, store_id')
@@ -142,47 +163,42 @@ export default function CustomerManagementPage() {
             }
             return data || [];
         },
-        staleTime: 1000 * 60 * 5
+        staleTime: 1000 * 60 * 5,
     });
 
     const { data: debtRecords = [], isLoading: isDebtsLoading } = useQuery({
-        queryKey: ['customer-debts-ledger', targetStoreId, isDemo],
-        enabled: Boolean(user),
+        queryKey: [
+            'customer-debts-ledger',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+        ],
+        enabled: Boolean(user) && (isDemo || targetStoreId !== null),
         queryFn: async () => {
             if (isDemo) {
                 return [
                     {
-                        id: 101,
-                        customer_id: 1,
+                        id: 9701,
+                        customer_id: 9301,
                         sale_id: null,
-                        amount: 120,
-                        remaining_balance: 80,
-                        staff_id: 1,
-                        staff_name: 'Cashier Demo',
+                        amount: 250,
+                        remaining_balance: 250,
+                        staff_id: 9401,
+                        staff_name: 'Demo Admin',
                         incurred_at: new Date().toISOString(),
-                        status: 'Partial',
-                        notes: '6x 5-gallon refills',
-                        store_id: targetStoreId
-                    }
+                        status: 'Unpaid',
+                        notes: '10x Refill(25) (Demo)',
+                        store_id: DEMO_STORE_ID,
+                    },
                 ];
             }
+            if (!targetStoreId) return [];
 
-            let { data, error } = await supabase
+            const { data, error } = await supabase
                 .from('customer_debts')
                 .select('id, customer_id, sale_id, amount, remaining_balance, staff_id, staff_name, incurred_at, status, notes, store_id')
                 .eq('store_id', targetStoreId)
                 .order('incurred_at', { ascending: false })
                 .limit(500);
-
-            if (error && String(error.message || '').includes('store_id')) {
-                const fallback = await supabase
-                    .from('customer_debts')
-                    .select('id, customer_id, sale_id, amount, remaining_balance, staff_id, staff_name, incurred_at, status, notes, store_id')
-                    .order('incurred_at', { ascending: false })
-                    .limit(500);
-                data = fallback.data;
-                error = fallback.error;
-            }
 
             if (error) {
                 console.error('Error loading customer_debts:', error);
@@ -190,13 +206,12 @@ export default function CustomerManagementPage() {
             }
             return data || [];
         },
-        staleTime: 1000 * 60 * 2
+        staleTime: 1000 * 60 * 2,
     });
 
     const customers = customersData.customers || [];
     const totalPages = customersData.totalPages || 1;
 
-    // Derived Debt & KPI Aggregations
     const customerLookupMap = useMemo(() => {
         const map = new Map();
         for (const c of allCustomersList) map.set(Number(c.id), c);
@@ -216,7 +231,7 @@ export default function CustomerManagementPage() {
                 totalEntries: 0,
                 latestIncurredAt: null,
                 latestNotes: null,
-                latestStaff: null
+                latestStaff: null,
             };
             cur.totalEntries += 1;
             if (rem > 0) cur.openEntries += 1;
@@ -243,7 +258,7 @@ export default function CustomerManagementPage() {
                     totalEntries: ledgerMeta.totalEntries || 0,
                     latestIncurredAt: ledgerMeta.latestIncurredAt || null,
                     latestNotes: ledgerMeta.latestNotes || null,
-                    latestStaff: ledgerMeta.latestStaff || null
+                    latestStaff: ledgerMeta.latestStaff || null,
                 };
             })
             .filter((c) => {
@@ -276,7 +291,7 @@ export default function CustomerManagementPage() {
                     customerName: cust?.name || `Customer #${d.customer_id}`,
                     customerPhone: cust?.phone || '',
                     customerAddress: cust?.address || '',
-                    customerCreditBalance: Number(cust?.credit_balance ?? rem)
+                    customerCreditBalance: Number(cust?.credit_balance ?? rem),
                 };
             })
             .filter((row) => {
@@ -323,7 +338,6 @@ export default function CustomerManagementPage() {
         return { openCount, settledCount, openRemainingSum };
     }, [debtRecords]);
 
-    // Mutations
     const updateCustomer = useUpdateCustomer();
     const deleteCustomer = useDeleteCustomer();
     const repayDebt = useRepayDebt();
@@ -332,33 +346,42 @@ export default function CustomerManagementPage() {
         updateCustomer.isPending || deleteCustomer.isPending || saveCustomerEntry.isPending;
 
     const invalidateCustomerQueries = () => {
-        queryClient.invalidateQueries({ queryKey: ['customer-debts-ledger'] });
-        queryClient.invalidateQueries({ queryKey: ['customers-all-lookup'] });
+        if (isDemo || !targetStoreId) return;
+        queryClient.invalidateQueries({ queryKey: ['customer-debts-ledger', targetStoreId] });
+        queryClient.invalidateQueries({ queryKey: ['customers-all-lookup', targetStoreId] });
         queryClient.invalidateQueries({ queryKey: ['customers'] });
         queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
     };
 
-    // Handlers
     const requestSort = (key) => {
         setSortConfig((prev) => ({
             key,
-            direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc'
+            direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc',
         }));
         setCurrentPage(1);
     };
 
     const handleOpenNewCustomerModal = () => {
-        if (isDemo) return;
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode — Read-Only',
+                description: 'Adding customers is disabled in Demo Mode.',
+                variant: 'warning',
+            });
+            return;
+        }
         setEditingCustomer(null);
         setIsCustomerModalOpen(true);
     };
 
     const handleStartEditCustomer = (c) => {
-        if (!isSameStoreAdmin(user, c)) {
-            addToast({
-                title: 'Admin Only',
-                description: 'Only this store owner’s administrator can edit customer details.',
-                variant: 'destructive'
+        if (isDemo || !isSameStoreAdmin(user, c)) {
+            addToast?.({
+                title: isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+                description: isDemo
+                    ? 'Editing customers is disabled in Demo Mode.'
+                    : 'Only this store owner’s administrator can edit customer details.',
+                variant: isDemo ? 'warning' : 'destructive',
             });
             return;
         }
@@ -380,31 +403,31 @@ export default function CustomerManagementPage() {
                                           email,
                                           phone,
                                           address,
-                                          linkSales
+                                          linkSales,
                                       }) => {
-        if (isDemo) {
-            addToast({
+        if (isDemo || !targetStoreId) {
+            addToast?.({
                 title: 'Demo Mode',
                 description: 'Saving customer changes is disabled in demo mode.',
-                variant: 'warning'
+                variant: 'warning',
             });
             return false;
         }
 
         if (targetEditing) {
             if (!isSameStoreAdmin(user, targetEditing)) {
-                addToast({
+                addToast?.({
                     title: 'Admin Only',
                     description: 'Only this store owner’s administrator can edit customer details.',
-                    variant: 'destructive'
+                    variant: 'destructive',
                 });
                 return false;
             }
             if (!name?.trim()) {
-                addToast({
+                addToast?.({
                     title: 'Name Required',
                     description: 'Please enter customer name.',
-                    variant: 'destructive'
+                    variant: 'destructive',
                 });
                 return false;
             }
@@ -416,27 +439,27 @@ export default function CustomerManagementPage() {
                     name: capitalizedName,
                     email: email.trim() || null,
                     phone: phone.trim() || null,
-                    address: address.trim() || null
+                    address: address.trim() || null,
                 });
                 queryClient.invalidateQueries({ queryKey: ['customers-all-lookup'] });
-                addToast({
+                addToast?.({
                     title: 'Customer Updated',
                     description: `${capitalizedName} was updated.`,
-                    variant: 'success'
+                    variant: 'success',
                 });
                 return true;
             } catch (err) {
-                addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
+                addToast?.({ title: 'Save Failed', description: err.message, variant: 'destructive' });
                 return false;
             }
         }
 
         if (entryMode === 'new') {
             if (!name?.trim()) {
-                addToast({
+                addToast?.({
                     title: 'Name Required',
                     description: 'Please enter customer name.',
-                    variant: 'destructive'
+                    variant: 'destructive',
                 });
                 return false;
             }
@@ -448,28 +471,28 @@ export default function CustomerManagementPage() {
                     phone: phone.trim() || null,
                     email: email.trim() || null,
                     address: address.trim() || null,
-                    linkSales
+                    linkSales,
                 });
                 queryClient.invalidateQueries({ queryKey: ['customers-all-lookup'] });
                 const linkMsg =
                     res.linkedSalesCount > 0 ? ` (${res.linkedSalesCount} past orders linked)` : '';
-                addToast({
+                addToast?.({
                     title: 'Customer Created',
                     description: `${capitalizedName} registered${linkMsg}.`,
-                    variant: 'success'
+                    variant: 'success',
                 });
                 return true;
             } catch (err) {
-                addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
+                addToast?.({ title: 'Save Failed', description: err.message, variant: 'destructive' });
                 return false;
             }
         }
 
         if (!selectedExistingId) {
-            addToast({
+            addToast?.({
                 title: 'Selection Required',
                 description: 'Please choose an existing customer account.',
-                variant: 'destructive'
+                variant: 'destructive',
             });
             return false;
         }
@@ -485,41 +508,43 @@ export default function CustomerManagementPage() {
                 phone: phone.trim() || null,
                 email: email.trim() || null,
                 address: address.trim() || null,
-                linkSales
+                linkSales,
             });
             queryClient.invalidateQueries({ queryKey: ['customers-all-lookup'] });
             const linkMsg =
                 res.linkedSalesCount > 0 ? ` (${res.linkedSalesCount} past orders linked)` : '';
-            addToast({
+            addToast?.({
                 title: 'Customer Merged',
                 description: `Updated ${targetName}${linkMsg}.`,
-                variant: 'success'
+                variant: 'success',
             });
             return true;
         } catch (err) {
-            addToast({ title: 'Merge Failed', description: err.message, variant: 'destructive' });
+            addToast?.({ title: 'Merge Failed', description: err.message, variant: 'destructive' });
             return false;
         }
     };
 
     const handleDeleteCustomer = async (c) => {
-        if (!isSameStoreAdmin(user, c)) {
-            addToast({
-                title: 'Admin Only',
-                description: 'Only this store owner’s administrator can delete customers.',
-                variant: 'destructive'
+        if (isDemo || !isSameStoreAdmin(user, c)) {
+            addToast?.({
+                title: isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+                description: isDemo
+                    ? 'Deleting customers is disabled in Demo Mode.'
+                    : 'Only this store owner’s administrator can delete customers.',
+                variant: isDemo ? 'warning' : 'destructive',
             });
             return;
         }
-        if (!confirm(`Are you sure you want to delete ${c.name}? This action cannot be undone.`)) {
+        if (!window.confirm(`Are you sure you want to delete ${c.name}? This action cannot be undone.`)) {
             return;
         }
         try {
             await deleteCustomer.mutateAsync(c.id);
             queryClient.invalidateQueries({ queryKey: ['customers-all-lookup'] });
-            addToast({ title: 'Deleted', description: `${c.name} removed.`, variant: 'success' });
+            addToast?.({ title: 'Deleted', description: `${c.name} removed.`, variant: 'success' });
         } catch (err) {
-            addToast({ title: 'Delete Failed', description: err.message, variant: 'destructive' });
+            addToast?.({ title: 'Delete Failed', description: err.message, variant: 'destructive' });
         }
     };
 
@@ -529,11 +554,13 @@ export default function CustomerManagementPage() {
     };
 
     const handleRepayment = async (id, amount, debtId = null) => {
-        if (!isSameStoreAdmin(user, repayCustomer)) {
-            addToast({
-                title: 'Admin Only',
-                description: 'Only this store owner’s administrator can record repayments.',
-                variant: 'destructive'
+        if (isDemo || !isSameStoreAdmin(user, repayCustomer)) {
+            addToast?.({
+                title: isDemo ? 'Demo Mode — Read-Only' : 'Admin Only',
+                description: isDemo
+                    ? 'Recording repayments is disabled in Demo Mode.'
+                    : 'Only this store owner’s administrator can record repayments.',
+                variant: isDemo ? 'warning' : 'destructive',
             });
             return;
         }
@@ -541,34 +568,34 @@ export default function CustomerManagementPage() {
             await repayDebt.mutateAsync({
                 customerId: id,
                 amount,
-                debtId: debtId || repayCustomer?.debt_id || null
+                debtId: debtId || repayCustomer?.debt_id || null,
             });
             setRepayCustomer(null);
             invalidateCustomerQueries();
-            addToast({
+            addToast?.({
                 title: 'Payment Recorded',
                 description: `Successfully credited ₱${Number(amount).toFixed(2)} to account.`,
-                variant: 'success'
+                variant: 'success',
             });
         } catch (e) {
             console.error('Repayment error:', e);
-            addToast({
+            addToast?.({
                 title: 'Repayment Failed',
                 description: e.message || 'Database rejected payment update.',
-                variant: 'destructive'
+                variant: 'destructive',
             });
         }
     };
 
     const handleCreateManualDebt = async ({ customerId, amount, dateStr, notes }) => {
-        if (isDemo || !isStoreAdmin) return false;
+        if (isDemo || !isStoreAdmin || !targetStoreId) return false;
 
         const parsedAmount = parseFloat(amount);
         if (!customerId || Number.isNaN(parsedAmount) || parsedAmount <= 0) {
-            addToast({
+            addToast?.({
                 title: 'Invalid Utang Entry',
                 description: 'Please select a customer and enter a valid amount greater than zero.',
-                variant: 'destructive'
+                variant: 'destructive',
             });
             return false;
         }
@@ -591,8 +618,8 @@ export default function CustomerManagementPage() {
                     incurred_at: manilaIso,
                     status: 'Unpaid',
                     notes: notes.trim() || null,
-                    store_id: targetStoreId
-                }
+                    store_id: targetStoreId,
+                },
             ]);
             if (debtErr) throw debtErr;
 
@@ -600,35 +627,36 @@ export default function CustomerManagementPage() {
             const { error: balErr } = await supabase
                 .from('customers')
                 .update({ credit_balance: currentBal + parsedAmount })
-                .eq('id', custIdNum);
+                .eq('id', custIdNum)
+                .eq('store_id', targetStoreId);
             if (balErr) throw balErr;
 
             await logActivity({
-                user,
+                user: { ...user, store_id: targetStoreId },
                 action: 'CREATE',
                 entity_type: 'CUSTOMER_DEBT',
                 description: `Recorded ₱${parsedAmount.toFixed(2)} utang for ${
                     selectedCust?.name || `Customer #${custIdNum}`
-                } (${targetDateStr})`
+                } (${targetDateStr})`,
             });
 
             invalidateCustomerQueries();
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
 
-            addToast({
+            addToast?.({
                 title: 'Utang Recorded',
                 description: `Added ${currency(parsedAmount, { symbol: '₱' }).format()} utang for ${
                     selectedCust?.name || 'customer'
                 }.`,
-                variant: 'success'
+                variant: 'success',
             });
             return true;
         } catch (err) {
             console.error('Failed to record utang:', err);
-            addToast({
+            addToast?.({
                 title: 'Utang Save Failed',
                 description: err.message || 'Could not save utang record.',
-                variant: 'destructive'
+                variant: 'destructive',
             });
             return false;
         } finally {
@@ -638,7 +666,7 @@ export default function CustomerManagementPage() {
 
     return (
         <div className="customer-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-5 md:p-6 space-y-2.5 sm:space-y-5 overflow-x-hidden transition-colors">
-            <style jsx global>{`
+            <style>{`
                 @media (max-width: 639px) {
                     .app:has(.customer-page) .container {
                         max-width: 100% !important;
@@ -716,7 +744,7 @@ export default function CustomerManagementPage() {
             )}
 
             <CustomerFormModal
-                isOpen={isCustomerModalOpen}
+                isOpen={isCustomerModalOpen && !isDemo}
                 onOpenChange={(open) => {
                     setIsCustomerModalOpen(open);
                     if (!open) setTimeout(() => setEditingCustomer(null), 200);
@@ -729,7 +757,7 @@ export default function CustomerManagementPage() {
             />
 
             <RecordUtangModal
-                isOpen={isAddDebtOpen}
+                isOpen={isAddDebtOpen && !isDemo}
                 onOpenChange={setIsAddDebtOpen}
                 initialCustomerId={preselectedDebtCustomerId}
                 allCustomersList={allCustomersList}
@@ -738,7 +766,7 @@ export default function CustomerManagementPage() {
                 onSubmitDebt={handleCreateManualDebt}
             />
 
-            {repayCustomer && isStoreAdmin && (
+            {repayCustomer && isStoreAdmin && !isDemo && (
                 <RepaymentModal
                     isOpen={Boolean(repayCustomer)}
                     onClose={() => setRepayCustomer(null)}

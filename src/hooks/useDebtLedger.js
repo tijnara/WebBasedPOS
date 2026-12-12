@@ -3,8 +3,11 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import currency from 'currency.js';
 import { supabase } from '../lib/supabaseClient';
+import { useStore } from '../store/useStore';
 import { useDebts } from './useDebts';
 import { useEmployees } from './useEmployees';
+
+const DEMO_STORE_ID = 900001;
 
 export const getManilaDateStr = (dateObj = new Date()) => {
     try {
@@ -49,6 +52,12 @@ export const toManilaTimestampMs = (rawDate) => {
 
 export const normalizeName = (val) => String(val || '').trim().toLowerCase();
 
+function toNumericUserId(rawId) {
+    if (typeof rawId === 'number' && Number.isFinite(rawId)) return rawId;
+    if (/^\d+$/.test(String(rawId || ''))) return Number(rawId);
+    return null;
+}
+
 const computeMetrics = (list) => {
     let original = currency(0);
     let paid = currency(0);
@@ -70,18 +79,60 @@ const computeMetrics = (list) => {
     };
 };
 
-export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'company', statusFilter = 'active' }) {
+export function useDebtLedger({
+                                  userId = null,
+                                  isDemo = false,
+                                  activeTab = 'company',
+                                  statusFilter = 'active',
+                              }) {
     const queryClient = useQueryClient?.() || null;
+    const sessionUser = useStore((s) => s.user);
+    const effectiveIsDemo = Boolean(
+        isDemo || sessionUser?.isDemo || Number(sessionUser?.store_id) === DEMO_STORE_ID
+    );
+    const parsedStoreId = Number(sessionUser?.store_id);
+    const targetStoreId =
+        !effectiveIsDemo && Number.isFinite(parsedStoreId) && parsedStoreId > 0
+            ? parsedStoreId
+            : null;
+
     const { data: debts = [], isLoading, refetch } = useDebts();
     const { data: employees = [] } = useEmployees();
 
+    // Scope debt_additions strictly to this store's debt IDs so cross-tenant notes/creators never leak
+    const storeDebtIds = useMemo(
+        () =>
+            Array.from(
+                new Set(
+                    (debts || [])
+                        .map((d) => Number(d?.id))
+                        .filter((id) => Number.isFinite(id) && id > 0)
+                )
+            ).sort((a, b) => a - b),
+        [debts]
+    );
+
+    const storeDebtIdsSignature = storeDebtIds.join(',');
+
     const { data: debtAdditions = [], refetch: refetchAdditions } = useQuery({
-        queryKey: ['debt-additions', isDemo],
+        queryKey: [
+            'debt-additions',
+            effectiveIsDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            effectiveIsDemo,
+            storeDebtIdsSignature,
+        ],
+        enabled: effectiveIsDemo || (targetStoreId !== null && storeDebtIds.length > 0),
         queryFn: async () => {
-            if (isDemo) return [];
+            if (effectiveIsDemo || !targetStoreId || storeDebtIds.length === 0) {
+                return [];
+            }
+
             const { data, error } = await supabase
                 .from('debt_additions')
-                .select('id, debt_id, date_incurred, amount_added, reason, created_by, created_at, creator:created_by(name)')
+                .select(
+                    'id, debt_id, date_incurred, amount_added, reason, created_by, created_at, creator:created_by(name)'
+                )
+                .in('debt_id', storeDebtIds)
                 .order('date_incurred', { ascending: false })
                 .order('id', { ascending: false });
 
@@ -118,17 +169,22 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
             const rawPayments = debt.debt_payments || [];
             const debtPayments = rawPayments.filter((p) => {
                 const pId = p.debt_id ?? p.company_debt_id ?? p.debtId;
-                return pId !== undefined && pId !== null ? String(pId) === String(debt.id) : true;
+                return pId !== undefined && pId !== null
+                    ? String(pId) === String(debt.id)
+                    : true;
             });
 
-            const totalPaid = debtPayments
-                .reduce((sum, p) => sum.add(currency(p.amount_paid)), currency(0)).value;
+            const totalPaid = debtPayments.reduce(
+                (sum, p) => sum.add(currency(p.amount_paid)),
+                currency(0)
+            ).value;
             const remainingDebt = Math.max(
                 0,
                 currency(debt.total_debt_amount).subtract(totalPaid).value
             );
             const sortedPayments = [...debtPayments].sort((a, b) => {
-                const diff = toManilaTimestampMs(b.date_paid) - toManilaTimestampMs(a.date_paid);
+                const diff =
+                    toManilaTimestampMs(b.date_paid) - toManilaTimestampMs(a.date_paid);
                 return diff !== 0 ? diff : Number(b.id || 0) - Number(a.id || 0);
             });
 
@@ -155,7 +211,9 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
                         : [];
 
             const sortedAdditions = [...effectiveAdditions].sort((a, b) => {
-                const diff = toManilaTimestampMs(b.date_incurred) - toManilaTimestampMs(a.date_incurred);
+                const diff =
+                    toManilaTimestampMs(b.date_incurred) -
+                    toManilaTimestampMs(a.date_incurred);
                 return diff !== 0 ? diff : Number(b.id || 0) - Number(a.id || 0);
             });
 
@@ -167,7 +225,9 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
                     sortOrderId: Number(a.id) || 0,
                     entryType: 'DEBT_ADDED',
                     amount: currency(a.amount_added).value,
-                    eventDate: String(a.date_incurred || debt.debt_date || getManilaDateStr()).slice(0, 10),
+                    eventDate: String(
+                        a.date_incurred || debt.debt_date || getManilaDateStr()
+                    ).slice(0, 10),
                     note: a.reason || 'Cash Advance / Debt Incurred',
                     recordedBy: a.creator?.name || null,
                 })),
@@ -179,13 +239,17 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
                     entryType: 'PAYMENT',
                     amount: currency(p.amount_paid).value,
                     eventDate: String(p.date_paid || getManilaDateStr()).slice(0, 10),
-                    note: debt.type === 'employee' ? 'Salary Deduction / Payment' : 'Debt Payment',
+                    note:
+                        debt.type === 'employee'
+                            ? 'Salary Deduction / Payment'
+                            : 'Debt Payment',
                     recordedBy: null,
                 })),
             ];
 
             rawEvents.sort((a, b) => {
-                const diff = toManilaTimestampMs(a.eventDate) - toManilaTimestampMs(b.eventDate);
+                const diff =
+                    toManilaTimestampMs(a.eventDate) - toManilaTimestampMs(b.eventDate);
                 if (diff !== 0) return diff;
                 if (a.entryType !== b.entryType) {
                     return a.entryType === 'DEBT_ADDED' ? -1 : 1;
@@ -235,6 +299,7 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
     }, [activeTab, companyDebts, employeeDebts, statusFilter]);
 
     const invalidateAllDebtQueries = async () => {
+        if (effectiveIsDemo || useStore.getState()?.user?.isDemo) return;
         await Promise.all([
             refetch?.(),
             refetchAdditions?.(),
@@ -246,7 +311,15 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
     };
 
     const syncParentDebtTotalFromAdditions = async (debtId) => {
+        if (effectiveIsDemo || useStore.getState()?.user?.isDemo || !targetStoreId) {
+            throw new Error('Demo Mode is read-only. Debt updates are not recorded.');
+        }
+
         const numericDebtId = parseInt(debtId, 10);
+        if (Number.isNaN(numericDebtId)) {
+            throw new Error('A valid debt ID is required.');
+        }
+
         const { data: rows, error } = await supabase
             .from('debt_additions')
             .select('amount_added, date_incurred')
@@ -260,13 +333,16 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
             const { error: updErr } = await supabase
                 .from('debts')
                 .update({ total_debt_amount: 0 })
-                .eq('id', numericDebtId);
+                .eq('id', numericDebtId)
+                .eq('store_id', targetStoreId);
             if (updErr) throw updErr;
             return 0;
         }
 
-        const newTotal = rows
-            .reduce((sum, r) => sum.add(currency(r.amount_added)), currency(0)).value;
+        const newTotal = rows.reduce(
+            (sum, r) => sum.add(currency(r.amount_added)),
+            currency(0)
+        ).value;
         const latestDate = rows[0]?.date_incurred || getManilaDateStr();
 
         const { error: updErr } = await supabase
@@ -275,7 +351,8 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
                 total_debt_amount: newTotal,
                 debt_date: latestDate,
             })
-            .eq('id', numericDebtId);
+            .eq('id', numericDebtId)
+            .eq('store_id', targetStoreId);
 
         if (updErr) throw updErr;
         return newTotal;
@@ -338,8 +415,14 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
                                              dateIncurred,
                                              reason,
                                          }) => {
+        if (effectiveIsDemo || useStore.getState()?.user?.isDemo || !targetStoreId) {
+            throw new Error('Demo Mode is read-only. Debt additions are not recorded.');
+        }
+
         const numericDebtId = parseInt(debtId, 10);
         if (Number.isNaN(numericDebtId)) return;
+
+        const creatorId = toNumericUserId(userId ?? sessionUser?.id);
 
         if (debtRecordForBaseline) {
             const existingRows = additionsByDebtId[String(numericDebtId)] || [];
@@ -352,7 +435,7 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
                         ).slice(0, 10),
                         amount_added: currency(debtRecordForBaseline.total_debt_amount).value,
                         reason: debtRecordForBaseline.description || 'Initial Debt Balance',
-                        created_by: userId || null,
+                        created_by: creatorId,
                     },
                 ]);
             }
@@ -364,7 +447,7 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
                 date_incurred: String(dateIncurred || getManilaDateStr()).slice(0, 10),
                 amount_added: currency(amountAdded).value,
                 reason: reason || 'Cash Advance',
-                created_by: userId || null,
+                created_by: creatorId,
             },
         ]);
 

@@ -5,26 +5,44 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { isSameStoreAdmin } from '../utils/storePermissions';
 
-function resolveStoreId(override, userStoreId) {
+const DEMO_STORE_ID = 900001;
+
+function resolveStoreId(override, userStoreId, isDemo = false) {
+    if (isDemo) return null;
     if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsed = Number(userStoreId);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    if (override !== undefined && override !== '') {
+        const parsedOverride = Number(override);
+        return Number.isFinite(parsedOverride) &&
+        parsedOverride > 0 &&
+        parsedOverride !== DEMO_STORE_ID
+            ? parsedOverride
+            : null;
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedUser = Number(userStoreId);
+    return Number.isFinite(parsedUser) &&
+    parsedUser > 0 &&
+    parsedUser !== DEMO_STORE_ID
+        ? parsedUser
+        : null;
 }
 
 export function usePendingApprovals(storeId = undefined) {
     const queryClient = useQueryClient();
-    const { user, addToast } = useStore();
-    const isAdmin = Boolean(user && !user.isDemo && isSameStoreAdmin(user));
-    const targetStoreId = resolveStoreId(storeId, user?.store_id);
+    const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
+
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const isAdmin = Boolean(user && !isDemo && isSameStoreAdmin(user));
+    const targetStoreId = resolveStoreId(storeId, user?.store_id, isDemo);
 
     const { data: pendingUsers = [], isLoading, refetch } = useQuery({
-        queryKey: ['pending-approvals-count', targetStoreId ?? 'unresolved', isAdmin],
+        queryKey: [
+            'pending-approvals-count',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isAdmin,
+        ],
         queryFn: async () => {
-            if (!isAdmin || !targetStoreId) return [];
+            if (isDemo || !isAdmin || !targetStoreId) return [];
 
             const { data, error } = await supabase
                 .from('users')
@@ -39,15 +57,15 @@ export function usePendingApprovals(storeId = undefined) {
             }
             return data || [];
         },
-        enabled: isAdmin && targetStoreId !== null,
-        refetchInterval: 30000,
-        staleTime: 10000
+        enabled: !isDemo && isAdmin && targetStoreId !== null,
+        refetchInterval: !isDemo && isAdmin && targetStoreId !== null ? 30000 : false,
+        staleTime: 10000,
     });
 
-    const pendingCount = pendingUsers.length;
+    const pendingCount = isDemo ? 0 : pendingUsers.length;
 
     useEffect(() => {
-        if (!isAdmin || !targetStoreId) return;
+        if (isDemo || !isAdmin || !targetStoreId) return undefined;
 
         const channel = supabase
             .channel(`realtime:pending-users:${targetStoreId}`)
@@ -57,10 +75,14 @@ export function usePendingApprovals(storeId = undefined) {
                     event: '*',
                     schema: 'public',
                     table: 'users',
-                    filter: `store_id=eq.${targetStoreId}`
+                    filter: `store_id=eq.${targetStoreId}`,
                 },
                 (payload) => {
-                    queryClient.invalidateQueries({ queryKey: ['pending-approvals-count', targetStoreId] });
+                    if (useStore.getState()?.user?.isDemo) return;
+
+                    queryClient.invalidateQueries({
+                        queryKey: ['pending-approvals-count', targetStoreId],
+                    });
 
                     if (
                         payload.eventType === 'INSERT' &&
@@ -70,7 +92,7 @@ export function usePendingApprovals(storeId = undefined) {
                         addToast?.({
                             title: 'New Staff Registration',
                             description: `${payload.new.name || 'A new user'} is awaiting administrator approval.`,
-                            variant: 'info'
+                            variant: 'info',
                         });
                     }
                 }
@@ -80,12 +102,12 @@ export function usePendingApprovals(storeId = undefined) {
         return () => {
             supabase.removeChannel(channel);
         };
-    }, [isAdmin, targetStoreId, queryClient, addToast]);
+    }, [isDemo, isAdmin, targetStoreId, queryClient, addToast]);
 
     return {
         pendingCount,
-        pendingUsers,
-        isLoading,
-        refetch
+        pendingUsers: isDemo ? [] : pendingUsers,
+        isLoading: isDemo ? false : isLoading,
+        refetch,
     };
 }

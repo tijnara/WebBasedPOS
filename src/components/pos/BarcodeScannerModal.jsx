@@ -2,11 +2,16 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogCloseButton } from '../ui';
 import { useZxing } from 'react-zxing';
+import { useStore } from '../../store/useStore';
 import { Barcode, Camera, AlertCircle } from 'lucide-react';
 
+const DEMO_STORE_ID = 900001;
 const PREFERRED_SCANNER_STORAGE_KEY = 'preferredScannerId';
 
 const BarcodeScannerModal = ({ isOpen, onClose, onScan }) => {
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+
     const [error, setError] = useState('');
     const [devices, setDevices] = useState([]);
     const [selectedDeviceId, setSelectedDeviceId] = useState('');
@@ -76,10 +81,12 @@ const BarcodeScannerModal = ({ isOpen, onClose, onScan }) => {
 
                 if (videoDevices.length > 0) {
                     let preferredId = '';
-                    try {
-                        preferredId = window.localStorage.getItem(PREFERRED_SCANNER_STORAGE_KEY) || '';
-                    } catch {
-                        preferredId = '';
+                    if (!isDemo) {
+                        try {
+                            preferredId = window.localStorage.getItem(PREFERRED_SCANNER_STORAGE_KEY) || '';
+                        } catch {
+                            preferredId = '';
+                        }
                     }
 
                     const isPreferredValid =
@@ -97,7 +104,7 @@ const BarcodeScannerModal = ({ isOpen, onClose, onScan }) => {
                         const bestCamera = backCamera || usbCamera || videoDevices[0];
                         setSelectedDeviceId(bestCamera.deviceId);
 
-                        if (backCamera || usbCamera) {
+                        if (!isDemo && (backCamera || usbCamera)) {
                             try {
                                 window.localStorage.setItem(
                                     PREFERRED_SCANNER_STORAGE_KEY,
@@ -134,7 +141,7 @@ const BarcodeScannerModal = ({ isOpen, onClose, onScan }) => {
         return () => {
             isMounted = false;
         };
-    }, [isOpen]);
+    }, [isOpen, isDemo]);
 
     const handleDecodeResult = useCallback((result) => {
         if (hasDecodedRef.current) return;
@@ -166,6 +173,7 @@ const BarcodeScannerModal = ({ isOpen, onClose, onScan }) => {
         hasDecodedRef.current = false;
         setError('');
         setSelectedDeviceId(id);
+        if (isDemo) return;
         try {
             window.localStorage.setItem(PREFERRED_SCANNER_STORAGE_KEY, id);
         } catch {

@@ -1,46 +1,113 @@
 // src/hooks/useWeeklyComparison.js
 import { useQuery } from '@tanstack/react-query';
-import { subWeeks, format } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
-function resolveStoreId(override, userStoreId) {
+const DEMO_STORE_ID = 900001;
+const EXCLUDED_SALE_STATUSES = new Set(['voided', 'cancelled', 'refunded']);
+
+function resolveStoreId(override, userStoreId, isDemo = false) {
+    if (isDemo) return DEMO_STORE_ID;
     if (override === null) return null;
-    if (override === undefined || override === '') {
-        const parsed = Number(userStoreId);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    if (override !== undefined && override !== '') {
+        const parsedOverride = Number(override);
+        return Number.isFinite(parsedOverride) &&
+        parsedOverride > 0 &&
+        parsedOverride !== DEMO_STORE_ID
+            ? parsedOverride
+            : null;
     }
-    const parsed = Number(override);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    const parsedUser = Number(userStoreId);
+    return Number.isFinite(parsedUser) &&
+    parsedUser > 0 &&
+    parsedUser !== DEMO_STORE_ID
+        ? parsedUser
+        : null;
+}
+
+function extractManilaYmd(val) {
+    if (!val) return null;
+    if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+        return val.trim();
+    }
+    const d = val instanceof Date ? val : new Date(val);
+    if (Number.isNaN(d.getTime())) return null;
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(d);
+}
+
+function shiftYmdByDays(ymd, deltaDays) {
+    const [y, m, d] = String(ymd).split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+}
+
+function formatManilaMonthDay(ymd) {
+    const noonManila = new Date(`${ymd}T12:00:00+08:00`);
+    return new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Manila',
+        month: 'short',
+        day: 'numeric',
+    }).format(noonManila);
 }
 
 export function useWeeklyComparison(dateFromStr, dateToStr, storeId = undefined) {
-    const isDemo = useStore(s => s.user?.isDemo);
-    const userStoreId = useStore(s => s.user?.store_id);
-    const targetStoreId = resolveStoreId(storeId, userStoreId);
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo || Number(user?.store_id) === DEMO_STORE_ID);
+    const targetStoreId = resolveStoreId(storeId, user?.store_id, isDemo);
+
+    const curFromYmd = extractManilaYmd(dateFromStr);
+    const curToYmd = extractManilaYmd(dateToStr);
 
     return useQuery({
-        queryKey: ['weekly-performance-comparison', targetStoreId ?? 'unresolved', isDemo, dateFromStr, dateToStr],
-        enabled: !isDemo && targetStoreId !== null && Boolean(dateFromStr) && Boolean(dateToStr),
+        queryKey: [
+            'weekly-performance-comparison',
+            isDemo ? 'demo-sandbox' : (targetStoreId ?? 'unresolved'),
+            isDemo,
+            curFromYmd,
+            curToYmd,
+        ],
+        enabled:
+            Boolean(curFromYmd) &&
+            Boolean(curToYmd) &&
+            (isDemo || targetStoreId !== null),
         queryFn: async () => {
-            if (!dateFromStr || !dateToStr || !targetStoreId) return null;
+            if (!curFromYmd || !curToYmd) return null;
 
-            const curStart = new Date(`${dateFromStr}T00:00:00+08:00`);
-            const curEnd = new Date(`${dateToStr}T23:59:59+08:00`);
+            // Pure Manila YMD calendar math avoids browser-timezone date shifts
+            const prevStartYmd = shiftYmdByDays(curFromYmd, -7);
+            const prevEndYmd = shiftYmdByDays(curToYmd, -7);
+            const periodLabel = `${formatManilaMonthDay(prevStartYmd)} - ${formatManilaMonthDay(prevEndYmd)}`;
 
-            const prevStartDate = subWeeks(curStart, 1);
-            const prevEndDate = subWeeks(curEnd, 1);
+            if (isDemo) {
+                const prevGross = 15800;
+                const prevExp = 4250;
+                const prevNet = prevGross - prevExp;
+                return {
+                    name: periodLabel,
+                    gross: prevGross,
+                    expenses: prevExp,
+                    net: prevNet,
+                    margin: ((prevNet / prevGross) * 100).toFixed(1),
+                };
+            }
 
-            const prevStart = format(prevStartDate, 'yyyy-MM-dd');
-            const prevEnd = format(prevEndDate, 'yyyy-MM-dd');
+            if (!targetStoreId) return null;
 
-            const prevStartIso = new Date(`${prevStart}T00:00:00+08:00`).toISOString();
-            const prevEndIso = new Date(`${prevEnd}T23:59:59.999+08:00`).toISOString();
+            const prevStartIso = new Date(
+                `${prevStartYmd}T00:00:00.000+08:00`
+            ).toISOString();
+            const prevEndIso = new Date(
+                `${prevEndYmd}T23:59:59.999+08:00`
+            ).toISOString();
 
             const [salesRes, expensesRes] = await Promise.all([
                 supabase
                     .from('sales')
-                    .select('totalamount')
+                    .select('totalamount, status')
                     .eq('store_id', targetStoreId)
                     .gte('saletimestamp', prevStartIso)
                     .lte('saletimestamp', prevEndIso),
@@ -49,21 +116,33 @@ export function useWeeklyComparison(dateFromStr, dateToStr, storeId = undefined)
                     .select('amount')
                     .eq('store_id', targetStoreId)
                     .gte('expense_date', prevStartIso)
-                    .lte('expense_date', prevEndIso)
+                    .lte('expense_date', prevEndIso),
             ]);
 
-            const prevGross = (salesRes.data || []).reduce((acc, s) => acc + (Number(s.totalamount) || 0), 0);
-            const prevExp = (expensesRes.data || []).reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+            if (salesRes.error) throw salesRes.error;
+            if (expensesRes.error) throw expensesRes.error;
+
+            const prevGross = (salesRes.data || []).reduce((acc, s) => {
+                const status = String(s?.status || '').trim().toLowerCase();
+                if (EXCLUDED_SALE_STATUSES.has(status)) return acc;
+                return acc + (Number(s?.totalamount) || 0);
+            }, 0);
+
+            const prevExp = (expensesRes.data || []).reduce(
+                (acc, e) => acc + (Number(e?.amount) || 0),
+                0
+            );
             const prevNet = prevGross - prevExp;
 
             return {
-                name: `${format(prevStartDate, 'MMM d')} - ${format(prevEndDate, 'MMM d')}`,
+                name: periodLabel,
                 gross: prevGross,
                 expenses: prevExp,
                 net: prevNet,
-                margin: prevGross > 0 ? ((prevNet / prevGross) * 100).toFixed(1) : '0.0'
+                margin:
+                    prevGross > 0 ? ((prevNet / prevGross) * 100).toFixed(1) : '0.0',
             };
         },
-        staleTime: 1000 * 60 * 5
+        staleTime: 1000 * 60 * 5,
     });
 }
