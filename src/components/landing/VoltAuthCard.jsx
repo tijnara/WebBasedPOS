@@ -19,6 +19,8 @@ import {
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 
+const DEMO_STORE_ID = 900001;
+
 function getManilaIsoTimestamp() {
     try {
         const parts = new Intl.DateTimeFormat('en-CA', {
@@ -41,12 +43,13 @@ function getManilaIsoTimestamp() {
 }
 
 export default function VoltAuthCard({
-                                         activeCard = 'login', // 'login' | 'signup' | 'contact'
+                                         activeCard = 'login',
                                          onSwitchCard,
                                          onLogin,
                                          onDemoLogin,
                                          isDemoLoading = false,
                                          isLoggingIn = false,
+                                         highlightDemo = false,
                                          authError = null,
                                          pendingApprovalInfo = null,
                                          onDismissPending,
@@ -60,19 +63,25 @@ export default function VoltAuthCard({
                                          facebookLink = '',
                                          contactPrefill = null,
                                          isDarkMode: isDarkModeProp,
-                                         storeId = 1
+                                         storeId = null
                                      }) {
     const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
     const storeDarkMode = useStore((s) => s.darkMode);
+    const storeUserIsDemo = useStore((s) =>
+        Boolean(s.user?.isDemo || Number(s.user?.store_id) === DEMO_STORE_ID)
+    );
     const isDark = typeof isDarkModeProp === 'boolean' ? isDarkModeProp : Boolean(storeDarkMode);
-    const targetStoreId = Number(storeId) || 1;
 
-    // Login form state
+    const parsedStoreId = Number(storeId);
+    const targetStoreId =
+        Number.isFinite(parsedStoreId) && parsedStoreId > 0 && parsedStoreId !== DEMO_STORE_ID
+            ? parsedStoreId
+            : null;
+
     const [loginEmail, setLoginEmail] = useState('');
     const [loginPassword, setLoginPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
 
-    // Staff Sign Up form state
     const [regName, setRegName] = useState('');
     const [regEmail, setRegEmail] = useState('');
     const [regPhoneDigits, setRegPhoneDigits] = useState('');
@@ -82,7 +91,6 @@ export default function VoltAuthCard({
     const [localRegError, setLocalRegError] = useState(null);
     const [isSigningUp, setIsSigningUp] = useState(false);
 
-    // Contact form state
     const [contactEmail, setContactEmail] = useState('');
     const [contactMessage, setContactMessage] = useState('');
     const [contactLoading, setContactLoading] = useState(false);
@@ -92,7 +100,6 @@ export default function VoltAuthCard({
     const contactMessageRef = useRef(null);
     const celebrateTimerRef = useRef(null);
 
-    // Volt interactive mascot state
     const [eyesClosed, setEyesClosed] = useState(false);
     const [celebrateEyes, setCelebrateEyes] = useState(false);
     const [voltMessage, setVoltMessage] = useState(`Welcome to ${businessName}! 💧`);
@@ -118,7 +125,7 @@ export default function VoltAuthCard({
     }, [activeCard]);
 
     useEffect(() => {
-        if (!contactPrefill) return;
+        if (!contactPrefill) return undefined;
         setContactEmail(contactPrefill.email || '');
         setContactMessage(contactPrefill.message || '');
         setContactStatus(null);
@@ -133,6 +140,7 @@ export default function VoltAuthCard({
             }, 60);
             return () => clearTimeout(focusTimer);
         }
+        return undefined;
     }, [contactPrefill, activeCard]);
 
     useEffect(() => {
@@ -199,10 +207,8 @@ export default function VoltAuthCard({
 
     const handleDemoClick = () => {
         if (isLoggingIn || isDemoLoading) return;
-        setLoginEmail('demo@gmail.com');
-        setLoginPassword('demodemo');
         setEyesClosed(false);
-        setVoltMessage('Demo credentials loaded! Ready to explore! 💧');
+        setVoltMessage('Launching the read-only Demo Sandbox! 💧');
         onDemoLogin?.();
     };
 
@@ -261,6 +267,14 @@ export default function VoltAuthCard({
     const handleContactSubmit = async (e) => {
         e.preventDefault();
         if (!contactEmail.trim() || !contactMessage.trim()) return;
+        if (storeUserIsDemo || !targetStoreId) {
+            setContactStatus({
+                type: 'error',
+                text: 'Sending messages is disabled in Demo Mode.'
+            });
+            return;
+        }
+
         setContactLoading(true);
         setContactStatus(null);
 
@@ -311,7 +325,6 @@ export default function VoltAuthCard({
         };
 
     const labelClass = isDark ? 'text-slate-300' : 'text-slate-600';
-
     const autofillClass = isDark ? 'volt-input-dark' : 'volt-input-light';
 
     const inputClass = isDark
@@ -320,7 +333,6 @@ export default function VoltAuthCard({
 
     const iconAccentClass = isDark ? 'text-lime-400' : 'text-emerald-600';
 
-    // Scoped SVG IDs
     const ids = {
         palm: `appleMetalPalm-${uid}`,
         finger: `appleMetalFinger-${uid}`,
@@ -346,7 +358,6 @@ export default function VoltAuthCard({
     return (
         <div className="volt-login-root w-full flex justify-center items-center">
             <style>{`
-                /* Prevent Chrome/Edge Autofill from turning dark-mode inputs bright white/blue */
                 .volt-login-root .volt-input-dark:-webkit-autofill,
                 .volt-login-root .volt-input-dark:-webkit-autofill:hover,
                 .volt-login-root .volt-input-dark:-webkit-autofill:focus,
@@ -369,40 +380,38 @@ export default function VoltAuthCard({
                     transition: background-color 5000s ease-in-out 0s;
                 }
 
-                @keyframes voltSippingBob {
+                @keyframes voltAuthDemoHighlight {
                     0%, 100% {
-                        transform: translateY(0px) rotate(0deg);
-                    }
-                    25% {
-                        transform: translateY(-4px) rotate(-0.5deg);
+                        box-shadow: 0 0 0 0 rgba(132, 204, 22, 0.7), 0 0 22px rgba(56, 189, 248, 0.35);
+                        transform: scale(1);
                     }
                     50% {
-                        transform: translateY(-1px) rotate(0deg);
+                        box-shadow: 0 0 0 7px rgba(132, 204, 22, 0), 0 0 28px rgba(132, 204, 22, 0.75);
+                        transform: scale(1.02);
                     }
-                    70% {
-                        transform: translateY(-6px) scale(1.01) rotate(0.5deg);
-                    }
-                    85% {
-                        transform: translateY(-2px) scale(0.995);
-                    }
+                }
+                .volt-login-root .volt-demo-btn-highlight {
+                    animation: voltAuthDemoHighlight 1.35s ease-in-out infinite;
+                    outline: 2.5px solid #84cc16;
+                    outline-offset: 2px;
+                }
+
+                @keyframes voltSippingBob {
+                    0%, 100% { transform: translateY(0px) rotate(0deg); }
+                    25% { transform: translateY(-4px) rotate(-0.5deg); }
+                    50% { transform: translateY(-1px) rotate(0deg); }
+                    70% { transform: translateY(-6px) scale(1.01) rotate(0.5deg); }
+                    85% { transform: translateY(-2px) scale(0.995); }
                 }
                 .volt-login-root .robot-sipping-bob {
                     animation: voltSippingBob 2.6s ease-in-out infinite;
                 }
 
                 @keyframes voltHydroFootLeft {
-                    0%, 100% {
-                        transform: translateY(0px) rotate(0deg);
-                    }
-                    25% {
-                        transform: translateY(-5px) rotate(-5deg);
-                    }
-                    50% {
-                        transform: translateY(2px) rotate(2.5deg);
-                    }
-                    75% {
-                        transform: translateY(-2.5px) rotate(-2.5deg);
-                    }
+                    0%, 100% { transform: translateY(0px) rotate(0deg); }
+                    25% { transform: translateY(-5px) rotate(-5deg); }
+                    50% { transform: translateY(2px) rotate(2.5deg); }
+                    75% { transform: translateY(-2.5px) rotate(-2.5deg); }
                 }
                 .volt-login-root .robot-foot-left {
                     animation: voltHydroFootLeft 2.6s ease-in-out infinite;
@@ -410,18 +419,10 @@ export default function VoltAuthCard({
                 }
 
                 @keyframes voltHydroFootRight {
-                    0%, 100% {
-                        transform: translateY(0px) rotate(0deg);
-                    }
-                    25% {
-                        transform: translateY(2px) rotate(2.5deg);
-                    }
-                    50% {
-                        transform: translateY(-5.5px) rotate(5deg);
-                    }
-                    75% {
-                        transform: translateY(1px) rotate(-2.5deg);
-                    }
+                    0%, 100% { transform: translateY(0px) rotate(0deg); }
+                    25% { transform: translateY(2px) rotate(2.5deg); }
+                    50% { transform: translateY(-5.5px) rotate(5deg); }
+                    75% { transform: translateY(1px) rotate(-2.5deg); }
                 }
                 .volt-login-root .robot-foot-right {
                     animation: voltHydroFootRight 2.6s ease-in-out infinite;
@@ -429,18 +430,9 @@ export default function VoltAuthCard({
                 }
 
                 @keyframes voltThrusterConePulse {
-                    0%, 100% {
-                        transform: scaleX(0.9) scaleY(0.88);
-                        opacity: 0.78;
-                    }
-                    45% {
-                        transform: scaleX(1.24) scaleY(1.24);
-                        opacity: 1;
-                    }
-                    75% {
-                        transform: scaleX(1.08) scaleY(1.05);
-                        opacity: 0.9;
-                    }
+                    0%, 100% { transform: scaleX(0.9) scaleY(0.88); opacity: 0.78; }
+                    45% { transform: scaleX(1.24) scaleY(1.24); opacity: 1; }
+                    75% { transform: scaleX(1.08) scaleY(1.05); opacity: 0.9; }
                 }
                 .volt-login-root .thruster-cone {
                     animation: voltThrusterConePulse 1.15s ease-in-out infinite;
@@ -448,14 +440,8 @@ export default function VoltAuthCard({
                 }
 
                 @keyframes voltBoosterWaveRing {
-                    0% {
-                        transform: translateY(0px) scaleX(0.75);
-                        opacity: 0.95;
-                    }
-                    100% {
-                        transform: translateY(22px) scaleX(1.45);
-                        opacity: 0;
-                    }
+                    0% { transform: translateY(0px) scaleX(0.75); opacity: 0.95; }
+                    100% { transform: translateY(22px) scaleX(1.45); opacity: 0; }
                 }
                 .volt-login-root .booster-ring-1 {
                     animation: voltBoosterWaveRing 1.2s ease-out infinite;
@@ -467,18 +453,9 @@ export default function VoltAuthCard({
                 }
 
                 @keyframes voltThrusterBubbleDrift {
-                    0% {
-                        transform: translateY(0px) scale(0.75);
-                        opacity: 0.95;
-                    }
-                    65% {
-                        transform: translateY(15px) scale(1.15);
-                        opacity: 0.75;
-                    }
-                    100% {
-                        transform: translateY(26px) scale(0.45);
-                        opacity: 0;
-                    }
+                    0% { transform: translateY(0px) scale(0.75); opacity: 0.95; }
+                    65% { transform: translateY(15px) scale(1.15); opacity: 0.75; }
+                    100% { transform: translateY(26px) scale(0.45); opacity: 0; }
                 }
                 .volt-login-root .thruster-bubble-a {
                     animation: voltThrusterBubbleDrift 1.45s ease-out infinite;
@@ -491,12 +468,8 @@ export default function VoltAuthCard({
                 }
 
                 @keyframes voltPeaceWave {
-                    0%, 100% {
-                        transform: rotate(-10deg) translateY(0px);
-                    }
-                    50% {
-                        transform: rotate(-3deg) translateY(-2px);
-                    }
+                    0%, 100% { transform: rotate(-10deg) translateY(0px); }
+                    50% { transform: rotate(-3deg) translateY(-2px); }
                 }
                 .volt-login-root .peace-hand-wave {
                     animation: voltPeaceWave 2.4s ease-in-out infinite;
@@ -504,12 +477,8 @@ export default function VoltAuthCard({
                 }
 
                 @keyframes voltNaturalBlink {
-                    0%, 92%, 100% {
-                        transform: scaleY(1);
-                    }
-                    96% {
-                        transform: scaleY(0.12);
-                    }
+                    0%, 92%, 100% { transform: scaleY(1); }
+                    96% { transform: scaleY(0.12); }
                 }
                 .volt-login-root .eye-blink {
                     animation: voltNaturalBlink 4.2s infinite ease-in-out;
@@ -551,21 +520,10 @@ export default function VoltAuthCard({
                 }
 
                 @keyframes voltArmorShimmerSweep {
-                    0%, 66% {
-                        transform: translateX(-175%) skewX(-24deg);
-                        opacity: 0;
-                    }
-                    72% {
-                        opacity: 0.9;
-                    }
-                    88% {
-                        transform: translateX(250%) skewX(-24deg);
-                        opacity: 0.85;
-                    }
-                    92%, 100% {
-                        transform: translateX(275%) skewX(-24deg);
-                        opacity: 0;
-                    }
+                    0%, 66% { transform: translateX(-175%) skewX(-24deg); opacity: 0; }
+                    72% { opacity: 0.9; }
+                    88% { transform: translateX(250%) skewX(-24deg); opacity: 0.85; }
+                    92%, 100% { transform: translateX(275%) skewX(-24deg); opacity: 0; }
                 }
 
                 .volt-login-root .apple-shimmer-surface {
@@ -591,43 +549,22 @@ export default function VoltAuthCard({
                     z-index: 15;
                     animation: voltArmorShimmerSweep 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
                 }
-                .volt-login-root .shimmer-delay-head::after {
-                    animation-delay: 0.15s;
-                }
-                .volt-login-root .shimmer-delay-right::after {
-                    animation-delay: 0.4s;
-                }
+                .volt-login-root .shimmer-delay-head::after { animation-delay: 0.15s; }
+                .volt-login-root .shimmer-delay-right::after { animation-delay: 0.4s; }
 
                 @keyframes voltSvgArmorShimmer {
-                    0%, 66% {
-                        transform: translateX(-55px) skewX(-24deg);
-                        opacity: 0;
-                    }
-                    72% {
-                        opacity: 0.85;
-                    }
-                    88% {
-                        transform: translateX(95px) skewX(-24deg);
-                        opacity: 0.8;
-                    }
-                    92%, 100% {
-                        transform: translateX(105px) skewX(-24deg);
-                        opacity: 0;
-                    }
+                    0%, 66% { transform: translateX(-55px) skewX(-24deg); opacity: 0; }
+                    72% { opacity: 0.85; }
+                    88% { transform: translateX(95px) skewX(-24deg); opacity: 0.8; }
+                    92%, 100% { transform: translateX(105px) skewX(-24deg); opacity: 0; }
                 }
                 .volt-login-root .svg-shimmer-band {
                     animation: voltSvgArmorShimmer 5.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
                     pointer-events: none;
                 }
-                .volt-login-root .svg-shimmer-peace {
-                    animation-delay: 0s;
-                }
-                .volt-login-root .svg-shimmer-boot-left {
-                    animation-delay: 0.55s;
-                }
-                .volt-login-root .svg-shimmer-boot-right {
-                    animation-delay: 0.8s;
-                }
+                .volt-login-root .svg-shimmer-peace { animation-delay: 0s; }
+                .volt-login-root .svg-shimmer-boot-left { animation-delay: 0.55s; }
+                .volt-login-root .svg-shimmer-boot-right { animation-delay: 0.8s; }
 
                 .volt-login-root .robot-eye {
                     width: 14px;
@@ -660,48 +597,24 @@ export default function VoltAuthCard({
                     box-shadow: 0 0 10px rgba(163, 230, 53, 0.8);
                     background: linear-gradient(90deg, #bef264 0%, #a3e635 50%, #4ade80 100%);
                 }
-                .volt-login-root .eyes-closed .robot-eye::after {
-                    opacity: 0;
-                }
+                .volt-login-root .eyes-closed .robot-eye::after { opacity: 0; }
 
                 @keyframes voltGulpExpansion {
-                    0%, 100% {
-                        transform: scale(1);
-                        opacity: 0.15;
-                    }
-                    65% {
-                        transform: scale(1.05);
-                        opacity: 0.25;
-                    }
-                    74% {
-                        transform: scale(1.4) translateY(1px);
-                        opacity: 0.85;
-                    }
-                    84% {
-                        transform: scale(1.15);
-                        opacity: 0.45;
-                    }
+                    0%, 100% { transform: scale(1); opacity: 0.15; }
+                    65% { transform: scale(1.05); opacity: 0.25; }
+                    74% { transform: scale(1.4) translateY(1px); opacity: 0.85; }
+                    84% { transform: scale(1.15); opacity: 0.45; }
                 }
                 .volt-login-root .gulp-swallow {
                     animation: voltGulpExpansion 2.6s ease-out infinite;
                 }
 
                 @keyframes voltBottleFloatBob {
-                    0%, 100% {
-                        transform: translateY(0px) rotate(-2deg);
-                    }
-                    25% {
-                        transform: translateY(-4px) rotate(0deg);
-                    }
-                    50% {
-                        transform: translateY(-2px) rotate(2deg);
-                    }
-                    70% {
-                        transform: translateY(-6px) rotate(1deg);
-                    }
-                    85% {
-                        transform: translateY(-2px) rotate(-1deg);
-                    }
+                    0%, 100% { transform: translateY(0px) rotate(-2deg); }
+                    25% { transform: translateY(-4px) rotate(0deg); }
+                    50% { transform: translateY(-2px) rotate(2deg); }
+                    70% { transform: translateY(-6px) rotate(1deg); }
+                    85% { transform: translateY(-2px) rotate(-1deg); }
                 }
                 .volt-login-root .bottle-showcase-hold {
                     animation: voltBottleFloatBob 2.6s ease-in-out infinite;
@@ -709,21 +622,10 @@ export default function VoltAuthCard({
                 }
 
                 @keyframes voltRiseBubbles {
-                    0% {
-                        transform: translateY(24px) scale(0.4);
-                        opacity: 0;
-                    }
-                    30% {
-                        opacity: 0.9;
-                    }
-                    70% {
-                        opacity: 0.7;
-                        transform: translateY(5px) scale(1.1) translateX(1px);
-                    }
-                    100% {
-                        transform: translateY(-7px) scale(0.8) translateX(-1px);
-                        opacity: 0;
-                    }
+                    0% { transform: translateY(24px) scale(0.4); opacity: 0; }
+                    30% { opacity: 0.9; }
+                    70% { opacity: 0.7; transform: translateY(5px) scale(1.1) translateX(1px); }
+                    100% { transform: translateY(-7px) scale(0.8) translateX(-1px); opacity: 0; }
                 }
                 .volt-login-root .rising-bubble-1 {
                     animation: voltRiseBubbles 1.9s infinite cubic-bezier(0.4, 0, 0.2, 1);
@@ -736,24 +638,16 @@ export default function VoltAuthCard({
                 }
 
                 @keyframes voltWaterSlosh {
-                    0%, 100% {
-                        transform: rotate(0deg) scaleY(1);
-                    }
-                    50% {
-                        transform: rotate(-2deg) scaleY(1.05);
-                    }
+                    0%, 100% { transform: rotate(0deg) scaleY(1); }
+                    50% { transform: rotate(-2deg) scaleY(1.05); }
                 }
                 .volt-login-root .water-surface-slosh {
                     animation: voltWaterSlosh 2.6s ease-in-out infinite;
                 }
 
                 @keyframes voltBubbleFloat {
-                    0%, 100% {
-                        transform: translateY(0);
-                    }
-                    50% {
-                        transform: translateY(-3px);
-                    }
+                    0%, 100% { transform: translateY(0); }
+                    50% { transform: translateY(-3px); }
                 }
                 .volt-login-root .bubble-float {
                     animation: voltBubbleFloat 3.8s ease-in-out infinite 0.3s;
@@ -799,7 +693,6 @@ export default function VoltAuthCard({
             `}</style>
 
             <div className="w-full max-w-[385px] sm:max-w-[400px] flex flex-col items-center relative my-0 pb-14 z-10 mx-auto">
-                {/* Speech Bubble */}
                 <section
                     aria-label="Robot dialogue"
                     className="bubble-float flex flex-col items-center mb-2.5 z-30"
@@ -816,7 +709,6 @@ export default function VoltAuthCard({
                     </div>
                 </section>
 
-                {/* Volt Robot Mascot */}
                 <div className="robot-sipping-bob relative flex items-center justify-center z-10 -mb-[20px]">
                     <div className="relative w-[100px] h-[78px] flex items-center justify-center">
                         <div className="apple-metal-bolt apple-shimmer-surface absolute -left-2 top-[28px] w-2.5 h-3.5 rounded-l-md z-0" />
@@ -878,7 +770,6 @@ export default function VoltAuthCard({
                     </div>
                 </div>
 
-                {/* Form Card Container */}
                 <div className="relative w-full z-20">
                     <div
                         className="bottle-showcase-hold absolute -top-[68px] left-[calc(50%+68px)] z-30 flex flex-col items-center select-none pointer-events-none"
@@ -916,7 +807,6 @@ export default function VoltAuthCard({
                         </div>
                     </div>
 
-                    {/* Volt Left Peace-Sign Hand */}
                     <div
                         className="peace-hand-wave absolute -top-[44px] left-6 sm:left-9 z-10 pointer-events-none select-none"
                         data-purpose="robot-peace-hand"
@@ -1045,7 +935,6 @@ export default function VoltAuthCard({
                         </svg>
                     </div>
 
-                    {/* Left Hydro-Thruster Boot */}
                     <div className="robot-foot-left absolute -bottom-11 left-8 sm:left-10 z-10 pointer-events-none flex flex-col items-center">
                         <svg
                             width="82"
@@ -1135,7 +1024,6 @@ export default function VoltAuthCard({
                         </svg>
                     </div>
 
-                    {/* Right Hydro-Thruster Boot */}
                     <div className="robot-foot-right absolute -bottom-11 right-8 sm:right-10 z-10 pointer-events-none flex flex-col items-center">
                         <svg
                             width="82"
@@ -1225,7 +1113,6 @@ export default function VoltAuthCard({
                         </svg>
                     </div>
 
-                    {/* ==================== LOGIN / SIGNUP / CONTACT FORM CARD ==================== */}
                     <section
                         id="tour-auth-card"
                         style={formCardSurfaceStyle}
@@ -1539,7 +1426,7 @@ export default function VoltAuthCard({
                                                 isDark
                                                     ? 'bg-[#0b1220] hover:bg-[#131d31] border-white/12 hover:border-lime-400/40 text-white shadow-md'
                                                     : 'bg-white hover:bg-emerald-50/80 border-emerald-900/15 hover:border-emerald-500/40 text-slate-800 shadow-sm'
-                                            }`}
+                                            } ${highlightDemo ? 'volt-demo-btn-highlight' : ''}`}
                                         >
                                             <span className={`${iconAccentClass} text-base leading-none font-bold`}>
                                                 +
@@ -1865,7 +1752,7 @@ export default function VoltAuthCard({
                                     </div>
                                     <button
                                         type="submit"
-                                        disabled={contactLoading}
+                                        disabled={contactLoading || storeUserIsDemo || !targetStoreId}
                                         className="w-full py-2.5 px-4 btn-neon-glow text-slate-950 font-black text-sm rounded-2xl flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                                     >
                                         <Send className="w-4 h-4" />

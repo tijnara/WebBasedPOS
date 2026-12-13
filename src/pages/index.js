@@ -1,5 +1,5 @@
 // src/pages/index.js
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -93,6 +93,8 @@ export default function GoodLedgerLanding() {
     const router = useRouter();
     const queryClient = useQueryClient();
     const [urlStoreSlug, setUrlStoreSlug] = useState('');
+    const [highlightDemoButtons, setHighlightDemoButtons] = useState(false);
+    const highlightTimerRef = useRef(null);
 
     const setAuth = useStore((state) => state.setAuth);
     const logout = useStore((state) => state.logout);
@@ -114,6 +116,48 @@ export default function GoodLedgerLanding() {
         const param = new URLSearchParams(window.location.search).get('store');
         setUrlStoreSlug(param ? param.trim() : '');
     }, [router.asPath]);
+
+    // Highlight "Try Interactive Demo" and "+ Try Demo Version" when arriving via /?demoPrompt=1
+    useEffect(() => {
+        if (!router.isReady || typeof window === 'undefined') return undefined;
+
+        const searchParams = new URLSearchParams(window.location.search);
+        const wantsDemoPrompt =
+            router.query.demoPrompt === '1' ||
+            router.query.demoPrompt === 'true' ||
+            searchParams.get('demoPrompt') === '1' ||
+            searchParams.get('demoPrompt') === 'true';
+
+        if (!wantsDemoPrompt) return undefined;
+
+        setActiveCard('login');
+        setHighlightDemoButtons(true);
+
+        if (highlightTimerRef.current) {
+            clearTimeout(highlightTimerRef.current);
+        }
+        highlightTimerRef.current = setTimeout(() => {
+            setHighlightDemoButtons(false);
+        }, 4500);
+
+        const authEl = document.getElementById('goodledger-signin-section');
+        if (authEl) {
+            authEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        if (searchParams.has('demoPrompt')) {
+            searchParams.delete('demoPrompt');
+            const qs = searchParams.toString();
+            const cleanUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+            window.history.replaceState(null, '', cleanUrl);
+        }
+
+        return () => {
+            if (highlightTimerRef.current) {
+                clearTimeout(highlightTimerRef.current);
+            }
+        };
+    }, [router.isReady, router.query.demoPrompt]);
 
     const querySlug =
         typeof router.query.store === 'string' ? router.query.store.trim() : '';
@@ -198,6 +242,7 @@ export default function GoodLedgerLanding() {
 
     const handleDemoLogin = async () => {
         if (isLoggingIn || isDemoLoading) return;
+        setHighlightDemoButtons(false);
         setIsLoggingIn(true);
         setIsDemoLoading(true);
         setAuthError(null);
@@ -380,6 +425,7 @@ export default function GoodLedgerLanding() {
             onDemoLogin={handleDemoLogin}
             isDemoLoading={isDemoLoading}
             isLoggingIn={isLoggingIn}
+            highlightDemo={highlightDemoButtons}
             authError={authError}
             pendingApprovalInfo={pendingApprovalInfo}
             onDismissPending={() => setPendingApprovalInfo(null)}
@@ -409,10 +455,29 @@ export default function GoodLedgerLanding() {
                     />
                 </Head>
 
+                <style>{`
+                    @keyframes glDemoPromptPulse {
+                        0%, 100% {
+                            box-shadow: 0 0 0 0 rgba(106, 191, 69, 0.65), 0 0 24px rgba(56, 189, 248, 0.35);
+                            transform: scale(1);
+                        }
+                        50% {
+                            box-shadow: 0 0 0 8px rgba(106, 191, 69, 0), 0 0 32px rgba(106, 191, 69, 0.7);
+                            transform: scale(1.025);
+                        }
+                    }
+                    .gl-demo-btn-highlight {
+                        animation: glDemoPromptPulse 1.35s ease-in-out infinite;
+                        outline: 2.5px solid var(--store-accent, #6abf45);
+                        outline-offset: 2px;
+                    }
+                `}</style>
+
                 <GoodLedgerSaasLanding
                     authCard={authCardElement}
                     onOpenSignIn={handleFocusSaasSignIn}
                     onTryDemo={handleDemoLogin}
+                    highlightDemo={highlightDemoButtons}
                 />
 
                 <ForgotPasswordModal

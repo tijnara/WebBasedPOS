@@ -158,7 +158,8 @@ const FAQ_ITEMS = [
 export default function GoodLedgerSaasLanding({
                                                   authCard = null,
                                                   onOpenSignIn = null,
-                                                  onTryDemo = null
+                                                  onTryDemo = null,
+                                                  highlightDemo = false,
                                               }) {
     const darkMode = useStore((s) => s.darkMode);
     const toggleDarkMode = useStore((s) => s.toggleDarkMode);
@@ -180,7 +181,24 @@ export default function GoodLedgerSaasLanding({
 
     return (
         <div className="min-h-screen w-full relative overflow-x-hidden bg-[#f3f8f1] dark:bg-[#060911] text-slate-900 dark:text-slate-100 selection:bg-[#6abf45]/30 transition-colors duration-300">
-            {/* Ambient Spatial Bokeh Backdrop */}
+            <style>{`
+                @keyframes glSaasDemoPulse {
+                    0%, 100% {
+                        box-shadow: 0 0 0 0 rgba(106, 191, 69, 0.65), 0 0 24px rgba(56, 189, 248, 0.35);
+                        transform: scale(1);
+                    }
+                    50% {
+                        box-shadow: 0 0 0 8px rgba(106, 191, 69, 0), 0 0 32px rgba(106, 191, 69, 0.72);
+                        transform: scale(1.025);
+                    }
+                }
+                .gl-saas-demo-highlight {
+                    animation: glSaasDemoPulse 1.35s ease-in-out infinite;
+                    outline: 2.5px solid var(--store-accent, #6abf45);
+                    outline-offset: 2px;
+                }
+            `}</style>
+
             <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
                 <div
                     style={{
@@ -205,7 +223,6 @@ export default function GoodLedgerSaasLanding({
                 />
             </div>
 
-            {/* FLOATING SPATIAL GLASS NAVBAR */}
             <header className="sticky top-3 z-40 px-3 sm:px-6">
                 <div className="max-w-7xl mx-auto h-16 px-4 sm:px-6 rounded-[22px] bg-white/85 dark:bg-[#090d16]/95 backdrop-blur-2xl border border-slate-200/80 dark:border-white/15 shadow-[0_16px_38px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_20px_46px_-12px_rgba(0,0,0,0.85)] flex items-center justify-between gap-3">
                     <Link href="/" className="flex items-center gap-2.5 shrink-0">
@@ -279,10 +296,8 @@ export default function GoodLedgerSaasLanding({
                 </div>
             </header>
 
-            {/* HERO SECTION */}
             <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-10 sm:pt-16 pb-20 space-y-24 sm:space-y-32">
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-                    {/* Left SaaS Value Proposition */}
                     <div className="lg:col-span-7 space-y-6">
                         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#6abf45]/14 dark:bg-[#6abf45]/20 border border-[#6abf45]/35 text-[#38751f] dark:text-[#a3e635] text-xs font-extrabold">
                             <Sparkles className="w-3.5 h-3.5" />
@@ -320,7 +335,9 @@ export default function GoodLedgerSaasLanding({
                                 <button
                                     type="button"
                                     onClick={onTryDemo}
-                                    className="h-12 px-5 rounded-2xl bg-white/80 dark:bg-[#111726]/95 hover:bg-white dark:hover:bg-[#182034] border border-slate-200/90 dark:border-white/12 text-slate-800 dark:text-slate-100 text-sm font-extrabold inline-flex items-center gap-2 backdrop-blur-xl cursor-pointer transition-all"
+                                    className={`h-12 px-5 rounded-2xl bg-white/80 dark:bg-[#111726]/95 hover:bg-white dark:hover:bg-[#182034] border border-slate-200/90 dark:border-white/12 text-slate-800 dark:text-slate-100 text-sm font-extrabold inline-flex items-center gap-2 backdrop-blur-xl cursor-pointer transition-all ${
+                                        highlightDemo ? 'gl-saas-demo-highlight' : ''
+                                    }`}
                                 >
                                     <Play className="w-4 h-4 text-[#58a836] dark:text-[#8ce864] fill-current" />
                                     <span>Try Interactive Demo</span>
@@ -337,7 +354,6 @@ export default function GoodLedgerSaasLanding({
                             )}
                         </div>
 
-                        {/* Trust & Operational Metrics Bar */}
                         <div className="pt-4 grid grid-cols-3 gap-3 max-w-lg border-t border-slate-200/70 dark:border-white/10">
                             <div>
                                 <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white font-mono">
@@ -366,7 +382,6 @@ export default function GoodLedgerSaasLanding({
                         </div>
                     </div>
 
-                    {/* Right Column: Live Sign-In Card Slot OR Spatial Workstation Preview */}
                     <div id="goodledger-signin-section" className="lg:col-span-5 flex justify-center lg:justify-end">
                         {authCard ? (
                             <div className="w-full max-w-md">{authCard}</div>
@@ -409,7 +424,6 @@ export default function GoodLedgerSaasLanding({
                                     </div>
                                 </div>
 
-                                {/* Simulated AI Scan Extraction Preview */}
                                 <div className="p-3.5 rounded-2xl bg-[#6abf45]/[0.08] dark:bg-[#6abf45]/12 border border-[#6abf45]/30 space-y-2.5">
                                     <div className="flex items-center justify-between text-xs">
                                         <span className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
@@ -454,7 +468,6 @@ export default function GoodLedgerSaasLanding({
                     </div>
                 </section>
 
-                {/* 6-MODULE BENTO FEATURE GRID */}
                 <section id="features" className="space-y-8 scroll-mt-24">
                     <div className="text-center max-w-2xl mx-auto space-y-2.5">
                         <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#4d942d] dark:text-[#8ce864]">
@@ -500,7 +513,6 @@ export default function GoodLedgerSaasLanding({
                     </div>
                 </section>
 
-                {/* AI SHEET SCANNER & WORKFLOW SPOTLIGHT */}
                 <section
                     id="ai-scanner"
                     className="rounded-[30px] p-6 sm:p-10 bg-white/76 dark:bg-[#0f1420]/95 backdrop-blur-2xl border border-white/95 dark:border-white/10 shadow-xl scroll-mt-24"
@@ -578,7 +590,6 @@ export default function GoodLedgerSaasLanding({
                     </div>
                 </section>
 
-                {/* PRICING SECTION */}
                 <section id="pricing" className="space-y-8 scroll-mt-24">
                     <div className="text-center max-w-2xl mx-auto space-y-2.5">
                         <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#4d942d] dark:text-[#8ce864]">
@@ -666,7 +677,6 @@ export default function GoodLedgerSaasLanding({
                     </div>
                 </section>
 
-                {/* FAQ ACCORDION */}
                 <section id="faq" className="max-w-3xl mx-auto space-y-6 scroll-mt-24">
                     <div className="text-center space-y-2">
                         <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#4d942d] dark:text-[#8ce864]">
@@ -711,7 +721,6 @@ export default function GoodLedgerSaasLanding({
                 </section>
             </main>
 
-            {/* FOOTER */}
             <footer className="relative z-10 border-t border-slate-200/70 dark:border-white/10 bg-white/55 dark:bg-[#090d16]/95 backdrop-blur-xl py-8 px-4 sm:px-6 mb-8 md:mb-6">
                 <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-300">
                     <div className="flex items-center gap-2">
@@ -739,7 +748,6 @@ export default function GoodLedgerSaasLanding({
                 </div>
             </footer>
 
-            {/* OPTIONAL SIGN-IN MODAL WHEN TRIGGERED FROM HEADER */}
             {showAuthModal && authCard && (
                 <div
                     onClick={() => setShowAuthModal(false)}
