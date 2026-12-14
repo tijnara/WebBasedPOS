@@ -494,6 +494,54 @@ export default function ScannedLogsPage() {
         };
     }, [logs]);
 
+    const orderedLogs = useMemo(() => {
+        const flat = [];
+        for (let m = 0; m < monthlyGroups.length; m += 1) {
+            const month = monthlyGroups[m];
+            for (let w = 0; w < month.weeks.length; w += 1) {
+                const week = month.weeks[w];
+                for (let i = 0; i < week.items.length; i += 1) {
+                    flat.push(week.items[i]);
+                }
+            }
+        }
+        return flat;
+    }, [monthlyGroups]);
+
+    const selectedLogIndex = useMemo(() => {
+        if (!selectedLog) return -1;
+        return orderedLogs.findIndex((item) => String(item.id) === String(selectedLog.id));
+    }, [selectedLog, orderedLogs]);
+
+    const prevLog = selectedLogIndex > 0 ? orderedLogs[selectedLogIndex - 1] : null;
+    const nextLog =
+        selectedLogIndex >= 0 && selectedLogIndex < orderedLogs.length - 1
+            ? orderedLogs[selectedLogIndex + 1]
+            : null;
+
+    const handleSelectAdjacentLog = useCallback((targetLog) => {
+        if (!targetLog) return;
+        setZoomLevel(1);
+        setSelectedLog(targetLog);
+    }, []);
+
+    useEffect(() => {
+        if (!selectedLog) return;
+
+        const handleKeyDown = (e) => {
+            if (e.key === 'ArrowLeft' && prevLog) {
+                e.preventDefault();
+                handleSelectAdjacentLog(prevLog);
+            } else if (e.key === 'ArrowRight' && nextLog) {
+                e.preventDefault();
+                handleSelectAdjacentLog(nextLog);
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [selectedLog, prevLog, nextLog, handleSelectAdjacentLog]);
+
     useEffect(() => {
         if (monthlyGroups.length === 0) return;
         if (syncedMonthKeyRef.current === activeManilaMonthKey) return;
@@ -1030,7 +1078,7 @@ export default function ScannedLogsPage() {
                         className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl max-w-6xl w-full h-[90dvh] sm:h-[85vh] max-h-[820px] overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800 shadow-2xl"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+                        <div className="px-4 sm:px-5 py-3 sm:py-3.5 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
                             <div className="min-w-0 pr-2">
                                 <h3 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate flex items-center gap-1.5">
                                     <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-[#8DB600] shrink-0" />
@@ -1042,14 +1090,47 @@ export default function ScannedLogsPage() {
                                     {selectedLog.scanned_by_name || 'Staff'}
                                 </p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedLog(null)}
-                                className="p-1.5 sm:p-2 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700 cursor-pointer transition-colors shrink-0"
-                                aria-label="Close modal"
-                            >
-                                <X className="w-4 h-4 sm:w-5 sm:h-5" />
-                            </button>
+
+                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+                                {orderedLogs.length > 1 && (
+                                    <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-0.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectAdjacentLog(prevLog)}
+                                            disabled={!prevLog}
+                                            aria-label="Previous scanned sheet"
+                                            title="Previous scanned sheet"
+                                            className="px-2 py-1 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+                                        >
+                                            <ChevronLeft className="w-3.5 h-3.5" />
+                                            <span>Prev</span>
+                                        </button>
+                                        <span className="px-1.5 text-[10px] sm:text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400 select-none">
+                                            {selectedLogIndex + 1}/{orderedLogs.length}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectAdjacentLog(nextLog)}
+                                            disabled={!nextLog}
+                                            aria-label="Next scanned sheet"
+                                            title="Next scanned sheet"
+                                            className="px-2 py-1 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+                                        >
+                                            <span>Next</span>
+                                            <ChevronRight className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedLog(null)}
+                                    className="p-1.5 sm:p-2 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-700 cursor-pointer transition-colors shrink-0"
+                                    aria-label="Close modal"
+                                >
+                                    <X className="w-4 h-4 sm:w-5 sm:h-5" />
+                                </button>
+                            </div>
                         </div>
 
                         <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-2.5 sm:p-4 bg-slate-50/60 dark:bg-slate-900">
@@ -1087,6 +1168,36 @@ export default function ScannedLogsPage() {
                         </h3>
 
                         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                            {orderedLogs.length > 1 && (
+                                <div className="bg-slate-900 rounded-full p-0.5 border border-slate-700 flex items-center gap-0.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectAdjacentLog(prevLog)}
+                                        disabled={!prevLog}
+                                        aria-label="Previous scanned sheet"
+                                        title="Previous scanned sheet"
+                                        className="px-2 py-1 text-white hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none rounded-full text-[11px] font-bold inline-flex items-center gap-0.5 cursor-pointer"
+                                    >
+                                        <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                        <span className="hidden sm:inline">Prev</span>
+                                    </button>
+                                    <span className="text-slate-300 text-[10px] sm:text-xs font-mono font-bold px-1.5 select-none">
+                                        {selectedLogIndex + 1}/{orderedLogs.length}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSelectAdjacentLog(nextLog)}
+                                        disabled={!nextLog}
+                                        aria-label="Next scanned sheet"
+                                        title="Next scanned sheet"
+                                        className="px-2 py-1 text-white hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none rounded-full text-[11px] font-bold inline-flex items-center gap-0.5 cursor-pointer"
+                                    >
+                                        <span className="hidden sm:inline">Next</span>
+                                        <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                    </button>
+                                </div>
+                            )}
+
                             <div className="bg-slate-900 rounded-full p-0.5 border border-slate-700 flex items-center gap-0.5">
                                 <button
                                     type="button"
