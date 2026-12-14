@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import currency from 'currency.js';
 import {
     Wallet,
@@ -37,17 +37,13 @@ const formatPeso = (val) =>
     currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
 
 export default function DashboardPage() {
-    const queryClient = useQueryClient();
     const user = useStore((state) => state.user);
     const cashDrawerBalance = useStore((state) => state.cashDrawer ?? state.drawerBalance ?? null);
 
     const [focusSection, setFocusSection] = useState('all');
-    const [quickSaleDelta, setQuickSaleDelta] = useState(0);
-    const [quickOrdersDelta, setQuickOrdersDelta] = useState(0);
 
     const { data: summaryData, isLoading: isSummaryLoading } = useSalesSummary();
-    const baseOverallSalesTotal = Number(summaryData?.totalRevenue) || 0;
-    const overallSalesTotal = baseOverallSalesTotal + quickSaleDelta;
+    const overallSalesTotal = Number(summaryData?.totalRevenue) || 0;
 
     const firstTransactionDate = summaryData?.firstTransactionDate
         ? new Date(summaryData.firstTransactionDate).toLocaleDateString('en-US', {
@@ -60,8 +56,7 @@ export default function DashboardPage() {
         : null;
 
     const { data: dailySalesData, isLoading: isTodayLoading } = useDailySales();
-    const baseTodaySales = Number(dailySalesData?.todaySales) || 0;
-    const todaySales = baseTodaySales + quickSaleDelta;
+    const todaySales = Number(dailySalesData?.todaySales) || 0;
     const yesterdaySales = Number(dailySalesData?.yesterdaySales) || 0;
     const recentSalesPct =
         yesterdaySales > 0
@@ -102,13 +97,13 @@ export default function DashboardPage() {
         staleTime: 1000 * 60 * 2
     });
 
-    const baseTodayOrdersCount =
+    const todayOrdersCount = Number(
         dailySalesData?.todayOrders ??
         dailySalesData?.todayOrdersCount ??
         dailySalesData?.orderCount ??
         liveTodayOrders ??
-        0;
-    const todayOrdersCount = Number(baseTodayOrdersCount) + quickOrdersDelta;
+        0
+    );
 
     const { data: refillStats, isLoading: isRefillStatsLoading } = useQuery({
         queryKey: ['dashboard-lifetime-refills-by-product-id', user?.isDemo],
@@ -180,35 +175,10 @@ export default function DashboardPage() {
 
     const liveCashDrawer = useMemo(() => {
         if (cashDrawerBalance !== null && cashDrawerBalance !== undefined && !Number.isNaN(Number(cashDrawerBalance))) {
-            return Number(cashDrawerBalance) + quickSaleDelta;
+            return Number(cashDrawerBalance);
         }
         return todaySales;
-    }, [cashDrawerBalance, quickSaleDelta, todaySales]);
-
-    const handleQuickSaleRecord = useCallback(async (amountToAdd = 25) => {
-        const numericAmount = Number(amountToAdd) || 25;
-        setQuickSaleDelta((prev) => prev + numericAmount);
-        setQuickOrdersDelta((prev) => prev + 1);
-
-        if (!user || user.isDemo) return;
-
-        try {
-            const { error } = await supabase.from('sales').insert([
-                {
-                    customername: 'Quick Walk-in Refill',
-                    totalamount: numericAmount,
-                    status: 'Completed',
-                    saletimestamp: new Date().toISOString()
-                }
-            ]);
-            if (!error) {
-                queryClient.invalidateQueries({ queryKey: ['dashboard-today-orders-count'] });
-                queryClient.invalidateQueries({ queryKey: ['top-customers'] });
-            }
-        } catch (err) {
-            console.error('Quick sale insert skipped/failed:', err);
-        }
-    }, [user, queryClient]);
+    }, [cashDrawerBalance, todaySales]);
 
     const handleExportSummary = () => {
         const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
@@ -434,7 +404,6 @@ export default function DashboardPage() {
                                         isLifetimeContainersLoading={isRefillStatsLoading}
                                         firstTransactionDate={firstTransactionDate}
                                         isSummaryLoading={isSummaryLoading}
-                                        onQuickSaleRecord={handleQuickSaleRecord}
                                         liveCashDrawer={liveCashDrawer}
                                     />
                                 </div>

@@ -1,7 +1,7 @@
 // src/components/dashboard/KpiMatrix.jsx
 import React, { useMemo } from 'react';
 import { format } from 'date-fns';
-import { Clock, Calendar, Droplets, Award, ArrowUpRight, ArrowDownRight, PlusCircle } from 'lucide-react';
+import { Clock, Calendar, Droplets, Award, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 
 function UnifiedPeriodCard({
                                title,
@@ -66,7 +66,7 @@ function UnifiedPeriodCard({
                     </div>
 
                     {salesGrowthLabel !== undefined && salesGrowthLabel !== null && !isLoading && (
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${isGalPositive ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50' : 'text-rose-600 bg-rose-50 dark:bg-rose-950/50'}`}>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${isGalPositive ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50' : 'text-rose-600 bg-rose-50 dark:bg-emerald-950/50'}`}>
                             {isGalPositive ? '↗' : '↘'} {Math.abs(salesGrowthLabel).toFixed(1)}%
                         </span>
                     )}
@@ -112,7 +112,6 @@ export default function KpiMatrix({
                                       isLifetimeContainersLoading = false,
                                       firstTransactionDate,
                                       isSummaryLoading,
-                                      onQuickSaleRecord,
                                       liveCashDrawer
                                   }) {
     const mThisSales = Number(monthlyGrowthData?.thisMonthSales) || 0;
@@ -161,20 +160,8 @@ export default function KpiMatrix({
 
     return (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-            {/* TILE 1: TODAY'S SALES & CLICKABLE QUICK SALE FOR CASH DRAWER */}
-            <div
-                onClick={() => onQuickSaleRecord?.(25)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onQuickSaleRecord?.(25);
-                    }
-                }}
-                title="Click to record a ₱25 quick refill sale and update the live cash drawer"
-                className="seaside-lift-card bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border-2 border-emerald-500/35 dark:border-emerald-500/45 shadow-2xs flex flex-col justify-between cursor-pointer group"
-            >
+            {/* TILE 1: TODAY'S SALES */}
+            <div className="seaside-lift-card bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-5 border-2 border-emerald-500/35 dark:border-emerald-500/45 shadow-2xs flex flex-col justify-between">
                 <div>
                     <div className="flex items-center justify-between gap-1 mb-2">
                         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
@@ -186,16 +173,11 @@ export default function KpiMatrix({
                             </span>
                         </div>
 
-                        {recentSalesPct !== null && !isTodayLoading ? (
+                        {recentSalesPct !== null && !isTodayLoading && (
                             <div className={`inline-flex items-center gap-0.5 px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black border shrink-0 ${recentSalesPct >= 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800' : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'}`}>
                                 {recentSalesPct >= 0 ? <ArrowUpRight className="w-3 h-3 stroke-[2.5]" /> : <ArrowDownRight className="w-3 h-3 stroke-[2.5]" />}
                                 <span>{Math.abs(recentSalesPct)}%</span>
                             </div>
-                        ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 shrink-0">
-                                <PlusCircle className="w-3 h-3" />
-                                <span>+₱25</span>
-                            </span>
                         )}
                     </div>
 
@@ -218,13 +200,10 @@ export default function KpiMatrix({
                 </div>
 
                 <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[9px] sm:text-[10px] text-slate-400">
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
-                        <PlusCircle className="w-3 h-3" />
-                        <span>
-                            {liveCashDrawer !== undefined
-                                ? `Drawer ₱${Number(liveCashDrawer).toLocaleString('en-US', { minimumFractionDigits: 0 })}`
-                                : 'Quick +₱25'}
-                        </span>
+                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                        {liveCashDrawer !== undefined
+                            ? `Drawer ₱${Number(liveCashDrawer).toLocaleString('en-US', { minimumFractionDigits: 0 })}`
+                            : 'Daily Sales'}
                     </span>
                     <span className="font-bold text-sky-600 dark:text-sky-400">
                         {isOrdersLoading ? '...' : `${todayOrdersCount} ${todayOrdersCount === 1 ? 'Order' : 'Orders'}`}
