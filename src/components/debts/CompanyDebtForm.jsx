@@ -94,6 +94,8 @@ export default function CompanyDebtForm({ onSubmit, isSubmitting, isDemo }) {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isDemo) return;
+
         const principal = parseFloat(totalDebtAmount) || 0;
         const installment = parseFloat(weeklyPaymentAmount) || 0;
         const parsedWeeks = payoffWeeks
@@ -271,7 +273,7 @@ export default function CompanyDebtForm({ onSubmit, isSubmitting, isDemo }) {
                                 onChange={(e) => setAutoPostExpense(e.target.checked)}
                                 className="w-4 h-4 rounded border-slate-300 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer"
                             />
-                            <span>Automatically post to Expenses</span>
+                            <span>Automatically post to Expenses (when due today)</span>
                         </label>
 
                         <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
@@ -281,7 +283,7 @@ export default function CompanyDebtForm({ onSubmit, isSubmitting, isDemo }) {
                                 onChange={(e) => setDeductFromSales(e.target.checked)}
                                 className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
                             />
-                            <span>Deduct from Sales</span>
+                            <span>Deduct from Sales (when due today)</span>
                         </label>
                     </div>
 
@@ -290,7 +292,7 @@ export default function CompanyDebtForm({ onSubmit, isSubmitting, isDemo }) {
                         disabled={isSubmitting || isDemo}
                         className="w-full h-10 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md active:scale-[0.99] transition-transform cursor-pointer"
                     >
-                        {isSubmitting ? 'Logging...' : 'Save Company Debt'}
+                        {isDemo ? 'Read-Only in Demo Mode' : isSubmitting ? 'Logging...' : 'Save Company Debt'}
                     </Button>
                 </form>
             </CardContent>

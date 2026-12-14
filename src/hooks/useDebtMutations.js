@@ -185,41 +185,62 @@ export function useDebtMutations({
                                               }) => {
         if (isDemo || !isAdmin) return { applied: false };
 
-        const cleanDate = String(dateStr || getManilaDateStr()).slice(0, 10);
+        const todayManilaStr = getManilaDateStr();
+        const cleanDate = String(dateStr || todayManilaStr).slice(0, 10);
         const parsedInstallment = currency(installmentAmount).value;
         const fallbackAmount = currency(amount).value;
         const effectiveAmount = parsedInstallment > 0 ? parsedInstallment : fallbackAmount;
 
         if (effectiveAmount <= 0) return { applied: false };
 
-        if (!isScheduleDueOnDate({ frequency, deductionDay, dateStr: cleanDate })) {
+        // Check today's Manila day for recurring schedules so future days are not posted early
+        const scheduleCheckDate = frequency === 'Daily' ? cleanDate : todayManilaStr;
+
+        if (!isScheduleDueOnDate({ frequency, deductionDay, dateStr: scheduleCheckDate })) {
             const expectedLabel =
                 frequency === 'Monthly'
                     ? `Day ${deductionDay}`
                     : deductionDay || frequency;
             const actualLabel =
                 frequency === 'Monthly'
-                    ? `Day ${getManilaDayOfMonth(cleanDate)}`
-                    : getManilaWeekdayName(cleanDate);
+                    ? `Day ${getManilaDayOfMonth(scheduleCheckDate)}`
+                    : getManilaWeekdayName(scheduleCheckDate);
 
             addToast?.({
-                title: 'Schedule Day Mismatch',
-                description: `Skipped auto-posting ₱${effectiveAmount.toFixed(2)} on ${cleanDate} (${actualLabel}) because this ${frequency} deduction is set for ${expectedLabel}.`,
+                title: 'Not Due Today',
+                description: `Skipped auto-posting ₱${effectiveAmount.toFixed(2)} because today (${scheduleCheckDate}, ${actualLabel}) is not ${expectedLabel}.`,
                 variant: 'warning',
             });
             return { applied: false };
         }
 
-        const expenseIso = /^\d{4}-\d{2}-\d{2}$/.test(cleanDate)
-            ? new Date(`${cleanDate}T12:00:00+08:00`).toISOString()
+        const postDateStr = frequency === 'Daily' ? cleanDate : todayManilaStr;
+        const expenseIso = /^\d{4}-\d{2}-\d{2}$/.test(postDateStr)
+            ? new Date(`${postDateStr}T12:00:00+08:00`).toISOString()
             : new Date().toISOString();
 
-        if (recordPaymentEntry && debtId && (postToExpense || deductSales)) {
-            await createPaymentMutation.mutateAsync({
-                debt_id: parseInt(debtId, 10),
-                amount_paid: effectiveAmount,
-                date_paid: cleanDate,
-            });
+        const shouldRecordPayment = Boolean(recordPaymentEntry || postToExpense);
+        if (shouldRecordPayment && debtId) {
+            const numericDebtId = parseInt(debtId, 10);
+            const { data: existingPayments, error: lookupError } = await supabase
+                .from('debt_payments')
+                .select('id, amount_paid, date_paid')
+                .eq('debt_id', numericDebtId)
+                .eq('date_paid', postDateStr);
+
+            if (lookupError) throw lookupError;
+
+            const alreadyRecordedSameAmount = (existingPayments || []).some(
+                (p) => Math.abs(currency(p.amount_paid).value - effectiveAmount) < 0.01
+            );
+
+            if (!alreadyRecordedSameAmount) {
+                await createPaymentMutation.mutateAsync({
+                    debt_id: numericDebtId,
+                    amount_paid: effectiveAmount,
+                    date_paid: postDateStr,
+                });
+            }
         }
 
         if (postToExpense) {
@@ -236,7 +257,7 @@ export function useDebtMutations({
         if (deductSales) {
             await recordSalesDeduction({
                 amount: effectiveAmount,
-                dateStr: cleanDate,
+                dateStr: postDateStr,
                 description: `Debt Deduction (${frequency}) - ${description || 'Account'}`,
                 createdBy: user?.id || null,
             });
