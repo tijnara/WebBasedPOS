@@ -8,6 +8,25 @@ import { useStore } from '../../store/useStore';
 
 const TIME_ZONE = 'Asia/Manila';
 
+const toNum = (val) => {
+    const n = currency(val ?? 0).value;
+    return Number.isFinite(n) ? n : 0;
+};
+
+const formatPeso = (val) => currency(toNum(val), { symbol: '₱' }).format();
+
+const formatManilaShortDate = (rawDate) => {
+    if (!rawDate) return 'N/A';
+    const str = String(rawDate).trim();
+    const ymdMatch = str.match(/^(\d{4}-\d{2}-\d{2})/);
+    const candidate = ymdMatch ? `${ymdMatch[1]}T12:00:00+08:00` : str;
+    const parsed = toDate(candidate, { timeZone: TIME_ZONE });
+    if (!(parsed instanceof Date) || Number.isNaN(parsed.getTime())) {
+        return 'N/A';
+    }
+    return formatInTimeZone(parsed, TIME_ZONE, 'MMM d, yyyy');
+};
+
 export default function AutoPayrollCard({
                                             payrollEmpId,
                                             setPayrollEmpId,
@@ -23,11 +42,15 @@ export default function AutoPayrollCard({
                                         }) {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
+    const safeGross = toNum(payrollGross);
+    const safeDeductionsTotal = toNum(payrollTotalDeductions);
+    const safeNet = toNum(payrollNet);
+
     const deductionStackSummary =
         activeDeductions.length > 1
             ? `${activeDeductions
-                .map((d) => currency(d.amount, { symbol: '₱' }).format())
-                .join(' + ')} = ${currency(payrollTotalDeductions, { symbol: '₱' }).format()}`
+                .map((d) => formatPeso(d?.amount))
+                .join(' + ')} = ${formatPeso(safeDeductionsTotal)}`
             : null;
 
     return (
@@ -52,12 +75,12 @@ export default function AutoPayrollCard({
                                 value={payrollEmpId}
                                 onChange={(e) => setPayrollEmpId(e.target.value)}
                                 required
-                                className="h-10 sm:h-11 mt-1 text-xs sm:text-sm rounded-xl w-full border-slate-200 dark:border-slate-700"
+                                className="h-10 sm:h-11 mt-1 text-xs sm:text-sm rounded-xl w-full border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                             >
                                 <option value="" disabled>
                                     Select Staff...
                                 </option>
-                                {employees.map((emp) => (
+                                {(employees || []).map((emp) => (
                                     <option key={emp.id} value={emp.id}>
                                         {emp.name}
                                     </option>
@@ -73,7 +96,7 @@ export default function AutoPayrollCard({
                                 value={payrollDate}
                                 onChange={(e) => setPayrollDate(e.target.value)}
                                 required
-                                className="h-10 sm:h-11 mt-1 text-xs sm:text-sm rounded-xl w-full border-slate-200 dark:border-slate-700 font-semibold"
+                                className="h-10 sm:h-11 mt-1 text-xs sm:text-sm rounded-xl w-full border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-semibold"
                             />
                         </div>
                     </div>
@@ -96,33 +119,35 @@ export default function AutoPayrollCard({
                                     )}
                                 </div>
                                 <ul className="text-xs space-y-1.5">
-                                    {activeDeductions.map((d, idx) => (
-                                        <li
-                                            key={d.debt_id || idx}
-                                            className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1"
-                                        >
-                                            <span className="flex-1 text-slate-700 dark:text-slate-300 break-words font-medium">
-                                                {d.description}
-                                                <span className="text-[10px] text-slate-400 block sm:inline sm:ml-2">
-                                                    (₱{Number(d.baseAmount || 0).toFixed(2)} / {d.frequency} •{' '}
-                                                    {d.debtDate
-                                                        ? formatInTimeZone(
-                                                            toDate(d.debtDate, { timeZone: TIME_ZONE }),
-                                                            TIME_ZONE,
-                                                            'MMM d, yyyy'
+                                    {activeDeductions.map((d, idx) => {
+                                        const baseVal = toNum(d?.baseAmount);
+                                        const hasRemaining =
+                                            d?.remaining !== undefined &&
+                                            d?.remaining !== null &&
+                                            Number.isFinite(Number(d.remaining));
+
+                                        return (
+                                            <li
+                                                key={d?.debt_id ?? idx}
+                                                className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1"
+                                            >
+                                                <span className="flex-1 text-slate-700 dark:text-slate-300 break-words font-medium">
+                                                    {d?.description || 'Employee Debt'}
+                                                    <span className="text-[10px] text-slate-400 block sm:inline sm:ml-2">
+                                                        (₱{baseVal.toFixed(2)} / {d?.frequency || 'Weekly'} •{' '}
+                                                        {formatManilaShortDate(d?.debtDate)}
+                                                        {hasRemaining
+                                                            ? ` • Bal: ${formatPeso(d.remaining)}`
+                                                            : ''}
                                                         )
-                                                        : 'N/A'}
-                                                    {Number.isFinite(Number(d.remaining))
-                                                        ? ` • Bal: ${currency(d.remaining, { symbol: '₱' }).format()}`
-                                                        : ''}
-                                                    )
+                                                    </span>
                                                 </span>
-                                            </span>
-                                            <span className="font-bold text-rose-600 dark:text-rose-400 shrink-0 font-mono">
-                                                -{currency(d.amount, { symbol: '₱' }).format()}
-                                            </span>
-                                        </li>
-                                    ))}
+                                                <span className="font-bold text-rose-600 dark:text-rose-400 shrink-0 font-mono">
+                                                    -{formatPeso(d?.amount)}
+                                                </span>
+                                            </li>
+                                        );
+                                    })}
                                 </ul>
                             </div>
                         ) : (
@@ -137,7 +162,7 @@ export default function AutoPayrollCard({
                                     History Gross
                                 </span>
                                 <span className="font-bold text-slate-800 dark:text-slate-200 text-sm sm:text-base font-mono">
-                                    {currency(payrollGross, { symbol: '₱' }).format()}
+                                    {formatPeso(safeGross)}
                                 </span>
                             </div>
                             <div className="flex justify-between sm:flex-col sm:justify-start">
@@ -145,7 +170,7 @@ export default function AutoPayrollCard({
                                     Total Deduction
                                 </span>
                                 <span className="font-bold text-rose-600 dark:text-rose-400 text-sm sm:text-base font-mono">
-                                    -{currency(payrollTotalDeductions, { symbol: '₱' }).format()}
+                                    -{formatPeso(safeDeductionsTotal)}
                                 </span>
                             </div>
                             <div className="flex justify-between sm:flex-col sm:text-right border-t border-indigo-100 dark:border-indigo-900/50 sm:border-0 pt-2 sm:pt-0">
@@ -153,7 +178,7 @@ export default function AutoPayrollCard({
                                     Net Payout
                                 </span>
                                 <span className="font-black text-xl sm:text-2xl text-indigo-600 dark:text-indigo-300 font-mono">
-                                    {currency(payrollNet, { symbol: '₱' }).format()}
+                                    {formatPeso(safeNet)}
                                 </span>
                             </div>
                         </div>
@@ -162,7 +187,11 @@ export default function AutoPayrollCard({
                     <Button
                         type="submit"
                         disabled={isPending || isDemo || activeDeductions.length === 0}
-                        className="w-full h-11 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs transition-all active:scale-[0.99] disabled:opacity-50"
+                        className={`w-full h-11 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs transition-all active:scale-[0.99] disabled:opacity-50 ${
+                            isPending || isDemo || activeDeductions.length === 0
+                                ? 'cursor-not-allowed'
+                                : 'cursor-pointer'
+                        }`}
                     >
                         {isDemo
                             ? 'Read-Only in Demo Mode'
