@@ -6,10 +6,6 @@ import { useSalaryRecords, useCreateSalary, useProcessDeductions } from '../../h
 import { useEmployees, useManageEmployee } from '../../hooks/useEmployees';
 import { useDebts } from '../../hooks/useDebts';
 import { useSalesSummary } from '../../hooks/useSalesSummary';
-import {
-    useAutoSyncDebtDeductions,
-    getManilaCutoffWindow,
-} from '../../hooks/useAutoSyncDebtDeductions';
 import { format as formatDate, endOfMonth, subMonths, addMonths, startOfDay, endOfDay } from 'date-fns';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { Users, Calculator, History, ShieldAlert } from 'lucide-react';
@@ -89,6 +85,32 @@ const getNextPeriod = (currentStartStr) => {
         ),
     };
 };
+
+function getCutoffWindowForDate(dateStr) {
+    const clean = String(dateStr || '').trim().slice(0, 10);
+    const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const mm = String(month).padStart(2, '0');
+    const lastDay = String(new Date(year, month, 0).getDate()).padStart(2, '0');
+
+    if (day <= 15) {
+        return {
+            startStr: `${year}-${mm}-01`,
+            endStr: `${year}-${mm}-15`,
+            ordinal: year * 24 + month * 2 - 1,
+        };
+    }
+
+    return {
+        startStr: `${year}-${mm}-16`,
+        endStr: `${year}-${mm}-${lastDay}`,
+        ordinal: year * 24 + month * 2,
+    };
+}
 
 export default function SalaryMonitoringPage() {
     useEffect(() => {
@@ -174,16 +196,7 @@ export default function SalaryMonitoringPage() {
         period.end
     );
     const { data: employees = [], isLoading: isEmpLoading } = useEmployees();
-    const { data: debts = [], isFetching: isDebtsFetching } = useDebts();
-
-    useAutoSyncDebtDeductions({
-        debts,
-        user,
-        isAdmin,
-        isFetching: isDebtsFetching,
-        queryClient,
-        addToast,
-    });
+    const { data: debts = [] } = useDebts();
 
     const memoizedPayoutStart = useMemo(
         () => (payoutDate ? startOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null),
@@ -216,7 +229,7 @@ export default function SalaryMonitoringPage() {
     const activeDeductions = useMemo(() => {
         if (!payrollEmpId || !payrollDate) return [];
 
-        const payrollCutoff = getManilaCutoffWindow(payrollDate);
+        const payrollCutoff = getCutoffWindowForDate(payrollDate);
         if (!payrollCutoff) return [];
 
         const cleanEmpName = (payrollEmpName || '').trim().toLowerCase();
@@ -254,7 +267,7 @@ export default function SalaryMonitoringPage() {
 
                 if (remainingDebt <= 0) return null;
 
-                // If a payment was already recorded manually or automatically in this cutoff window, do not double-deduct
+                // Skip if a payment has already been recorded during this cutoff window
                 const paymentsInPeriod = debtPayments.filter((p) => {
                     const paidDateStr = String(p?.date_paid || '').slice(0, 10);
                     return (
@@ -270,8 +283,8 @@ export default function SalaryMonitoringPage() {
                 );
                 if (amountPaidInPeriod > 0) return null;
 
-                // A debt incurred during the current cutoff takes effect starting on the next cutoff (e.g., 16-30)
-                const debtCutoff = getManilaCutoffWindow(debt.debt_date);
+                // New debt incurred during the current cutoff takes effect starting on the next cutoff (e.g., 16-30)
+                const debtCutoff = getCutoffWindowForDate(debt.debt_date);
                 const isNewInCurrentCutoff = Boolean(
                     debtCutoff && debtCutoff.ordinal >= payrollCutoff.ordinal
                 );
@@ -419,14 +432,17 @@ export default function SalaryMonitoringPage() {
         }
 
         try {
+            const manilaIso = buildManilaTimestamp(payrollDate);
+
             await processDeductionsMutation.mutateAsync({
                 employeeName: payrollEmpName,
-                date: buildManilaTimestamp(payrollDate),
+                date: manilaIso,
                 deductions: activeDeductions,
             });
+
             addToast?.({
-                title: 'Deductions Synchronized',
-                description: `Successfully processed ₱${payrollTotalDeductions.toFixed(2)} in deductions. Updated in Employee Debt Management!`,
+                title: 'Deductions Processed',
+                description: `Recorded -₱${payrollTotalDeductions.toFixed(2)} in Salary History and updated Employee Debt Management.`,
                 variant: 'success',
             });
 
@@ -434,6 +450,8 @@ export default function SalaryMonitoringPage() {
             setPayrollDate(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
             queryClient?.invalidateQueries({ queryKey: ['debts'] });
             queryClient?.invalidateQueries({ queryKey: ['salary-records'] });
+            queryClient?.invalidateQueries({ queryKey: ['expenses'] });
+            queryClient?.invalidateQueries({ queryKey: ['expense-summary'] });
         } catch (error) {
             addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
         }
@@ -590,7 +608,7 @@ export default function SalaryMonitoringPage() {
                         Salary Monitoring
                     </h1>
                     <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-0.5">
-                        Manage staff salaries, automated payrolls, and manual records.
+                        Manage staff salaries, scheduled payroll deductions, and manual records.
                     </p>
                 </div>
                 <Button

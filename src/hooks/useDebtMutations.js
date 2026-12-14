@@ -66,6 +66,31 @@ export function getNextSalaryEffectivity(dateStr) {
     };
 }
 
+function buildManilaExpenseTimestamp(dateStr) {
+    const cleanDate = String(dateStr || getManilaDateStr()).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+        return new Date().toISOString();
+    }
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const min = String(now.getMinutes()).padStart(2, '0');
+    const sec = String(now.getSeconds()).padStart(2, '0');
+    return new Date(`${cleanDate}T${hh}:${min}:${sec}+08:00`).toISOString();
+}
+
+function resolveEmployeeNameForDebt(debt, employeeById) {
+    if (debt?.resolvedEmployeeName) {
+        return String(debt.resolvedEmployeeName).trim();
+    }
+    if (debt?.employee_id && employeeById?.[String(debt.employee_id)]?.name) {
+        return String(employeeById[String(debt.employee_id)].name).trim();
+    }
+    const rawDesc = String(debt?.description || '').trim();
+    if (!rawDesc) return 'Employee';
+    const prefix = rawDesc.split(/[-•:]/)[0].trim();
+    return prefix || rawDesc;
+}
+
 function isScheduleDueOnDate({ frequency = 'Weekly', deductionDay = '', dateStr }) {
     if (frequency === 'Daily') return true;
 
@@ -664,18 +689,57 @@ export function useDebtMutations({
                     date_paid: cleanDate,
                 });
 
+                const isEmployeeDebt =
+                    String(historyModalTarget.type || '').toLowerCase() === 'employee';
+                let recordedToSalary = false;
+
+                if (isEmployeeDebt) {
+                    const resolvedEmpName = resolveEmployeeNameForDebt(
+                        historyModalTarget,
+                        employeeById
+                    );
+                    const customReason = String(ledgerNewReason || '').trim();
+                    const expenseDesc = customReason
+                        ? `Salary Deduction (${cleanDate}) - ${customReason}`
+                        : `Salary Deduction (${cleanDate}) - ${historyModalTarget.description || resolvedEmpName}`;
+
+                    const { error: salaryExpenseError } = await supabase
+                        .from('expenses')
+                        .insert([
+                            {
+                                amount: -Math.abs(numericAmt),
+                                category: 'Salary',
+                                description: expenseDesc,
+                                expense_date: buildManilaExpenseTimestamp(cleanDate),
+                                created_by: user?.id ?? null,
+                                employee_name: resolvedEmpName,
+                            },
+                        ]);
+
+                    if (salaryExpenseError) throw salaryExpenseError;
+                    recordedToSalary = true;
+                }
+
                 await logActivity({
                     user,
                     action: 'UPDATE',
                     entity_type: 'DEBT',
-                    description: `Admin recorded ₱${numericAmt.toFixed(2)} payment in ledger for "${historyModalTarget.resolvedEmployeeName || historyModalTarget.description}" (#${historyModalTarget.id})`,
+                    description: `Admin recorded ₱${numericAmt.toFixed(2)} payment in ledger for "${historyModalTarget.resolvedEmployeeName || historyModalTarget.description}" (#${historyModalTarget.id})${recordedToSalary ? ' and deducted from Salary History' : ''}`,
                 });
 
                 addToast?.({
                     title: 'Payment Entry Added',
-                    description: `Recorded -₱${numericAmt.toFixed(2)} payment in history.`,
+                    description: recordedToSalary
+                        ? `Recorded -₱${numericAmt.toFixed(2)} payment and deducted from Salary History.`
+                        : `Recorded -₱${numericAmt.toFixed(2)} payment in history.`,
                     variant: 'success',
                 });
+
+                if (recordedToSalary) {
+                    queryClient?.invalidateQueries({ queryKey: ['salary-records'] });
+                    queryClient?.invalidateQueries({ queryKey: ['expenses'] });
+                    queryClient?.invalidateQueries({ queryKey: ['expense-summary'] });
+                }
             }
 
             setLedgerAddMode?.(null);

@@ -1,11 +1,17 @@
 // src/hooks/useSalary.js
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import currency from 'currency.js';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { toDate } from 'date-fns-tz';
 import { logActivity } from './useActivityLogs';
 
 const TIME_ZONE = 'Asia/Manila';
+
+const toNum = (val) => {
+    const n = currency(val ?? 0).value;
+    return Number.isFinite(n) ? n : 0;
+};
 
 export function useSalaryRecords(startDate, endDate) {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
@@ -38,7 +44,7 @@ export function useSalaryRecords(startDate, endDate) {
             const { data, error } = await query;
             if (error) throw error;
             return data || [];
-        }
+        },
     });
 }
 
@@ -53,21 +59,23 @@ export function useCreateSalary() {
                 throw new Error('Demo Mode is read-only. Recording salary payouts is disabled.');
             }
 
+            const numericAmount = toNum(amount);
+
             const { error: expenseError } = await supabase.from('expenses').insert([
                 {
-                    amount: parseFloat(amount),
+                    amount: numericAmount,
                     category: 'Salary',
                     description: description || 'Salary Payout',
                     expense_date: date,
                     created_by: user?.id || null,
-                    employee_name: employeeName
-                }
+                    employee_name: employeeName,
+                },
             ]);
 
             if (expenseError) throw expenseError;
 
             await supabase.from('employees').upsert(
-                { name: employeeName, default_salary: parseFloat(amount) },
+                { name: employeeName, default_salary: numericAmount },
                 { onConflict: 'name', ignoreDuplicates: true }
             );
 
@@ -75,7 +83,7 @@ export function useCreateSalary() {
                 user,
                 action: 'CREATE',
                 entity_type: 'SALARY',
-                description: `Recorded salary payout of ₱${amount} for ${employeeName}`
+                description: `Recorded salary payout of ₱${numericAmount.toFixed(2)} for ${employeeName}`,
             });
         },
         onSuccess: () => {
@@ -106,25 +114,28 @@ export function useProcessDeductions() {
             const expensesToInsert = [];
 
             for (const ded of deductions) {
+                const dedAmount = Math.abs(toNum(ded.amount));
+                if (dedAmount <= 0) continue;
+
                 const { error: paymentError } = await supabase
                     .from('debt_payments')
                     .insert([
                         {
                             debt_id: ded.debt_id,
-                            amount_paid: Number(ded.amount),
-                            date_paid: dateOnly
-                        }
+                            amount_paid: dedAmount,
+                            date_paid: dateOnly,
+                        },
                     ]);
 
                 if (paymentError) throw paymentError;
 
                 expensesToInsert.push({
-                    amount: -Math.abs(Number(ded.amount)),
+                    amount: -dedAmount,
                     category: 'Salary',
                     description: `Payroll Deduction - ${ded.description || 'Employee Debt'}`,
                     expense_date: date,
                     created_by: user?.id || null,
-                    employee_name: employeeName
+                    employee_name: employeeName,
                 });
             }
 
@@ -135,12 +146,15 @@ export function useProcessDeductions() {
 
                 if (expenseError) throw expenseError;
 
-                const totalDeducted = deductions.reduce((sum, d) => sum + Number(d.amount), 0);
+                const totalDeducted = expensesToInsert.reduce(
+                    (sum, row) => sum + Math.abs(toNum(row.amount)),
+                    0
+                );
                 await logActivity({
                     user,
                     action: 'UPDATE',
                     entity_type: 'SALARY',
-                    description: `Processed ₱${totalDeducted.toFixed(2)} in automated debt deductions for ${employeeName}`
+                    description: `Processed ₱${totalDeducted.toFixed(2)} in debt deductions for ${employeeName}`,
                 });
             }
         },
