@@ -107,6 +107,8 @@ const SalesTab = ({
                       openDeleteModal,
                       openEditModal,
                       onEditSale,
+                      onSelectSale,
+                      onItemClick,
                       isAdmin,
                       currentDateKey,
                       selectedSaleIds = [],
@@ -116,6 +118,7 @@ const SalesTab = ({
                       onOpenBulkDelete
                   }) => {
     const handleEdit = openEditModal || onEditSale;
+    const handleSaleItemSelect = onSelectSale || onItemClick;
     const [showRetentionInsights, setShowRetentionInsights] = useState(false);
     const [isExportingPDF, setIsExportingPDF] = useState(false);
     const [localSearch, setLocalSearch] = useState(customerSearch || '');
@@ -588,6 +591,8 @@ const SalesTab = ({
                         onPageChange={(page) => setCurrentPage(page)}
                         onDelete={openDeleteModal}
                         onEdit={handleEdit}
+                        onSelectSale={handleSaleItemSelect}
+                        onItemClick={handleSaleItemSelect}
                         isAdmin={isAdmin}
                         currentDate={currentDateKey}
                         customerSearch={customerSearch}

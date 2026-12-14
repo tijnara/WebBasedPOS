@@ -19,6 +19,8 @@ const SalesReportDisplay = ({
                                 onPageChange,
                                 onDelete,
                                 onEdit,
+                                onSelectSale,
+                                onItemClick,
                                 isAdmin,
                                 currentDate,
                                 customerSearch = '',
@@ -26,6 +28,8 @@ const SalesReportDisplay = ({
                                 onToggleSelectSale,
                                 onSelectAllDay
                             }) => {
+    const handleSaleSelect = onSelectSale || onItemClick;
+
     // Parse YYYY-MM-DD into a full date string
     const formattedDate = useMemo(() => {
         if (!currentDate) return null;
@@ -161,14 +165,20 @@ const SalesReportDisplay = ({
                             return (
                                 <tr
                                     key={sale.id}
+                                    onClick={() => handleSaleSelect?.(sale)}
                                     className={`transition-colors ${
+                                        handleSaleSelect ? 'cursor-pointer' : ''
+                                    } ${
                                         isChecked
                                             ? 'bg-rose-50/60 dark:bg-rose-950/25 hover:bg-rose-50/90 dark:hover:bg-rose-950/40'
                                             : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/50'
                                     }`}
                                 >
                                     {isAdmin && (
-                                        <td className="pl-3 pr-1 py-2.5 text-center">
+                                        <td
+                                            className="pl-3 pr-1 py-2.5 text-center"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
                                             <input
                                                 type="checkbox"
                                                 checked={isChecked}
@@ -253,7 +263,10 @@ const SalesReportDisplay = ({
                                     </td>
 
                                     {isAdmin && (
-                                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                        <td
+                                            className="px-3 py-2.5 text-right whitespace-nowrap"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
                                             <div className="flex items-center justify-end gap-1">
                                                 <button
                                                     type="button"
@@ -294,12 +307,18 @@ const SalesReportDisplay = ({
                         return (
                             <div
                                 key={sale.id}
+                                onClick={() => handleSaleSelect?.(sale)}
                                 className={`rounded-2xl transition-all ${
+                                    handleSaleSelect ? 'cursor-pointer' : ''
+                                } ${
                                     isChecked ? 'ring-2 ring-rose-500 bg-rose-50/30 dark:bg-rose-950/20' : ''
                                 }`}
                             >
                                 {isAdmin && onToggleSelectSale && (
-                                    <label className="flex items-center gap-2 px-3 pt-2 pb-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 cursor-pointer select-none">
+                                    <label
+                                        className="flex items-center gap-2 px-3 pt-2 pb-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 cursor-pointer select-none"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
                                         <input
                                             type="checkbox"
                                             checked={isChecked}

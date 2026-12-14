@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
-import { useSales, useUpdateSale } from '../../hooks/useSales';
+import { useSales } from '../../hooks/useSales';
 import { useSalesSummary } from '../../hooks/useSalesSummary';
 import { useProducts } from '../../hooks/useProducts';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -18,18 +18,11 @@ import {
     subDays,
     subWeeks
 } from 'date-fns';
-import {
-    Button, Input, Select, Dialog, DialogContent,
-    DialogTitle, DialogCloseButton, Label
-} from '../ui';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { useWeeklyGrowth } from '../../hooks/useWeeklyGrowth';
 import { useMonthlyGrowth } from '../../hooks/useMonthlyGrowth';
 import currency from 'currency.js';
 import {
-    Pencil,
-    Trash2,
-    AlertTriangle,
     BarChart3,
     Droplets,
     TrendingUp,
@@ -44,6 +37,11 @@ import SalesTab from '../reports/SalesTab';
 import FrequentOrdersTab from '../reports/FrequentOrdersTab';
 import LapsedCustomersTab from '../reports/LapsedCustomersTab';
 import ReportProductTour from '../reports/ReportProductTour';
+import {
+    SaleDetailsModal,
+    EditSaleModal,
+    BulkDeleteSalesModal
+} from '../reports/ReportModals';
 
 const formatCurrency = (amount) => {
     return currency(amount, { symbol: '₱', precision: 2 }).format();
@@ -159,240 +157,6 @@ const ExecutiveKpiCard = ({
     );
 };
 
-const EditSaleModal = ({ sale, isOpen, onClose, isDemo, onBlockDemo }) => {
-    const updateSaleMutation = useUpdateSale();
-
-    const [status, setStatus] = useState(sale?.status || 'Completed');
-    const [paymentMethod, setPaymentMethod] = useState(sale?.paymentMethod || 'Cash');
-    const [customerName, setCustomerName] = useState(sale?.customerName || '');
-    const [amountReceived, setAmountReceived] = useState(String(sale?.amountReceived || sale?.totalAmount || 0));
-
-    useEffect(() => {
-        if (sale) {
-            setStatus(sale.status || 'Completed');
-            setPaymentMethod(sale.paymentMethod || 'Cash');
-            setCustomerName(sale.customerName || '');
-            setAmountReceived(String(sale.amountReceived || sale.totalAmount || 0));
-        }
-    }, [sale]);
-
-    if (!sale) return null;
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (isDemo) {
-            onBlockDemo?.('Editing transactions');
-            return;
-        }
-        const amt = parseFloat(amountReceived);
-        const change = paymentMethod === 'Cash' && amt >= sale.totalAmount
-            ? amt - sale.totalAmount
-            : 0;
-
-        await updateSaleMutation.mutateAsync({
-            saleId: sale.id,
-            originalSale: sale,
-            updates: {
-                status,
-                paymentMethod,
-                customerName: customerName.trim(),
-                amountReceived: isNaN(amt) ? sale.totalAmount : amt,
-                changeGiven: change
-            }
-        });
-        onClose();
-    };
-
-    return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="p-0 sm:max-w-md w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-3xl dark:[color-scheme:dark] transition-colors">
-                <div className="px-6 py-4 bg-slate-50 dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-                    <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center">
-                            <Pencil className="w-4 h-4 stroke-[2.5]" />
-                        </div>
-                        <span>Edit Transaction #{sale.id}</span>
-                    </DialogTitle>
-                    <DialogCloseButton onClick={onClose} className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" />
-                </div>
-
-                <form onSubmit={handleSubmit}>
-                    <div className="p-6 space-y-4">
-                        <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 flex justify-between items-center text-xs">
-                            <span className="text-slate-500 dark:text-slate-400 font-semibold">Total Amount:</span>
-                            <span className="text-base font-black text-slate-900 dark:text-slate-100 font-mono">{formatCurrency(sale.totalAmount)}</span>
-                        </div>
-
-                        <div>
-                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Customer Name</Label>
-                            <Input
-                                value={customerName}
-                                onChange={(e) => setCustomerName(e.target.value)}
-                                required
-                                disabled={isDemo}
-                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600]"
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Payment Method</Label>
-                                <Select
-                                    value={paymentMethod}
-                                    onChange={(e) => setPaymentMethod(e.target.value)}
-                                    disabled={isDemo}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:border-[#8DB600] cursor-pointer"
-                                >
-                                    <option value="Cash" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Cash</option>
-                                    <option value="GCash" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">GCash</option>
-                                    <option value="Charge" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Charge (Utang)</option>
-                                </Select>
-                            </div>
-
-                            <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Status</Label>
-                                <Select
-                                    value={status}
-                                    onChange={(e) => setStatus(e.target.value)}
-                                    disabled={isDemo}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:border-[#8DB600] cursor-pointer"
-                                >
-                                    <option value="Completed" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Completed</option>
-                                    <option value="Unpaid" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Unpaid</option>
-                                    <option value="Pending" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Pending</option>
-                                    <option value="Cancelled" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Cancelled</option>
-                                </Select>
-                            </div>
-                        </div>
-
-                        {paymentMethod === 'Cash' && (
-                            <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Amount Received (₱)</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    value={amountReceived}
-                                    onChange={(e) => setAmountReceived(e.target.value)}
-                                    disabled={isDemo}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600]"
-                                />
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="px-6 py-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-end gap-2.5">
-                        <Button variant="outline" type="button" onClick={onClose} className="h-10 px-5 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            disabled={updateSaleMutation.isPending || isDemo}
-                            className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] disabled:opacity-40 text-white text-xs font-bold shadow-md cursor-pointer active:scale-95 transition-all"
-                        >
-                            {updateSaleMutation.isPending ? 'Saving...' : 'Save Changes'}
-                        </Button>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-};
-
-const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, isDeleting, isDemo }) => {
-    const [reason, setReason] = useState('');
-
-    useEffect(() => {
-        if (isOpen) setReason('');
-    }, [isOpen]);
-
-    if (!isOpen || !salesToDelete.length) return null;
-
-    const count = salesToDelete.length;
-    const totalAmount = salesToDelete.reduce((sum, s) => sum + (Number(s.totalAmount || s.totalamount) || 0), 0);
-
-    const handleSubmit = (e) => {
-        e.preventDefault();
-        onConfirm(reason.trim());
-    };
-
-    return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="p-0 sm:max-w-md w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-3xl">
-                <div className="px-6 py-4 bg-rose-50 dark:bg-rose-950/40 border-b border-rose-100 dark:border-rose-900/50 flex items-center justify-between">
-                    <DialogTitle className="text-base font-black text-rose-900 dark:text-rose-200 flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300 flex items-center justify-center">
-                            <AlertTriangle className="w-4 h-4 stroke-[2.5]" />
-                        </div>
-                        <span>
-                            {count === 1 ? `Delete Transaction #${salesToDelete[0].id}` : `Delete ${count} Transactions`}
-                        </span>
-                    </DialogTitle>
-                    <DialogCloseButton onClick={onClose} className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer" />
-                </div>
-
-                <form onSubmit={handleSubmit}>
-                    <div className="p-6 space-y-4">
-                        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-1.5 text-xs">
-                            <div className="flex justify-between">
-                                <span className="text-slate-500 dark:text-slate-400 font-semibold">Transactions Selected:</span>
-                                <span className="font-black text-slate-900 dark:text-white">{count}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-slate-500 dark:text-slate-400 font-semibold">Combined Amount:</span>
-                                <span className="font-black font-mono text-rose-600 dark:text-rose-400">
-                                    {formatCurrency(totalAmount)}
-                                </span>
-                            </div>
-                            {count <= 6 && (
-                                <div className="pt-1.5 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                    Customers: {salesToDelete.map(s => s.customerName || 'Walk-in').join(', ')}
-                                </div>
-                            )}
-                        </div>
-
-                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                            This action will permanently remove {count === 1 ? 'this transaction' : 'these transactions'}, restore tracked product inventory, and reverse any unpaid Charge/Utang balances.
-                        </p>
-
-                        <div>
-                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                Reason for Deletion (Optional)
-                            </Label>
-                            <Input
-                                value={reason}
-                                onChange={(e) => setReason(e.target.value)}
-                                disabled={isDemo}
-                                placeholder="e.g. Duplicate scan entry, test order..."
-                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="px-6 py-4 bg-slate-50 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-end gap-2.5">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={onClose}
-                            disabled={isDeleting}
-                            className="h-10 px-4 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="submit"
-                            disabled={isDeleting || isDemo}
-                            className="h-10 px-5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer"
-                        >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>{isDeleting ? 'Deleting...' : `Delete ${count === 1 ? 'Transaction' : `${count} Transactions`}`}</span>
-                        </Button>
-                    </div>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-};
-
 const ReportPage = ({ isDemo: propIsDemo }) => {
     const searchParams = useSearchParams();
     const queryClient = useQueryClient();
@@ -463,6 +227,7 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
     const [salesToDelete, setSalesToDelete] = useState([]);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [editingSale, setEditingSale] = useState(null);
+    const [detailSale, setDetailSale] = useState(null);
 
     const weeklyGrowthDate = useMemo(() => toDate ? new Date(`${toDate}T12:00:00+08:00`) : new Date(), [toDate]);
     const { data: weeklyGrowthData, isLoading: isWeeklyGrowthLoading } = useWeeklyGrowth(weeklyGrowthDate);
@@ -1174,6 +939,8 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
                         openDeleteModal={openDeleteModal}
                         openEditModal={openEditModal}
                         onEditSale={openEditModal}
+                        onSelectSale={setDetailSale}
+                        onItemClick={setDetailSale}
                         isAdmin={isAdmin && !isDemo}
                         currentDateKey={currentDateKey}
                         selectedSaleIds={selectedSaleIds}
@@ -1186,6 +953,14 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
 
                 {activeTab === 'inactive' && <LapsedCustomersTab enabled={activeTab === 'inactive'} />}
             </div>
+
+            <SaleDetailsModal
+                sale={detailSale}
+                isOpen={!!detailSale}
+                onClose={() => setDetailSale(null)}
+                onEdit={openEditModal}
+                canEdit={isAdmin && !isDemo}
+            />
 
             <BulkDeleteSalesModal
                 salesToDelete={salesToDelete}
