@@ -2,12 +2,23 @@
 import React, { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import currency from 'currency.js';
-import { parseISO, format, startOfWeek, endOfWeek } from 'date-fns';
+import { format, startOfWeek, endOfWeek } from 'date-fns';
+import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { BarChart3, ChevronDown, ChevronUp, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
+import {
+    Chart as ChartJS,
+    CategoryScale,
+    LinearScale,
+    BarElement,
+    Title,
+    Tooltip,
+    Legend,
+} from 'chart.js';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
+
+const TIME_ZONE = 'Asia/Manila';
 
 const Bar = dynamic(() => import('react-chartjs-2').then((mod) => mod.Bar), {
     ssr: false,
@@ -15,18 +26,28 @@ const Bar = dynamic(() => import('react-chartjs-2').then((mod) => mod.Bar), {
         <div className="h-64 flex items-center justify-center text-xs text-slate-400">
             Loading Business Performance Graph...
         </div>
-    )
+    ),
 });
 
-const formatPeso = (val) => currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
+const formatPeso = (val) => {
+    const num = Number(val) || 0;
+    const absFormatted = currency(Math.abs(num), { symbol: '₱', precision: 2 }).format();
+    return num < 0 ? `-${absFormatted}` : absFormatted;
+};
 
 const formatDateSafe = (dateStr, formatPattern = 'MMM dd, yyyy') => {
     if (!dateStr) return 'N/A';
     try {
-        const d = typeof dateStr === 'string' ? parseISO(dateStr) : new Date(dateStr);
-        return isNaN(d.getTime()) ? dateStr : format(d, formatPattern);
+        const str = String(dateStr).trim();
+        const ymdMatch = str.match(/^(\d{4}-\d{2}-\d{2})/);
+        const candidate = ymdMatch ? `${ymdMatch[1]}T12:00:00+08:00` : str;
+        const parsed = toDate(candidate, { timeZone: TIME_ZONE });
+        if (!(parsed instanceof Date) || Number.isNaN(parsed.getTime())) {
+            return str;
+        }
+        return formatInTimeZone(parsed, TIME_ZONE, formatPattern);
     } catch {
-        return dateStr;
+        return String(dateStr);
     }
 };
 
@@ -45,21 +66,25 @@ export default function FinancialPerformanceSection({
                                                         monthlyComparisonData,
                                                         momNetGrowth,
                                                         selectedMonth,
-                                                        setSelectedMonth
+                                                        setSelectedMonth,
                                                     }) {
     const [showBusinessGraph, setShowBusinessGraph] = useState(true);
     const [graphMetricView, setGraphMetricView] = useState('all');
 
     const handleWeekChange = (e) => {
-        const newDate = new Date(e.target.value);
-        if (!isNaN(newDate)) {
-            setDateFrom(format(startOfWeek(newDate, { weekStartsOn: 1 }), 'yyyy-MM-dd'));
-            setDateTo(format(endOfWeek(newDate, { weekStartsOn: 1 }), 'yyyy-MM-dd'));
+        const raw = String(e.target.value || '').trim();
+        if (!raw) return;
+        const ymdMatch = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+        const candidate = ymdMatch ? `${ymdMatch[1]}T12:00:00+08:00` : raw;
+        const newDate = toDate(candidate, { timeZone: TIME_ZONE });
+        if (newDate instanceof Date && !Number.isNaN(newDate.getTime())) {
+            setDateFrom?.(format(startOfWeek(newDate, { weekStartsOn: 1 }), 'yyyy-MM-dd'));
+            setDateTo?.(format(endOfWeek(newDate, { weekStartsOn: 1 }), 'yyyy-MM-dd'));
         }
     };
 
     // Safe Percentage Renderer: guards against division by zero & JS floating point anomalies
-    const renderGrowthBadge = (growthVal, label) => {
+    const renderGrowthBadge = (growthVal, label, tooltipText) => {
         if (growthVal === null || growthVal === undefined) return null;
         const num = Number(growthVal);
         if (!isFinite(num) || isNaN(num)) return null;
@@ -69,12 +94,19 @@ export default function FinancialPerformanceSection({
         const displayVal = absVal > 999 ? '>999%' : `${absVal.toFixed(1)}%`;
 
         return (
-            <span className={`inline-flex items-center gap-0.5 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                isPositive
-                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                    : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
-            }`}>
-                {isPositive ? <ArrowUpRight className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> : <ArrowDownRight className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
+            <span
+                title={tooltipText}
+                className={`inline-flex items-center gap-0.5 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${
+                    isPositive
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                }`}
+            >
+                {isPositive ? (
+                    <ArrowUpRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+                ) : (
+                    <ArrowDownRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+                )}
                 {displayVal} {label}
             </span>
         );
@@ -85,24 +117,24 @@ export default function FinancialPerformanceSection({
             previousWeekData?.name || 'Prev Week',
             dateFrom === initialDateFrom ? 'Current Week' : 'Selected Week',
             monthlyComparisonData?.prevMonth?.shortName || 'Prev Month',
-            monthlyComparisonData?.currentMonth?.shortName || 'Sel. Month'
+            monthlyComparisonData?.currentMonth?.shortName || 'Sel. Month',
         ];
 
-        const datasets = [];
-
-        datasets.push({
-            label: 'Gross Sales',
-            data: [
-                previousWeekData?.gross || 0,
-                weekGrossSales,
-                monthlyComparisonData?.prevMonth?.gross || 0,
-                monthlyComparisonData?.currentMonth?.gross || 0
-            ],
-            backgroundColor: '#10b981',
-            borderRadius: 6,
-            barPercentage: 0.6,
-            categoryPercentage: 0.7
-        });
+        const datasets = [
+            {
+                label: 'Gross Sales',
+                data: [
+                    previousWeekData?.gross || 0,
+                    weekGrossSales,
+                    monthlyComparisonData?.prevMonth?.gross || 0,
+                    monthlyComparisonData?.currentMonth?.gross || 0,
+                ],
+                backgroundColor: '#10b981',
+                borderRadius: 6,
+                barPercentage: 0.6,
+                categoryPercentage: 0.7,
+            },
+        ];
 
         if (graphMetricView === 'all') {
             datasets.push({
@@ -111,12 +143,12 @@ export default function FinancialPerformanceSection({
                     previousWeekData?.expenses || 0,
                     localTotalSum,
                     monthlyComparisonData?.prevMonth?.expenses || 0,
-                    monthlyComparisonData?.currentMonth?.expenses || 0
+                    monthlyComparisonData?.currentMonth?.expenses || 0,
                 ],
                 backgroundColor: '#f43f5e',
                 borderRadius: 6,
                 barPercentage: 0.6,
-                categoryPercentage: 0.7
+                categoryPercentage: 0.7,
             });
         }
 
@@ -126,16 +158,25 @@ export default function FinancialPerformanceSection({
                 previousWeekData?.net || 0,
                 weekNetSales,
                 monthlyComparisonData?.prevMonth?.net || 0,
-                monthlyComparisonData?.currentMonth?.net || 0
+                monthlyComparisonData?.currentMonth?.net || 0,
             ],
             backgroundColor: '#0284c7',
             borderRadius: 6,
             barPercentage: 0.6,
-            categoryPercentage: 0.7
+            categoryPercentage: 0.7,
         });
 
         return { labels, datasets };
-    }, [dateFrom, initialDateFrom, monthlyComparisonData, previousWeekData, weekGrossSales, localTotalSum, weekNetSales, graphMetricView]);
+    }, [
+        dateFrom,
+        initialDateFrom,
+        monthlyComparisonData,
+        previousWeekData,
+        weekGrossSales,
+        localTotalSum,
+        weekNetSales,
+        graphMetricView,
+    ]);
 
     const businessChartOptions = {
         responsive: true,
@@ -144,7 +185,12 @@ export default function FinancialPerformanceSection({
             legend: {
                 position: 'top',
                 align: 'end',
-                labels: { usePointStyle: true, boxWidth: 8, color: '#64748b', font: { family: 'Inter', weight: '600', size: 11 } }
+                labels: {
+                    usePointStyle: true,
+                    boxWidth: 8,
+                    color: '#64748b',
+                    font: { family: 'Inter', weight: '600', size: 11 },
+                },
             },
             tooltip: {
                 backgroundColor: 'rgba(15, 23, 42, 0.95)',
@@ -153,15 +199,30 @@ export default function FinancialPerformanceSection({
                 padding: 10,
                 cornerRadius: 8,
                 callbacks: {
-                    label: (context) => ` ${context.dataset.label}: ${formatPeso(context.parsed.y)}`
-                }
-            }
+                    label: (context) => ` ${context.dataset.label}: ${formatPeso(context.parsed.y)}`,
+                },
+            },
         },
         scales: {
-            x: { grid: { display: false }, ticks: { color: '#64748b', font: { weight: '600', size: 11 } } },
-            y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { color: '#64748b', font: { size: 10 }, callback: (val) => `₱${(val / 1000).toFixed(0)}k` } }
-        }
+            x: {
+                grid: { display: false },
+                ticks: { color: '#64748b', font: { weight: '600', size: 11 } },
+            },
+            y: {
+                beginAtZero: true,
+                grid: { color: '#f1f5f9' },
+                ticks: {
+                    color: '#64748b',
+                    font: { size: 10 },
+                    callback: (val) => `₱${(Number(val) / 1000).toFixed(0)}k`,
+                },
+            },
+        },
     };
+
+    const currentMonthNet = Number(monthlyComparisonData?.currentMonth?.net || 0);
+    const weekLabelPrefix = dateFrom === initialDateFrom ? 'Week' : 'Sel. Week';
+    const monthShortName = monthlyComparisonData?.currentMonth?.shortName || 'Month';
 
     return (
         <div className="bg-surface rounded-3xl p-4 sm:p-6 border border-slate-100 dark:border-slate-800 shadow-sm transition-all">
@@ -171,8 +232,12 @@ export default function FinancialPerformanceSection({
                         <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                     <div className="min-w-0">
-                        <h2 className="text-sm sm:text-lg font-bold text-text truncate">Financial Performance</h2>
-                        <p className="text-[11px] text-text-muted truncate hidden sm:block">Weekly and monthly comparative business metrics</p>
+                        <h2 className="text-sm sm:text-lg font-bold text-text truncate">
+                            Financial Performance
+                        </h2>
+                        <p className="text-[11px] text-text-muted truncate hidden sm:block">
+                            Weekly and monthly comparative business metrics
+                        </p>
                     </div>
                 </div>
 
@@ -182,8 +247,13 @@ export default function FinancialPerformanceSection({
                             <div className="flex items-center gap-1 px-1.5">
                                 <input
                                     type="date"
-                                    value={dateFrom}
+                                    value={dateFrom || ''}
                                     onChange={handleWeekChange}
+                                    title={
+                                        dateFrom && dateTo
+                                            ? `Week: ${formatDateSafe(dateFrom)} – ${formatDateSafe(dateTo)}`
+                                            : 'Select week start date'
+                                    }
                                     className="bg-transparent text-emerald-600 dark:text-emerald-400 font-bold outline-none cursor-pointer w-[95px] text-[11px]"
                                 />
                             </div>
@@ -191,8 +261,8 @@ export default function FinancialPerformanceSection({
                             <div className="flex items-center gap-1 px-1.5">
                                 <input
                                     type="month"
-                                    value={selectedMonth}
-                                    onChange={(e) => setSelectedMonth(e.target.value)}
+                                    value={selectedMonth || ''}
+                                    onChange={(e) => setSelectedMonth?.(e.target.value)}
                                     className="bg-transparent text-sky-600 dark:text-sky-400 font-bold outline-none cursor-pointer w-[95px] text-[11px]"
                                 />
                             </div>
@@ -202,13 +272,43 @@ export default function FinancialPerformanceSection({
                     <div className="flex items-center gap-1.5 ml-auto">
                         {showBusinessGraph && (
                             <div className="flex items-center gap-0.5 bg-background p-0.5 rounded-xl border border-slate-100 dark:border-slate-800 text-[11px]">
-                                <button onClick={() => setGraphMetricView('gross_net')} className={`px-2 py-1 rounded-lg font-bold transition-all ${graphMetricView === 'gross_net' ? 'bg-surface text-emerald-600 shadow-xs' : 'text-text-muted hover:text-text'}`}>Gross/Net</button>
-                                <button onClick={() => setGraphMetricView('all')} className={`px-2 py-1 rounded-lg font-bold transition-all ${graphMetricView === 'all' ? 'bg-surface text-emerald-600 shadow-xs' : 'text-text-muted hover:text-text'}`}>All</button>
+                                <button
+                                    type="button"
+                                    onClick={() => setGraphMetricView('gross_net')}
+                                    className={`px-2 py-1 rounded-lg font-bold transition-all ${
+                                        graphMetricView === 'gross_net'
+                                            ? 'bg-surface text-emerald-600 shadow-xs'
+                                            : 'text-text-muted hover:text-text'
+                                    }`}
+                                >
+                                    Gross/Net
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setGraphMetricView('all')}
+                                    className={`px-2 py-1 rounded-lg font-bold transition-all ${
+                                        graphMetricView === 'all'
+                                            ? 'bg-surface text-emerald-600 shadow-xs'
+                                            : 'text-text-muted hover:text-text'
+                                    }`}
+                                >
+                                    All
+                                </button>
                             </div>
                         )}
-                        <button onClick={() => setShowBusinessGraph(prev => !prev)} className="px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-xl text-text-muted hover:text-text hover:bg-background transition-colors text-xs flex items-center gap-1 font-semibold">
-                            <span className="hidden sm:inline">{showBusinessGraph ? 'Hide Graph' : 'Show Graph'}</span>
-                            {showBusinessGraph ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        <button
+                            type="button"
+                            onClick={() => setShowBusinessGraph((prev) => !prev)}
+                            className="px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-xl text-text-muted hover:text-text hover:bg-background transition-colors text-xs flex items-center gap-1 font-semibold"
+                        >
+                            <span className="hidden sm:inline">
+                                {showBusinessGraph ? 'Hide Graph' : 'Show Graph'}
+                            </span>
+                            {showBusinessGraph ? (
+                                <ChevronUp className="w-3.5 h-3.5" />
+                            ) : (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                            )}
                         </button>
                     </div>
                 </div>
@@ -222,27 +322,45 @@ export default function FinancialPerformanceSection({
                         <div className="bg-background rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-slate-800/80 flex flex-col justify-between">
                             <div className="flex items-center justify-between text-xs text-text-muted mb-1">
                                 <span className="font-semibold uppercase tracking-wider text-[9px] sm:text-[10px] truncate">
-                                    {dateFrom === initialDateFrom ? 'Week Gross' : 'Sel. Week Gross'}
+                                    {weekLabelPrefix} Gross
                                 </span>
-                                <span className="text-[9px] sm:text-[10px] text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.2 rounded">Sales</span>
+                                <span className="text-[9px] sm:text-[10px] text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.2 rounded">
+                                    Sales
+                                </span>
                             </div>
-                            <div className="text-base sm:text-2xl font-black text-text truncate">{formatPeso(weekGrossSales)}</div>
+                            <div className="text-base sm:text-2xl font-black text-text truncate">
+                                {formatPeso(weekGrossSales)}
+                            </div>
                             <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] sm:text-[11px] text-text-muted">
                                 <span>Prior:</span>
-                                <span className="font-semibold text-text truncate">{formatPeso(previousWeekData?.gross || 0)}</span>
+                                <span className="font-semibold text-text truncate">
+                                    {formatPeso(previousWeekData?.gross || 0)}
+                                </span>
                             </div>
                         </div>
 
                         {/* 2. Week Net */}
                         <div className="bg-background rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-slate-800/80 flex flex-col justify-between">
-                            <div className="flex items-center justify-between text-xs text-text-muted mb-1">
+                            <div className="flex items-center justify-between gap-1 text-xs text-text-muted mb-1">
                                 <span className="font-semibold uppercase tracking-wider text-[9px] sm:text-[10px] truncate">
-                                    {dateFrom === initialDateFrom ? 'Week Net' : 'Sel. Week Net'}
+                                    {weekLabelPrefix} Net
                                 </span>
-                                {renderGrowthBadge(wowNetGrowth, 'WoW')}
+                                {renderGrowthBadge(
+                                    wowNetGrowth,
+                                    'vs prev wk',
+                                    'Compared to the previous week'
+                                )}
                             </div>
-                            <div className={`text-base sm:text-2xl font-black truncate ${weekNetSales >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
-                                {weekNetSales >= 0 ? '+' : ''}{formatPeso(weekNetSales)}
+                            <div
+                                className={`text-base sm:text-2xl font-black truncate ${
+                                    Number(weekNetSales) >= 0
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-rose-600'
+                                }`}
+                            >
+                                {Number(weekNetSales) > 0
+                                    ? `+${formatPeso(weekNetSales)}`
+                                    : formatPeso(weekNetSales)}
                             </div>
                             <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] sm:text-[11px] text-text-muted">
                                 <span>Margin:</span>
@@ -253,28 +371,52 @@ export default function FinancialPerformanceSection({
                         {/* 3. Month Gross */}
                         <div className="bg-background rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-slate-800/80 flex flex-col justify-between">
                             <div className="flex items-center justify-between text-xs text-text-muted mb-1">
-                                <span className="font-semibold uppercase tracking-wider text-[9px] sm:text-[10px] truncate">{monthlyComparisonData?.currentMonth?.shortName} Gross</span>
-                                <span className="text-[9px] sm:text-[10px] text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.2 rounded">Sales</span>
+                                <span className="font-semibold uppercase tracking-wider text-[9px] sm:text-[10px] truncate">
+                                    {monthShortName} Gross
+                                </span>
+                                <span className="text-[9px] sm:text-[10px] text-emerald-600 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.2 rounded">
+                                    Sales
+                                </span>
                             </div>
-                            <div className="text-base sm:text-2xl font-black text-text truncate">{formatPeso(monthlyComparisonData?.currentMonth?.gross || 0)}</div>
+                            <div className="text-base sm:text-2xl font-black text-text truncate">
+                                {formatPeso(monthlyComparisonData?.currentMonth?.gross || 0)}
+                            </div>
                             <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] sm:text-[11px] text-text-muted">
                                 <span>Prior:</span>
-                                <span className="font-semibold text-text truncate">{formatPeso(monthlyComparisonData?.prevMonth?.gross || 0)}</span>
+                                <span className="font-semibold text-text truncate">
+                                    {formatPeso(monthlyComparisonData?.prevMonth?.gross || 0)}
+                                </span>
                             </div>
                         </div>
 
                         {/* 4. Month Net */}
                         <div className="bg-background rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-slate-800/80 flex flex-col justify-between">
-                            <div className="flex items-center justify-between text-xs text-text-muted mb-1">
-                                <span className="font-semibold uppercase tracking-wider text-[9px] sm:text-[10px] truncate">{monthlyComparisonData?.currentMonth?.shortName} Net</span>
-                                {renderGrowthBadge(momNetGrowth, 'MoM')}
+                            <div className="flex items-center justify-between gap-1 text-xs text-text-muted mb-1">
+                                <span className="font-semibold uppercase tracking-wider text-[9px] sm:text-[10px] truncate">
+                                    {monthShortName} Net
+                                </span>
+                                {renderGrowthBadge(
+                                    momNetGrowth,
+                                    'vs prev mo',
+                                    'Compared to the previous month'
+                                )}
                             </div>
-                            <div className={`text-base sm:text-2xl font-black truncate ${monthlyComparisonData?.currentMonth?.net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
-                                {formatPeso(monthlyComparisonData?.currentMonth?.net || 0)}
+                            <div
+                                className={`text-base sm:text-2xl font-black truncate ${
+                                    currentMonthNet >= 0
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-rose-600'
+                                }`}
+                            >
+                                {currentMonthNet > 0
+                                    ? `+${formatPeso(currentMonthNet)}`
+                                    : formatPeso(currentMonthNet)}
                             </div>
                             <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] sm:text-[11px] text-text-muted">
                                 <span>Margin:</span>
-                                <span className="font-bold text-sky-600">{monthlyComparisonData?.currentMonth?.margin || '0.0'}%</span>
+                                <span className="font-bold text-sky-600">
+                                    {monthlyComparisonData?.currentMonth?.margin || '0.0'}%
+                                </span>
                             </div>
                         </div>
                     </div>

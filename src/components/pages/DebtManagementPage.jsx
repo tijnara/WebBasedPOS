@@ -1,10 +1,11 @@
 // src/components/pages/DebtManagementPage.jsx
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Head from 'next/head';
 import { Landmark, Users } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { useDebtLedger, getManilaDateStr } from '../../hooks/useDebtLedger';
 import { useDebtMutations } from '../../hooks/useDebtMutations';
+import { useDueDayRecurringExpenses } from '../../hooks/useDueDayRecurringExpenses';
 import { Card, CardContent } from '../ui';
 
 import DebtMetricsCards from '../debts/DebtMetricsCards';
@@ -21,6 +22,7 @@ import DebtHistoryLedgerModal from '../debts/DebtHistoryLedgerModal';
 
 export default function DebtManagementPage() {
     const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
     const isDemo = Boolean(user?.isDemo);
 
     const [mounted, setMounted] = useState(false);
@@ -63,6 +65,41 @@ export default function DebtManagementPage() {
         isDemo,
         activeTab,
         statusFilter,
+    });
+
+    const handleDueDayEntriesPosted = useCallback(
+        (result, legacyDateStr) => {
+            const isObj = result && typeof result === 'object';
+            const manilaDateStr = isObj ? result.manilaDateStr : legacyDateStr || getManilaDateStr();
+            const expenseCount = isObj ? Number(result.expenseCount || 0) : Number(result) || 0;
+            const salesCount = isObj ? Number(result.salesCount || 0) : 0;
+
+            const parts = [];
+            if (expenseCount > 0) parts.push(`${expenseCount} expense(s)`);
+            if (salesCount > 0) parts.push(`${salesCount} sales deduction(s)`);
+
+            if (parts.length > 0) {
+                addToast?.({
+                    title: 'Scheduled Entries Posted',
+                    description: `Posted ${parts.join(' and ')} for ${manilaDateStr}.`,
+                    variant: 'success',
+                });
+            }
+            invalidateAllDebtQueries?.();
+        },
+        [addToast, invalidateAllDebtQueries]
+    );
+
+    const allDebtsForDueCheck = useMemo(
+        () => [...(companyDebts || []), ...(employeeDebts || [])],
+        [companyDebts, employeeDebts]
+    );
+
+    useDueDayRecurringExpenses({
+        debts: allDebtsForDueCheck,
+        isAdmin,
+        isDemo,
+        onPosted: handleDueDayEntriesPosted,
     });
 
     const [paymentModalTarget, setPaymentModalTarget] = useState(null);
