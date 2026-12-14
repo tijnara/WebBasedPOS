@@ -3,7 +3,10 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import Head from 'next/head';
 import currency from 'currency.js';
 import { parseISO, format, subWeeks, addWeeks, subDays, addDays } from 'date-fns';
-import { Utensils, Car, ShoppingBag, Zap, Receipt, BarChart3 } from 'lucide-react';
+import {
+    Utensils, Car, ShoppingBag, Zap, Receipt, BarChart3,
+    Calendar, Clock, User, FileText, Hash, Pencil
+} from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -26,6 +29,10 @@ import { useMonthlyComparison } from '../../hooks/useMonthlyComparison';
 import { useWeeklyComparison } from '../../hooks/useWeeklyComparison';
 
 // Extracted Components
+import {
+    Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+    Button, Input, Label, Select
+} from '../ui';
 import ExpenseForm from '../expenses/ExpenseForm';
 import ExpenseFilters from '../expenses/ExpenseFilters';
 import ExpenseList from '../expenses/ExpenseList';
@@ -45,6 +52,34 @@ const capitalizeWords = (str) => {
 };
 
 const formatPeso = (val) => currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
+
+const formatManilaDateLong = (rawVal) => {
+    if (!rawVal) return '—';
+    const str = String(rawVal);
+    const normalized = /^\d{4}-\d{2}-\d{2}$/.test(str) ? `${str}T12:00:00+08:00` : str;
+    const d = new Date(normalized);
+    if (Number.isNaN(d.getTime())) return str;
+    return new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Manila',
+        weekday: 'short',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric'
+    }).format(d);
+};
+
+const formatManilaTime = (rawVal) => {
+    if (!rawVal) return '—';
+    const d = new Date(rawVal);
+    if (Number.isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Manila',
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+    }).format(d);
+};
 
 const getManilaWeekBounds = (dateObj = new Date()) => {
     const manila = getManilaNowParts(dateObj);
@@ -110,6 +145,15 @@ export default function ExpensesPage() {
     const [selectedMonth, setSelectedMonth] = useState(todayStr.slice(0, 7));
     const [groupBy, setGroupBy] = useState('date');
     const debouncedSearch = useDebounce(searchTerm, 400);
+
+    // Selected expense item for full-details modal & edit modal
+    const [detailExpense, setDetailExpense] = useState(null);
+    const [modalEditExpense, setModalEditExpense] = useState(null);
+    const [editAmount, setEditAmount] = useState('');
+    const [editCategory, setEditCategory] = useState('');
+    const [editDescription, setEditDescription] = useState('');
+    const [editExpenseDate, setEditExpenseDate] = useState(todayStr);
+    const [editEmployeeName, setEditEmployeeName] = useState('');
 
     // Bulk selection state for mass expense deletions
     const [selectedExpenseIds, setSelectedExpenseIds] = useState([]);
@@ -203,7 +247,6 @@ export default function ExpensesPage() {
         return { validExpenses: valid, localTotalSum: sum, localTotalCount: valid.length };
     }, [expenses, dateFrom, dateTo]);
 
-    // Prune selected IDs only when a previously selected ID is no longer visible
     useEffect(() => {
         setSelectedExpenseIds((prev) => {
             if (!prev.length) return prev;
@@ -217,7 +260,6 @@ export default function ExpensesPage() {
     const weekNetSales = weekGrossSales - localTotalSum;
     const weekNetMargin = weekGrossSales > 0 ? ((weekNetSales / weekGrossSales) * 100).toFixed(1) : '0.0';
 
-    // Monthly & Weekly Comparisons
     const { monthlyComparisonData, momNetGrowth } = useMonthlyComparison(selectedMonth);
     const { data: previousWeekData } = useWeeklyComparison(dateFrom, dateTo);
 
@@ -238,7 +280,6 @@ export default function ExpensesPage() {
         [mutateCreateExpenseAsync]
     );
 
-    // Only auto-sync due non-Maintenance recurring categories in Manila time
     useAutoSyncExpenses({
         categories: dueAutoSyncCategories,
         user,
@@ -249,7 +290,6 @@ export default function ExpensesPage() {
         syncTick
     });
 
-    // Grouping computation for the ExpenseList
     const groupedExpenses = useMemo(() => {
         if (groupBy === 'none') return { 'All Expenses': validExpenses };
         const sortedExpenses = [...validExpenses].sort((a, b) => new Date(b.expense_date) - new Date(a.expense_date));
@@ -322,6 +362,11 @@ export default function ExpensesPage() {
         });
     }, [addToast]);
 
+    const handleViewExpenseDetails = useCallback((exp) => {
+        if (!exp) return;
+        setDetailExpense(exp);
+    }, []);
+
     const handleToggleSelectExpense = useCallback((expenseId) => {
         setSelectedExpenseIds((prev) =>
             prev.includes(expenseId) ? prev.filter((id) => id !== expenseId) : [...prev, expenseId]
@@ -379,6 +424,10 @@ export default function ExpensesPage() {
 
     const handleCategoryChange = (val) => {
         if (val === 'ADD_NEW') {
+            if (isDemo) {
+                notify('Demo Mode', 'Adding categories is disabled in demo mode.', 'warning');
+                return;
+            }
             setCatForm({
                 id: null,
                 name: '',
@@ -400,6 +449,10 @@ export default function ExpensesPage() {
     };
 
     const handleSaveCategory = async () => {
+        if (isDemo) {
+            notify('Demo Mode', 'Saving categories is disabled in demo mode.', 'warning');
+            return;
+        }
         const { id, name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day } = catForm;
         if (!name.trim()) return;
 
@@ -447,6 +500,10 @@ export default function ExpensesPage() {
     };
 
     const handleEditCategory = () => {
+        if (isDemo) {
+            notify('Demo Mode', 'Editing categories is disabled in demo mode.', 'warning');
+            return;
+        }
         const selectedCat = categories.find(c => c.name === category);
         if (selectedCat) {
             setCatForm({
@@ -511,17 +568,64 @@ export default function ExpensesPage() {
     };
 
     const handleEditClick = (exp) => {
-        setEditingExpense(exp);
-        setAmount(exp.amount);
-        setCategory(isExcludedMaintenanceCategory(exp.category) ? '' : exp.category);
-        setDescription(exp.description);
-        setEmployeeName(exp.employee_name || '');
+        if (!exp) return;
+        if (isDemo) {
+            notify('Demo Mode', 'Editing expenses is disabled in demo mode.', 'warning');
+            return;
+        }
         const rawDate = String(exp.expense_date || '');
         const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
             ? `${rawDate}T12:00:00+08:00`
             : rawDate;
-        setExpenseDate(getManilaDateString(new Date(normalizedDate)));
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        const parsedDateStr = rawDate ? getManilaDateString(new Date(normalizedDate)) : todayStr;
+
+        setModalEditExpense(exp);
+        setEditAmount(exp.amount ?? '');
+        setEditCategory(isExcludedMaintenanceCategory(exp.category) ? '' : (exp.category || ''));
+        setEditDescription(exp.description || '');
+        setEditEmployeeName(exp.employee_name || '');
+        setEditExpenseDate(parsedDateStr || todayStr);
+    };
+
+    const closeEditModal = () => {
+        setModalEditExpense(null);
+        setEditAmount('');
+        setEditCategory('');
+        setEditDescription('');
+        setEditExpenseDate(todayStr);
+        setEditEmployeeName('');
+    };
+
+    const handleSaveModalEdit = async (e) => {
+        if (e?.preventDefault) e.preventDefault();
+        if (!modalEditExpense) return;
+        if (isDemo) {
+            notify('Demo Mode', 'Editing expenses is disabled in demo mode.', 'warning');
+            return;
+        }
+        if (editAmount === '' || editAmount === null || Number.isNaN(Number(editAmount)) || !editDescription.trim() || !editCategory || !editExpenseDate) {
+            notify('Missing Fields', 'Please fill out amount, category, date, and description.', 'destructive');
+            return;
+        }
+
+        const capitalizedDescription = capitalizeWords(editDescription.trim());
+        const manilaNow = getManilaNowParts(new Date());
+        const localISOString = `${editExpenseDate}T${manilaNow.hour}:${manilaNow.minute}:${manilaNow.second}+08:00`;
+
+        try {
+            await updateExpense.mutateAsync({
+                id: modalEditExpense.id,
+                amount: editAmount,
+                category: editCategory,
+                description: capitalizedDescription,
+                expense_date: localISOString,
+                employee_name: editCategory === 'Salary' ? editEmployeeName : null
+            });
+            notify('Expense Updated', 'Transaction updated.', 'success');
+            closeEditModal();
+        } catch (error) {
+            notify('Error', error.message, 'destructive');
+        }
     };
 
     const handleDeleteClick = async (id) => {
@@ -598,6 +702,13 @@ export default function ExpensesPage() {
         setPage(1);
     };
 
+    const detailLoggedBy =
+        detailExpense?.staff_name ||
+        detailExpense?.user_name ||
+        detailExpense?.created_by_name ||
+        user?.name ||
+        'Staff';
+
     return (
         <div className="expenses-page w-full min-h-screen bg-background px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 lg:p-8 md:pb-8 dark:[color-scheme:dark]">
             <Head><title>Expenses &amp; Financial Performance | Seaside POS</title></Head>
@@ -631,7 +742,6 @@ export default function ExpensesPage() {
 
             <div className="w-full max-w-7xl mx-auto space-y-2 sm:space-y-6">
 
-                {/* Mobile Sub-Tab Navigation Bar */}
                 <div
                     id="tour-exp-mobile-tabs"
                     className="flex lg:hidden bg-surface p-1 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs"
@@ -671,7 +781,6 @@ export default function ExpensesPage() {
                     </button>
                 </div>
 
-                {/* 1. FINANCIAL PERFORMANCE & MARGINS SECTION */}
                 <div id="tour-exp-performance" className={mobileTab === 'analytics' ? 'block' : 'hidden lg:block'}>
                     <FinancialPerformanceSection
                         dateFrom={dateFrom}
@@ -692,7 +801,6 @@ export default function ExpensesPage() {
                     />
                 </div>
 
-                {/* 2. EXPENSE LOGGING & TRANSACTION MANAGEMENT */}
                 <div className={mobileTab === 'operations' ? 'block' : 'hidden lg:block'}>
                     <div className="w-full bg-transparent sm:bg-surface sm:shadow-xl flex flex-col lg:flex-row sm:rounded-2xl sm:border sm:border-slate-200/80 dark:sm:border-slate-800 overflow-hidden space-y-2 sm:space-y-0">
                         <div className="w-full lg:w-7/12 flex flex-col sm:bg-surface">
@@ -818,6 +926,7 @@ export default function ExpensesPage() {
                                 editingExpense={editingExpense}
                                 handleEditClick={handleEditClick}
                                 handleDeleteClick={handleDeleteClick}
+                                onItemClick={handleViewExpenseDetails}
                                 selectedExpenseIds={selectedExpenseIds}
                                 onToggleSelectExpense={handleToggleSelectExpense}
                                 onToggleSelectAllExpenses={handleToggleSelectAllExpenses}
@@ -836,6 +945,245 @@ export default function ExpensesPage() {
                     </div>
                 </div>
             </div>
+
+            {/* Expense Item Full Details Modal */}
+            <Dialog
+                open={Boolean(detailExpense)}
+                onOpenChange={(open) => {
+                    if (!open) setDetailExpense(null);
+                }}
+            >
+                <DialogContent className="w-[95vw] sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-0 overflow-hidden dark:[color-scheme:dark]">
+                    <DialogHeader className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60">
+                        <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                            <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span>Expense Item Details</span>
+                        </DialogTitle>
+                    </DialogHeader>
+
+                    {detailExpense && (
+                        <div className="p-5 space-y-4 text-xs sm:text-sm">
+                            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                                        Amount
+                                    </span>
+                                    <span className="text-xl sm:text-2xl font-black font-mono text-rose-600 dark:text-rose-400">
+                                        {formatPeso(detailExpense.amount || 0)}
+                                    </span>
+                                </div>
+                                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shrink-0">
+                                    {detailExpense.category || 'Uncategorized'}
+                                </span>
+                            </div>
+
+                            <div className="space-y-1">
+                                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                                    <FileText className="w-3.5 h-3.5" />
+                                    <span>Full Description</span>
+                                </div>
+                                <p className="p-3 rounded-xl bg-white dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 text-slate-900 dark:text-slate-100 font-medium break-words">
+                                    {detailExpense.description || '—'}
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
+                                        <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                                        <span>Expense Date</span>
+                                    </div>
+                                    <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                        {formatManilaDateLong(detailExpense.expense_date)}
+                                    </div>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
+                                        <Clock className="w-3.5 h-3.5 text-sky-600" />
+                                        <span>Time Inputted (Manila)</span>
+                                    </div>
+                                    <div className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                                        {formatManilaTime(detailExpense.created_at || detailExpense.expense_date)}
+                                    </div>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
+                                        <User className="w-3.5 h-3.5 text-indigo-600" />
+                                        <span>{detailExpense.employee_name ? 'Employee / Logged By' : 'Logged By'}</span>
+                                    </div>
+                                    <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                        {detailExpense.employee_name
+                                            ? `${detailExpense.employee_name} (by ${detailLoggedBy})`
+                                            : detailLoggedBy}
+                                    </div>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
+                                        <Hash className="w-3.5 h-3.5 text-slate-500" />
+                                        <span>Record ID</span>
+                                    </div>
+                                    <div className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
+                                        #{detailExpense.id}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <DialogFooter className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex flex-wrap items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setDetailExpense(null)}
+                            className="h-9 px-4 rounded-xl text-xs font-bold cursor-pointer"
+                        >
+                            Close
+                        </Button>
+                        {detailExpense && !isDemo && (
+                            <Button
+                                type="button"
+                                onClick={() => {
+                                    const target = detailExpense;
+                                    setDetailExpense(null);
+                                    handleEditClick(target);
+                                }}
+                                className="h-9 px-4 rounded-xl text-xs font-bold bg-[#8DB600] hover:bg-[#7ca000] text-white cursor-pointer"
+                            >
+                                Edit Expense
+                            </Button>
+                        )}
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Edit Expense Modal */}
+            <Dialog
+                open={Boolean(modalEditExpense)}
+                onOpenChange={(open) => {
+                    if (!open) closeEditModal();
+                }}
+            >
+                <DialogContent className="w-[95vw] sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-0 overflow-hidden dark:[color-scheme:dark]">
+                    <DialogHeader className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60">
+                        <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                            <Pencil className="w-4 h-4 text-[#8DB600] dark:text-lime-400 shrink-0" />
+                            <span>Edit Expense #{modalEditExpense?.id}</span>
+                        </DialogTitle>
+                    </DialogHeader>
+
+                    <form onSubmit={handleSaveModalEdit} className="p-5 space-y-4 text-xs sm:text-sm">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    Amount (₱)
+                                </Label>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    value={editAmount}
+                                    onChange={(e) => setEditAmount(e.target.value)}
+                                    disabled={isDemo || updateExpense.isPending}
+                                    required
+                                    className="h-10 mt-1 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                                />
+                            </div>
+
+                            <div>
+                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    Expense Date
+                                </Label>
+                                <Input
+                                    type="date"
+                                    value={editExpenseDate}
+                                    onChange={(e) => setEditExpenseDate(e.target.value)}
+                                    disabled={isDemo || updateExpense.isPending}
+                                    required
+                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                Category
+                            </Label>
+                            <Select
+                                value={editCategory}
+                                onChange={(e) => setEditCategory(e.target.value)}
+                                disabled={isDemo || updateExpense.isPending}
+                                required
+                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                            >
+                                <option value="" disabled>
+                                    Select Category
+                                </option>
+                                {categories.map((cat) => (
+                                    <option key={cat.id || cat.name} value={cat.name}>
+                                        {cat.name}
+                                    </option>
+                                ))}
+                            </Select>
+                        </div>
+
+                        {editCategory === 'Salary' && (
+                            <div>
+                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    Employee
+                                </Label>
+                                <Select
+                                    value={editEmployeeName}
+                                    onChange={(e) => setEditEmployeeName(e.target.value)}
+                                    disabled={isDemo || updateExpense.isPending}
+                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                                >
+                                    <option value="">-- Select Employee --</option>
+                                    {employees.map((emp) => (
+                                        <option key={emp.id} value={emp.name}>
+                                            {emp.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </div>
+                        )}
+
+                        <div>
+                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                Description
+                            </Label>
+                            <Input
+                                type="text"
+                                value={editDescription}
+                                onChange={(e) => setEditDescription(e.target.value)}
+                                disabled={isDemo || updateExpense.isPending}
+                                required
+                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                            />
+                        </div>
+
+                        <DialogFooter className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={closeEditModal}
+                                disabled={updateExpense.isPending}
+                                className="h-9 px-4 rounded-xl text-xs font-bold cursor-pointer"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={isDemo || updateExpense.isPending}
+                                className="h-9 px-5 rounded-xl text-xs font-bold bg-[#8DB600] hover:bg-[#7ca000] text-white cursor-pointer disabled:opacity-50"
+                            >
+                                {updateExpense.isPending ? 'Saving...' : 'Save Changes'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
             <ExpenseModals
                 showCategoryModal={showCategoryModal}

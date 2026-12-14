@@ -19,6 +19,7 @@ export default function ExpenseList({
                                         editingExpense,
                                         handleEditClick,
                                         handleDeleteClick,
+                                        onItemClick,
                                         selectedExpenseIds = [],
                                         onToggleSelectExpense,
                                         onToggleSelectAllExpenses,
@@ -258,7 +259,10 @@ export default function ExpenseList({
                                         <div key={exp.id}>
                                             {index > 0 && <hr className="border-t border-slate-100 my-1.5 dark:border-slate-800" />}
                                             <div
+                                                onClick={() => onItemClick?.(exp)}
                                                 className={`flex justify-between items-center p-3 hover:bg-background bg-surface rounded-2xl border transition-colors ${
+                                                    onItemClick ? 'cursor-pointer' : ''
+                                                } ${
                                                     editingExpense?.id === exp.id
                                                         ? 'border-primary ring-1 ring-primary'
                                                         : isChecked
@@ -270,6 +274,7 @@ export default function ExpenseList({
                                                     <input
                                                         type="checkbox"
                                                         checked={isChecked}
+                                                        onClick={(e) => e.stopPropagation()}
                                                         onChange={() => onToggleSelectExpense?.(exp.id)}
                                                         disabled={isBulkDeleting || isDemo}
                                                         className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 shrink-0 cursor-pointer"
@@ -340,7 +345,7 @@ export default function ExpenseList({
                                                         );
                                                     })()}
 
-                                                    <div className="flex items-center gap-1.5 mt-1">
+                                                    <div className="flex items-center gap-1.5 mt-1" onClick={(e) => e.stopPropagation()}>
                                                         {!isVoided && (
                                                             <button
                                                                 type="button"
