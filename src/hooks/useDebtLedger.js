@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import currency from 'currency.js';
 import { supabase } from '../lib/supabaseClient';
+import { useStore } from '../store/useStore';
 import { useDebts } from './useDebts';
 import { useEmployees } from './useEmployees';
 
@@ -70,8 +71,16 @@ const computeMetrics = (list) => {
     };
 };
 
-export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'company', statusFilter = 'active' }) {
+export function useDebtLedger({
+                                  userId = null,
+                                  isDemo: propIsDemo = false,
+                                  activeTab = 'company',
+                                  statusFilter = 'active',
+                              }) {
     const queryClient = useQueryClient?.() || null;
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo || storeIsDemo);
+
     const { data: debts = [], isLoading, refetch } = useDebts();
     const { data: employees = [] } = useEmployees();
 
@@ -235,6 +244,7 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
     }, [activeTab, companyDebts, employeeDebts, statusFilter]);
 
     const invalidateAllDebtQueries = async () => {
+        if (isDemo) return;
         await Promise.all([
             refetch?.(),
             refetchAdditions?.(),
@@ -246,6 +256,7 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
     };
 
     const syncParentDebtTotalFromAdditions = async (debtId) => {
+        if (isDemo) return 0;
         const numericDebtId = parseInt(debtId, 10);
         const { data: rows, error } = await supabase
             .from('debt_additions')
@@ -338,6 +349,7 @@ export function useDebtLedger({ userId = null, isDemo = false, activeTab = 'comp
                                              dateIncurred,
                                              reason,
                                          }) => {
+        if (isDemo) return;
         const numericDebtId = parseInt(debtId, 10);
         if (Number.isNaN(numericDebtId)) return;
 

@@ -4,16 +4,16 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
 const MOCK_INACTIVE_CUSTOMERS = [
-    { id: 'mock-c-98', name: 'Old Customer', phone: '09123456789', last_order_date: '2025-10-01T10:00:00Z' },
+    { id: 'mock-c-98', name: 'Old Customer', phone: '09123456789', last_order_date: '2025-10-01T10:00:00+08:00' },
     { id: 'mock-c-99', name: 'New Customer (No Orders)', phone: '09987654321', last_order_date: null },
-    { id: 'mock-c-100', name: 'Another Inactive', phone: '09112223333', last_order_date: '2025-09-15T10:00:00Z' },
+    { id: 'mock-c-100', name: 'Another Inactive', phone: '09112223333', last_order_date: '2025-09-15T10:00:00+08:00' },
     { id: 'mock-c-101', name: 'Yet Another', phone: '09112224444', last_order_date: null },
-    { id: 'mock-c-102', name: 'Long Ago', phone: '09112225555', last_order_date: '2024-12-01T10:00:00Z' },
-    { id: 'mock-c-103', name: 'Way Back', phone: '09112226666', last_order_date: '2024-10-01T10:00:00Z' }
+    { id: 'mock-c-102', name: 'Long Ago', phone: '09112225555', last_order_date: '2024-12-01T10:00:00+08:00' },
+    { id: 'mock-c-103', name: 'Way Back', phone: '09112226666', last_order_date: '2024-10-01T10:00:00+08:00' },
 ];
 
 export function useInactiveCustomers(days_inactive = 14, { page = 1, itemsPerPage = 5 } = {}) {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: ['inactive-customers', days_inactive, isDemo, page, itemsPerPage],
@@ -45,6 +45,6 @@ export function useInactiveCustomers(days_inactive = 14, { page = 1, itemsPerPag
             return { customers: pageData, hasMore };
         },
         placeholderData: (previousData) => previousData,
-        staleTime: 1000 * 60 * 10
+        staleTime: 1000 * 60 * 10,
     });
 }

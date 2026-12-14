@@ -104,18 +104,28 @@ async function fetchAllRefillGameLogs({ dateFrom = '', dateTo = '' }) {
 
 export function useRefillGamePlayer() {
     const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
     const [identity, setIdentity] = useState(null);
 
     useEffect(() => {
-        if (typeof window === 'undefined') return;
+        if (typeof window === 'undefined') return undefined;
 
-        if (user && user.id && !user.isDemo) {
+        if (user && user.id && !isDemo) {
             setIdentity({
                 playerKey: `user_${user.id}`,
                 playerName: (user.name || user.username || generateRandomGuestName()).trim(),
                 isGuest: false
             });
-            return;
+            return undefined;
+        }
+
+        if (isDemo) {
+            setIdentity({
+                playerKey: 'demo-player',
+                playerName: 'Demo Player (Read-Only)',
+                isGuest: true
+            });
+            return undefined;
         }
 
         try {
@@ -128,7 +138,7 @@ export function useRefillGamePlayer() {
                         playerName: parsed.playerName,
                         isGuest: true
                     });
-                    return;
+                    return undefined;
                 }
             }
         } catch {
@@ -147,11 +157,12 @@ export function useRefillGamePlayer() {
             // Ignore private-browsing storage limits
         }
         setIdentity(freshProfile);
-    }, [user]);
+        return undefined;
+    }, [user, isDemo]);
 
     const playerQuery = useQuery({
-        queryKey: ['refill-game-player', identity?.playerKey],
-        enabled: Boolean(identity?.playerKey),
+        queryKey: ['refill-game-player', isDemo, identity?.playerKey],
+        enabled: Boolean(!isDemo && identity?.playerKey),
         queryFn: async () => {
             const { data, error } = await supabase
                 .from('refill_game_players')
@@ -166,7 +177,7 @@ export function useRefillGamePlayer() {
     });
 
     const rerollGuestName = useCallback(async () => {
-        if (!identity || !identity.isGuest) return;
+        if (!identity || !identity.isGuest || isDemo) return;
         const nextName = generateRandomGuestName();
         const updated = { ...identity, playerName: nextName };
         setIdentity(updated);
@@ -183,20 +194,24 @@ export function useRefillGamePlayer() {
                 .update({ player_name: nextName, updated_at: new Date().toISOString() })
                 .eq('player_key', identity.playerKey);
         }
-    }, [identity, playerQuery.data]);
+    }, [identity, isDemo, playerQuery.data]);
 
     return {
         identity,
-        savedPlayer: playerQuery.data,
-        isLoadingPlayer: playerQuery.isLoading,
+        savedPlayer: isDemo ? null : playerQuery.data,
+        isLoadingPlayer: isDemo ? false : playerQuery.isLoading,
         rerollGuestName
     };
 }
 
 export function useRefillGameLeaderboard(limit = 10) {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     return useQuery({
-        queryKey: ['refill-game-leaderboard', limit],
+        queryKey: ['refill-game-leaderboard', isDemo, limit],
+        enabled: !isDemo,
         queryFn: async () => {
+            if (isDemo) return [];
             const { data, error } = await supabase
                 .from('refill_game_players')
                 .select('*')
@@ -214,6 +229,7 @@ export function useRefillGameLeaderboard(limit = 10) {
 
 export function useRecordRefillRun() {
     const queryClient = useQueryClient();
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useMutation({
         mutationFn: async ({
@@ -227,6 +243,7 @@ export function useRecordRefillRun() {
                                newJugsCompleted,
                                isPerfectSeal
                            }) => {
+            if (isDemo) return null;
             if (!identity?.playerKey) return null;
 
             const nowIso = new Date().toISOString();
@@ -277,19 +294,47 @@ export function useRecordRefillRun() {
             return savedPlayer;
         },
         onSuccess: (_, variables) => {
-            queryClient.invalidateQueries({
-                queryKey: ['refill-game-player', variables?.identity?.playerKey]
-            });
-            queryClient.invalidateQueries({ queryKey: ['refill-game-leaderboard'] });
-            queryClient.invalidateQueries({ queryKey: ['refill-game-dashboard'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({
+                    queryKey: ['refill-game-player', isDemo, variables?.identity?.playerKey]
+                });
+                queryClient.invalidateQueries({ queryKey: ['refill-game-leaderboard'] });
+                queryClient.invalidateQueries({ queryKey: ['refill-game-dashboard'] });
+            }
         }
     });
 }
 
 export function useRefillGameDashboardData({ dateFrom = '', dateTo = '' } = {}) {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     return useQuery({
-        queryKey: ['refill-game-dashboard', dateFrom, dateTo],
+        queryKey: ['refill-game-dashboard', isDemo, dateFrom, dateTo],
+        enabled: !isDemo,
         queryFn: async () => {
+            if (isDemo) {
+                return {
+                    players: [],
+                    logs: [],
+                    summary: {
+                        totalPlayers: 0,
+                        guestPlayersCount: 0,
+                        staffPlayersCount: 0,
+                        totalAttempts: 0,
+                        perfectCount: 0,
+                        goodCount: 0,
+                        underfilledCount: 0,
+                        overflowCount: 0,
+                        perfectRate: 0,
+                        roundCount: 0,
+                        slimCount: 0,
+                        avgLiters: 0,
+                        highestScore: 0,
+                        topStreak: 0
+                    }
+                };
+            }
+
             const [safePlayers, safeLogs] = await Promise.all([
                 fetchAllRefillGamePlayers(),
                 fetchAllRefillGameLogs({ dateFrom, dateTo })
@@ -353,9 +398,14 @@ export function useRefillGameDashboardData({ dateFrom = '', dateTo = '' } = {}) 
 export function useResetRefillGameData() {
     const queryClient = useQueryClient();
     const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async () => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Resetting simulator data is disabled.');
+            }
+
             const { error: logsError } = await supabase
                 .from('refill_game_logs')
                 .delete()
@@ -368,7 +418,7 @@ export function useResetRefillGameData() {
                 .neq('id', 0);
             if (playersError) throw playersError;
 
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'DELETE',
                 entity_type: 'REFILL_GAME',
@@ -376,10 +426,12 @@ export function useResetRefillGameData() {
             });
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['refill-game-dashboard'] });
-            queryClient.invalidateQueries({ queryKey: ['refill-game-leaderboard'] });
-            queryClient.invalidateQueries({ queryKey: ['refill-game-player'] });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: ['refill-game-dashboard'] });
+                queryClient.invalidateQueries({ queryKey: ['refill-game-leaderboard'] });
+                queryClient.invalidateQueries({ queryKey: ['refill-game-player'] });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         }
     });
 }

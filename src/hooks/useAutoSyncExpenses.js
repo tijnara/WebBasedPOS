@@ -13,7 +13,7 @@ const WEEKDAY_SHORT_TO_INDEX = {
     Wed: 3,
     Thu: 4,
     Fri: 5,
-    Sat: 6
+    Sat: 6,
 };
 
 const WEEKDAY_NAME_TO_INDEX = {
@@ -30,7 +30,7 @@ const WEEKDAY_NAME_TO_INDEX = {
     friday: 5,
     fri: 5,
     saturday: 6,
-    sat: 6
+    sat: 6,
 };
 
 export function getManilaNowParts(dateObj = new Date()) {
@@ -44,7 +44,7 @@ export function getManilaNowParts(dateObj = new Date()) {
             hour: '2-digit',
             minute: '2-digit',
             second: '2-digit',
-            hour12: false
+            hour12: false,
         }).formatToParts(dateObj);
 
         const map = {};
@@ -70,7 +70,7 @@ export function getManilaNowParts(dateObj = new Date()) {
             dateStr: `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
             hour,
             minute: String(map.minute || '00').padStart(2, '0'),
-            second: String(map.second || '00').padStart(2, '0')
+            second: String(map.second || '00').padStart(2, '0'),
         };
     } catch {
         const fallbackStr = format(dateObj, 'yyyy-MM-dd');
@@ -83,7 +83,7 @@ export function getManilaNowParts(dateObj = new Date()) {
             dateStr: fallbackStr,
             hour: String(dateObj.getHours()).padStart(2, '0'),
             minute: String(dateObj.getMinutes()).padStart(2, '0'),
-            second: String(dateObj.getSeconds()).padStart(2, '0')
+            second: String(dateObj.getSeconds()).padStart(2, '0'),
         };
     }
 }
@@ -92,7 +92,6 @@ export function getManilaDateString(dateObj = new Date()) {
     return getManilaNowParts(dateObj).dateStr;
 }
 
-// Monday = 1 .. Saturday = 6, Sunday = 0 (last day of the week)
 function getManilaWeekDateForDay(recurringDay, manilaNow) {
     let normalizedTarget = 1;
 
@@ -115,7 +114,7 @@ function getManilaWeekDateForDay(recurringDay, manilaNow) {
         normalizedTarget = Number(recurringDay);
     }
 
-    const offsetFromMonday = (normalizedTarget + 6) % 7; // Mon -> 0 .. Sat -> 5, Sun -> 6
+    const offsetFromMonday = (normalizedTarget + 6) % 7;
     const daysSinceMonday = (manilaNow.dayOfWeek + 6) % 7;
     const mondayUtc = new Date(
         Date.UTC(manilaNow.year, manilaNow.month - 1, manilaNow.day - daysSinceMonday)
@@ -131,8 +130,8 @@ function getManilaWeekDateForDay(recurringDay, manilaNow) {
     return targetUtc.toISOString().slice(0, 10);
 }
 
-function hasSyncedMarker(key) {
-    if (typeof window === 'undefined') return false;
+function hasSyncedMarker(key, isDemo = false) {
+    if (isDemo || typeof window === 'undefined') return false;
     try {
         return window.localStorage.getItem(`${STORAGE_PREFIX}${key}`) === '1';
     } catch {
@@ -140,8 +139,8 @@ function hasSyncedMarker(key) {
     }
 }
 
-function markSyncedMarker(key) {
-    if (typeof window === 'undefined') return;
+function markSyncedMarker(key, isDemo = false) {
+    if (isDemo || typeof window === 'undefined') return;
     try {
         window.localStorage.setItem(`${STORAGE_PREFIX}${key}`, '1');
     } catch {
@@ -149,8 +148,8 @@ function markSyncedMarker(key) {
     }
 }
 
-export function clearSyncedMarker(key) {
-    if (typeof window === 'undefined') return;
+export function clearSyncedMarker(key, isDemo = false) {
+    if (isDemo || typeof window === 'undefined') return;
     try {
         window.localStorage.removeItem(`${STORAGE_PREFIX}${key}`);
     } catch {
@@ -158,8 +157,8 @@ export function clearSyncedMarker(key) {
     }
 }
 
-export function clearAutoSyncMarkersForExpense(exp) {
-    if (!exp?.category || typeof window === 'undefined') return;
+export function clearAutoSyncMarkersForExpense(exp, isDemo = false) {
+    if (isDemo || !exp?.category || typeof window === 'undefined') return;
     const catName = String(exp.category).trim();
     const manilaNow = getManilaNowParts(new Date());
     let dateStr = manilaNow.dateStr;
@@ -175,8 +174,8 @@ export function clearAutoSyncMarkersForExpense(exp) {
         }
     }
 
-    clearSyncedMarker(`daily:${dateStr}:${catName}`);
-    clearSyncedMarker(`weekly:${dateStr}:${catName}`);
+    clearSyncedMarker(`daily:${dateStr}:${catName}`, false);
+    clearSyncedMarker(`weekly:${dateStr}:${catName}`, false);
 
     try {
         const keysToRemove = [];
@@ -215,7 +214,7 @@ export function useAutoSyncExpenses({
                                         createExpense,
                                         queryClient,
                                         addToast,
-                                        syncTick = 0
+                                        syncTick = 0,
                                     }) {
     const isSyncingRef = useRef(false);
 
@@ -244,7 +243,7 @@ export function useAutoSyncExpenses({
 
     useEffect(() => {
         if (!categoriesSignature || !userId || isDemo || isFetching || isSyncingRef.current) {
-            return;
+            return undefined;
         }
 
         isSyncingRef.current = true;
@@ -267,26 +266,26 @@ export function useAutoSyncExpenses({
                 for (const cat of recurringDailyCategories) {
                     if (cancelled) break;
                     const key = `daily:${todayStr}:${cat.name}`;
-                    if (hasSyncedMarker(key)) continue;
+                    if (hasSyncedMarker(key, isDemo)) continue;
 
                     const exists = await hasExistingExpenseOnManilaDate(cat.name, todayStr);
                     if (exists) {
-                        markSyncedMarker(key);
+                        markSyncedMarker(key, isDemo);
                         continue;
                     }
 
-                    markSyncedMarker(key);
+                    markSyncedMarker(key, isDemo);
                     try {
                         await createExpenseRef.current.mutateAsync({
                             amount: Number(cat.default_amount) || 0,
                             category: cat.name,
                             description: cat.default_description || `Daily ${cat.name}`,
                             expense_date: `${todayStr}T08:00:00+08:00`,
-                            created_by: userId
+                            created_by: userId,
                         });
                         dailyCount += 1;
                     } catch (err) {
-                        clearSyncedMarker(key);
+                        clearSyncedMarker(key, isDemo);
                         throw err;
                     }
                 }
@@ -304,7 +303,6 @@ export function useAutoSyncExpenses({
                             cat.recurring_day ?? 1,
                             manilaNow
                         );
-                        // Do not insert weekly recurring expenses ahead of their scheduled Manila date
                         if (targetDateStr > todayStr) return;
 
                         if (!categoriesByDate[targetDateStr]) {
@@ -319,26 +317,26 @@ export function useAutoSyncExpenses({
                         for (const cat of cats) {
                             if (cancelled) break;
                             const key = `weekly:${dateStr}:${cat.name}`;
-                            if (hasSyncedMarker(key)) continue;
+                            if (hasSyncedMarker(key, isDemo)) continue;
 
                             const exists = await hasExistingExpenseOnManilaDate(cat.name, dateStr);
                             if (exists) {
-                                markSyncedMarker(key);
+                                markSyncedMarker(key, isDemo);
                                 continue;
                             }
 
-                            markSyncedMarker(key);
+                            markSyncedMarker(key, isDemo);
                             try {
                                 await createExpenseRef.current.mutateAsync({
                                     amount: Number(cat.default_amount) || 0,
                                     category: cat.name,
                                     description: cat.default_description || `Weekly ${cat.name}`,
                                     expense_date: `${dateStr}T08:00:00+08:00`,
-                                    created_by: userId
+                                    created_by: userId,
                                 });
                                 weeklyCount += 1;
                             } catch (err) {
-                                clearSyncedMarker(key);
+                                clearSyncedMarker(key, isDemo);
                                 throw err;
                             }
                         }
@@ -348,21 +346,21 @@ export function useAutoSyncExpenses({
                 if (!cancelled && (dailyCount > 0 || weeklyCount > 0)) {
                     await Promise.all([
                         queryClientRef.current?.invalidateQueries({ queryKey: ['expenses'] }),
-                        queryClientRef.current?.invalidateQueries({ queryKey: ['expense-summary'] })
+                        queryClientRef.current?.invalidateQueries({ queryKey: ['expense-summary'] }),
                     ]);
 
                     if (dailyCount > 0) {
                         addToastRef.current?.({
                             title: 'Daily Sync',
                             message: `Automatically synced ${dailyCount} recurring daily expenses.`,
-                            type: 'success'
+                            type: 'success',
                         });
                     }
                     if (weeklyCount > 0) {
                         addToastRef.current?.({
                             title: 'Weekly Sync',
                             message: `Automatically synced ${weeklyCount} recurring expenses.`,
-                            type: 'success'
+                            type: 'success',
                         });
                     }
                 }

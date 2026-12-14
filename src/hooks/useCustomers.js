@@ -17,7 +17,7 @@ const MOCK_CUSTOMERS = [
         created_at: new Date(),
         last_seen: new Date(),
         utang_approved_at: null,
-        utang_approved_by: null
+        utang_approved_by: null,
     },
     {
         id: 'mock-c-2',
@@ -30,7 +30,7 @@ const MOCK_CUSTOMERS = [
         created_at: new Date(Date.now() - 86400000 * 5),
         last_seen: new Date(Date.now() - 86400000 * 2),
         utang_approved_at: new Date(Date.now() - 86400000 * 2),
-        utang_approved_by: 'Estelita Archita'
+        utang_approved_by: 'Estelita Archita',
     },
     {
         id: 'mock-c-3',
@@ -43,8 +43,8 @@ const MOCK_CUSTOMERS = [
         created_at: new Date(Date.now() - 86400000 * 20),
         last_seen: null,
         utang_approved_at: null,
-        utang_approved_by: null
-    }
+        utang_approved_by: null,
+    },
 ];
 
 const normalizeName = (name) => {
@@ -182,9 +182,9 @@ export function useCustomers({
                                  sortBy = 'name',
                                  sortDirection = 'asc',
                                  startDate = null,
-                                 endDate = null
+                                 endDate = null,
                              } = {}) {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: [
@@ -197,14 +197,13 @@ export function useCustomers({
             sortBy,
             sortDirection,
             startDate?.toISOString?.() || startDate || null,
-            endDate?.toISOString?.() || endDate || null
+            endDate?.toISOString?.() || endDate || null,
         ],
         queryFn: async () => {
             const term = searchTerm.trim().toLowerCase();
             const isAscending = sortDirection === 'asc';
 
             if (isDemo) {
-                await new Promise((resolve) => setTimeout(resolve, 300));
                 let enriched = MOCK_CUSTOMERS.map((c) => ({
                     ...c,
                     dateAdded: c.created_at ? new Date(c.created_at) : null,
@@ -212,7 +211,7 @@ export function useCustomers({
                     lastSeen: c.last_seen || null,
                     utangApprovedAt: c.utang_approved_at || null,
                     utangApprovedBy: c.utang_approved_by || null,
-                    users: { name: c.created_by_name, color: c.created_by_color }
+                    users: { name: c.created_by_name, color: c.created_by_color },
                 }));
 
                 if (term) {
@@ -246,7 +245,7 @@ export function useCustomers({
                 fetchAllSalesTimestamps().catch((err) => {
                     console.warn('Could not load sales timestamps for customer sorting:', err?.message || err);
                     return [];
-                })
+                }),
             ]);
 
             const latestById = new Map();
@@ -285,7 +284,7 @@ export function useCustomers({
                 const candidates = [
                     byId,
                     byName,
-                    viewMs !== null ? { raw: c.last_seen, ms: viewMs } : null
+                    viewMs !== null ? { raw: c.last_seen, ms: viewMs } : null,
                 ].filter(Boolean);
 
                 candidates.sort((a, b) => b.ms - a.ms);
@@ -300,8 +299,8 @@ export function useCustomers({
                     utangApprovedBy: c.utang_approved_by || null,
                     users: {
                         name: c.created_by_name || null,
-                        color: c.created_by_color || null
-                    }
+                        color: c.created_by_color || null,
+                    },
                 };
             });
 
@@ -357,10 +356,10 @@ export function useCustomers({
             return {
                 customers: paginatedCustomers,
                 totalPages,
-                totalCount
+                totalCount,
             };
         },
-        staleTime: 1000 * 60 * 2
+        staleTime: 1000 * 60 * 2,
     });
 }
 
@@ -444,7 +443,7 @@ function sortCustomers(a, b, sortBy, isAscending) {
 
     if (primary === 0 && sortBy !== 'name') {
         return String(a.name || '').trim().localeCompare(String(b.name || '').trim(), undefined, {
-            sensitivity: 'base'
+            sensitivity: 'base',
         });
     }
 
@@ -452,7 +451,7 @@ function sortCustomers(a, b, sortBy, isAscending) {
 }
 
 export function useCustomerStats() {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: ['customer-stats', isDemo],
@@ -462,7 +461,7 @@ export function useCustomerStats() {
                     totalCustomers: 3,
                     totalDebt: 250,
                     customersWithDebt: 1,
-                    cleanAccounts: 2
+                    cleanAccounts: 2,
                 };
             }
 
@@ -483,9 +482,9 @@ export function useCustomerStats() {
                 totalCustomers,
                 totalDebt,
                 customersWithDebt,
-                cleanAccounts: Math.max(0, totalCustomers - customersWithDebt)
+                cleanAccounts: Math.max(0, totalCustomers - customersWithDebt),
             };
         },
-        staleTime: 1000 * 60 * 2
+        staleTime: 1000 * 60 * 2,
     });
 }

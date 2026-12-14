@@ -7,8 +7,6 @@ import { logActivity } from './useActivityLogs';
 const PAGE_SIZE = 1000;
 const BASE_QUERY_KEY = 'scanned-sales-logs';
 
-let storeIdColumnSupported = true;
-
 function normalizeSnapshotItems(rawSnapshot) {
     if (Array.isArray(rawSnapshot)) return rawSnapshot;
     if (typeof rawSnapshot === 'string' && rawSnapshot.trim()) {
@@ -46,7 +44,7 @@ function enrichScannedLogRow(log) {
     };
 }
 
-async function fetchAllScannedLogs({ storeId, filterByStore, startDate, endDate }) {
+async function fetchAllScannedLogs({ startDate, endDate }) {
     let from = 0;
     let hasMore = true;
     const rows = [];
@@ -62,9 +60,6 @@ async function fetchAllScannedLogs({ storeId, filterByStore, startDate, endDate 
             .order('created_at', { ascending: false })
             .range(from, from + PAGE_SIZE - 1);
 
-        if (filterByStore && storeIdColumnSupported) {
-            query = query.eq('store_id', storeId);
-        }
         if (cleanStart) {
             query = query.gte('delivery_date', cleanStart);
         }
@@ -73,21 +68,7 @@ async function fetchAllScannedLogs({ storeId, filterByStore, startDate, endDate 
         }
 
         const { data, error } = await query;
-
-        if (error) {
-            const missingStoreCol =
-                filterByStore &&
-                storeIdColumnSupported &&
-                (error.code === '42703' ||
-                    error.code === 'PGRST204' ||
-                    String(error.message || '').includes('store_id'));
-
-            if (missingStoreCol) {
-                storeIdColumnSupported = false;
-                continue;
-            }
-            throw error;
-        }
+        if (error) throw error;
 
         if (data && data.length > 0) {
             for (let i = 0; i < data.length; i += 1) {
@@ -107,28 +88,14 @@ async function fetchAllScannedLogs({ storeId, filterByStore, startDate, endDate 
 }
 
 export function useScannedLogs({ startDate, endDate, searchTerm = '' } = {}) {
-    const user = useStore((s) => s.user);
-    const isDemo = Boolean(user?.isDemo);
-    const hasExplicitStore = Boolean(user?.store_id);
-    const storeId = Number(user?.store_id) || 1;
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
     const normalizedSearch = String(searchTerm || '').trim().toLowerCase();
 
     return useQuery({
-        queryKey: [
-            BASE_QUERY_KEY,
-            hasExplicitStore ? storeId : 'default',
-            isDemo,
-            startDate || '',
-            endDate || ''
-        ],
+        queryKey: [BASE_QUERY_KEY, isDemo, startDate || '', endDate || ''],
         queryFn: async () => {
             if (isDemo) return [];
-            return fetchAllScannedLogs({
-                storeId,
-                filterByStore: hasExplicitStore,
-                startDate,
-                endDate
-            });
+            return fetchAllScannedLogs({ startDate, endDate });
         },
         select: (rows) => {
             if (!normalizedSearch) return rows;
@@ -142,20 +109,19 @@ export function useScannedLogs({ startDate, endDate, searchTerm = '' } = {}) {
 
 export function useDeleteScannedLog() {
     const queryClient = useQueryClient();
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useMutation({
         mutationFn: async (log) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Deleting scan logs is disabled.');
+            }
+
             const currentUser = useStore.getState().user;
-            let deleteQuery = supabase
+            const { error } = await supabase
                 .from('scanned_sales_logs')
                 .delete()
                 .eq('id', log.id);
-
-            if (currentUser?.store_id && storeIdColumnSupported && log?.store_id) {
-                deleteQuery = deleteQuery.eq('store_id', Number(currentUser.store_id));
-            }
-
-            const { error } = await deleteQuery;
             if (error) throw error;
 
             if (log.image_url && log.image_url.includes('/scanned-sheets/')) {
@@ -180,21 +146,25 @@ export function useDeleteScannedLog() {
             return log.id;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [BASE_QUERY_KEY] });
-            queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-            useStore.getState().addToast({
-                title: 'Scan Record Deleted',
-                description: 'The saved scan image has been removed.',
-                variant: 'success'
-            });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: [BASE_QUERY_KEY] });
+                queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+                useStore.getState().addToast?.({
+                    title: 'Scan Record Deleted',
+                    description: 'The saved scan image has been removed.',
+                    variant: 'success'
+                });
+            }
         },
         onError: (err) => {
-            useStore.getState().addToast({
-                title: 'Deletion Failed',
-                description: err.message,
-                variant: 'destructive'
-            });
+            if (!isDemo) {
+                useStore.getState().addToast?.({
+                    title: 'Deletion Failed',
+                    description: err.message,
+                    variant: 'destructive'
+                });
+            }
         }
     });
 }

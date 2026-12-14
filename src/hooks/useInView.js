@@ -1,30 +1,37 @@
+// src/hooks/useInView.js
 import { useEffect, useRef, useState } from 'react';
 
 export const useInView = (options = {}) => {
   const ref = useRef(null);
   const [isInView, setIsInView] = useState(false);
-  
+
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsInView(true);
-          observer.disconnect(); // Trigger once
-        }
-      },
-      {
-        threshold: 0.1,
-        rootMargin: '0px 0px -100px 0px',
-        ...options,
-      }
-    );
-    
-    if (ref.current) {
-      observer.observe(ref.current);
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') {
+      setIsInView(true);
+      return undefined;
     }
-    
+
+    const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) {
+            setIsInView(true);
+            observer.disconnect();
+          }
+        },
+        {
+          threshold: 0.1,
+          rootMargin: '0px 0px -100px 0px',
+          ...options,
+        }
+    );
+
+    const currentEl = ref.current;
+    if (currentEl) {
+      observer.observe(currentEl);
+    }
+
     return () => observer.disconnect();
   }, [options]);
-  
+
   return [ref, isInView];
 };

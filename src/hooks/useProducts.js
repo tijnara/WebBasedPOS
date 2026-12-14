@@ -60,7 +60,7 @@ export function useProducts({
                                 excludeHidden = false,
                                 sortBy = 'highest_sold'
                             } = {}) {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: ['products', isDemo, searchTerm, category, page, itemsPerPage, fetchAll, excludeHidden, sortBy],

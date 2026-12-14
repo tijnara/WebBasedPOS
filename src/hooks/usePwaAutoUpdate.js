@@ -1,5 +1,6 @@
 // src/hooks/usePwaAutoUpdate.js
 import { useEffect, useRef } from 'react';
+import { useStore } from '../store/useStore';
 
 const RELOADED_BUILD_KEY = 'seaside_pwa_reloaded_build_id';
 const CURRENT_BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || 'local-dev';
@@ -41,16 +42,17 @@ async function syncServiceWorkerBeforeReload() {
 }
 
 export function usePwaAutoUpdate() {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
     const isReloadingRef = useRef(false);
 
     useEffect(() => {
-        if (typeof window === 'undefined') return;
-        if (CURRENT_BUILD_ID === 'local-dev') return;
+        if (typeof window === 'undefined' || isDemo) return undefined;
+        if (CURRENT_BUILD_ID === 'local-dev') return undefined;
 
         let cancelled = false;
 
         const checkForNewDeployment = async () => {
-            if (cancelled || isReloadingRef.current) return;
+            if (cancelled || isReloadingRef.current || isDemo) return;
             if (isUserEditingField()) return;
 
             try {
@@ -69,11 +71,20 @@ export function usePwaAutoUpdate() {
                 if (!remoteBuildId || remoteBuildId === 'local-dev') return;
                 if (remoteBuildId === CURRENT_BUILD_ID) return;
 
-                const alreadyReloadedForBuild = sessionStorage.getItem(RELOADED_BUILD_KEY);
+                let alreadyReloadedForBuild = null;
+                try {
+                    alreadyReloadedForBuild = sessionStorage.getItem(RELOADED_BUILD_KEY);
+                } catch {
+                    alreadyReloadedForBuild = null;
+                }
                 if (alreadyReloadedForBuild === remoteBuildId) return;
 
                 isReloadingRef.current = true;
-                sessionStorage.setItem(RELOADED_BUILD_KEY, remoteBuildId);
+                try {
+                    sessionStorage.setItem(RELOADED_BUILD_KEY, remoteBuildId);
+                } catch {
+                    // Ignore storage errors
+                }
 
                 await syncServiceWorkerBeforeReload();
                 window.location.reload();
@@ -82,10 +93,8 @@ export function usePwaAutoUpdate() {
             }
         };
 
-        // Check immediately when PWA / web app opens
         checkForNewDeployment();
 
-        // Check again when user brings the PWA / tab back into view
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'visible') {
                 checkForNewDeployment();
@@ -104,5 +113,5 @@ export function usePwaAutoUpdate() {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('focus', handleWindowFocus);
         };
-    }, []);
+    }, [isDemo]);
 }

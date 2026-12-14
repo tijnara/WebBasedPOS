@@ -1,6 +1,7 @@
 // src/hooks/useReturningCustomers.js
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
+import { useStore } from '../store/useStore';
 import { subWeeks, isValid } from 'date-fns';
 
 const PAGE_SIZE = 1000;
@@ -70,6 +71,8 @@ async function fetchCompletedSalesInWindow(sinceIso, untilIso) {
 }
 
 export function useReturningCustomers(startDate, endDate) {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     const currentStartIso = toManilaIso(startDate, false);
     const queryEndIso = toManilaIso(endDate, true);
 
@@ -81,10 +84,22 @@ export function useReturningCustomers(startDate, endDate) {
         : null;
 
     return useQuery({
-        queryKey: ['returning-customers', twoWeeksBeforeStartIso, currentStartIso, queryEndIso],
+        queryKey: ['returning-customers', isDemo, twoWeeksBeforeStartIso, currentStartIso, queryEndIso],
         enabled: Boolean(twoWeeksBeforeStartIso && currentStartIso && queryEndIso),
         staleTime: 1000 * 60 * 5,
         queryFn: async () => {
+            if (isDemo) {
+                return [
+                    {
+                        customerName: 'Demo Returning Customer',
+                        currentTotal: 450,
+                        lastOrderDate: currentStartIso,
+                        missedPeriodStart: twoWeeksBeforeStartIso,
+                        missedPeriodEnd: currentStartIso
+                    }
+                ];
+            }
+
             const recentSales = await fetchCompletedSalesInWindow(
                 twoWeeksBeforeStartIso,
                 queryEndIso

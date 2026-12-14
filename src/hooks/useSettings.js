@@ -12,9 +12,9 @@ export function useSettings() {
                 .from('business_settings')
                 .select('*')
                 .eq('id', 1)
-                .single();
+                .maybeSingle();
 
-            if (error && error.code !== 'PGRST116') throw error;
+            if (error) throw error;
             return data || null;
         },
         staleTime: 1000 * 60
@@ -23,10 +23,15 @@ export function useSettings() {
 
 export function useUpdateSettings() {
     const queryClient = useQueryClient();
-    const currentUser = useStore(s => s.user);
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async (payload) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Updating settings is disabled.');
+            }
+
             const record = { id: 1, ...payload };
             const { data, error } = await supabase
                 .from('business_settings')
@@ -41,18 +46,20 @@ export function useUpdateSettings() {
                 throw error;
             }
 
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'SETTINGS',
-                description: `Updated store & page settings`
+                description: 'Updated store & page settings'
             });
 
             return data;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['business-settings'] });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: ['business-settings'] });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         }
     });
 }

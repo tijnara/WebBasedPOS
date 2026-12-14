@@ -34,7 +34,7 @@ function stripOuterWhiteBackground(ctx, size) {
         }
     };
 
-    for (let i = 0; i < size; i++) {
+    for (let i = 0; i < size; i += 1) {
         enqueue(i, 0);
         enqueue(i, size - 1);
         enqueue(0, i);
@@ -129,16 +129,23 @@ function dataUrlToFile(dataUrl, filename = 'ai-3d-raw.png') {
     const mimeType = mimeMatch ? mimeMatch[1] : 'image/png';
     const binary = atob(base64Data);
     const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
+    for (let i = 0; i < binary.length; i += 1) {
         bytes[i] = binary.charCodeAt(i);
     }
     return new File([bytes], filename, { type: mimeType });
 }
 
 export function useProduct3DAssets() {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     const query = useQuery({
-        queryKey: ['product-3d-assets'],
+        queryKey: ['product-3d-assets', isDemo],
         queryFn: async () => {
+            if (isDemo) {
+                registerCustom3DAssetsCache(BUILTIN_WRS_3D_ASSETS);
+                return BUILTIN_WRS_3D_ASSETS;
+            }
+
             const { data, error } = await supabase
                 .from('product_3d_assets')
                 .select('*')
@@ -171,6 +178,8 @@ export function useProduct3DAssets() {
 
 export function useCreateProduct3DAsset() {
     const queryClient = useQueryClient();
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async ({
@@ -181,6 +190,10 @@ export function useCreateProduct3DAsset() {
                                imageFile = null,
                                imageUrlInput = ''
                            }) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Creating 3D icons is disabled.');
+            }
+
             const cleanLabel = String(label || '').trim();
             if (!cleanLabel) throw new Error('3D icon label is required.');
 
@@ -234,8 +247,7 @@ export function useCreateProduct3DAsset() {
 
             if (error) throw error;
 
-            const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'PRODUCT_3D_ICON',
@@ -245,17 +257,21 @@ export function useCreateProduct3DAsset() {
             return data;
         },
         onSuccess: (createdAsset) => {
-            queryClient.setQueryData(['product-3d-assets'], (old = BUILTIN_WRS_3D_ASSETS) => {
-                const next = [...old, createdAsset];
-                registerCustom3DAssetsCache(next);
-                return next;
-            });
+            if (!isDemo) {
+                queryClient.setQueryData(['product-3d-assets', false], (old = BUILTIN_WRS_3D_ASSETS) => {
+                    const next = [...old, createdAsset];
+                    registerCustom3DAssetsCache(next);
+                    return next;
+                });
+            }
         }
     });
 }
 
 export function useGenerateAI3DIcon() {
     const queryClient = useQueryClient();
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async ({
@@ -264,6 +280,10 @@ export function useGenerateAI3DIcon() {
                                description = '',
                                suggestedPrice = 0
                            }) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. AI 3D icon generation is disabled.');
+            }
+
             const cleanLabel = String(label || '').trim();
             if (!cleanLabel) throw new Error('Enter an Icon Label first.');
 
@@ -323,8 +343,7 @@ export function useGenerateAI3DIcon() {
 
             if (insertError) throw insertError;
 
-            const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'PRODUCT_3D_ICON',
@@ -334,20 +353,28 @@ export function useGenerateAI3DIcon() {
             return savedAsset;
         },
         onSuccess: (savedAsset) => {
-            queryClient.setQueryData(['product-3d-assets'], (old = BUILTIN_WRS_3D_ASSETS) => {
-                const next = [...old, savedAsset];
-                registerCustom3DAssetsCache(next);
-                return next;
-            });
+            if (!isDemo) {
+                queryClient.setQueryData(['product-3d-assets', false], (old = BUILTIN_WRS_3D_ASSETS) => {
+                    const next = [...old, savedAsset];
+                    registerCustom3DAssetsCache(next);
+                    return next;
+                });
+            }
         }
     });
 }
 
 export function useAssignProduct3DIcon() {
     const queryClient = useQueryClient();
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async ({ productId, assetKey }) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Assigning 3D icons is disabled.');
+            }
+
             const encodedUrl = assetKey ? `3d:${assetKey}` : null;
 
             const { data, error } = await supabase
@@ -373,16 +400,23 @@ export function useAssignProduct3DIcon() {
             return data;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['products'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: ['products'] });
+            }
         }
     });
 }
 
 export function useDeleteProduct3DAsset() {
     const queryClient = useQueryClient();
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async (asset) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Deleting 3D icons is disabled.');
+            }
             if (!asset) throw new Error('No 3D icon selected.');
 
             let query = supabase.from('product_3d_assets').delete();
@@ -402,8 +436,7 @@ export function useDeleteProduct3DAsset() {
                     .eq('icon_3d_key', asset.asset_key);
             }
 
-            const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'DELETE',
                 entity_type: 'PRODUCT_3D_ICON',
@@ -413,21 +446,29 @@ export function useDeleteProduct3DAsset() {
             return asset;
         },
         onSuccess: (deletedAsset) => {
-            queryClient.setQueryData(['product-3d-assets'], (old = []) => {
-                const next = old.filter((item) => item.asset_key !== deletedAsset.asset_key);
-                registerCustom3DAssetsCache(next);
-                return next;
-            });
-            queryClient.invalidateQueries({ queryKey: ['products'] });
+            if (!isDemo) {
+                queryClient.setQueryData(['product-3d-assets', false], (old = []) => {
+                    const next = old.filter((item) => item.asset_key !== deletedAsset.asset_key);
+                    registerCustom3DAssetsCache(next);
+                    return next;
+                });
+                queryClient.invalidateQueries({ queryKey: ['products'] });
+            }
         }
     });
 }
 
 export function useRestoreBuiltin3DAssets() {
     const queryClient = useQueryClient();
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async () => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Restoring 3D icons is disabled.');
+            }
+
             const rows = BUILTIN_WRS_3D_ASSETS.map((item, idx) => ({
                 asset_key: item.asset_key,
                 label: item.label,
@@ -447,8 +488,7 @@ export function useRestoreBuiltin3DAssets() {
 
             if (error) throw error;
 
-            const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'PRODUCT_3D_ICON',
@@ -458,12 +498,14 @@ export function useRestoreBuiltin3DAssets() {
             return data || rows;
         },
         onSuccess: (restoredRows) => {
-            queryClient.setQueryData(['product-3d-assets'], (old = []) => {
-                const customOnly = old.filter((item) => !item.is_builtin && item.image_url);
-                const next = [...restoredRows, ...customOnly];
-                registerCustom3DAssetsCache(next);
-                return next;
-            });
+            if (!isDemo) {
+                queryClient.setQueryData(['product-3d-assets', false], (old = []) => {
+                    const customOnly = old.filter((item) => !item.is_builtin && item.image_url);
+                    const next = [...restoredRows, ...customOnly];
+                    registerCustom3DAssetsCache(next);
+                    return next;
+                });
+            }
         }
     });
 }

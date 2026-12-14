@@ -6,8 +6,10 @@ import { useStore } from '../store/useStore';
 
 export function usePendingApprovals() {
     const queryClient = useQueryClient();
-    const { user, addToast } = useStore();
-    const isAdmin = Boolean(user?.isadmin);
+    const user = useStore((s) => s.user);
+    const addToast = useStore((s) => s.addToast);
+    const isDemo = Boolean(user?.isDemo);
+    const isAdmin = Boolean(!isDemo && user?.isadmin);
     const addToastRef = useRef(addToast);
 
     useEffect(() => {
@@ -15,7 +17,7 @@ export function usePendingApprovals() {
     }, [addToast]);
 
     const { data: pendingUsers = [], isLoading, refetch } = useQuery({
-        queryKey: ['pending-approvals-count'],
+        queryKey: ['pending-approvals-count', isAdmin],
         queryFn: async () => {
             if (!isAdmin) return [];
 
@@ -33,13 +35,13 @@ export function usePendingApprovals() {
         },
         enabled: isAdmin,
         refetchInterval: 30000,
-        staleTime: 10000
+        staleTime: 10000,
     });
 
     const pendingCount = pendingUsers.length;
 
     useEffect(() => {
-        if (!isAdmin) return;
+        if (!isAdmin) return undefined;
 
         const channel = supabase
             .channel('realtime:pending-users')
@@ -48,7 +50,7 @@ export function usePendingApprovals() {
                 {
                     event: '*',
                     schema: 'public',
-                    table: 'users'
+                    table: 'users',
                 },
                 (payload) => {
                     queryClient.invalidateQueries({ queryKey: ['pending-approvals-count'] });
@@ -57,7 +59,7 @@ export function usePendingApprovals() {
                         addToastRef.current?.({
                             title: 'New Staff Registration',
                             description: `${payload.new.name || 'A new user'} is awaiting administrator approval.`,
-                            variant: 'info'
+                            variant: 'info',
                         });
                     }
                 }
@@ -73,6 +75,6 @@ export function usePendingApprovals() {
         pendingCount,
         pendingUsers,
         isLoading,
-        refetch
+        refetch,
     };
 }

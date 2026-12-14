@@ -4,14 +4,19 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 
-// Key for product queries
 const productsKey = ['products'];
 
-// --- Hook for CREATING Products ---
 export function useCreateProduct() {
     const queryClient = useQueryClient();
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
+
     return useMutation({
         mutationFn: async (newProduct) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Creating products is disabled.');
+            }
+
             const now = new Date().toISOString();
             const payload = {
                 name: newProduct.name,
@@ -35,9 +40,7 @@ export function useCreateProduct() {
                 .single();
             if (error) throw error;
 
-            // --- Log Activity ---
-            const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'PRODUCT',
@@ -47,17 +50,25 @@ export function useCreateProduct() {
             return data;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: productsKey });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: productsKey });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         },
     });
 }
 
-// --- Hook for UPDATING Products ---
 export function useUpdateProduct() {
     const queryClient = useQueryClient();
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
+
     return useMutation({
         mutationFn: async (product) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Updating products is disabled.');
+            }
+
             const { id, ...payload } = product;
             const now = new Date().toISOString();
             const dbPayload = {
@@ -78,8 +89,9 @@ export function useUpdateProduct() {
                 dbPayload.is_hidden = payload.is_hidden;
             }
 
-            // Remove undefined fields so they are not sent to Supabase
-            Object.keys(dbPayload).forEach(key => dbPayload[key] === undefined && delete dbPayload[key]);
+            Object.keys(dbPayload).forEach((key) => {
+                if (dbPayload[key] === undefined) delete dbPayload[key];
+            });
 
             const { data, error } = await supabase
                 .from('products')
@@ -89,9 +101,7 @@ export function useUpdateProduct() {
                 .single();
             if (error) throw error;
 
-            // --- Log Activity ---
-            const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'PRODUCT',
@@ -101,31 +111,36 @@ export function useUpdateProduct() {
             return data;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: productsKey });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: productsKey });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         },
     });
 }
 
-// --- Hook for DELETING Products ---
 export function useDeleteProduct() {
     const queryClient = useQueryClient();
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
+
     return useMutation({
         mutationFn: async (productId) => {
-            // Fetch product name first for the log
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Deleting products is disabled.');
+            }
+
             const { data: productToDelete } = await supabase
                 .from('products')
                 .select('name')
                 .eq('id', productId)
-                .single();
+                .maybeSingle();
 
             const { error } = await supabase.from('products').delete().eq('id', productId);
             if (error) throw error;
 
-            // --- Log Activity ---
             if (productToDelete) {
-                const currentUser = useStore.getState().user;
-                logActivity({
+                await logActivity({
                     user: currentUser,
                     action: 'DELETE',
                     entity_type: 'PRODUCT',
@@ -136,8 +151,10 @@ export function useDeleteProduct() {
             return productId;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: productsKey });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: productsKey });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         },
     });
 }

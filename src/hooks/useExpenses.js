@@ -72,11 +72,17 @@ export function useExpenses({
                                 pageSize = 20,
                                 searchTerm = '',
                                 category = 'All',
-                                employeeName = 'all'
+                                employeeName = 'all',
                             } = {}) {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     return useQuery({
-        queryKey: [...EXPENSES_KEY, startDate, endDate, page, pageSize, searchTerm, category, employeeName],
+        queryKey: [...EXPENSES_KEY, isDemo, startDate, endDate, page, pageSize, searchTerm, category, employeeName],
         queryFn: async () => {
+            if (isDemo) {
+                return { expenses: [], totalCount: 0, totalPages: 1, totalSum: 0 };
+            }
+
             const from = (page - 1) * pageSize;
             const to = from + pageSize - 1;
 
@@ -93,7 +99,10 @@ export function useExpenses({
                 }
 
                 if (searchTerm) {
-                    query = query.ilike('description', `%${searchTerm}%`);
+                    const cleanTerm = searchTerm.trim().replace(/[%_\\]/g, '\\$&');
+                    if (cleanTerm) {
+                        query = query.ilike('description', `%${cleanTerm}%`);
+                    }
                 }
                 return query;
             };
@@ -119,25 +128,30 @@ export function useExpenses({
             const expenses = (mainRes.data || []).map((e) => ({
                 ...e,
                 staffName: e.users?.name || 'Unknown',
-                userColor: e.users?.color || '#374151'
+                userColor: e.users?.color || '#374151',
             }));
 
             return {
                 expenses,
                 totalCount: mainRes.count || 0,
-                totalPages: Math.ceil((mainRes.count || 0) / pageSize),
-                totalSum
+                totalPages: Math.max(1, Math.ceil((mainRes.count || 0) / pageSize)),
+                totalSum,
             };
-        }
+        },
     });
 }
 
 export function useCreateExpense() {
     const queryClient = useQueryClient();
     const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
 
     return useMutation({
         mutationFn: async (expenseData) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Creating expenses is disabled.');
+            }
+
             const rawDate = String(expenseData.expense_date || '').trim();
             const normalizedIso = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
                 ? new Date(`${rawDate}T12:00:00+08:00`).toISOString()
@@ -149,33 +163,41 @@ export function useCreateExpense() {
                 description: expenseData.description,
                 expense_date: normalizedIso,
                 created_by: expenseData.created_by ?? user?.id ?? null,
-                employee_name: expenseData.employee_name || null
+                employee_name: expenseData.employee_name || null,
             };
             const { error } = await supabase.from('expenses').insert([payload]);
             if (error) throw error;
 
             const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'EXPENSE',
-                description: `Recorded expense of ₱${payload.amount} for ${payload.category} (${payload.description})`
+                description: `Recorded expense of ₱${payload.amount} for ${payload.category} (${payload.description})`,
             });
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
-            queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        }
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
+                queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
+        },
     });
 }
 
 export function useExpenseSummary(dateFrom, dateTo, selectedMonth) {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     return useQuery({
-        queryKey: ['expense-summary', dateFrom, dateTo, selectedMonth],
+        queryKey: ['expense-summary', isDemo, dateFrom, dateTo, selectedMonth],
         queryFn: async () => {
+            if (isDemo) {
+                return { weeklyTotal: 0, monthlyTotal: 0, grandTotal: 0 };
+            }
+
             const grandTotal = await sumExpenseAmountsBatched({
-                gteIso: '2026-04-20T00:00:00+08:00'
+                gteIso: '2026-04-20T00:00:00+08:00',
             });
 
             let monthlyTotal = 0;
@@ -185,7 +207,7 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth) {
 
                 monthlyTotal = await sumExpenseAmountsBatched({
                     gteIso: getManilaStartOfDay(`${selectedMonth}-01`),
-                    lteIso: getManilaEndOfDay(`${selectedMonth}-${endDay}`)
+                    lteIso: getManilaEndOfDay(`${selectedMonth}-${endDay}`),
                 });
             }
 
@@ -193,103 +215,127 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth) {
             if (dateFrom && dateTo) {
                 weeklyTotal = await sumExpenseAmountsBatched({
                     gteIso: getManilaStartOfDay(dateFrom),
-                    lteIso: getManilaEndOfDay(dateTo)
+                    lteIso: getManilaEndOfDay(dateTo),
                 });
             }
 
             return {
                 weeklyTotal,
                 monthlyTotal,
-                grandTotal
+                grandTotal,
             };
         },
-        staleTime: 1000 * 60 * 3
+        staleTime: 1000 * 60 * 3,
     });
 }
 
 export function useExpenseCategories() {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     return useQuery({
-        queryKey: CATEGORIES_KEY,
+        queryKey: [...CATEGORIES_KEY, isDemo],
         queryFn: async () => {
+            if (isDemo) return [];
             const { data, error } = await supabase.from('expense_categories').select('*').order('name');
             if (error) throw error;
             return (data || []).filter(
                 (cat) => String(cat?.name || '').trim().toLowerCase() !== 'maintenance'
             );
-        }
+        },
     });
 }
 
 export function useCreateExpenseCategory() {
     const queryClient = useQueryClient();
     const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
 
     return useMutation({
         mutationFn: async ({ name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day }) => {
-            const { error } = await supabase.from('expense_categories').insert([{
-                name,
-                default_amount: default_amount ? parseFloat(default_amount) : null,
-                default_description: default_description || null,
-                is_recurring: !!is_recurring,
-                is_recurring_daily: !!is_recurring_daily,
-                recurring_day: parseRecurringDay(recurring_day),
-                created_by: user?.id || null
-            }]);
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Creating expense categories is disabled.');
+            }
+
+            const { error } = await supabase.from('expense_categories').insert([
+                {
+                    name,
+                    default_amount: default_amount ? parseFloat(default_amount) : null,
+                    default_description: default_description || null,
+                    is_recurring: Boolean(is_recurring),
+                    is_recurring_daily: Boolean(is_recurring_daily),
+                    recurring_day: parseRecurringDay(recurring_day),
+                    created_by: user?.id || null,
+                },
+            ]);
             if (error) throw error;
 
             const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'CATEGORY',
-                description: `Created new expense category: ${name}`
+                description: `Created new expense category: ${name}`,
             });
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        }
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
+        },
     });
 }
 
 export function useUpdateExpenseCategory() {
     const queryClient = useQueryClient();
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useMutation({
         mutationFn: async ({ id, name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day }) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Updating expense categories is disabled.');
+            }
+
             const { error } = await supabase
                 .from('expense_categories')
                 .update({
                     name,
                     default_amount: default_amount ? parseFloat(default_amount) : null,
                     default_description: default_description || null,
-                    is_recurring: !!is_recurring,
-                    is_recurring_daily: !!is_recurring_daily,
-                    recurring_day: parseRecurringDay(recurring_day)
+                    is_recurring: Boolean(is_recurring),
+                    is_recurring_daily: Boolean(is_recurring_daily),
+                    recurring_day: parseRecurringDay(recurring_day),
                 })
                 .eq('id', id);
             if (error) throw error;
 
             const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'CATEGORY',
-                description: `Updated expense category: ${name}`
+                description: `Updated expense category: ${name}`,
             });
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        }
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
+        },
     });
 }
 
 export function useUpdateExpense() {
     const queryClient = useQueryClient();
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useMutation({
         mutationFn: async ({ id, ...expenseData }) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Updating expenses is disabled.');
+            }
+
             const rawDate = String(expenseData.expense_date || '').trim();
             const normalizedIso = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
                 ? new Date(`${rawDate}T12:00:00+08:00`).toISOString()
@@ -302,55 +348,64 @@ export function useUpdateExpense() {
                     category: expenseData.category,
                     description: expenseData.description,
                     expense_date: normalizedIso,
-                    employee_name: expenseData.employee_name || null
+                    employee_name: expenseData.employee_name || null,
                 })
                 .eq('id', id);
             if (error) throw error;
 
             const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'EXPENSE',
-                description: `Updated expense details for ${expenseData.category} (₱${expenseData.amount})`
+                description: `Updated expense details for ${expenseData.category} (₱${expenseData.amount})`,
             });
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
-            queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        }
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
+                queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
+        },
     });
 }
 
 export function useDeleteExpense() {
     const queryClient = useQueryClient();
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useMutation({
         mutationFn: async (id) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Deleting expenses is disabled.');
+            }
+
             const { data: expenseToDelete } = await supabase
                 .from('expenses')
                 .select('category, amount, description')
                 .eq('id', id)
-                .single();
+                .maybeSingle();
 
             const { error } = await supabase.from('expenses').delete().eq('id', id);
             if (error) throw error;
 
             if (expenseToDelete) {
                 const currentUser = useStore.getState().user;
-                logActivity({
+                await logActivity({
                     user: currentUser,
                     action: 'DELETE',
                     entity_type: 'EXPENSE',
-                    description: `Deleted expense: ${expenseToDelete.category} (₱${expenseToDelete.amount})`
+                    description: `Deleted expense: ${expenseToDelete.category} (₱${expenseToDelete.amount})`,
                 });
             }
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
-            queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
-        }
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: EXPENSES_KEY });
+                queryClient.invalidateQueries({ queryKey: ['expense-summary'] });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
+        },
     });
 }

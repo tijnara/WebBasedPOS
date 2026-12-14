@@ -7,7 +7,7 @@ export function useRouteLoadingSpinner() {
     const [isRouteLoading, setIsRouteLoading] = useState(false);
 
     useEffect(() => {
-        if (!router?.events) return;
+        if (!router?.events) return undefined;
 
         const handleStart = (url) => {
             if (url !== router.asPath) {

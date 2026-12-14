@@ -9,16 +9,16 @@ const TARGET_REFILL_IDS = new Set(['3', '2', '30']);
 const MOCK_SALES = [
     {
         id: 'mock-s-1',
-        saleTimestamp: new Date('2025-11-03T09:00:00'),
-        totalAmount: 60.00,
-        costAmount: 40.00,
+        saleTimestamp: new Date('2025-11-03T09:00:00+08:00'),
+        totalAmount: 60.0,
+        costAmount: 40.0,
         items: [{ product_id: 'p1', productName: 'Refill(20)', quantity: 2, price_at_sale: 30, cost_at_sale: 20 }]
     },
     {
         id: 'mock-s-2',
-        saleTimestamp: new Date('2025-11-02T15:30:00'),
-        totalAmount: 99.00,
-        costAmount: 70.00,
+        saleTimestamp: new Date('2025-11-02T15:30:00+08:00'),
+        totalAmount: 99.0,
+        costAmount: 70.0,
         items: [{ product_id: 'p2', productName: 'Refill(25)', quantity: 3, price_at_sale: 33, cost_at_sale: 23 }]
     }
 ];
@@ -43,7 +43,7 @@ function getMondayKey(dateObj) {
 }
 
 export function useSalesSummary({ startDate, endDate, productName, productId } = {}) {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
     const startIso = toManilaBoundaryIso(startDate, false);
     const endIso = toManilaBoundaryIso(endDate, true);
 

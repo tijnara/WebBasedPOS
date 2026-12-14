@@ -4,7 +4,6 @@ import { useStore } from '../store/useStore';
 import currency from 'currency.js';
 import { SALE_TIMESTAMP_TOLERANCE_MS } from '../config/constants';
 
-// Asia/Manila (UTC+8) Helpers
 export const getLocalDateString = () => {
     const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' });
     return formatter.format(new Date());
@@ -15,7 +14,7 @@ export const getLocalTimeString = () => {
         timeZone: 'Asia/Manila',
         hour: '2-digit',
         minute: '2-digit',
-        hour12: false
+        hour12: false,
     });
     return formatter.format(new Date());
 };
@@ -27,9 +26,14 @@ export function usePOSCheckout({
                                    handleSetSelectedCustomer,
                                    setLastCustomer,
                                    closePaymentModal,
-                                   setSearchTerm
+                                   setSearchTerm,
                                }) {
-    const { currentSale, clearSale, addToast, user } = useStore();
+    const currentSale = useStore((s) => s.currentSale);
+    const clearSale = useStore((s) => s.clearSale);
+    const addToast = useStore((s) => s.addToast);
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
+
     const [paymentMethod, setPaymentMethod] = useState('Cash');
     const [amountReceived, setAmountReceived] = useState('');
     const [saleDate, setSaleDate] = useState(getLocalDateString());
@@ -37,16 +41,19 @@ export function usePOSCheckout({
 
     const handleFinalizeSale = async () => {
         if (paymentMethod === 'Charge' && !selectedCustomer) {
-            addToast({ title: 'Customer Required', description: 'Please select a customer for Charge transactions.', variant: 'warning' });
+            addToast?.({
+                title: 'Customer Required',
+                description: 'Please select a customer for Charge transactions.',
+                variant: 'warning',
+            });
             return;
         }
 
-        // Map cart items with custom item awareness
-        const items = Object.values(currentSale).map(i => {
+        const items = Object.values(currentSale || {}).map((i) => {
             const isCustom = Boolean(
                 i.is_custom ||
                 !i.productId ||
-                isNaN(Number(i.productId)) ||
+                Number.isNaN(Number(i.productId)) ||
                 String(i.productId).startsWith('custom_') ||
                 String(i.id).startsWith('custom_')
             );
@@ -61,7 +68,7 @@ export function usePOSCheckout({
                 basePrice: i.basePrice || i.price,
                 note: i.note || null,
                 is_custom: isCustom,
-                track_stock: isCustom ? false : (i.track_stock !== false)
+                track_stock: isCustom ? false : i.track_stock !== false,
             };
         });
 
@@ -70,15 +77,11 @@ export function usePOSCheckout({
 
         try {
             const now = new Date();
-            // Align constructed date with Asia/Manila (+08:00)
             const constructedDate = new Date(`${saleDate}T${saleTime}:00+08:00`);
-            let finalSaleTimestamp;
-
-            if (Math.abs(now.getTime() - constructedDate.getTime()) < SALE_TIMESTAMP_TOLERANCE_MS) {
-                finalSaleTimestamp = now.toISOString();
-            } else {
-                finalSaleTimestamp = constructedDate.toISOString();
-            }
+            const finalSaleTimestamp =
+                Math.abs(now.getTime() - constructedDate.getTime()) < SALE_TIMESTAMP_TOLERANCE_MS
+                    ? now.toISOString()
+                    : constructedDate.toISOString();
 
             const payload = {
                 saleTimestamp: finalSaleTimestamp,
@@ -87,24 +90,40 @@ export function usePOSCheckout({
                 customerName: selectedCustomer?.name || 'Walk-in',
                 items,
                 status: 'Completed',
-                paymentMethod: paymentMethod,
+                paymentMethod,
                 amountReceived: received,
                 changeGiven: Math.max(0, changeCalculated),
-                created_by: user?.id || null
+                created_by: user?.id ?? null,
             };
 
             await createSaleMutation.mutateAsync(payload);
-            addToast({ title: 'Sale Completed', description: 'Transaction recorded successfully.', variant: 'success' });
-            clearSale();
-            handleSetSelectedCustomer(null);
-            setLastCustomer(selectedCustomer);
-            localStorage.setItem('lastCustomer', JSON.stringify(selectedCustomer));
+            addToast?.({
+                title: isDemo ? 'Demo Sale Simulated' : 'Sale Completed',
+                description: isDemo
+                    ? 'Simulated in Demo Mode (no database changes saved).'
+                    : 'Transaction recorded successfully.',
+                variant: 'success',
+            });
+            clearSale?.();
+            handleSetSelectedCustomer?.(null);
+            setLastCustomer?.(selectedCustomer);
+            if (!isDemo && typeof window !== 'undefined') {
+                try {
+                    localStorage.setItem('lastCustomer', JSON.stringify(selectedCustomer));
+                } catch {
+                    // Ignore storage restrictions
+                }
+            }
             setAmountReceived('');
             setPaymentMethod('Cash');
-            setSearchTerm('');
-            closePaymentModal();
+            setSearchTerm?.('');
+            closePaymentModal?.();
         } catch (e) {
-            addToast({ title: 'Checkout Error', description: e.message, variant: 'destructive' });
+            addToast?.({
+                title: 'Checkout Error',
+                description: e.message,
+                variant: 'destructive',
+            });
         }
     };
 

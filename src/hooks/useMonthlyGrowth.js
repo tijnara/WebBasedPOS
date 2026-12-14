@@ -4,7 +4,6 @@ import { useSalesSummary } from './useSalesSummary';
 import { startOfMonth, endOfMonth, subMonths } from 'date-fns';
 
 export function useMonthlyGrowth(date = new Date()) {
-    // This month's data
     const thisMonthStart = startOfMonth(date);
     const thisMonthEnd = endOfMonth(date);
     const { data: thisMonthData, isLoading: isThisMonthLoading } = useSalesSummary({
@@ -12,7 +11,6 @@ export function useMonthlyGrowth(date = new Date()) {
         endDate: thisMonthEnd,
     });
 
-    // Previous month's data
     const lastMonthStart = startOfMonth(subMonths(date, 1));
     const lastMonthEnd = endOfMonth(subMonths(date, 1));
     const { data: lastMonthData, isLoading: isLastMonthLoading } = useSalesSummary({
@@ -26,13 +24,21 @@ export function useMonthlyGrowth(date = new Date()) {
         const thisMonthGallons = thisMonthData?.totalGallons || 0;
         const lastMonthGallons = lastMonthData?.totalGallons || 0;
 
-        const salesGrowth = lastMonthSales > 0 
-            ? parseFloat((((thisMonthSales - lastMonthSales) / lastMonthSales) * 100).toFixed(2))
-            : thisMonthSales > 0 ? 100 : 0;
+        const salesGrowth =
+            lastMonthSales > 0
+                ? parseFloat((((thisMonthSales - lastMonthSales) / lastMonthSales) * 100).toFixed(2))
+                : thisMonthSales > 0
+                    ? 100
+                    : 0;
 
-        const gallonsGrowth = lastMonthGallons > 0
-            ? parseFloat((((thisMonthGallons - lastMonthGallons) / lastMonthGallons) * 100).toFixed(2))
-            : thisMonthGallons > 0 ? 100 : 0;
+        const gallonsGrowth =
+            lastMonthGallons > 0
+                ? parseFloat(
+                    (((thisMonthGallons - lastMonthGallons) / lastMonthGallons) * 100).toFixed(2)
+                )
+                : thisMonthGallons > 0
+                    ? 100
+                    : 0;
 
         return {
             thisMonthSales,
@@ -46,7 +52,14 @@ export function useMonthlyGrowth(date = new Date()) {
             lastMonthStart,
             lastMonthEnd,
         };
-    }, [thisMonthData, lastMonthData, thisMonthStart, thisMonthEnd, lastMonthStart, lastMonthEnd]);
+    }, [
+        thisMonthData,
+        lastMonthData,
+        thisMonthStart,
+        thisMonthEnd,
+        lastMonthStart,
+        lastMonthEnd,
+    ]);
 
     return {
         data: monthlyGrowth,

@@ -6,6 +6,10 @@ import { useSalaryRecords, useCreateSalary, useProcessDeductions } from '../../h
 import { useEmployees, useManageEmployee } from '../../hooks/useEmployees';
 import { useDebts } from '../../hooks/useDebts';
 import { useSalesSummary } from '../../hooks/useSalesSummary';
+import {
+    useAutoSyncDebtDeductions,
+    getManilaCutoffWindow,
+} from '../../hooks/useAutoSyncDebtDeductions';
 import { format as formatDate, endOfMonth, subMonths, addMonths, startOfDay, endOfDay } from 'date-fns';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { Users, Calculator, History, ShieldAlert } from 'lucide-react';
@@ -30,14 +34,13 @@ const getInitialPeriod = () => {
     if (day <= 15) {
         return {
             start: formatDate(startOfDay(new Date(year, month, 1)), 'yyyy-MM-dd'),
-            end: formatDate(endOfDay(new Date(year, month, 15)), 'yyyy-MM-dd')
-        };
-    } else {
-        return {
-            start: formatDate(startOfDay(new Date(year, month, 16)), 'yyyy-MM-dd'),
-            end: formatDate(endOfDay(endOfMonth(today)), 'yyyy-MM-dd')
+            end: formatDate(endOfDay(new Date(year, month, 15)), 'yyyy-MM-dd'),
         };
     }
+    return {
+        start: formatDate(startOfDay(new Date(year, month, 16)), 'yyyy-MM-dd'),
+        end: formatDate(endOfDay(endOfMonth(today)), 'yyyy-MM-dd'),
+    };
 };
 
 const getPrevPeriod = (currentStartStr) => {
@@ -49,15 +52,17 @@ const getPrevPeriod = (currentStartStr) => {
     if (day === 16) {
         return {
             start: formatDate(startOfDay(new Date(year, month, 1)), 'yyyy-MM-dd'),
-            end: formatDate(endOfDay(new Date(year, month, 15)), 'yyyy-MM-dd')
-        };
-    } else {
-        const prevMonthDate = subMonths(currentStart, 1);
-        return {
-            start: formatDate(startOfDay(new Date(prevMonthDate.getFullYear(), prevMonthDate.getMonth(), 16)), 'yyyy-MM-dd'),
-            end: formatDate(endOfDay(endOfMonth(prevMonthDate)), 'yyyy-MM-dd')
+            end: formatDate(endOfDay(new Date(year, month, 15)), 'yyyy-MM-dd'),
         };
     }
+    const prevMonthDate = subMonths(currentStart, 1);
+    return {
+        start: formatDate(
+            startOfDay(new Date(prevMonthDate.getFullYear(), prevMonthDate.getMonth(), 16)),
+            'yyyy-MM-dd'
+        ),
+        end: formatDate(endOfDay(endOfMonth(prevMonthDate)), 'yyyy-MM-dd'),
+    };
 };
 
 const getNextPeriod = (currentStartStr) => {
@@ -69,15 +74,20 @@ const getNextPeriod = (currentStartStr) => {
     if (day === 1) {
         return {
             start: formatDate(startOfDay(new Date(year, month, 16)), 'yyyy-MM-dd'),
-            end: formatDate(endOfDay(endOfMonth(currentStart)), 'yyyy-MM-dd')
-        };
-    } else {
-        const nextMonthDate = addMonths(currentStart, 1);
-        return {
-            start: formatDate(startOfDay(new Date(nextMonthDate.getFullYear(), nextMonthDate.getMonth(), 1)), 'yyyy-MM-dd'),
-            end: formatDate(endOfDay(new Date(nextMonthDate.getFullYear(), nextMonthDate.getMonth(), 15)), 'yyyy-MM-dd')
+            end: formatDate(endOfDay(endOfMonth(currentStart)), 'yyyy-MM-dd'),
         };
     }
+    const nextMonthDate = addMonths(currentStart, 1);
+    return {
+        start: formatDate(
+            startOfDay(new Date(nextMonthDate.getFullYear(), nextMonthDate.getMonth(), 1)),
+            'yyyy-MM-dd'
+        ),
+        end: formatDate(
+            endOfDay(new Date(nextMonthDate.getFullYear(), nextMonthDate.getMonth(), 15)),
+            'yyyy-MM-dd'
+        ),
+    };
 };
 
 export default function SalaryMonitoringPage() {
@@ -93,10 +103,16 @@ export default function SalaryMonitoringPage() {
         if (!user) return false;
         if (user.isAdmin || user.isadmin || user.is_admin || user.isSuperAdmin) return true;
 
-        const role = String(user.role?.name || user.role || user.position || user.user_type || user.type || '')
+        const role = String(
+            user.role?.name || user.role || user.position || user.user_type || user.type || ''
+        )
             .toLowerCase()
             .trim();
-        if (['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k))) {
+        if (
+            ['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some((k) =>
+                role.includes(k)
+            )
+        ) {
             return true;
         }
 
@@ -104,7 +120,12 @@ export default function SalaryMonitoringPage() {
 
         const name = String(user.name || '').toLowerCase();
         const username = String(user.username || '').toLowerCase();
-        if (name.includes('aranjit') || name.includes('admin') || username.includes('admin') || username.includes('aranjit')) {
+        if (
+            name.includes('aranjit') ||
+            name.includes('admin') ||
+            username.includes('admin') ||
+            username.includes('aranjit')
+        ) {
             return true;
         }
 
@@ -120,17 +141,25 @@ export default function SalaryMonitoringPage() {
     const [period, setPeriod] = useState(getInitialPeriod());
     const [filterEmployee, setFilterEmployee] = useState('all');
 
-    const [customStartDate, setCustomStartDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
-    const [customEndDate, setCustomEndDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
+    const [customStartDate, setCustomStartDate] = useState(
+        formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd')
+    );
+    const [customEndDate, setCustomEndDate] = useState(
+        formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd')
+    );
     const [isCustomRangeActive, setIsCustomRangeActive] = useState(false);
 
     const [payrollEmpId, setPayrollEmpId] = useState('');
-    const [payrollDate, setPayrollDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
+    const [payrollDate, setPayrollDate] = useState(
+        formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd')
+    );
 
     const [employeeName, setEmployeeName] = useState('');
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('Salary Payout');
-    const [payoutDate, setPayoutDate] = useState(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
+    const [payoutDate, setPayoutDate] = useState(
+        formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd')
+    );
     const [excessMultiplier, setExcessMultiplier] = useState('1');
 
     const [isManageModalOpen, setIsManageModalOpen] = useState(false);
@@ -140,9 +169,21 @@ export default function SalaryMonitoringPage() {
     const [empFormSalaryType, setEmpFormSalaryType] = useState('per_day');
     const [empFormMultiplier, setEmpFormMultiplier] = useState('');
 
-    const { data: salaryRecords, isLoading: isSalaryLoading } = useSalaryRecords(period.start, period.end);
+    const { data: salaryRecords, isLoading: isSalaryLoading } = useSalaryRecords(
+        period.start,
+        period.end
+    );
     const { data: employees = [], isLoading: isEmpLoading } = useEmployees();
-    const { data: debts = [] } = useDebts();
+    const { data: debts = [], isFetching: isDebtsFetching } = useDebts();
+
+    useAutoSyncDebtDeductions({
+        debts,
+        user,
+        isAdmin,
+        isFetching: isDebtsFetching,
+        queryClient,
+        addToast,
+    });
 
     const memoizedPayoutStart = useMemo(
         () => (payoutDate ? startOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null),
@@ -155,97 +196,109 @@ export default function SalaryMonitoringPage() {
 
     const { data: dailySummary } = useSalesSummary({
         startDate: memoizedPayoutStart,
-        endDate: memoizedPayoutEnd
+        endDate: memoizedPayoutEnd,
     });
     const dailyGallons = dailySummary?.totalGallons || 0;
     const createSalary = useCreateSalary();
     const processDeductionsMutation = useProcessDeductions();
     const manageEmployee = useManageEmployee();
 
-    const selectedPayrollEmp = employees?.find(e => String(e.id) === String(payrollEmpId));
+    const selectedPayrollEmp = employees?.find((e) => String(e.id) === String(payrollEmpId));
     const payrollEmpName = selectedPayrollEmp?.name || '';
 
     const payrollGross = useMemo(() => {
         if (!payrollEmpName || !salaryRecords) return 0;
         return salaryRecords
-            .filter(r => r.employee_name === payrollEmpName && Number(r.amount) > 0)
+            .filter((r) => r.employee_name === payrollEmpName && Number(r.amount) > 0)
             .reduce((sum, r) => sum + Number(r.amount), 0);
     }, [payrollEmpName, salaryRecords]);
 
     const activeDeductions = useMemo(() => {
         if (!payrollEmpId || !payrollDate) return [];
 
-        const [pYear, pMonth, pDay] = payrollDate.split('-').map(Number);
-        const lastDayOfMonth = new Date(pYear, pMonth, 0).getDate();
-
-        const periodStartStr = pDay <= 15
-            ? `${pYear}-${String(pMonth).padStart(2, '0')}-01`
-            : `${pYear}-${String(pMonth).padStart(2, '0')}-16`;
-        const periodEndStr = pDay <= 15
-            ? `${pYear}-${String(pMonth).padStart(2, '0')}-15`
-            : `${pYear}-${String(pMonth).padStart(2, '0')}-${lastDayOfMonth}`;
-
-        const periodStart = new Date(`${periodStartStr}T00:00:00+08:00`);
-        const periodEnd = new Date(`${periodEndStr}T23:59:59.999+08:00`);
+        const payrollCutoff = getManilaCutoffWindow(payrollDate);
+        if (!payrollCutoff) return [];
 
         const cleanEmpName = (payrollEmpName || '').trim().toLowerCase();
         const firstName = cleanEmpName.split(' ')[0];
 
-        const empDebts = debts.filter(d => {
+        const empDebts = debts.filter((d) => {
             const isEmployeeType = d.type?.toLowerCase() === 'employee';
             if (!isEmployeeType) return false;
 
             const isIdMatch = d.employee_id && String(d.employee_id) === String(payrollEmpId);
             const debtDesc = (d.description || '').toLowerCase();
-            const isNameMatch = cleanEmpName && (
-                debtDesc.includes(cleanEmpName) ||
-                cleanEmpName.includes(debtDesc.split(/[-•:]/)[0].trim()) ||
-                (firstName.length >= 2 && debtDesc.includes(firstName))
-            );
+            const isNameMatch =
+                cleanEmpName &&
+                (debtDesc.includes(cleanEmpName) ||
+                    cleanEmpName.includes(debtDesc.split(/[-•:]/)[0].trim()) ||
+                    (firstName.length >= 2 && debtDesc.includes(firstName)));
 
             return isIdMatch || isNameMatch;
         });
 
-        return empDebts.map(debt => {
-            const debtPayments = (debt.debt_payments || []).filter(
-                p => !p.debt_id || String(p.debt_id) === String(debt.id)
-            );
+        return empDebts
+            .map((debt) => {
+                const debtPayments = (debt.debt_payments || []).filter(
+                    (p) => !p.debt_id || String(p.debt_id) === String(debt.id)
+                );
 
-            const totalPaid = debtPayments.reduce((sum, p) => sum + Number(p.amount_paid || 0), 0);
-            const remainingDebt = Math.max(0, Number(debt.total_debt_amount || 0) - totalPaid);
+                const totalPaid = debtPayments.reduce(
+                    (sum, p) => sum + Number(p.amount_paid || 0),
+                    0
+                );
+                const remainingDebt = Math.max(
+                    0,
+                    Number(debt.total_debt_amount || 0) - totalPaid
+                );
 
-            if (remainingDebt <= 0) return null;
+                if (remainingDebt <= 0) return null;
 
-            let scheduledDeduction = Number(debt.weekly_payment_amount || 0);
-            if (debt.frequency === 'Weekly') {
-                scheduledDeduction = scheduledDeduction * 2;
-            }
-            if (scheduledDeduction <= 0) {
-                scheduledDeduction = remainingDebt;
-            }
+                // If a payment was already recorded manually or automatically in this cutoff window, do not double-deduct
+                const paymentsInPeriod = debtPayments.filter((p) => {
+                    const paidDateStr = String(p?.date_paid || '').slice(0, 10);
+                    return (
+                        paidDateStr >= payrollCutoff.startStr &&
+                        paidDateStr <= payrollCutoff.endStr &&
+                        Number(p?.amount_paid || 0) > 0
+                    );
+                });
 
-            const paymentsInPeriod = debtPayments.filter(p => {
-                if (!p.date_paid) return false;
-                const pDate = new Date(`${p.date_paid}T00:00:00+08:00`);
-                return pDate >= periodStart && pDate <= periodEnd;
-            });
+                const amountPaidInPeriod = paymentsInPeriod.reduce(
+                    (sum, p) => sum + Number(p.amount_paid || 0),
+                    0
+                );
+                if (amountPaidInPeriod > 0) return null;
 
-            const amountPaidInPeriod = paymentsInPeriod.reduce((sum, p) => sum + Number(p.amount_paid || 0), 0);
-            let finalDeduction = scheduledDeduction - amountPaidInPeriod;
+                // A debt incurred during the current cutoff takes effect starting on the next cutoff (e.g., 16-30)
+                const debtCutoff = getManilaCutoffWindow(debt.debt_date);
+                const isNewInCurrentCutoff = Boolean(
+                    debtCutoff && debtCutoff.ordinal >= payrollCutoff.ordinal
+                );
+                if (isNewInCurrentCutoff) return null;
 
-            if (finalDeduction <= 0) return null;
-            if (finalDeduction > remainingDebt) finalDeduction = remainingDebt;
+                let scheduledDeduction = Number(debt.weekly_payment_amount || 0);
+                if (debt.frequency === 'Weekly') {
+                    scheduledDeduction = scheduledDeduction * 2;
+                }
+                if (scheduledDeduction <= 0) {
+                    scheduledDeduction = remainingDebt;
+                }
 
-            return {
-                debt_id: debt.id,
-                description: debt.description,
-                amount: finalDeduction,
-                remaining: remainingDebt,
-                frequency: debt.frequency,
-                baseAmount: Number(debt.weekly_payment_amount || 0),
-                debtDate: debt.debt_date
-            };
-        }).filter(Boolean);
+                const finalDeduction = Math.min(scheduledDeduction, remainingDebt);
+                if (finalDeduction <= 0) return null;
+
+                return {
+                    debt_id: debt.id,
+                    description: debt.description,
+                    amount: finalDeduction,
+                    remaining: remainingDebt,
+                    frequency: debt.frequency,
+                    baseAmount: Number(debt.weekly_payment_amount || 0),
+                    debtDate: debt.debt_date,
+                };
+            })
+            .filter(Boolean);
     }, [debts, payrollEmpId, payrollEmpName, payrollDate]);
 
     const payrollTotalDeductions = activeDeductions.reduce((sum, d) => sum + d.amount, 0);
@@ -256,7 +309,7 @@ export default function SalaryMonitoringPage() {
         if (filterEmployee === 'all') {
             return salaryRecords;
         }
-        return salaryRecords.filter(r => r.employee_name === filterEmployee);
+        return salaryRecords.filter((r) => r.employee_name === filterEmployee);
     }, [salaryRecords, filterEmployee]);
 
     const groupedRecords = useMemo(() => {
@@ -277,7 +330,7 @@ export default function SalaryMonitoringPage() {
 
     useEffect(() => {
         if (!employeeName) return;
-        const emp = employees?.find(e => e.name === employeeName);
+        const emp = employees?.find((e) => e.name === employeeName);
         if (emp) {
             let baseAmount = 0;
             let bonusAmount = 0;
@@ -295,7 +348,9 @@ export default function SalaryMonitoringPage() {
                 const excess = dailyGallons - 100;
                 const bonus = excess * Number(excessMultiplier);
                 bonusAmount = bonus;
-                breakdown += (breakdown ? ' + ' : ' ') + `Excess Bonus (${excess} gal x${excessMultiplier} = ${bonus})`;
+                breakdown +=
+                    (breakdown ? ' + ' : ' ') +
+                    `Excess Bonus (${excess} gal x${excessMultiplier} = ${bonus})`;
             }
 
             setAmount((baseAmount + bonusAmount).toFixed(2));
@@ -309,7 +364,9 @@ export default function SalaryMonitoringPage() {
                 <div className="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
                     <ShieldAlert className="w-5 h-5" />
                 </div>
-                <h2 className="text-base font-black text-slate-900 dark:text-white">Administrator Access Required</h2>
+                <h2 className="text-base font-black text-slate-900 dark:text-white">
+                    Administrator Access Required
+                </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                     Salary monitoring and payroll processing are restricted to administrators.
                 </p>
@@ -329,7 +386,7 @@ export default function SalaryMonitoringPage() {
         if (customStartDate && customEndDate) {
             setPeriod({
                 start: customStartDate,
-                end: customEndDate
+                end: customEndDate,
             });
             setIsCustomRangeActive(true);
         }
@@ -343,13 +400,21 @@ export default function SalaryMonitoringPage() {
     const handleProcessPayroll = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (isDemo) {
-            addToast({ title: 'Demo Mode', description: 'Processing payroll is disabled in demo mode.', variant: 'warning' });
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Processing payroll is disabled in demo mode.',
+                variant: 'warning',
+            });
             return;
         }
         if (!payrollEmpName || !payrollDate) return;
 
         if (activeDeductions.length === 0) {
-            addToast({ title: 'Notice', description: 'No active deductions found for this employee.', variant: 'warning' });
+            addToast?.({
+                title: 'Notice',
+                description: 'No active deductions found for this employee in this period.',
+                variant: 'warning',
+            });
             return;
         }
 
@@ -357,12 +422,12 @@ export default function SalaryMonitoringPage() {
             await processDeductionsMutation.mutateAsync({
                 employeeName: payrollEmpName,
                 date: buildManilaTimestamp(payrollDate),
-                deductions: activeDeductions
+                deductions: activeDeductions,
             });
-            addToast({
+            addToast?.({
                 title: 'Deductions Synchronized',
                 description: `Successfully processed ₱${payrollTotalDeductions.toFixed(2)} in deductions. Updated in Employee Debt Management!`,
-                variant: 'success'
+                variant: 'success',
             });
 
             setPayrollEmpId('');
@@ -370,7 +435,7 @@ export default function SalaryMonitoringPage() {
             queryClient?.invalidateQueries({ queryKey: ['debts'] });
             queryClient?.invalidateQueries({ queryKey: ['salary-records'] });
         } catch (error) {
-            addToast({ title: 'Error', description: error.message, variant: 'destructive' });
+            addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
         }
     };
 
@@ -382,7 +447,11 @@ export default function SalaryMonitoringPage() {
     const handleAddSalary = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (isDemo) {
-            addToast({ title: 'Demo Mode', description: 'Recording salary payouts is disabled in demo mode.', variant: 'warning' });
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Recording salary payouts is disabled in demo mode.',
+                variant: 'warning',
+            });
             return;
         }
         if (!employeeName || !amount || !payoutDate) return;
@@ -392,23 +461,31 @@ export default function SalaryMonitoringPage() {
                 employeeName,
                 amount,
                 description,
-                date: buildManilaTimestamp(payoutDate)
+                date: buildManilaTimestamp(payoutDate),
             });
-            addToast({ title: 'Success', description: 'Salary recorded successfully', variant: 'success' });
+            addToast?.({
+                title: 'Success',
+                description: 'Salary recorded successfully',
+                variant: 'success',
+            });
 
             setAmount('');
             setEmployeeName('');
             setDescription('Salary Payout');
             setPayoutDate(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
         } catch (error) {
-            addToast({ title: 'Error', description: error.message, variant: 'destructive' });
+            addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
         }
     };
 
     const handleSaveEmployee = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (isDemo) {
-            addToast({ title: 'Demo Mode', description: 'Managing staff profiles is disabled in demo mode.', variant: 'warning' });
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Managing staff profiles is disabled in demo mode.',
+                variant: 'warning',
+            });
             return;
         }
         if (!empFormName.trim()) return;
@@ -422,10 +499,11 @@ export default function SalaryMonitoringPage() {
                         name: empFormName.trim(),
                         default_salary: empFormSalary,
                         salary_type: empFormSalaryType,
-                        container_multiplier: empFormSalaryType === 'per_container' ? empFormMultiplier : null
-                    }
+                        container_multiplier:
+                            empFormSalaryType === 'per_container' ? empFormMultiplier : null,
+                    },
                 });
-                addToast({ title: 'Updated', description: 'Employee updated.', variant: 'success' });
+                addToast?.({ title: 'Updated', description: 'Employee updated.', variant: 'success' });
             } else {
                 await manageEmployee.mutateAsync({
                     action: 'ADD',
@@ -433,10 +511,11 @@ export default function SalaryMonitoringPage() {
                         name: empFormName.trim(),
                         default_salary: empFormSalary,
                         salary_type: empFormSalaryType,
-                        container_multiplier: empFormSalaryType === 'per_container' ? empFormMultiplier : null
-                    }
+                        container_multiplier:
+                            empFormSalaryType === 'per_container' ? empFormMultiplier : null,
+                    },
                 });
-                addToast({ title: 'Added', description: 'New employee added.', variant: 'success' });
+                addToast?.({ title: 'Added', description: 'New employee added.', variant: 'success' });
             }
             setEditingEmpId(null);
             setEmpFormName('');
@@ -444,7 +523,7 @@ export default function SalaryMonitoringPage() {
             setEmpFormSalaryType('per_day');
             setEmpFormMultiplier('');
         } catch (error) {
-            addToast({ title: 'Error', description: error.message, variant: 'destructive' });
+            addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
         }
     };
 
@@ -458,15 +537,20 @@ export default function SalaryMonitoringPage() {
 
     const handleDeleteEmployee = async (id) => {
         if (isDemo) {
-            addToast({ title: 'Demo Mode', description: 'Deleting staff profiles is disabled in demo mode.', variant: 'warning' });
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Deleting staff profiles is disabled in demo mode.',
+                variant: 'warning',
+            });
             return;
         }
-        if (!window.confirm("Delete this employee profile? Past salaries will still show in history.")) return;
+        if (!window.confirm('Delete this employee profile? Past salaries will still show in history.'))
+            return;
         try {
             await manageEmployee.mutateAsync({ action: 'DELETE', employee: { id } });
-            addToast({ title: 'Deleted', description: 'Employee removed.', variant: 'success' });
+            addToast?.({ title: 'Deleted', description: 'Employee removed.', variant: 'success' });
         } catch (error) {
-            addToast({ title: 'Error', description: error.message, variant: 'destructive' });
+            addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
         }
     };
 
@@ -551,7 +635,13 @@ export default function SalaryMonitoringPage() {
                 </button>
             </div>
 
-            <div className={mobileTab === 'payroll' ? 'grid grid-cols-1 xl:grid-cols-2 gap-2.5 sm:gap-6 items-start' : 'hidden xl:grid xl:grid-cols-2 gap-2.5 sm:gap-6 items-start'}>
+            <div
+                className={
+                    mobileTab === 'payroll'
+                        ? 'grid grid-cols-1 xl:grid-cols-2 gap-2.5 sm:gap-6 items-start'
+                        : 'hidden xl:grid xl:grid-cols-2 gap-2.5 sm:gap-6 items-start'
+                }
+            >
                 <div id="tour-sal-auto-payroll" className="min-w-0">
                     <AutoPayrollCard
                         payrollEmpId={payrollEmpId}
@@ -588,7 +678,10 @@ export default function SalaryMonitoringPage() {
                 </div>
             </div>
 
-            <div id="tour-sal-history" className={mobileTab === 'history' ? 'block' : 'hidden xl:block'}>
+            <div
+                id="tour-sal-history"
+                className={mobileTab === 'history' ? 'block' : 'hidden xl:block'}
+            >
                 <SalaryHistoryCard
                     period={period}
                     filterEmployee={filterEmployee}

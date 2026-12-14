@@ -9,12 +9,12 @@ function getManilaDayBounds(offsetDays = 0) {
     const base = new Date();
     base.setUTCDate(base.getUTCDate() + offsetDays);
     const manilaYmd = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Manila'
+        timeZone: 'Asia/Manila',
     }).format(base);
 
     return {
         startIso: new Date(`${manilaYmd}T00:00:00.000+08:00`).toISOString(),
-        endIso: new Date(`${manilaYmd}T23:59:59.999+08:00`).toISOString()
+        endIso: new Date(`${manilaYmd}T23:59:59.999+08:00`).toISOString(),
     };
 }
 
@@ -53,13 +53,13 @@ async function sumSalesForDay(startIso, endIso) {
 }
 
 export function useDailySales() {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: ['daily-sales', isDemo],
         queryFn: async () => {
             if (isDemo) {
-                return { todaySales: 3160.46, yesterdaySales: 2896.50 };
+                return { todaySales: 3160.46, yesterdaySales: 2896.5 };
             }
 
             const todayBounds = getManilaDayBounds(0);
@@ -67,11 +67,11 @@ export function useDailySales() {
 
             const [todaySales, yesterdaySales] = await Promise.all([
                 sumSalesForDay(todayBounds.startIso, todayBounds.endIso),
-                sumSalesForDay(yesterdayBounds.startIso, yesterdayBounds.endIso)
+                sumSalesForDay(yesterdayBounds.startIso, yesterdayBounds.endIso),
             ]);
 
             return { todaySales, yesterdaySales };
         },
-        staleTime: 1000 * 60 * 2
+        staleTime: 1000 * 60 * 2,
     });
 }

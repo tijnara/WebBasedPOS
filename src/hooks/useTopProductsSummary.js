@@ -5,12 +5,12 @@ import { useStore } from '../store/useStore';
 
 const MOCK_TOP_PRODUCTS = [
     { product_id: 'mock-p-1', name: 'Mock Alkaline (5 Gal)', total_quantity: 42, total_revenue: 56868.22 },
-    { product_id: 'mock-p-2', name: 'Mock Purified (5 Gal)', total_quantity: 35, total_revenue: 27112.40 },
+    { product_id: 'mock-p-2', name: 'Mock Purified (5 Gal)', total_quantity: 35, total_revenue: 27112.4 },
     { product_id: 'mock-p-3', name: 'Mock Mineral (1L)', total_quantity: 20, total_revenue: 25125.32 },
 ];
 
 export function useTopProductsSummary(limit = 5) {
-    const isDemo = useStore(s => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: ['top-products-summary', isDemo, limit],
@@ -22,12 +22,12 @@ export function useTopProductsSummary(limit = 5) {
             const { data, error } = await supabase.rpc('get_top_products', { limit_val: limit });
 
             if (error) {
-                console.error("Error fetching top products:", error);
+                console.error('Error fetching top products:', error);
                 throw error;
             }
-            
-            return data;
+
+            return data || [];
         },
-        staleTime: 1000 * 60 * 5, // 5 minutes
+        staleTime: 1000 * 60 * 5,
     });
 }

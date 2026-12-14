@@ -1,124 +1,158 @@
-// C:\Users\tijna\WebstormProjects\WebBasedPOS\src\hooks\useArticles.js
+// src/hooks/useArticles.js
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 
-// --- Fetch Articles ---
 export const useArticles = () => {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     return useQuery({
-        queryKey: ['articles'],
+        queryKey: ['articles', isDemo],
         queryFn: async () => {
+            if (isDemo) return [];
             const { data, error } = await supabase
                 .from('articles')
                 .select('*')
                 .order('created_at', { ascending: false });
             if (error) throw new Error(error.message);
-            return data;
+            return data || [];
         },
     });
 };
 
-// --- Create Article ---
 export const useCreateArticle = () => {
     const queryClient = useQueryClient();
-    const currentUser = useStore(s => s.user);
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async (article) => {
-            const { data, error } = await supabase.from('articles').insert([article]).select();
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Creating articles is disabled.');
+            }
+            const { data, error } = await supabase
+                .from('articles')
+                .insert([article])
+                .select();
             if (error) throw new Error(error.message);
 
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'ARTICLE',
-                description: `Created new article: ${article.title || 'Untitled'}`
+                description: `Created new article: ${article.title || 'Untitled'}`,
             });
 
             return data;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['articles'] });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: ['articles'] });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         },
     });
 };
 
-// --- Update Article ---
 export const useUpdateArticle = () => {
     const queryClient = useQueryClient();
-    const currentUser = useStore(s => s.user);
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async ({ id, ...updateData }) => {
-            const { data, error } = await supabase.from('articles').update(updateData).eq('id', id).select();
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Updating articles is disabled.');
+            }
+            const { data, error } = await supabase
+                .from('articles')
+                .update(updateData)
+                .eq('id', id)
+                .select();
             if (error) throw new Error(error.message);
 
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'ARTICLE',
-                description: `Updated article: ${updateData.title || `ID ${id}`}`
+                description: `Updated article: ${updateData.title || `ID ${id}`}`,
             });
 
             return data;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['articles'] });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: ['articles'] });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         },
     });
 };
 
-// --- Delete Article ---
 export const useDeleteArticle = () => {
     const queryClient = useQueryClient();
-    const currentUser = useStore(s => s.user);
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async (id) => {
-            const { data: art } = await supabase.from('articles').select('title').eq('id', id).single();
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Deleting articles is disabled.');
+            }
+            const { data: art } = await supabase
+                .from('articles')
+                .select('title')
+                .eq('id', id)
+                .maybeSingle();
 
             const { error } = await supabase.from('articles').delete().eq('id', id);
             if (error) throw new Error(error.message);
 
             if (art) {
-                logActivity({
+                await logActivity({
                     user: currentUser,
                     action: 'DELETE',
                     entity_type: 'ARTICLE',
-                    description: `Deleted article: ${art.title}`
+                    description: `Deleted article: ${art.title}`,
                 });
             }
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['articles'] });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: ['articles'] });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         },
     });
 };
 
-// --- Upload Image ---
 export const useUploadArticleImage = () => {
-    const currentUser = useStore(s => s.user);
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
         mutationFn: async (file) => {
-            const fileExt = file.name.split('.').pop();
-            const fileName = `article-${Date.now()}.${fileExt}`;
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Image uploads are disabled.');
+            }
+            const rawExt = String(file?.name || '').split('.').pop() || 'jpg';
+            const safeExt = rawExt.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'jpg';
+            const fileName = `article-${Date.now()}.${safeExt}`;
             const filePath = `articles/${fileName}`;
 
-            const { error: uploadError } = await supabase.storage.from('gallery').upload(filePath, file);
+            const { error: uploadError } = await supabase.storage
+                .from('gallery')
+                .upload(filePath, file);
             if (uploadError) throw new Error(uploadError.message);
 
             const { data } = supabase.storage.from('gallery').getPublicUrl(filePath);
 
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'UPLOAD',
                 entity_type: 'ARTICLE',
-                description: `Uploaded article image: ${fileName}`
+                description: `Uploaded article image: ${fileName}`,
             });
 
             return data.publicUrl;

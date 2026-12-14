@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { startOfMonth, endOfMonth, subMonths, format } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
+import { useStore } from '../store/useStore';
 
 const PAGE_SIZE = 1000;
 
@@ -72,11 +73,13 @@ async function sumExpensesRangeBatched(startIso, endIso) {
 }
 
 export function useMonthlyComparison(selectedMonthStr) {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     const { data: monthlyComparisonData, isLoading } = useQuery({
-        queryKey: ['monthly-performance-comparison', selectedMonthStr],
+        queryKey: ['monthly-performance-comparison', isDemo, selectedMonthStr],
         queryFn: async () => {
             const baseDate = selectedMonthStr
-                ? new Date(`${selectedMonthStr}-01T00:00:00+08:00`)
+                ? new Date(`${selectedMonthStr}-01T12:00:00+08:00`)
                 : new Date();
 
             const curStart = format(startOfMonth(baseDate), 'yyyy-MM-dd');
@@ -84,6 +87,31 @@ export function useMonthlyComparison(selectedMonthStr) {
             const prevMonthDate = subMonths(baseDate, 1);
             const prevStart = format(startOfMonth(prevMonthDate), 'yyyy-MM-dd');
             const prevEnd = format(endOfMonth(prevMonthDate), 'yyyy-MM-dd');
+
+            if (isDemo) {
+                const curGross = 48500;
+                const curExp = 16200;
+                const prevGross = 42100;
+                const prevExp = 15400;
+                return {
+                    currentMonth: {
+                        name: format(baseDate, 'MMMM yyyy'),
+                        shortName: format(baseDate, 'MMM yyyy'),
+                        gross: curGross,
+                        expenses: curExp,
+                        net: curGross - curExp,
+                        margin: (((curGross - curExp) / curGross) * 100).toFixed(1),
+                    },
+                    prevMonth: {
+                        name: format(prevMonthDate, 'MMMM yyyy'),
+                        shortName: format(prevMonthDate, 'MMM yyyy'),
+                        gross: prevGross,
+                        expenses: prevExp,
+                        net: prevGross - prevExp,
+                        margin: (((prevGross - prevExp) / prevGross) * 100).toFixed(1),
+                    },
+                };
+            }
 
             const curStartIso = new Date(`${curStart}T00:00:00.000+08:00`).toISOString();
             const curEndIso = new Date(`${curEnd}T23:59:59.999+08:00`).toISOString();
@@ -94,7 +122,7 @@ export function useMonthlyComparison(selectedMonthStr) {
                 sumSalesRangeBatched(curStartIso, curEndIso),
                 sumSalesRangeBatched(prevStartIso, prevEndIso),
                 sumExpensesRangeBatched(curStartIso, curEndIso),
-                sumExpensesRangeBatched(prevStartIso, prevEndIso)
+                sumExpensesRangeBatched(prevStartIso, prevEndIso),
             ]);
 
             const curNet = curGross - curExp;
@@ -107,7 +135,7 @@ export function useMonthlyComparison(selectedMonthStr) {
                     gross: curGross,
                     expenses: curExp,
                     net: curNet,
-                    margin: curGross > 0 ? ((curNet / curGross) * 100).toFixed(1) : '0.0'
+                    margin: curGross > 0 ? ((curNet / curGross) * 100).toFixed(1) : '0.0',
                 },
                 prevMonth: {
                     name: format(prevMonthDate, 'MMMM yyyy'),
@@ -115,11 +143,11 @@ export function useMonthlyComparison(selectedMonthStr) {
                     gross: prevGross,
                     expenses: prevExp,
                     net: prevNet,
-                    margin: prevGross > 0 ? ((prevNet / prevGross) * 100).toFixed(1) : '0.0'
-                }
+                    margin: prevGross > 0 ? ((prevNet / prevGross) * 100).toFixed(1) : '0.0',
+                },
             };
         },
-        staleTime: 1000 * 60 * 5
+        staleTime: 1000 * 60 * 5,
     });
 
     const momNetGrowth = useMemo(() => {

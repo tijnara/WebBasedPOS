@@ -28,6 +28,7 @@ export function useDailyScanRefreshPrompt({
                                               isQuotaLoading = false,
                                           } = {}) {
     const addToast = useStore((s) => s.addToast);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
     const [showPrompt, setShowPrompt] = useState(false);
     const [refreshKey, setRefreshKey] = useState('');
 
@@ -42,7 +43,7 @@ export function useDailyScanRefreshPrompt({
     const storageKey = `${STORAGE_KEY_PREFIX}_${userId || 'guest'}`;
 
     useEffect(() => {
-        if (isQuotaLoading) return;
+        if (isQuotaLoading || isDemo) return;
 
         const manilaDate = getManilaDateKey();
         const computedUsed =
@@ -120,6 +121,7 @@ export function useDailyScanRefreshPrompt({
         }
     }, [
         isQuotaLoading,
+        isDemo,
         dailyLimit,
         remainingScans,
         usedScans,
@@ -131,17 +133,17 @@ export function useDailyScanRefreshPrompt({
 
     const dismissPrompt = useCallback(() => {
         setShowPrompt(false);
-        if (typeof window === 'undefined' || !refreshKey) return;
+        if (isDemo || typeof window === 'undefined' || !refreshKey) return;
         try {
             window.localStorage.setItem(storageKey, refreshKey);
         } catch {
             // Ignore storage quota or privacy-mode errors
         }
-    }, [storageKey, refreshKey]);
+    }, [isDemo, storageKey, refreshKey]);
 
     return {
         manilaDateKey: getManilaDateKey(),
-        showPrompt,
+        showPrompt: isDemo ? false : showPrompt,
         dismissPrompt,
     };
 }

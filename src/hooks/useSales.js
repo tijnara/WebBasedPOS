@@ -10,18 +10,18 @@ const PAGE_SIZE = 1000;
 const MOCK_SALES = [
     {
         id: 'mock-s-1',
-        saleTimestamp: new Date('2026-10-23T09:00:00'),
-        totalAmount: 60.00,
-        amountReceived: 100.00,
+        saleTimestamp: new Date('2026-10-23T09:00:00+08:00'),
+        totalAmount: 60.0,
+        amountReceived: 100.0,
         customerId: 'mock-c-1',
         customerName: 'Demo Customer A',
         sale_items: [
-            { productName: 'Mock Alkaline (5 Gal)', productPrice: 35.00, quantity: 1 },
-            { productName: 'Mock Purified (5 Gal)', productPrice: 25.00, quantity: 1 }
+            { productName: 'Mock Alkaline (5 Gal)', productPrice: 35.0, quantity: 1 },
+            { productName: 'Mock Purified (5 Gal)', productPrice: 25.0, quantity: 1 }
         ],
         items: [
-            { productName: 'Mock Alkaline (5 Gal)', productPrice: 35.00, quantity: 1 },
-            { productName: 'Mock Purified (5 Gal)', productPrice: 25.00, quantity: 1 }
+            { productName: 'Mock Alkaline (5 Gal)', productPrice: 35.0, quantity: 1 },
+            { productName: 'Mock Purified (5 Gal)', productPrice: 25.0, quantity: 1 }
         ],
         paymentMethod: 'Cash',
         status: 'Completed',
@@ -29,16 +29,16 @@ const MOCK_SALES = [
     },
     {
         id: 'mock-s-2',
-        saleTimestamp: new Date('2026-10-22T15:30:00'),
-        totalAmount: 99.00,
-        amountReceived: 100.00,
+        saleTimestamp: new Date('2026-10-22T15:30:00+08:00'),
+        totalAmount: 99.0,
+        amountReceived: 100.0,
         customerId: 'mock-c-2',
         customerName: 'Demo Customer B',
         sale_items: [
-            { productName: 'Mock Product B', productPrice: 99.00, quantity: 1 }
+            { productName: 'Mock Product B', productPrice: 99.0, quantity: 1 }
         ],
         items: [
-            { productName: 'Mock Product B', productPrice: 99.00, quantity: 1 }
+            { productName: 'Mock Product B', productPrice: 99.0, quantity: 1 }
         ],
         paymentMethod: 'GCash',
         status: 'Completed',
@@ -81,7 +81,7 @@ export function useSales({
                              itemsPerPage = 10,
                              fetchAll = false
                          } = {}) {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: [
@@ -98,7 +98,6 @@ export function useSales({
         ],
         queryFn: async () => {
             if (isDemo) {
-                await new Promise((resolve) => setTimeout(resolve, 400));
                 let filtered = MOCK_SALES;
                 if (searchTerm) {
                     const term = searchTerm.trim().toLowerCase();
@@ -139,108 +138,104 @@ export function useSales({
                 return { sales: paginated, totalPages, totalCount };
             }
 
-            try {
-                const hasProductFilter = productId || productName;
-                const selectString = `
-                    *,
-                    sale_items${hasProductFilter ? '!inner' : ''} ( *, product:products ( name, price, track_stock ) ),
-                    users:created_by ( name, color )
-                `;
+            const hasProductFilter = productId || productName;
+            const selectString = `
+                *,
+                sale_items${hasProductFilter ? '!inner' : ''} ( *, product:products ( name, price, track_stock ) ),
+                users:created_by ( name, color )
+            `;
 
-                const applyFilters = (q) => {
-                    let next = q;
-                    if (searchTerm) {
-                        const term = searchTerm.trim().toLowerCase();
-                        next = next.or(
-                            `customername.ilike.%${term}%,status.ilike.%${term}%,paymentmethod.ilike.%${term}%`
-                        );
-                    }
-                    if (productId) {
-                        next = next.eq('sale_items.product_id', productId);
-                    } else if (productName) {
-                        const pName = productName.trim().toLowerCase();
-                        next = next.ilike('sale_items.product_name', `%${pName}%`);
-                    }
-                    if (startDate) {
-                        next = next.gte('saletimestamp', startDate.toISOString());
-                    }
-                    if (endDate) {
-                        next = next.lte('saletimestamp', endDate.toISOString());
-                    }
-                    return next;
-                };
-
-                if (!fetchAll) {
-                    const startIndex = (page - 1) * itemsPerPage;
-                    const endIndex = startIndex + itemsPerPage - 1;
-
-                    const query = applyFilters(
-                        supabase
-                            .from('sales')
-                            .select(selectString, { count: 'exact' })
-                            .order('saletimestamp', { ascending: false })
-                            .range(startIndex, endIndex)
+            const applyFilters = (q) => {
+                let next = q;
+                if (searchTerm) {
+                    const term = searchTerm.trim().toLowerCase().replace(/[%_\\]/g, '\\$&');
+                    next = next.or(
+                        `customername.ilike.%${term}%,status.ilike.%${term}%,paymentmethod.ilike.%${term}%`
                     );
+                }
+                if (productId) {
+                    next = next.eq('sale_items.product_id', productId);
+                } else if (productName) {
+                    const pName = productName.trim().toLowerCase().replace(/[%_\\]/g, '\\$&');
+                    next = next.ilike('sale_items.product_name', `%${pName}%`);
+                }
+                if (startDate) {
+                    next = next.gte('saletimestamp', startDate.toISOString());
+                }
+                if (endDate) {
+                    next = next.lte('saletimestamp', endDate.toISOString());
+                }
+                return next;
+            };
 
-                    const { data, error, count } = await query;
-                    if (error) {
-                        console.error('useSales Error:', error);
-                        throw error;
-                    }
+            if (!fetchAll) {
+                const startIndex = (page - 1) * itemsPerPage;
+                const endIndex = startIndex + itemsPerPage - 1;
 
-                    if (!data || !Array.isArray(data)) {
-                        return { sales: [], totalPages: 1, totalCount: 0 };
-                    }
+                const query = applyFilters(
+                    supabase
+                        .from('sales')
+                        .select(selectString, { count: 'exact' })
+                        .order('saletimestamp', { ascending: false })
+                        .range(startIndex, endIndex)
+                );
 
-                    const totalCount = count || 0;
-                    const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
-                    return { sales: data.map(mapSaleRow), totalPages, totalCount };
+                const { data, error, count } = await query;
+                if (error) {
+                    console.error('useSales Error:', error);
+                    throw error;
                 }
 
-                let from = 0;
-                let hasMore = true;
-                let totalCount = 0;
-                const allRows = [];
-
-                while (hasMore) {
-                    const batchQuery = applyFilters(
-                        supabase
-                            .from('sales')
-                            .select(selectString, { count: from === 0 ? 'exact' : undefined })
-                            .order('saletimestamp', { ascending: false })
-                            .range(from, from + PAGE_SIZE - 1)
-                    );
-
-                    const { data, error, count } = await batchQuery;
-                    if (error) {
-                        console.error('useSales fetchAll Error:', error);
-                        throw error;
-                    }
-
-                    if (from === 0 && typeof count === 'number') {
-                        totalCount = count;
-                    }
-
-                    if (data && data.length > 0) {
-                        allRows.push(...data);
-                        if (data.length < PAGE_SIZE) {
-                            hasMore = false;
-                        } else {
-                            from += PAGE_SIZE;
-                        }
-                    } else {
-                        hasMore = false;
-                    }
+                if (!data || !Array.isArray(data)) {
+                    return { sales: [], totalPages: 1, totalCount: 0 };
                 }
 
-                return {
-                    sales: allRows.map(mapSaleRow),
-                    totalPages: 1,
-                    totalCount: totalCount || allRows.length
-                };
-            } catch (error) {
-                throw error;
+                const totalCount = count || 0;
+                const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
+                return { sales: data.map(mapSaleRow), totalPages, totalCount };
             }
+
+            let from = 0;
+            let hasMore = true;
+            let totalCount = 0;
+            const allRows = [];
+
+            while (hasMore) {
+                const batchQuery = applyFilters(
+                    supabase
+                        .from('sales')
+                        .select(selectString, { count: from === 0 ? 'exact' : undefined })
+                        .order('saletimestamp', { ascending: false })
+                        .range(from, from + PAGE_SIZE - 1)
+                );
+
+                const { data, error, count } = await batchQuery;
+                if (error) {
+                    console.error('useSales fetchAll Error:', error);
+                    throw error;
+                }
+
+                if (from === 0 && typeof count === 'number') {
+                    totalCount = count;
+                }
+
+                if (data && data.length > 0) {
+                    allRows.push(...data);
+                    if (data.length < PAGE_SIZE) {
+                        hasMore = false;
+                    } else {
+                        from += PAGE_SIZE;
+                    }
+                } else {
+                    hasMore = false;
+                }
+            }
+
+            return {
+                sales: allRows.map(mapSaleRow),
+                totalPages: 1,
+                totalCount: totalCount || allRows.length
+            };
         },
         staleTime: 1000 * 60 * 2
     });
@@ -248,10 +243,16 @@ export function useSales({
 
 export function useSettleSale() {
     const queryClient = useQueryClient();
-    const { addToast, user } = useStore();
+    const addToast = useStore((s) => s.addToast);
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
 
     return useMutation({
         mutationFn: async ({ saleId, customerId, amount }) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Settling sales is disabled.');
+            }
+
             const payAmount = Number(amount);
 
             const { error: saleError } = await supabase
@@ -278,7 +279,7 @@ export function useSettleSale() {
                     .from('customers')
                     .select('credit_balance')
                     .eq('id', customerId)
-                    .single();
+                    .maybeSingle();
 
                 if (cust) {
                     const newBal = Math.max(0, Number(cust.credit_balance || 0) - payAmount);
@@ -289,7 +290,7 @@ export function useSettleSale() {
                 }
             }
 
-            logActivity({
+            await logActivity({
                 user,
                 action: 'SETTLE_SALE',
                 entity_type: 'SALE',
@@ -297,26 +298,34 @@ export function useSettleSale() {
             });
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['sales'] });
-            queryClient.invalidateQueries({ queryKey: ['customer_debts'] });
-            queryClient.invalidateQueries({ queryKey: ['customers'] });
-            queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
-            queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
-            addToast({
-                title: 'Payment Settled',
-                description: 'Transaction updated to Completed.',
-                variant: 'success'
-            });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: ['sales'] });
+                queryClient.invalidateQueries({ queryKey: ['customer_debts'] });
+                queryClient.invalidateQueries({ queryKey: ['customers'] });
+                queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
+                queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
+                addToast?.({
+                    title: 'Payment Settled',
+                    description: 'Transaction updated to Completed.',
+                    variant: 'success'
+                });
+            }
         }
     });
 }
 
 export function useDeleteSale() {
     const queryClient = useQueryClient();
-    const { addToast, user } = useStore();
+    const addToast = useStore((s) => s.addToast);
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
 
     return useMutation({
         mutationFn: async (sale) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Deleting sales is disabled.');
+            }
+
             const saleId = sale.id;
 
             if (Array.isArray(sale.sale_items)) {
@@ -326,7 +335,7 @@ export function useDeleteSale() {
                             .from('products')
                             .select('stock_quantity, track_stock')
                             .eq('id', item.product_id)
-                            .single();
+                            .maybeSingle();
 
                         if (prod && prod.track_stock !== false && prod.stock_quantity !== null) {
                             await supabase
@@ -351,7 +360,7 @@ export function useDeleteSale() {
                         .from('customers')
                         .select('credit_balance')
                         .eq('id', sale.customerId)
-                        .single();
+                        .maybeSingle();
 
                     if (cust) {
                         const newBal = Math.max(
@@ -380,7 +389,7 @@ export function useDeleteSale() {
 
             if (saleErr) throw saleErr;
 
-            logActivity({
+            await logActivity({
                 user,
                 action: 'DELETE_SALE',
                 entity_type: 'SALE',
@@ -390,31 +399,41 @@ export function useDeleteSale() {
             return saleId;
         },
         onSuccess: (saleId) => {
-            queryClient.invalidateQueries({ queryKey: ['sales'] });
-            queryClient.invalidateQueries({ queryKey: ['customer_debts'] });
-            queryClient.invalidateQueries({ queryKey: ['customers'] });
-            queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
-            queryClient.invalidateQueries({ queryKey: ['products'] });
-            queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
-            queryClient.invalidateQueries({ queryKey: ['daily-sales'] });
-            addToast({
-                title: 'Sale Deleted',
-                description: `Transaction #${saleId} has been deleted and inventory restored.`,
-                variant: 'success'
-            });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: ['sales'] });
+                queryClient.invalidateQueries({ queryKey: ['customer_debts'] });
+                queryClient.invalidateQueries({ queryKey: ['customers'] });
+                queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
+                queryClient.invalidateQueries({ queryKey: ['products'] });
+                queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
+                queryClient.invalidateQueries({ queryKey: ['daily-sales'] });
+                addToast?.({
+                    title: 'Sale Deleted',
+                    description: `Transaction #${saleId} has been deleted and inventory restored.`,
+                    variant: 'success'
+                });
+            }
         },
         onError: (err) => {
-            addToast({ title: 'Deletion Failed', description: err.message, variant: 'destructive' });
+            if (!isDemo) {
+                addToast?.({ title: 'Deletion Failed', description: err.message, variant: 'destructive' });
+            }
         }
     });
 }
 
 export function useUpdateSale() {
     const queryClient = useQueryClient();
-    const { addToast, user } = useStore();
+    const addToast = useStore((s) => s.addToast);
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
 
     return useMutation({
         mutationFn: async ({ saleId, originalSale, updates }) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Updating sales is disabled.');
+            }
+
             const newPaymentMethod = updates.paymentMethod || originalSale.paymentMethod;
             const newStatus = updates.status || originalSale.status;
             const newAmountReceived =
@@ -438,7 +457,7 @@ export function useUpdateSale() {
                         .from('customers')
                         .select('credit_balance')
                         .eq('id', originalSale.customerId)
-                        .single();
+                        .maybeSingle();
                     if (cust) {
                         const newBal = Math.max(
                             0,
@@ -457,7 +476,7 @@ export function useUpdateSale() {
                         sale_id: saleId,
                         amount: originalSale.totalAmount,
                         remaining_balance: originalSale.totalAmount,
-                        staff_id: user?.id,
+                        staff_id: user?.id ?? null,
                         staff_name: user?.name || 'Admin',
                         incurred_at:
                             originalSale.saleTimestamp?.toISOString?.() || new Date().toISOString(),
@@ -469,7 +488,7 @@ export function useUpdateSale() {
                         .from('customers')
                         .select('credit_balance')
                         .eq('id', originalSale.customerId)
-                        .single();
+                        .maybeSingle();
                     if (cust) {
                         await supabase
                             .from('customers')
@@ -499,7 +518,7 @@ export function useUpdateSale() {
 
             if (updateErr) throw updateErr;
 
-            logActivity({
+            await logActivity({
                 user,
                 action: 'UPDATE_SALE',
                 entity_type: 'SALE',
@@ -509,19 +528,23 @@ export function useUpdateSale() {
             return saleId;
         },
         onSuccess: (saleId) => {
-            queryClient.invalidateQueries({ queryKey: ['sales'] });
-            queryClient.invalidateQueries({ queryKey: ['customer_debts'] });
-            queryClient.invalidateQueries({ queryKey: ['customers'] });
-            queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
-            queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
-            addToast({
-                title: 'Sale Updated',
-                description: `Transaction #${saleId} details updated successfully.`,
-                variant: 'success'
-            });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: ['sales'] });
+                queryClient.invalidateQueries({ queryKey: ['customer_debts'] });
+                queryClient.invalidateQueries({ queryKey: ['customers'] });
+                queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
+                queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
+                addToast?.({
+                    title: 'Sale Updated',
+                    description: `Transaction #${saleId} details updated successfully.`,
+                    variant: 'success'
+                });
+            }
         },
         onError: (err) => {
-            addToast({ title: 'Update Failed', description: err.message, variant: 'destructive' });
+            if (!isDemo) {
+                addToast?.({ title: 'Update Failed', description: err.message, variant: 'destructive' });
+            }
         }
     });
 }

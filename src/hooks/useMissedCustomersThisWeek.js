@@ -100,9 +100,9 @@ export function useMissedCustomersThisWeek({
                                                enabled = true,
                                                startDate,
                                                endDate,
-                                               currentSales = EMPTY_SALES
+                                               currentSales = EMPTY_SALES,
                                            } = {}) {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     const startIso = toManilaIso(startDate, false);
     const endIso = toManilaIso(endDate, true);
@@ -117,7 +117,7 @@ export function useMissedCustomersThisWeek({
             const endIndex = startIndex + itemsPerPage;
 
             const startYmd = new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Asia/Manila'
+                timeZone: 'Asia/Manila',
             }).format(new Date(startIso));
             const [y, m, d] = startYmd.split('-').map(Number);
             const anchorDate = new Date(y, m - 1, d, 12, 0, 0);
@@ -135,35 +135,35 @@ export function useMissedCustomersThisWeek({
                         customer_name: 'Kabayan',
                         phone: 'N/A',
                         last_week_total: 275,
-                        last_order_date: '2026-10-28T10:00:00Z'
+                        last_order_date: '2026-10-28T10:00:00+08:00',
                     },
                     {
                         customer_id: 2,
                         customer_name: 'Baay Elem. School',
                         phone: 'N/A',
                         last_week_total: 250,
-                        last_order_date: '2026-10-28T10:00:00Z'
+                        last_order_date: '2026-10-28T10:00:00+08:00',
                     },
                     {
                         customer_id: 3,
                         customer_name: 'Myles',
                         phone: 'N/A',
                         last_week_total: 210,
-                        last_order_date: '2026-10-26T10:00:00Z'
-                    }
+                        last_order_date: '2026-10-26T10:00:00+08:00',
+                    },
                 ];
                 return {
                     customers: mockData.slice(startIndex, endIndex),
                     hasMore: endIndex < mockData.length,
                     totalCount: mockData.length,
-                    totalPages: Math.max(1, Math.ceil(mockData.length / itemsPerPage))
+                    totalPages: Math.max(1, Math.ceil(mockData.length / itemsPerPage)),
                 };
             }
 
             const [currentSalesRows, priorSalesRows, allCustomers] = await Promise.all([
                 fetchSalesRangeBatched(startIso, endIso),
                 fetchSalesRangeBatched(priorStartIso, priorEndIso),
-                fetchAllCustomersBatched().catch(() => [])
+                fetchAllCustomersBatched().catch(() => []),
             ]);
 
             const customerById = new Map();
@@ -246,7 +246,7 @@ export function useMissedCustomersThisWeek({
                         customer_name: displayName,
                         phone,
                         last_week_total: 0,
-                        last_order_date: saleTime
+                        last_order_date: saleTime,
                     });
                 }
 
@@ -271,8 +271,8 @@ export function useMissedCustomersThisWeek({
                 customers: slice,
                 hasMore,
                 totalCount,
-                totalPages
+                totalPages,
             };
-        }
+        },
     });
 }

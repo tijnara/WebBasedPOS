@@ -5,21 +5,13 @@ import { addMonths, addDays, isSameDay } from 'date-fns';
 import { useStore } from '../store/useStore';
 import { FILTER_CONFIG } from '../config/constants';
 
-/**
- * Determines whether a target due date is within the 24-hour (1 whole day) alert window.
- * Matches if:
- * 1. Target date is today (12:00am to 11:59pm - same calendar day)
- * 2. Target date was reached within the last 24 hours (0 to 24 hours elapsed)
- */
 export const isWithin24HoursOfDate = (now, targetDate) => {
     if (!targetDate) return false;
     const target = new Date(targetDate);
-    if (isNaN(target.getTime())) return false;
+    if (Number.isNaN(target.getTime())) return false;
 
-    // Check 1: Same calendar day (12:00am to 11:59pm)
     if (isSameDay(now, target)) return true;
 
-    // Check 2: Within 24 hours of target timestamp (0 to 24 hours elapsed)
     const diffMs = now.getTime() - target.getTime();
     if (diffMs >= 0 && diffMs <= 24 * 60 * 60 * 1000) return true;
 
@@ -38,25 +30,28 @@ function buildManilaTargetDate(dateStr, timeStr = '09:00') {
 }
 
 export function useVehicles() {
-    const user = useStore(s => s.user);
-    const isDemo = user?.isDemo;
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
 
     return useQuery({
         queryKey: ['vehicles', user?.id, isDemo],
         queryFn: async () => {
             if (!user || isDemo) return [];
-            const { data, error } = await supabase.from('vehicles').select('*').order('created_at', { ascending: true });
+            const { data, error } = await supabase
+                .from('vehicles')
+                .select('*')
+                .order('created_at', { ascending: true });
             if (error) throw error;
             return data || [];
         },
-        enabled: !!user && !isDemo,
+        enabled: Boolean(user && !isDemo),
         refetchOnWindowFocus: false
     });
 }
 
 export function useMaintenanceAlerts() {
-    const user = useStore(s => s.user);
-    const isDemo = user?.isDemo;
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
 
     return useQuery({
         queryKey: ['maintenance-alerts', user?.id, isDemo],
@@ -92,7 +87,7 @@ export function useMaintenanceAlerts() {
             const dbConfigs = !configsRes.error && Array.isArray(configsRes.data) ? configsRes.data : [];
 
             const latestDates = {};
-            history.forEach(record => {
+            history.forEach((record) => {
                 if (!latestDates[record.item_id]) {
                     latestDates[record.item_id] = record.replaced_at;
                 }
@@ -100,16 +95,19 @@ export function useMaintenanceAlerts() {
 
             const now = new Date();
 
-            // 1. Process Vehicles
-            const processedVehicles = dbVehicles.map(vehicle => {
+            const processedVehicles = dbVehicles.map((vehicle) => {
                 const lastReplaced = latestDates[vehicle.id]
                     ? new Date(latestDates[vehicle.id])
                     : new Date(vehicle.created_at || now);
                 const totalLifespanDays = Number(
-                    vehicle.lifespan_days || (vehicle.lifespan_months ? vehicle.lifespan_months * 30 : 180)
+                    vehicle.lifespan_days ||
+                    (vehicle.lifespan_months ? vehicle.lifespan_months * 30 : 180)
                 );
                 const dueDate = addDays(lastReplaced, totalLifespanDays);
-                const daysPassed = Math.max(0, Math.floor((now - lastReplaced) / (1000 * 60 * 60 * 24)));
+                const daysPassed = Math.max(
+                    0,
+                    Math.floor((now - lastReplaced) / (1000 * 60 * 60 * 24))
+                );
                 const daysLeft = Math.max(0, totalLifespanDays - daysPassed);
                 const isOverdue = daysLeft === 0;
                 const isDueSoon = !isOverdue && daysLeft <= 7;
@@ -128,28 +126,34 @@ export function useMaintenanceAlerts() {
                 };
             });
 
-            const overdueVehicles = processedVehicles.filter(v => v.isOverdue);
-            const dueSoonVehicles = processedVehicles.filter(v => v.isDueSoon);
-            const dueVehicles = processedVehicles.filter(v => v.isDueWithin24h);
+            const overdueVehicles = processedVehicles.filter((v) => v.isOverdue);
+            const dueSoonVehicles = processedVehicles.filter((v) => v.isDueSoon);
+            const dueVehicles = processedVehicles.filter((v) => v.isDueWithin24h);
 
-            // 2. Process Filters (incorporating filter_configs overrides)
-            const activeFilters = FILTER_CONFIG.map(defaultFilter => {
-                const matched = dbConfigs.find(c => String(c.id) === String(defaultFilter.id));
+            const activeFilters = FILTER_CONFIG.map((defaultFilter) => {
+                const matched = dbConfigs.find((c) => String(c.id) === String(defaultFilter.id));
                 if (!matched) return defaultFilter;
                 return {
                     ...defaultFilter,
                     name: matched.name || defaultFilter.name,
                     lifespanDays: matched.lifespan_days ?? defaultFilter.lifespanDays,
                     containerLimit: matched.container_limit ?? defaultFilter.containerLimit,
-                    containersText: Number(matched.container_limit ?? defaultFilter.containerLimit).toLocaleString(),
+                    containersText: Number(
+                        matched.container_limit ?? defaultFilter.containerLimit
+                    ).toLocaleString(),
                     cost: matched.cost ? Number(matched.cost) : defaultFilter.cost
                 };
             });
 
             const filterPromises = activeFilters.map(async (filter) => {
-                const lastReplaced = latestDates[filter.id] ? new Date(latestDates[filter.id]) : new Date();
+                const lastReplaced = latestDates[filter.id]
+                    ? new Date(latestDates[filter.id])
+                    : new Date();
                 const timeDueDate = addDays(lastReplaced, filter.lifespanDays);
-                const daysPassed = Math.max(0, Math.floor((now - lastReplaced) / (1000 * 60 * 60 * 24)));
+                const daysPassed = Math.max(
+                    0,
+                    Math.floor((now - lastReplaced) / (1000 * 60 * 60 * 24))
+                );
                 const daysLeft = Math.max(0, filter.lifespanDays - daysPassed);
                 const isTimeOverdue = daysLeft === 0;
                 const isTimeDueSoon = !isTimeOverdue && daysLeft <= 3;
@@ -169,12 +173,14 @@ export function useMaintenanceAlerts() {
                     if (salesError) throw salesError;
 
                     if (salesData && salesData.length > 0) {
-                        const sortedSales = [...salesData].sort((a, b) =>
-                            new Date(a.sales?.saletimestamp || 0) - new Date(b.sales?.saletimestamp || 0)
+                        const sortedSales = [...salesData].sort(
+                            (a, b) =>
+                                new Date(a.sales?.saletimestamp || 0) -
+                                new Date(b.sales?.saletimestamp || 0)
                         );
                         let runningTotal = 0;
                         for (const item of sortedSales) {
-                            runningTotal += (item.quantity || 0);
+                            runningTotal += item.quantity || 0;
                             if (runningTotal >= filter.containerLimit && !limitReachedAt) {
                                 limitReachedAt = new Date(item.sales?.saletimestamp || Date.now());
                             }
@@ -184,11 +190,11 @@ export function useMaintenanceAlerts() {
                 }
 
                 const isUsageOverdue = containersSold >= filter.containerLimit;
-                const isUsageDueWithin24h = isUsageOverdue && (
-                    limitReachedAt
+                const isUsageDueWithin24h =
+                    isUsageOverdue &&
+                    (limitReachedAt
                         ? isWithin24HoursOfDate(now, limitReachedAt)
-                        : isWithin24HoursOfDate(now, lastReplaced)
-                );
+                        : isWithin24HoursOfDate(now, lastReplaced));
 
                 const isOverdue = isTimeOverdue || isUsageOverdue;
                 const isDueSoon = !isOverdue && isTimeDueSoon;
@@ -227,14 +233,14 @@ export function useMaintenanceAlerts() {
             });
 
             const processedFilters = await Promise.all(filterPromises);
-            const overdueFilters = processedFilters.filter(f => f.isOverdue);
-            const dueSoonFilters = processedFilters.filter(f => f.isDueSoon);
-            const dueFilters = processedFilters.filter(f => f.isDueWithin24h);
-            const goodFilters = processedFilters.filter(f => !f.isDueWithin24h && !f.isOverdue);
-            const notDueFilters = processedFilters.filter(f => !f.isDueWithin24h);
+            const overdueFilters = processedFilters.filter((f) => f.isOverdue);
+            const dueSoonFilters = processedFilters.filter((f) => f.isDueSoon);
+            const dueFilters = processedFilters.filter((f) => f.isDueWithin24h);
+            const goodFilters = processedFilters.filter((f) => !f.isDueWithin24h && !f.isOverdue);
+            const notDueFilters = processedFilters.filter((f) => !f.isDueWithin24h);
 
-            // 3. Process Water Test Schedule
-            let waterTestSchedule = !waterTestRes.error && waterTestRes.data ? waterTestRes.data : null;
+            let waterTestSchedule =
+                !waterTestRes.error && waterTestRes.data ? waterTestRes.data : null;
             if (!waterTestSchedule && typeof window !== 'undefined') {
                 try {
                     const cached = localStorage.getItem('seaside_water_test_schedule');
@@ -254,7 +260,9 @@ export function useMaintenanceAlerts() {
                 if (targetDate) {
                     const diffMs = targetDate.getTime() - now.getTime();
                     const isTestOverdue = diffMs <= 0;
-                    const daysLeft = isTestOverdue ? 0 : Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+                    const daysLeft = isTestOverdue
+                        ? 0
+                        : Math.ceil(diffMs / (1000 * 60 * 60 * 24));
                     const isTestDueSoon = !isTestOverdue && daysLeft <= 7;
 
                     if (isTestOverdue || isTestDueSoon) {
@@ -302,10 +310,13 @@ export function useMaintenanceAlerts() {
                 allFilters: processedFilters,
                 waterTestAlert,
                 hasDueAlerts: dueVehicles.length > 0 || dueFilters.length > 0,
-                hasOverdue: overdueVehicles.length > 0 || overdueFilters.length > 0 || Boolean(waterTestAlert?.isOverdue)
+                hasOverdue:
+                    overdueVehicles.length > 0 ||
+                    overdueFilters.length > 0 ||
+                    Boolean(waterTestAlert?.isOverdue)
             };
         },
-        enabled: !!user && !isDemo,
+        enabled: Boolean(user && !isDemo),
         staleTime: 1000 * 60 * 5,
         refetchOnWindowFocus: false
     });
@@ -314,8 +325,8 @@ export function useMaintenanceAlerts() {
 export const useDueMaintenance = useMaintenanceAlerts;
 
 export function useOverdueVehicles() {
-    const user = useStore(s => s.user);
-    const isDemo = user?.isDemo;
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
 
     return useQuery({
         queryKey: ['overdue-vehicles', user?.id, isDemo],
@@ -334,17 +345,20 @@ export function useOverdueVehicles() {
             const history = historyRes.data || [];
 
             const latestDates = {};
-            history.forEach(record => {
+            history.forEach((record) => {
                 if (!latestDates[record.item_id]) {
                     latestDates[record.item_id] = record.replaced_at;
                 }
             });
 
             const now = new Date();
-            const processedVehicles = dbVehicles.map(vehicle => {
-                const lastReplaced = latestDates[vehicle.id] ? new Date(latestDates[vehicle.id]) : new Date(vehicle.created_at || now);
+            const processedVehicles = dbVehicles.map((vehicle) => {
+                const lastReplaced = latestDates[vehicle.id]
+                    ? new Date(latestDates[vehicle.id])
+                    : new Date(vehicle.created_at || now);
                 const totalLifespanDays = Number(
-                    vehicle.lifespan_days || (vehicle.lifespan_months ? vehicle.lifespan_months * 30 : 180)
+                    vehicle.lifespan_days ||
+                    (vehicle.lifespan_months ? vehicle.lifespan_months * 30 : 180)
                 );
                 const dueDate = addMonths(lastReplaced, vehicle.lifespan_months || 6);
                 const daysPassed = Math.floor((now - lastReplaced) / (1000 * 60 * 60 * 24));
@@ -362,9 +376,9 @@ export function useOverdueVehicles() {
                 };
             });
 
-            return processedVehicles.filter(v => v.isOverdue);
+            return processedVehicles.filter((v) => v.isOverdue);
         },
-        enabled: !!user && !isDemo,
+        enabled: Boolean(user && !isDemo),
         staleTime: 1000 * 60 * 5,
         refetchOnWindowFocus: false
     });

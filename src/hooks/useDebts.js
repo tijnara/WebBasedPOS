@@ -27,10 +27,10 @@ function pickCoreDebtFields(debtObj = {}) {
 }
 
 export function useDebts() {
-    const isDemo = useStore((s) => s.user?.isDemo);
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
-        queryKey: DEBTS_KEY,
+        queryKey: [...DEBTS_KEY, isDemo],
         queryFn: async () => {
             if (isDemo) {
                 return [
@@ -38,8 +38,8 @@ export function useDebts() {
                         id: 101,
                         debt_date: '2026-04-10',
                         description: 'Delivery Truck Financing',
-                        total_debt_amount: 250000.00,
-                        weekly_payment_amount: 15000.00,
+                        total_debt_amount: 250000.0,
+                        weekly_payment_amount: 15000.0,
                         payoff_weeks: 17,
                         frequency: 'Weekly',
                         deduction_day: 'Friday',
@@ -47,16 +47,16 @@ export function useDebts() {
                         deduct_from_sales: false,
                         type: 'company',
                         debt_payments: [
-                            { id: 1, amount_paid: 15000.00, date_paid: '2026-04-17' },
-                            { id: 2, amount_paid: 15000.00, date_paid: '2026-04-24' },
+                            { id: 1, amount_paid: 15000.0, date_paid: '2026-04-17' },
+                            { id: 2, amount_paid: 15000.0, date_paid: '2026-04-24' },
                         ],
                     },
                     {
                         id: 102,
                         debt_date: '2026-06-01',
                         description: 'Office Renovation Materials',
-                        total_debt_amount: 80000.00,
-                        weekly_payment_amount: 5000.00,
+                        total_debt_amount: 80000.0,
+                        weekly_payment_amount: 5000.0,
                         payoff_weeks: 16,
                         frequency: 'Weekly',
                         deduction_day: 'Monday',
@@ -69,8 +69,8 @@ export function useDebts() {
                         id: 103,
                         debt_date: '2026-07-01',
                         description: 'John Doe - Cash Advance',
-                        total_debt_amount: 5000.00,
-                        weekly_payment_amount: 500.00,
+                        total_debt_amount: 5000.0,
+                        weekly_payment_amount: 500.0,
                         payoff_weeks: 10,
                         frequency: 'Weekly',
                         deduction_day: 'Friday',
@@ -95,8 +95,14 @@ export function useDebts() {
 
 export function useCreateDebt() {
     const queryClient = useQueryClient();
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     return useMutation({
         mutationFn: async (newDebt) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Creating debt records is disabled.');
+            }
+
             let { data, error } = await supabase
                 .from('debts')
                 .insert([newDebt])
@@ -116,9 +122,8 @@ export function useCreateDebt() {
 
             if (error) throw error;
 
-            // --- Log Activity ---
             const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'DEBT',
@@ -128,16 +133,24 @@ export function useCreateDebt() {
             return data;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: DEBTS_KEY });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: DEBTS_KEY });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         },
     });
 }
 
 export function useCreateDebtPayment() {
     const queryClient = useQueryClient();
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+
     return useMutation({
         mutationFn: async (newPayment) => {
+            if (isDemo) {
+                throw new Error('Demo Mode is read-only. Recording debt payments is disabled.');
+            }
+
             const { data, error } = await supabase
                 .from('debt_payments')
                 .insert([newPayment])
@@ -146,9 +159,8 @@ export function useCreateDebtPayment() {
 
             if (error) throw error;
 
-            // --- Log Activity ---
             const currentUser = useStore.getState().user;
-            logActivity({
+            await logActivity({
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'DEBT',
@@ -158,8 +170,10 @@ export function useCreateDebtPayment() {
             return data;
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: DEBTS_KEY });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                queryClient.invalidateQueries({ queryKey: DEBTS_KEY });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
         },
     });
 }

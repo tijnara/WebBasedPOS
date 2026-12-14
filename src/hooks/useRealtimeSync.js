@@ -75,7 +75,7 @@ export function useRealtimeSync() {
     const hiddenAtRef = useRef(null);
 
     useEffect(() => {
-        if (!user?.id || user?.isDemo) return;
+        if (!user?.id || user?.isDemo) return undefined;
 
         const scheduleInvalidate = (domain) => {
             if (timersRef.current[domain]) {

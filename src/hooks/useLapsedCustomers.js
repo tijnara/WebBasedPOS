@@ -1,3 +1,4 @@
+// src/hooks/useLapsedCustomers.js
 import { useQuery } from '@tanstack/react-query';
 import { subMonths } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
@@ -11,8 +12,8 @@ const MOCK_LAPSED_CUSTOMERS = [
         id: 'mock-lapsed-1',
         name: 'Demo Customer A',
         phone: '09110000001',
-        registered_at: '2025-01-15T00:00:00.000Z',
-        last_order_at: '2026-07-10T09:00:00.000Z',
+        registered_at: '2025-01-15T00:00:00.000+08:00',
+        last_order_at: '2026-07-10T09:00:00.000+08:00',
         average_water_quantity: 2.5,
         average_container_quantity: 0.5,
     },
@@ -20,7 +21,7 @@ const MOCK_LAPSED_CUSTOMERS = [
         id: 'mock-lapsed-2',
         name: 'Demo Customer B',
         phone: '09110000002',
-        registered_at: '2025-03-20T00:00:00.000Z',
+        registered_at: '2025-03-20T00:00:00.000+08:00',
         last_order_at: null,
         average_water_quantity: 0,
         average_container_quantity: 0,
@@ -88,11 +89,13 @@ async function accumulateCustomerOrders(customerIds, orderStats) {
 
 async function fetchLapsedCustomers(cutoff) {
     const customers = await fetchAllCustomers(cutoff.toISOString());
-    const orderStats = new Map(customers.map(customer => [
-        customer.id,
-        { orderCount: 0, lastOrderAt: null, waterQuantity: 0, containerQuantity: 0 },
-    ]));
-    const customerIds = customers.map(customer => customer.id);
+    const orderStats = new Map(
+        customers.map((customer) => [
+            customer.id,
+            { orderCount: 0, lastOrderAt: null, waterQuantity: 0, containerQuantity: 0 },
+        ])
+    );
+    const customerIds = customers.map((customer) => customer.id);
 
     for (let offset = 0; offset < customerIds.length; offset += CUSTOMER_BATCH_SIZE) {
         await accumulateCustomerOrders(
@@ -102,7 +105,7 @@ async function fetchLapsedCustomers(cutoff) {
     }
 
     return customers
-        .map(customer => {
+        .map((customer) => {
             const stats = orderStats.get(customer.id);
             return {
                 id: customer.id,
@@ -118,7 +121,7 @@ async function fetchLapsedCustomers(cutoff) {
                     : 0,
             };
         })
-        .filter(customer => !customer.last_order_at || new Date(customer.last_order_at) < cutoff)
+        .filter((customer) => !customer.last_order_at || new Date(customer.last_order_at) < cutoff)
         .sort((a, b) => {
             if (!a.last_order_at) return 1;
             if (!b.last_order_at) return -1;
@@ -127,8 +130,12 @@ async function fetchLapsedCustomers(cutoff) {
 }
 
 export function useLapsedCustomers(enabled = true) {
-    const isDemo = useStore(state => state.user?.isDemo);
-    const cutoff = subMonths(new Date(), 1);
+    const isDemo = useStore((state) => Boolean(state.user?.isDemo));
+    const manilaToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(
+        new Date()
+    );
+    const anchor = new Date(`${manilaToday}T12:00:00+08:00`);
+    const cutoff = subMonths(anchor, 1);
 
     return useQuery({
         queryKey: ['lapsed-customers', isDemo, cutoff.toISOString().slice(0, 10)],
