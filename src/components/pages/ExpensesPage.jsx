@@ -1,16 +1,11 @@
 // src/components/pages/ExpensesPage.jsx
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import Head from 'next/head';
-import currency from 'currency.js';
 import { parseISO, format, subWeeks, addWeeks, subDays, addDays } from 'date-fns';
-import {
-    Utensils, Car, ShoppingBag, Zap, Receipt, BarChart3,
-    Calendar, Clock, User, FileText, Hash, Pencil
-} from 'lucide-react';
+import { Receipt, BarChart3 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { useQueryClient } from '@tanstack/react-query';
 
-// Extracted Hooks
 import {
     useExpenses, useCreateExpense, useUpdateExpense, useDeleteExpense,
     useExpenseSummary, useExpenseCategories, useCreateExpenseCategory,
@@ -22,98 +17,41 @@ import { useDebounce } from '../../hooks/useDebounce';
 import {
     useAutoSyncExpenses,
     clearAutoSyncMarkersForExpense,
-    getManilaNowParts,
     getManilaDateString
 } from '../../hooks/useAutoSyncExpenses';
 import { useMonthlyComparison } from '../../hooks/useMonthlyComparison';
 import { useWeeklyComparison } from '../../hooks/useWeeklyComparison';
 
-// Extracted Components
 import {
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
-    Button, Input, Label, Select
-} from '../ui';
+    CATEGORY_STYLES,
+    capitalizeWords,
+    formatPeso,
+    normalizeManilaDate,
+    buildManilaISOString,
+    getManilaWeekBounds,
+    isExcludedMaintenanceCategory,
+    isRecurringCategoryDue,
+    groupExpensesByMode,
+} from '../../utils/expenseHelpers';
+
 import ExpenseForm from '../expenses/ExpenseForm';
 import ExpenseFilters from '../expenses/ExpenseFilters';
 import ExpenseList from '../expenses/ExpenseList';
 import ExpenseModals from '../expenses/ExpenseModals';
+import ExpenseDetailAndEditModals from '../expenses/ExpenseDetailAndEditModals';
 import FinancialPerformanceSection from '../expenses/FinancialPerformanceSection';
 import ExpensesProductTour from '../expenses/ExpensesProductTour';
 
-const categoryStyles = {
-    'Food': { icon: Utensils, colorClass: 'bg-orange-100 text-orange-600' },
-    'Transport': { icon: Car, colorClass: 'bg-blue-100 text-blue-600' },
-    'Shopping': { icon: ShoppingBag, colorClass: 'bg-pink-100 text-pink-600' },
-    'Bills': { icon: Zap, colorClass: 'bg-emerald-100 text-emerald-600' }
-};
-
-const capitalizeWords = (str) => {
-    return str.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-};
-
-const formatPeso = (val) => currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
-
-const formatManilaDateLong = (rawVal) => {
-    if (!rawVal) return '—';
-    const str = String(rawVal);
-    const normalized = /^\d{4}-\d{2}-\d{2}$/.test(str) ? `${str}T12:00:00+08:00` : str;
-    const d = new Date(normalized);
-    if (Number.isNaN(d.getTime())) return str;
-    return new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Manila',
-        weekday: 'short',
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric'
-    }).format(d);
-};
-
-const formatManilaTime = (rawVal) => {
-    if (!rawVal) return '—';
-    const d = new Date(rawVal);
-    if (Number.isNaN(d.getTime())) return '—';
-    return new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Manila',
-        hour: 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true
-    }).format(d);
-};
-
-const getManilaWeekBounds = (dateObj = new Date()) => {
-    const manila = getManilaNowParts(dateObj);
-    const daysSinceMonday = (manila.dayOfWeek + 6) % 7;
-    const mondayUtc = new Date(Date.UTC(manila.year, manila.month - 1, manila.day - daysSinceMonday));
-    const sundayUtc = new Date(Date.UTC(manila.year, manila.month - 1, manila.day - daysSinceMonday + 6));
-    return {
-        todayStr: manila.dateStr,
-        weekStartStr: mondayUtc.toISOString().slice(0, 10),
-        weekEndStr: sundayUtc.toISOString().slice(0, 10)
-    };
-};
-
-const isExcludedMaintenanceCategory = (catName) =>
-    String(catName || '').trim().toLowerCase() === 'maintenance';
-
-// Only auto-sync weekly recurring categories once their scheduled weekday in the current Manila week has arrived
-const isRecurringCategoryDue = (cat, weekStartStr, todayStr) => {
-    if (!cat) return false;
-    if (cat.is_recurring_daily) return true;
-    if (!cat.is_recurring) return false;
-
-    const rawDay = Number(cat.recurring_day ?? 1);
-    const normalizedDay = Number.isFinite(rawDay) ? ((rawDay % 7) + 7) % 7 : 1;
-    const offsetFromMonday = normalizedDay === 0 ? 6 : normalizedDay - 1;
-
-    const [y, m, d] = weekStartStr.split('-').map(Number);
-    const scheduledUtc = new Date(Date.UTC(y, m - 1, d + offsetFromMonday));
-    const scheduledDateStr = scheduledUtc.toISOString().slice(0, 10);
-
-    return scheduledDateStr <= todayStr;
-};
-
 const EMPTY_EXPENSES = [];
+const INITIAL_CAT_FORM = {
+    id: null,
+    name: '',
+    default_amount: '',
+    default_description: '',
+    is_recurring: false,
+    is_recurring_daily: false,
+    recurring_day: 1,
+};
 
 export default function ExpensesPage() {
     const queryClient = useQueryClient();
@@ -126,27 +64,20 @@ export default function ExpensesPage() {
         return {
             todayStr: bounds.todayStr,
             initialDateFrom: bounds.weekStartStr,
-            initialDateTo: bounds.weekEndStr
+            initialDateTo: bounds.weekEndStr,
         };
     }, []);
 
-    const initialSearchTerm = '';
-    const initialFilterCategory = 'All';
-    const initialFilterEmployee = 'all';
-
-    // Mobile Navigation Sub-Tab State ('operations' | 'analytics')
     const [mobileTab, setMobileTab] = useState('operations');
-
     const [dateFrom, setDateFrom] = useState(initialDateFrom);
     const [dateTo, setDateTo] = useState(initialDateTo);
-    const [searchTerm, setSearchTerm] = useState(initialSearchTerm);
-    const [filterCategory, setFilterCategory] = useState(initialFilterCategory);
-    const [filterEmployee, setFilterEmployee] = useState(initialFilterEmployee);
+    const [searchTerm, setSearchTerm] = useState('');
+    const [filterCategory, setFilterCategory] = useState('All');
+    const [filterEmployee, setFilterEmployee] = useState('all');
     const [selectedMonth, setSelectedMonth] = useState(todayStr.slice(0, 7));
     const [groupBy, setGroupBy] = useState('date');
     const debouncedSearch = useDebounce(searchTerm, 400);
 
-    // Selected expense item for full-details modal & edit modal
     const [detailExpense, setDetailExpense] = useState(null);
     const [modalEditExpense, setModalEditExpense] = useState(null);
     const [editAmount, setEditAmount] = useState('');
@@ -155,20 +86,20 @@ export default function ExpensesPage() {
     const [editExpenseDate, setEditExpenseDate] = useState(todayStr);
     const [editEmployeeName, setEditEmployeeName] = useState('');
 
-    // Bulk selection state for mass expense deletions
     const [selectedExpenseIds, setSelectedExpenseIds] = useState([]);
     const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-
-    // Trigger counter to re-run recurring auto-sync once after deletions
     const [syncTick, setSyncTick] = useState(0);
-
     const [page, setPage] = useState(1);
     const pageSize = 1000;
 
     const { data: employees = [] } = useEmployees();
 
-    const fetchStart = dateFrom ? format(subDays(parseISO(`${dateFrom}T12:00:00+08:00`), 1), 'yyyy-MM-dd') : undefined;
-    const fetchEnd = dateTo ? format(addDays(parseISO(`${dateTo}T12:00:00+08:00`), 1), 'yyyy-MM-dd') : undefined;
+    const fetchStart = dateFrom
+        ? format(subDays(parseISO(`${dateFrom}T12:00:00+08:00`), 1), 'yyyy-MM-dd')
+        : undefined;
+    const fetchEnd = dateTo
+        ? format(addDays(parseISO(`${dateTo}T12:00:00+08:00`), 1), 'yyyy-MM-dd')
+        : undefined;
 
     const { data: expensesQueryData, isLoading, isFetching } = useExpenses({
         startDate: fetchStart,
@@ -177,7 +108,7 @@ export default function ExpensesPage() {
         pageSize,
         searchTerm: debouncedSearch,
         category: filterCategory,
-        employeeName: filterEmployee
+        employeeName: filterEmployee,
     });
 
     const rawExpenses = expensesQueryData?.expenses || EMPTY_EXPENSES;
@@ -197,7 +128,6 @@ export default function ExpensesPage() {
     const { data: summary } = useExpenseSummary(fetchStart, fetchEnd, selectedMonth);
     const { data: rawCategories = [] } = useExpenseCategories();
 
-    // Exclude 'Maintenance' from category dropdowns, filters, and recurring auto-sync
     const filteredCategoryList = useMemo(
         () => (rawCategories || []).filter((c) => !isExcludedMaintenanceCategory(c?.name)),
         [rawCategories]
@@ -227,21 +157,18 @@ export default function ExpensesPage() {
 
     const { data: salesSummary } = useSalesSummary({
         startDate: dateFrom ? new Date(`${dateFrom}T00:00:00+08:00`) : undefined,
-        endDate: dateTo ? new Date(`${dateTo}T23:59:59.999+08:00`) : undefined
+        endDate: dateTo ? new Date(`${dateTo}T23:59:59.999+08:00`) : undefined,
     });
 
     const { validExpenses, localTotalSum, localTotalCount } = useMemo(() => {
-        if (!expenses || expenses.length === 0) return { validExpenses: EMPTY_EXPENSES, localTotalSum: 0, localTotalCount: 0 };
+        if (!expenses || expenses.length === 0) {
+            return { validExpenses: EMPTY_EXPENSES, localTotalSum: 0, localTotalCount: 0 };
+        }
         const start = new Date(`${dateFrom}T00:00:00+08:00`);
         const end = new Date(`${dateTo}T23:59:59.999+08:00`);
-        const valid = expenses.filter(exp => {
-            const rawDate = String(exp.expense_date || '');
-            const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
-                ? `${rawDate}T12:00:00+08:00`
-                : rawDate;
-            const expDate = new Date(normalizedDate);
-            if (Number.isNaN(expDate.getTime())) return false;
-            return expDate >= start && expDate <= end;
+        const valid = expenses.filter((exp) => {
+            const expDate = normalizeManilaDate(exp.expense_date);
+            return expDate && expDate >= start && expDate <= end;
         });
         const sum = valid.reduce((acc, exp) => acc + Number(exp.amount), 0);
         return { validExpenses: valid, localTotalSum: sum, localTotalCount: valid.length };
@@ -258,7 +185,8 @@ export default function ExpensesPage() {
 
     const weekGrossSales = salesSummary?.totalRevenue || 0;
     const weekNetSales = weekGrossSales - localTotalSum;
-    const weekNetMargin = weekGrossSales > 0 ? ((weekNetSales / weekGrossSales) * 100).toFixed(1) : '0.0';
+    const weekNetMargin =
+        weekGrossSales > 0 ? ((weekNetSales / weekGrossSales) * 100).toFixed(1) : '0.0';
 
     const { monthlyComparisonData, momNetGrowth } = useMonthlyComparison(selectedMonth);
     const { data: previousWeekData } = useWeeklyComparison(dateFrom, dateTo);
@@ -287,45 +215,13 @@ export default function ExpensesPage() {
         createExpense: stableCreateExpense,
         queryClient,
         addToast,
-        syncTick
+        syncTick,
     });
 
-    const groupedExpenses = useMemo(() => {
-        if (groupBy === 'none') return { 'All Expenses': validExpenses };
-        const sortedExpenses = [...validExpenses].sort((a, b) => new Date(b.expense_date) - new Date(a.expense_date));
-
-        if (groupBy === 'category') {
-            return sortedExpenses.reduce((acc, exp) => {
-                const key = exp.category || 'Uncategorized';
-                if (!acc[key]) acc[key] = [];
-                acc[key].push(exp);
-                return acc;
-            }, {});
-        }
-
-        if (groupBy === 'date') {
-            return sortedExpenses.reduce((acc, exp) => {
-                const rawDate = String(exp.expense_date || '');
-                const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
-                    ? `${rawDate}T12:00:00+08:00`
-                    : rawDate;
-                const d = new Date(normalizedDate);
-                const key = Number.isNaN(d.getTime())
-                    ? rawDate
-                    : new Intl.DateTimeFormat('en-US', {
-                        timeZone: 'Asia/Manila',
-                        weekday: 'short',
-                        month: 'long',
-                        day: 'numeric',
-                        year: 'numeric'
-                    }).format(d);
-                if (!acc[key]) acc[key] = [];
-                acc[key].push(exp);
-                return acc;
-            }, {});
-        }
-        return {};
-    }, [validExpenses, groupBy]);
+    const groupedExpenses = useMemo(
+        () => groupExpensesByMode(validExpenses, groupBy),
+        [validExpenses, groupBy]
+    );
 
     const updateExpense = useUpdateExpense();
     const deleteExpense = useDeleteExpense();
@@ -340,32 +236,30 @@ export default function ExpensesPage() {
     const [editingExpense, setEditingExpense] = useState(null);
 
     const [showCategoryModal, setShowCategoryModal] = useState(false);
-    const [catForm, setCatForm] = useState({
-        id: null,
-        name: '',
-        default_amount: '',
-        default_description: '',
-        is_recurring: false,
-        is_recurring_daily: false,
-        recurring_day: 1
-    });
+    const [catForm, setCatForm] = useState(INITIAL_CAT_FORM);
     const [reasonModal, setReasonModal] = useState({ show: false, expense: null });
     const [reasonText, setReasonText] = useState('');
 
-    const notify = useCallback((title, description, variant = 'success') => {
-        addToast?.({
-            title,
-            description,
-            message: description,
-            variant,
-            type: variant === 'destructive' ? 'error' : variant
-        });
-    }, [addToast]);
+    const notify = useCallback(
+        (title, msg, variant = 'success') => {
+            addToast?.({
+                title,
+                description: msg,
+                message: msg,
+                variant,
+                type: variant === 'destructive' ? 'error' : variant,
+            });
+        },
+        [addToast]
+    );
 
-    const handleViewExpenseDetails = useCallback((exp) => {
-        if (!exp) return;
-        setDetailExpense(exp);
-    }, []);
+    const resetQuickForm = useCallback(() => {
+        setAmount('');
+        setDescription('Payment for ');
+        setExpenseDate(todayStr);
+        setCategory('');
+        setEmployeeName('');
+    }, [todayStr]);
 
     const handleToggleSelectExpense = useCallback((expenseId) => {
         setSelectedExpenseIds((prev) =>
@@ -398,7 +292,11 @@ export default function ExpensesPage() {
         }
 
         const count = selectedExpenseIds.length;
-        if (!window.confirm(`Are you sure you want to delete ${count} selected ${count === 1 ? 'expense' : 'expenses'}? This cannot be undone.`)) {
+        if (
+            !window.confirm(
+                `Are you sure you want to delete ${count} selected ${count === 1 ? 'expense' : 'expenses'}? This cannot be undone.`
+            )
+        ) {
             return;
         }
 
@@ -411,12 +309,20 @@ export default function ExpensesPage() {
             setSelectedExpenseIds((prev) => prev.filter((id) => !idsToDelete.includes(id)));
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ['expenses'] }),
-                queryClient.invalidateQueries({ queryKey: ['expense-summary'] })
+                queryClient.invalidateQueries({ queryKey: ['expense-summary'] }),
             ]);
             setSyncTick((n) => n + 1);
-            notify('Expenses Deleted', `Removed ${count} selected ${count === 1 ? 'expense' : 'expenses'}.`, 'success');
+            notify(
+                'Expenses Deleted',
+                `Removed ${count} selected ${count === 1 ? 'expense' : 'expenses'}.`,
+                'success'
+            );
         } catch (error) {
-            notify('Bulk Delete Failed', error.message || 'Could not delete selected expenses.', 'destructive');
+            notify(
+                'Bulk Delete Failed',
+                error.message || 'Could not delete selected expenses.',
+                'destructive'
+            );
         } finally {
             setIsBulkDeleting(false);
         }
@@ -428,20 +334,12 @@ export default function ExpensesPage() {
                 notify('Demo Mode', 'Adding categories is disabled in demo mode.', 'warning');
                 return;
             }
-            setCatForm({
-                id: null,
-                name: '',
-                default_amount: '',
-                default_description: '',
-                is_recurring: false,
-                is_recurring_daily: false,
-                recurring_day: 1
-            });
+            setCatForm(INITIAL_CAT_FORM);
             setShowCategoryModal(true);
             return;
         }
         setCategory(val);
-        const selectedCat = categories.find(c => c.name === val);
+        const selectedCat = categories.find((c) => c.name === val);
         if (selectedCat) {
             setAmount(selectedCat.default_amount ? selectedCat.default_amount.toString() : '');
             setDescription(selectedCat.default_description || 'Payment for ');
@@ -453,7 +351,15 @@ export default function ExpensesPage() {
             notify('Demo Mode', 'Saving categories is disabled in demo mode.', 'warning');
             return;
         }
-        const { id, name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day } = catForm;
+        const {
+            id,
+            name,
+            default_amount,
+            default_description,
+            is_recurring,
+            is_recurring_daily,
+            recurring_day,
+        } = catForm;
         if (!name.trim()) return;
 
         const capitalizedName = capitalizeWords(name);
@@ -472,11 +378,13 @@ export default function ExpensesPage() {
                     default_description: capitalizedDescription,
                     is_recurring,
                     is_recurring_daily,
-                    recurring_day
+                    recurring_day,
                 });
                 notify('Success', 'Category updated.', 'success');
             } else {
-                if (categories.some(c => c.name.toLowerCase() === capitalizedName.toLowerCase())) {
+                if (
+                    categories.some((c) => c.name.toLowerCase() === capitalizedName.toLowerCase())
+                ) {
                     notify('Error', 'Category already exists.', 'destructive');
                     return;
                 }
@@ -486,7 +394,7 @@ export default function ExpensesPage() {
                     default_description: capitalizedDescription,
                     is_recurring,
                     is_recurring_daily,
-                    recurring_day
+                    recurring_day,
                 });
                 notify('Success', 'Category created.', 'success');
             }
@@ -504,7 +412,7 @@ export default function ExpensesPage() {
             notify('Demo Mode', 'Editing categories is disabled in demo mode.', 'warning');
             return;
         }
-        const selectedCat = categories.find(c => c.name === category);
+        const selectedCat = categories.find((c) => c.name === category);
         if (selectedCat) {
             setCatForm({
                 id: selectedCat.id,
@@ -513,7 +421,7 @@ export default function ExpensesPage() {
                 default_description: selectedCat.default_description || '',
                 is_recurring: selectedCat.is_recurring || false,
                 is_recurring_daily: selectedCat.is_recurring_daily || false,
-                recurring_day: selectedCat.recurring_day ?? 1
+                recurring_day: selectedCat.recurring_day ?? 1,
             });
             setShowCategoryModal(true);
         }
@@ -524,11 +432,7 @@ export default function ExpensesPage() {
         if (!amount || !description || !category || !expenseDate) return;
 
         const capitalizedDescription = capitalizeWords(description);
-
-        const manilaNow = getManilaNowParts(new Date());
-        const localISOString = `${expenseDate}T${manilaNow.hour}:${manilaNow.minute}:${manilaNow.second}+08:00`;
-        const exactCreatedAt = new Date().toISOString();
-
+        const localISOString = buildManilaISOString(expenseDate);
         const currentStaffName = user?.name || user?.username || 'Staff';
 
         try {
@@ -539,7 +443,7 @@ export default function ExpensesPage() {
                     category,
                     description: capitalizedDescription,
                     expense_date: localISOString,
-                    employee_name: category === 'Salary' ? employeeName : null
+                    employee_name: category === 'Salary' ? employeeName : null,
                 });
                 setEditingExpense(null);
                 notify('Expense Updated', 'Transaction updated.', 'success');
@@ -549,19 +453,15 @@ export default function ExpensesPage() {
                     category,
                     description: capitalizedDescription,
                     expense_date: localISOString,
-                    created_at: exactCreatedAt,
+                    created_at: new Date().toISOString(),
                     user_id: user?.id || null,
                     created_by: user?.id || null,
                     staff_name: currentStaffName,
-                    employee_name: category === 'Salary' ? employeeName : null
+                    employee_name: category === 'Salary' ? employeeName : null,
                 });
                 notify('Expense Added', 'Transaction saved.', 'success');
             }
-            setAmount('');
-            setDescription('Payment for ');
-            setExpenseDate(todayStr);
-            setCategory('');
-            setEmployeeName('');
+            resetQuickForm();
         } catch (error) {
             notify('Error', error.message, 'destructive');
         }
@@ -573,18 +473,13 @@ export default function ExpensesPage() {
             notify('Demo Mode', 'Editing expenses is disabled in demo mode.', 'warning');
             return;
         }
-        const rawDate = String(exp.expense_date || '');
-        const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
-            ? `${rawDate}T12:00:00+08:00`
-            : rawDate;
-        const parsedDateStr = rawDate ? getManilaDateString(new Date(normalizedDate)) : todayStr;
-
+        const parsedDate = normalizeManilaDate(exp.expense_date);
         setModalEditExpense(exp);
         setEditAmount(exp.amount ?? '');
-        setEditCategory(isExcludedMaintenanceCategory(exp.category) ? '' : (exp.category || ''));
+        setEditCategory(isExcludedMaintenanceCategory(exp.category) ? '' : exp.category || '');
         setEditDescription(exp.description || '');
         setEditEmployeeName(exp.employee_name || '');
-        setEditExpenseDate(parsedDateStr || todayStr);
+        setEditExpenseDate(parsedDate ? getManilaDateString(parsedDate) : todayStr);
     };
 
     const closeEditModal = () => {
@@ -603,23 +498,30 @@ export default function ExpensesPage() {
             notify('Demo Mode', 'Editing expenses is disabled in demo mode.', 'warning');
             return;
         }
-        if (editAmount === '' || editAmount === null || Number.isNaN(Number(editAmount)) || !editDescription.trim() || !editCategory || !editExpenseDate) {
-            notify('Missing Fields', 'Please fill out amount, category, date, and description.', 'destructive');
+        if (
+            editAmount === '' ||
+            editAmount === null ||
+            Number.isNaN(Number(editAmount)) ||
+            !editDescription.trim() ||
+            !editCategory ||
+            !editExpenseDate
+        ) {
+            notify(
+                'Missing Fields',
+                'Please fill out amount, category, date, and description.',
+                'destructive'
+            );
             return;
         }
-
-        const capitalizedDescription = capitalizeWords(editDescription.trim());
-        const manilaNow = getManilaNowParts(new Date());
-        const localISOString = `${editExpenseDate}T${manilaNow.hour}:${manilaNow.minute}:${manilaNow.second}+08:00`;
 
         try {
             await updateExpense.mutateAsync({
                 id: modalEditExpense.id,
                 amount: editAmount,
                 category: editCategory,
-                description: capitalizedDescription,
-                expense_date: localISOString,
-                employee_name: editCategory === 'Salary' ? editEmployeeName : null
+                description: capitalizeWords(editDescription.trim()),
+                expense_date: buildManilaISOString(editExpenseDate),
+                employee_name: editCategory === 'Salary' ? editEmployeeName : null,
             });
             notify('Expense Updated', 'Transaction updated.', 'success');
             closeEditModal();
@@ -635,7 +537,8 @@ export default function ExpensesPage() {
         }
         if (window.confirm('Are you sure you want to delete this expense?')) {
             try {
-                const targetExp = validExpenses.find((e) => e.id === id) || expenses.find((e) => e.id === id);
+                const targetExp =
+                    validExpenses.find((e) => e.id === id) || expenses.find((e) => e.id === id);
                 await deleteExpense.mutateAsync(id);
                 if (targetExp) {
                     clearAutoSyncMarkersForExpense(targetExp);
@@ -643,7 +546,7 @@ export default function ExpensesPage() {
                 setSelectedExpenseIds((prev) => prev.filter((itemId) => itemId !== id));
                 await Promise.all([
                     queryClient.invalidateQueries({ queryKey: ['expenses'] }),
-                    queryClient.invalidateQueries({ queryKey: ['expense-summary'] })
+                    queryClient.invalidateQueries({ queryKey: ['expense-summary'] }),
                 ]);
                 setSyncTick((n) => n + 1);
                 notify('Deleted', 'Expense removed.', 'success');
@@ -661,7 +564,7 @@ export default function ExpensesPage() {
                 amount: 0,
                 category: reasonModal.expense.category,
                 description: `[SKIPPED] ${reasonText} (Was: ${reasonModal.expense.description})`,
-                expense_date: reasonModal.expense.expense_date
+                expense_date: reasonModal.expense.expense_date,
             });
             notify('Item Skipped', 'Recurring item voided for this week.', 'success');
             setReasonModal({ show: false, expense: null });
@@ -673,22 +576,18 @@ export default function ExpensesPage() {
 
     const cancelEdit = () => {
         setEditingExpense(null);
-        setAmount('');
-        setDescription('Payment for ');
-        setExpenseDate(todayStr);
-        setCategory('');
-        setEmployeeName('');
+        resetQuickForm();
     };
 
     const handleNextPage = () => {
-        setPage(prev => prev + 1);
+        setPage((prev) => prev + 1);
         setDateFrom(format(subWeeks(parseISO(`${dateFrom}T12:00:00+08:00`), 1), 'yyyy-MM-dd'));
         setDateTo(format(subWeeks(parseISO(`${dateTo}T12:00:00+08:00`), 1), 'yyyy-MM-dd'));
     };
 
     const handlePrevPage = () => {
         if (page <= 1) return;
-        setPage(prev => prev - 1);
+        setPage((prev) => prev - 1);
         setDateFrom(format(addWeeks(parseISO(`${dateFrom}T12:00:00+08:00`), 1), 'yyyy-MM-dd'));
         setDateTo(format(addWeeks(parseISO(`${dateTo}T12:00:00+08:00`), 1), 'yyyy-MM-dd'));
     };
@@ -696,22 +595,17 @@ export default function ExpensesPage() {
     const handleResetFilters = () => {
         setDateFrom(initialDateFrom);
         setDateTo(initialDateTo);
-        setSearchTerm(initialSearchTerm);
-        setFilterCategory(initialFilterCategory);
-        setFilterEmployee(initialFilterEmployee);
+        setSearchTerm('');
+        setFilterCategory('All');
+        setFilterEmployee('all');
         setPage(1);
     };
 
-    const detailLoggedBy =
-        detailExpense?.staff_name ||
-        detailExpense?.user_name ||
-        detailExpense?.created_by_name ||
-        user?.name ||
-        'Staff';
-
     return (
         <div className="expenses-page w-full min-h-screen bg-background px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 lg:p-8 md:pb-8 dark:[color-scheme:dark]">
-            <Head><title>Expenses &amp; Financial Performance | Seaside POS</title></Head>
+            <Head>
+                <title>Expenses &amp; Financial Performance | Seaside POS</title>
+            </Head>
 
             <style jsx global>{`
                 @media (max-width: 767px) {
@@ -741,7 +635,6 @@ export default function ExpensesPage() {
             `}</style>
 
             <div className="w-full max-w-7xl mx-auto space-y-2 sm:space-y-6">
-
                 <div
                     id="tour-exp-mobile-tabs"
                     className="flex lg:hidden bg-surface p-1 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs"
@@ -758,11 +651,13 @@ export default function ExpensesPage() {
                         <Receipt className="w-3.5 h-3.5 shrink-0" />
                         <span>Receipts &amp; Add</span>
                         {localTotalCount > 0 && (
-                            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                                mobileTab === 'operations'
-                                    ? 'bg-black/20 text-white'
-                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                            }`}>
+                            <span
+                                className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                                    mobileTab === 'operations'
+                                        ? 'bg-black/20 text-white'
+                                        : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                }`}
+                            >
                                 {localTotalCount}
                             </span>
                         )}
@@ -781,7 +676,10 @@ export default function ExpensesPage() {
                     </button>
                 </div>
 
-                <div id="tour-exp-performance" className={mobileTab === 'analytics' ? 'block' : 'hidden lg:block'}>
+                <div
+                    id="tour-exp-performance"
+                    className={mobileTab === 'analytics' ? 'block' : 'hidden lg:block'}
+                >
                     <FinancialPerformanceSection
                         dateFrom={dateFrom}
                         setDateFrom={setDateFrom}
@@ -828,19 +726,31 @@ export default function ExpensesPage() {
                                         <p className="text-text-muted text-[9px] sm:text-[10px] font-bold uppercase tracking-wider mt-1">
                                             {dateFrom === initialDateFrom ? 'Week Net' : 'Period Net'}
                                         </p>
-                                        <p className="text-base sm:text-xl font-black font-mono" style={{ color: weekNetSales >= 0 ? '#10b981' : '#dc2626' }}>
-                                            {weekNetSales >= 0 ? '+' : ''}{formatPeso(weekNetSales)}
+                                        <p
+                                            className="text-base sm:text-xl font-black font-mono"
+                                            style={{
+                                                color: weekNetSales >= 0 ? '#10b981' : '#dc2626',
+                                            }}
+                                        >
+                                            {weekNetSales >= 0 ? '+' : ''}
+                                            {formatPeso(weekNetSales)}
                                         </p>
                                     </div>
                                 </div>
 
-                                <p className="text-text-muted text-[10px] sm:text-xs font-semibold uppercase tracking-wider">Selected Period Expenses</p>
-                                <h2 className="text-2xl sm:text-4xl font-extrabold font-mono mb-2.5 sm:mb-4 text-red-600">{formatPeso(localTotalSum || 0)}</h2>
+                                <p className="text-text-muted text-[10px] sm:text-xs font-semibold uppercase tracking-wider">
+                                    Selected Period Expenses
+                                </p>
+                                <h2 className="text-2xl sm:text-4xl font-extrabold font-mono mb-2.5 sm:mb-4 text-red-600">
+                                    {formatPeso(localTotalSum || 0)}
+                                </h2>
 
                                 <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 sm:gap-8 border-t border-slate-100 dark:border-slate-800 pt-2.5 sm:pt-3 items-start sm:items-end">
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                            <p className="text-[10px] sm:text-xs uppercase font-semibold text-text-muted">Monthly Filter</p>
+                                            <p className="text-[10px] sm:text-xs uppercase font-semibold text-text-muted">
+                                                Monthly Filter
+                                            </p>
                                             <input
                                                 type="month"
                                                 value={selectedMonth}
@@ -848,11 +758,17 @@ export default function ExpensesPage() {
                                                 className="text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-slate-900 dark:text-slate-100 cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:[color-scheme:dark]"
                                             />
                                         </div>
-                                        <p className="text-sm sm:text-base font-bold font-mono text-text">{formatPeso(summary?.monthlyTotal || 0)}</p>
+                                        <p className="text-sm sm:text-base font-bold font-mono text-text">
+                                            {formatPeso(summary?.monthlyTotal || 0)}
+                                        </p>
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="text-[10px] sm:text-xs uppercase font-semibold text-text-muted mb-1 pb-0.5 sm:pb-1">All-Time Expenses</p>
-                                        <p className="text-sm sm:text-base font-bold font-mono text-text">{formatPeso(summary?.grandTotal || 0)}</p>
+                                        <p className="text-[10px] sm:text-xs uppercase font-semibold text-text-muted mb-1 pb-0.5 sm:pb-1">
+                                            All-Time Expenses
+                                        </p>
+                                        <p className="text-sm sm:text-base font-bold font-mono text-text">
+                                            {formatPeso(summary?.grandTotal || 0)}
+                                        </p>
                                     </div>
                                 </div>
                             </div>
@@ -920,13 +836,13 @@ export default function ExpensesPage() {
                                 localTotalCount={localTotalCount}
                                 groupBy={groupBy}
                                 setGroupBy={setGroupBy}
-                                categoryStyles={categoryStyles}
+                                categoryStyles={CATEGORY_STYLES}
                                 categories={categories}
                                 employees={employees}
                                 editingExpense={editingExpense}
                                 handleEditClick={handleEditClick}
                                 handleDeleteClick={handleDeleteClick}
-                                onItemClick={handleViewExpenseDetails}
+                                onItemClick={setDetailExpense}
                                 selectedExpenseIds={selectedExpenseIds}
                                 onToggleSelectExpense={handleToggleSelectExpense}
                                 onToggleSelectAllExpenses={handleToggleSelectAllExpenses}
@@ -946,244 +862,32 @@ export default function ExpensesPage() {
                 </div>
             </div>
 
-            {/* Expense Item Full Details Modal */}
-            <Dialog
-                open={Boolean(detailExpense)}
-                onOpenChange={(open) => {
-                    if (!open) setDetailExpense(null);
+            <ExpenseDetailAndEditModals
+                detailExpense={detailExpense}
+                onCloseDetail={() => setDetailExpense(null)}
+                onRequestEditFromDetail={(target) => {
+                    setDetailExpense(null);
+                    handleEditClick(target);
                 }}
-            >
-                <DialogContent className="w-[95vw] sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-0 overflow-hidden dark:[color-scheme:dark]">
-                    <DialogHeader className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60">
-                        <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                            <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            <span>Expense Item Details</span>
-                        </DialogTitle>
-                    </DialogHeader>
-
-                    {detailExpense && (
-                        <div className="p-5 space-y-4 text-xs sm:text-sm">
-                            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
-                                <div className="min-w-0">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
-                                        Amount
-                                    </span>
-                                    <span className="text-xl sm:text-2xl font-black font-mono text-rose-600 dark:text-rose-400">
-                                        {formatPeso(detailExpense.amount || 0)}
-                                    </span>
-                                </div>
-                                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shrink-0">
-                                    {detailExpense.category || 'Uncategorized'}
-                                </span>
-                            </div>
-
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                                    <FileText className="w-3.5 h-3.5" />
-                                    <span>Full Description</span>
-                                </div>
-                                <p className="p-3 rounded-xl bg-white dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 text-slate-900 dark:text-slate-100 font-medium break-words">
-                                    {detailExpense.description || '—'}
-                                </p>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                                <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
-                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
-                                        <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span>Expense Date</span>
-                                    </div>
-                                    <div className="font-semibold text-slate-800 dark:text-slate-200">
-                                        {formatManilaDateLong(detailExpense.expense_date)}
-                                    </div>
-                                </div>
-
-                                <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
-                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
-                                        <Clock className="w-3.5 h-3.5 text-sky-600" />
-                                        <span>Time Inputted (Manila)</span>
-                                    </div>
-                                    <div className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                                        {formatManilaTime(detailExpense.created_at || detailExpense.expense_date)}
-                                    </div>
-                                </div>
-
-                                <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
-                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
-                                        <User className="w-3.5 h-3.5 text-indigo-600" />
-                                        <span>{detailExpense.employee_name ? 'Employee / Logged By' : 'Logged By'}</span>
-                                    </div>
-                                    <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                                        {detailExpense.employee_name
-                                            ? `${detailExpense.employee_name} (by ${detailLoggedBy})`
-                                            : detailLoggedBy}
-                                    </div>
-                                </div>
-
-                                <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
-                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
-                                        <Hash className="w-3.5 h-3.5 text-slate-500" />
-                                        <span>Record ID</span>
-                                    </div>
-                                    <div className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 truncate">
-                                        #{detailExpense.id}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    <DialogFooter className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex flex-wrap items-center justify-end gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setDetailExpense(null)}
-                            className="h-9 px-4 rounded-xl text-xs font-bold cursor-pointer"
-                        >
-                            Close
-                        </Button>
-                        {detailExpense && !isDemo && (
-                            <Button
-                                type="button"
-                                onClick={() => {
-                                    const target = detailExpense;
-                                    setDetailExpense(null);
-                                    handleEditClick(target);
-                                }}
-                                className="h-9 px-4 rounded-xl text-xs font-bold bg-[#8DB600] hover:bg-[#7ca000] text-white cursor-pointer"
-                            >
-                                Edit Expense
-                            </Button>
-                        )}
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* Edit Expense Modal */}
-            <Dialog
-                open={Boolean(modalEditExpense)}
-                onOpenChange={(open) => {
-                    if (!open) closeEditModal();
-                }}
-            >
-                <DialogContent className="w-[95vw] sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-0 overflow-hidden dark:[color-scheme:dark]">
-                    <DialogHeader className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60">
-                        <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                            <Pencil className="w-4 h-4 text-[#8DB600] dark:text-lime-400 shrink-0" />
-                            <span>Edit Expense #{modalEditExpense?.id}</span>
-                        </DialogTitle>
-                    </DialogHeader>
-
-                    <form onSubmit={handleSaveModalEdit} className="p-5 space-y-4 text-xs sm:text-sm">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    Amount (₱)
-                                </Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    value={editAmount}
-                                    onChange={(e) => setEditAmount(e.target.value)}
-                                    disabled={isDemo || updateExpense.isPending}
-                                    required
-                                    className="h-10 mt-1 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                />
-                            </div>
-
-                            <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    Expense Date
-                                </Label>
-                                <Input
-                                    type="date"
-                                    value={editExpenseDate}
-                                    onChange={(e) => setEditExpenseDate(e.target.value)}
-                                    disabled={isDemo || updateExpense.isPending}
-                                    required
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                />
-                            </div>
-                        </div>
-
-                        <div>
-                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                Category
-                            </Label>
-                            <Select
-                                value={editCategory}
-                                onChange={(e) => setEditCategory(e.target.value)}
-                                disabled={isDemo || updateExpense.isPending}
-                                required
-                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                            >
-                                <option value="" disabled>
-                                    Select Category
-                                </option>
-                                {categories.map((cat) => (
-                                    <option key={cat.id || cat.name} value={cat.name}>
-                                        {cat.name}
-                                    </option>
-                                ))}
-                            </Select>
-                        </div>
-
-                        {editCategory === 'Salary' && (
-                            <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    Employee
-                                </Label>
-                                <Select
-                                    value={editEmployeeName}
-                                    onChange={(e) => setEditEmployeeName(e.target.value)}
-                                    disabled={isDemo || updateExpense.isPending}
-                                    className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                >
-                                    <option value="">-- Select Employee --</option>
-                                    {employees.map((emp) => (
-                                        <option key={emp.id} value={emp.name}>
-                                            {emp.name}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </div>
-                        )}
-
-                        <div>
-                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                Description
-                            </Label>
-                            <Input
-                                type="text"
-                                value={editDescription}
-                                onChange={(e) => setEditDescription(e.target.value)}
-                                disabled={isDemo || updateExpense.isPending}
-                                required
-                                className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                            />
-                        </div>
-
-                        <DialogFooter className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={closeEditModal}
-                                disabled={updateExpense.isPending}
-                                className="h-9 px-4 rounded-xl text-xs font-bold cursor-pointer"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={isDemo || updateExpense.isPending}
-                                className="h-9 px-5 rounded-xl text-xs font-bold bg-[#8DB600] hover:bg-[#7ca000] text-white cursor-pointer disabled:opacity-50"
-                            >
-                                {updateExpense.isPending ? 'Saving...' : 'Save Changes'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
+                currentUserName={user?.name}
+                modalEditExpense={modalEditExpense}
+                onCloseEdit={closeEditModal}
+                onSaveEdit={handleSaveModalEdit}
+                editAmount={editAmount}
+                setEditAmount={setEditAmount}
+                editCategory={editCategory}
+                setEditCategory={setEditCategory}
+                editExpenseDate={editExpenseDate}
+                setEditExpenseDate={setEditExpenseDate}
+                editEmployeeName={editEmployeeName}
+                setEditEmployeeName={setEditEmployeeName}
+                editDescription={editDescription}
+                setEditDescription={setEditDescription}
+                categories={categories}
+                employees={employees}
+                isUpdating={updateExpense.isPending}
+                isDemo={isDemo}
+            />
 
             <ExpenseModals
                 showCategoryModal={showCategoryModal}
