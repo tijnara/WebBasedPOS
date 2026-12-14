@@ -3,8 +3,33 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
+const DEMO_ACTIVITY_LOGS = [
+    {
+        id: 'demo-log-1',
+        user_id: 'demo-user',
+        user_name: 'Demo User',
+        user_role: 'Admin',
+        action: 'CREATE',
+        entity_type: 'SALE',
+        description: '[Demo] Sample POS order recorded for walk-in refill.',
+        created_at: '2026-12-14T10:15:00+08:00',
+        users: { color: '#8DB600' },
+    },
+    {
+        id: 'demo-log-2',
+        user_id: 'demo-user',
+        user_name: 'Demo User',
+        user_role: 'Admin',
+        action: 'UPDATE',
+        entity_type: 'DEBT',
+        description: '[Demo] Sample debt schedule preview in read-only demo mode.',
+        created_at: '2026-12-14T09:00:00+08:00',
+        users: { color: '#0284c7' },
+    },
+];
+
 export const logActivity = async ({ user, action, entity_type, description, created_at }) => {
-    if (!user || user.isDemo) return;
+    if (!user || Boolean(user.isDemo)) return;
 
     const resolvedName = user.name || user.username || user.email || 'Staff User';
     const isAdminUser = Boolean(
@@ -45,13 +70,46 @@ export const useActivityLogs = ({
                                     searchTerm = '',
                                     filterAction = 'ALL',
                                     filterType = 'ALL',
+                                    isDemo: isDemoOverride,
                                 } = {}) => {
-    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const currentUser = useStore((s) => s.user);
+    const isDemo = Boolean(isDemoOverride ?? storeIsDemo);
 
     return useQuery({
-        queryKey: ['activity-logs', isDemo, page, pageSize, searchTerm, filterAction, filterType],
+        queryKey: [
+            'activity-logs',
+            isDemo,
+            Boolean(currentUser),
+            page,
+            pageSize,
+            searchTerm,
+            filterAction,
+            filterType,
+        ],
         queryFn: async () => {
             if (isDemo) {
+                const q = searchTerm.toLowerCase().trim();
+                const filtered = DEMO_ACTIVITY_LOGS.filter((item) => {
+                    const matchAction =
+                        filterAction === 'ALL' || item.action === filterAction;
+                    const matchType =
+                        filterType === 'ALL' || item.entity_type === filterType;
+                    const matchSearch =
+                        !q ||
+                        item.description?.toLowerCase().includes(q) ||
+                        item.user_name?.toLowerCase().includes(q);
+                    return matchAction && matchType && matchSearch;
+                });
+
+                return {
+                    logs: filtered,
+                    totalPages: 1,
+                    totalCount: filtered.length,
+                };
+            }
+
+            if (!currentUser) {
                 return { logs: [], totalPages: 1, totalCount: 0 };
             }
 

@@ -75,7 +75,22 @@ export default function POSPage() {
     const [debouncedCustomerSearchTerm, setDebouncedCustomerSearchTerm] = useState('');
     const [stockWarningKey, setStockWarningKey] = useState(null);
     const { user } = useStore();
-    const isDemo = user?.isDemo;
+    const isDemo = Boolean(user?.isDemo);
+
+    const guardLiveAction = useCallback(
+        (actionLabel = 'POS changes') => {
+            if (isDemo) {
+                useStore.getState().addToast({
+                    title: 'Demo Mode',
+                    description: `${actionLabel} are disabled in demo mode.`,
+                    variant: 'warning'
+                });
+                return false;
+            }
+            return true;
+        },
+        [isDemo]
+    );
 
     const triggerStockWarning = (key) => {
         setStockWarningKey(key);
@@ -257,17 +272,19 @@ export default function POSPage() {
         if (scannedProduct) {
             handleAdd(scannedProduct);
             addToast({ title: 'Added', description: `${scannedProduct.name} added to cart.`, variant: 'success' });
-            logActivity({
-                user,
-                action: 'SCAN',
-                entity_type: 'SALE',
-                description: `Scanned barcode for ${scannedProduct.name} (₱${Number(scannedProduct.price).toFixed(2)}) in POS`
-            });
-            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            if (!isDemo) {
+                logActivity({
+                    user,
+                    action: 'SCAN',
+                    entity_type: 'SALE',
+                    description: `Scanned barcode for ${scannedProduct.name} (₱${Number(scannedProduct.price).toFixed(2)}) in POS`
+                });
+                queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+            }
             setSearchTerm('');
             productSearchInputRef.current?.focus();
         }
-    }, [scannedProduct, handleAdd, addToast, user, queryClient]);
+    }, [scannedProduct, handleAdd, addToast, user, queryClient, isDemo]);
 
     const openPaymentModal = useCallback(() => {
         const currentTotal = getTotalAmount();
@@ -539,7 +556,7 @@ export default function POSPage() {
     };
 
     const handleAddCustomer = async (name) => {
-        if (!name?.trim()) return;
+        if (!guardLiveAction('Creating customers') || !name?.trim()) return;
         try {
             const added = await createCustomerMutation.mutateAsync({ name: name.trim() });
             handleSelectCustomerFromModal(added);
@@ -562,37 +579,41 @@ export default function POSPage() {
     };
 
     const handleOpenScanList = () => {
-        if (scanQuota?.exhaustedByGoogle429) {
-            addToast({
-                title: 'Daily Scan Limit Reached',
-                description: `All daily Gemini scan uploads have been used. Quota resets at ${scanQuota.manilaResetTime} PHT (${scanQuota.countdownText}).`,
-                variant: 'destructive',
-            });
-            return;
-        }
+        if (!isDemo) {
+            if (scanQuota?.exhaustedByGoogle429) {
+                addToast({
+                    title: 'Daily Scan Limit Reached',
+                    description: `All daily Gemini scan uploads have been used. Quota resets at ${scanQuota.manilaResetTime} PHT (${scanQuota.countdownText}).`,
+                    variant: 'destructive',
+                });
+                return;
+            }
 
-        if (scanQuota?.isLimitReached) {
-            addToast({
-                title: 'Daily Quota Warning',
-                description: `Daily scan quota (${scanQuota.usedToday}/${scanQuota.dailyLimit}) reached. Uploads may be rate-limited until ${scanQuota.manilaResetTime} PHT.`,
-                variant: 'warning',
-            });
-        } else if (scanQuota?.isMinuteThrottled && scanQuota?.cooldownSeconds > 0) {
-            addToast({
-                title: '1-Minute Speed Limit Cooldown',
-                description: `Please wait ~${scanQuota.cooldownSeconds}s before starting the next image scan.`,
-                variant: 'warning',
-            });
+            if (scanQuota?.isLimitReached) {
+                addToast({
+                    title: 'Daily Quota Warning',
+                    description: `Daily scan quota (${scanQuota.usedToday}/${scanQuota.dailyLimit}) reached. Uploads may be rate-limited until ${scanQuota.manilaResetTime} PHT.`,
+                    variant: 'warning',
+                });
+            } else if (scanQuota?.isMinuteThrottled && scanQuota?.cooldownSeconds > 0) {
+                addToast({
+                    title: '1-Minute Speed Limit Cooldown',
+                    description: `Please wait ~${scanQuota.cooldownSeconds}s before starting the next image scan.`,
+                    variant: 'warning',
+                });
+            }
         }
 
         setIsScanSalesModalOpen(true);
-        logActivity({
-            user,
-            action: 'SCAN',
-            entity_type: 'SCAN_LIST',
-            description: 'Opened Scan Sales List modal on POS'
-        });
-        queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+        if (!isDemo) {
+            logActivity({
+                user,
+                action: 'SCAN',
+                entity_type: 'SCAN_LIST',
+                description: 'Opened Scan Sales List modal on POS'
+            });
+            queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+        }
     };
 
     const isAnyModalOpen =
@@ -689,14 +710,16 @@ export default function POSPage() {
                             variant="outline"
                             onClick={handleOpenScanList}
                             className={`h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl font-bold whitespace-nowrap transition-all active:scale-95 text-[11px] sm:text-xs flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                                scanQuota?.exhaustedByGoogle429
+                                !isDemo && scanQuota?.exhaustedByGoogle429
                                     ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 opacity-75'
                                     : 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50'
                             }`}
                             title={
-                                scanQuota
-                                    ? `Scan Sales List (${scanQuota.remainingToday}/${scanQuota.dailyLimit} daily uploads left)`
-                                    : 'Scan Sales List'
+                                isDemo
+                                    ? 'Scan Sales List (Demo Preview)'
+                                    : scanQuota
+                                        ? `Scan Sales List (${scanQuota.remainingToday}/${scanQuota.dailyLimit} daily uploads left)`
+                                        : 'Scan Sales List'
                             }
                         >
                             <ScanLine className="w-3.5 h-3.5 shrink-0" />
@@ -888,13 +911,15 @@ export default function POSPage() {
                 products={products}
                 onAddItem={(product, quantity, price) => {
                     addItemToSale(product, quantity, price);
-                    logActivity({
-                        user,
-                        action: 'CREATE',
-                        entity_type: 'SALE',
-                        description: `Added custom POS item: ${product.name} × ${quantity} @ ₱${Number(price).toFixed(2)}`
-                    });
-                    queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+                    if (!isDemo) {
+                        logActivity({
+                            user,
+                            action: 'CREATE',
+                            entity_type: 'SALE',
+                            description: `Added custom POS item: ${product.name} × ${quantity} @ ₱${Number(price).toFixed(2)}`
+                        });
+                        queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+                    }
                 }}
                 isDemo={isDemo}
             />
@@ -935,19 +960,23 @@ export default function POSPage() {
                 isOpen={isScanSalesModalOpen}
                 onClose={() => {
                     setIsScanSalesModalOpen(false);
-                    queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+                    if (!isDemo) {
+                        queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+                    }
                 }}
                 products={products}
                 onSuccess={() => {
-                    queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
-                    queryClient.invalidateQueries({ queryKey: ['scanned-sales-logs'] });
-                    queryClient.invalidateQueries({ queryKey: ['products'] });
-                    queryClient.invalidateQueries({ queryKey: ['sales'] });
-                    queryClient.invalidateQueries({ queryKey: ['daily-sales'] });
-                    queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
-                    queryClient.invalidateQueries({ queryKey: ['weekly-growth'] });
-                    queryClient.invalidateQueries({ queryKey: ['monthly-growth'] });
-                    queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+                    if (!isDemo) {
+                        queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
+                        queryClient.invalidateQueries({ queryKey: ['scanned-sales-logs'] });
+                        queryClient.invalidateQueries({ queryKey: ['products'] });
+                        queryClient.invalidateQueries({ queryKey: ['sales'] });
+                        queryClient.invalidateQueries({ queryKey: ['daily-sales'] });
+                        queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
+                        queryClient.invalidateQueries({ queryKey: ['weekly-growth'] });
+                        queryClient.invalidateQueries({ queryKey: ['monthly-growth'] });
+                        queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
+                    }
                 }}
             />
 

@@ -21,6 +21,33 @@ import EmployeeManagementModalTour from '../salary/EmployeeManagementModalTour';
 
 const TIME_ZONE = 'Asia/Manila';
 
+const DEMO_EMPLOYEES = [
+    {
+        id: 'demo-emp-1',
+        name: 'Demo Rider #1',
+        default_salary: 450,
+        salary_type: 'per_day',
+        container_multiplier: null
+    },
+    {
+        id: 'demo-emp-2',
+        name: 'Demo Refiller #2',
+        default_salary: 0,
+        salary_type: 'per_container',
+        container_multiplier: 3
+    }
+];
+
+const DEMO_SALARY_RECORDS = [
+    {
+        id: 'demo-sal-1',
+        employee_name: 'Demo Rider #1',
+        amount: 450,
+        description: 'Demo Salary Payout',
+        created_at: '2026-12-14T08:00:00+08:00'
+    }
+];
+
 const getInitialPeriod = () => {
     const today = toDate(new Date(), { timeZone: TIME_ZONE });
     const year = today.getFullYear();
@@ -112,14 +139,14 @@ function getCutoffWindowForDate(dateStr) {
     };
 }
 
-export default function SalaryMonitoringPage() {
+export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
     useEffect(() => {
         document.title = 'Salary Monitoring | Seaside WRS';
     }, []);
 
     const queryClient = useQueryClient?.() || null;
     const { user, addToast } = useStore();
-    const isDemo = Boolean(user?.isDemo);
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -191,12 +218,21 @@ export default function SalaryMonitoringPage() {
     const [empFormSalaryType, setEmpFormSalaryType] = useState('per_day');
     const [empFormMultiplier, setEmpFormMultiplier] = useState('');
 
-    const { data: salaryRecords, isLoading: isSalaryLoading } = useSalaryRecords(
+    const { data: liveSalaryRecords, isLoading: isLiveSalaryLoading } = useSalaryRecords(
         period.start,
-        period.end
+        period.end,
+        { enabled: !isDemo && isAdmin }
     );
-    const { data: employees = [], isLoading: isEmpLoading } = useEmployees();
-    const { data: debts = [] } = useDebts();
+    const { data: liveEmployees = [], isLoading: isLiveEmpLoading } = useEmployees({
+        enabled: !isDemo && isAdmin
+    });
+    const { data: liveDebts = [] } = useDebts({ enabled: !isDemo && isAdmin });
+
+    const salaryRecords = isDemo ? DEMO_SALARY_RECORDS : liveSalaryRecords;
+    const employees = isDemo ? DEMO_EMPLOYEES : liveEmployees;
+    const debts = isDemo ? [] : liveDebts;
+    const isSalaryLoading = isDemo ? false : isLiveSalaryLoading;
+    const isEmpLoading = isDemo ? false : isLiveEmpLoading;
 
     const memoizedPayoutStart = useMemo(
         () => (payoutDate ? startOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null),
@@ -210,8 +246,9 @@ export default function SalaryMonitoringPage() {
     const { data: dailySummary } = useSalesSummary({
         startDate: memoizedPayoutStart,
         endDate: memoizedPayoutEnd,
+        enabled: !isDemo && isAdmin
     });
-    const dailyGallons = dailySummary?.totalGallons || 0;
+    const dailyGallons = isDemo ? 120 : (dailySummary?.totalGallons || 0);
     const createSalary = useCreateSalary();
     const processDeductionsMutation = useProcessDeductions();
     const manageEmployee = useManageEmployee();
@@ -227,7 +264,7 @@ export default function SalaryMonitoringPage() {
     }, [payrollEmpName, salaryRecords]);
 
     const activeDeductions = useMemo(() => {
-        if (!payrollEmpId || !payrollDate) return [];
+        if (isDemo || !payrollEmpId || !payrollDate) return [];
 
         const payrollCutoff = getCutoffWindowForDate(payrollDate);
         if (!payrollCutoff) return [];
@@ -267,7 +304,6 @@ export default function SalaryMonitoringPage() {
 
                 if (remainingDebt <= 0) return null;
 
-                // Skip if a payment has already been recorded during this cutoff window
                 const paymentsInPeriod = debtPayments.filter((p) => {
                     const paidDateStr = String(p?.date_paid || '').slice(0, 10);
                     return (
@@ -283,7 +319,6 @@ export default function SalaryMonitoringPage() {
                 );
                 if (amountPaidInPeriod > 0) return null;
 
-                // New debt incurred during the current cutoff takes effect starting on the next cutoff (e.g., 16-30)
                 const debtCutoff = getCutoffWindowForDate(debt.debt_date);
                 const isNewInCurrentCutoff = Boolean(
                     debtCutoff && debtCutoff.ordinal >= payrollCutoff.ordinal
@@ -312,7 +347,7 @@ export default function SalaryMonitoringPage() {
                 };
             })
             .filter(Boolean);
-    }, [debts, payrollEmpId, payrollEmpName, payrollDate]);
+    }, [isDemo, debts, payrollEmpId, payrollEmpName, payrollDate]);
 
     const payrollTotalDeductions = activeDeductions.reduce((sum, d) => sum + d.amount, 0);
     const payrollNet = Math.max(0, payrollGross - payrollTotalDeductions);
@@ -371,7 +406,7 @@ export default function SalaryMonitoringPage() {
         }
     }, [employeeName, dailyGallons, employees, excessMultiplier]);
 
-    if (!isAdmin) {
+    if (!isDemo && !isAdmin) {
         return (
             <div className="max-w-md mx-auto my-12 p-6 bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 dark:border-rose-900/50 text-center space-y-2.5 shadow-sm">
                 <div className="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
@@ -453,7 +488,9 @@ export default function SalaryMonitoringPage() {
             queryClient?.invalidateQueries({ queryKey: ['expenses'] });
             queryClient?.invalidateQueries({ queryKey: ['expense-summary'] });
         } catch (error) {
-            addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
+            if (!error.message?.includes('Demo Mode')) {
+                addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
+            }
         }
     };
 
@@ -492,7 +529,9 @@ export default function SalaryMonitoringPage() {
             setDescription('Salary Payout');
             setPayoutDate(formatInTimeZone(new Date(), TIME_ZONE, 'yyyy-MM-dd'));
         } catch (error) {
-            addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
+            if (!error.message?.includes('Demo Mode')) {
+                addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
+            }
         }
     };
 
@@ -541,11 +580,21 @@ export default function SalaryMonitoringPage() {
             setEmpFormSalaryType('per_day');
             setEmpFormMultiplier('');
         } catch (error) {
-            addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
+            if (!error.message?.includes('Demo Mode')) {
+                addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
+            }
         }
     };
 
     const handleEditClick = (emp) => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Editing staff profiles is disabled in demo mode.',
+                variant: 'warning',
+            });
+            return;
+        }
         setEditingEmpId(emp.id);
         setEmpFormName(emp.name);
         setEmpFormSalary(emp.default_salary);
@@ -568,7 +617,9 @@ export default function SalaryMonitoringPage() {
             await manageEmployee.mutateAsync({ action: 'DELETE', employee: { id } });
             addToast?.({ title: 'Deleted', description: 'Employee removed.', variant: 'success' });
         } catch (error) {
-            addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
+            if (!error.message?.includes('Demo Mode')) {
+                addToast?.({ title: 'Error', description: error.message, variant: 'destructive' });
+            }
         }
     };
 
@@ -604,11 +655,18 @@ export default function SalaryMonitoringPage() {
 
             <div className="flex justify-between items-start sm:items-center gap-2.5 px-0.5 sm:px-0">
                 <div className="min-w-0">
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                        Salary Monitoring
+                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                        <span>Salary Monitoring</span>
+                        {isDemo && (
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                Demo Mode
+                            </span>
+                        )}
                     </h1>
                     <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm mt-0.5">
-                        Manage staff salaries, scheduled payroll deductions, and manual records.
+                        {isDemo
+                            ? 'Viewing sample payroll and salary records in read-only demo mode.'
+                            : 'Manage staff salaries, scheduled payroll deductions, and manual records.'}
                     </p>
                 </div>
                 <Button
@@ -672,7 +730,8 @@ export default function SalaryMonitoringPage() {
                         payrollTotalDeductions={payrollTotalDeductions}
                         payrollNet={payrollNet}
                         handleProcessPayroll={handleProcessPayroll}
-                        isPending={processDeductionsMutation.isPending}
+                        isPending={processDeductionsMutation.isPending || isDemo}
+                        isDemo={isDemo}
                     />
                 </div>
 
@@ -691,7 +750,8 @@ export default function SalaryMonitoringPage() {
                         excessMultiplier={excessMultiplier}
                         setExcessMultiplier={setExcessMultiplier}
                         handleAddSalary={handleAddSalary}
-                        isPending={createSalary.isPending}
+                        isPending={createSalary.isPending || isDemo}
+                        isDemo={isDemo}
                     />
                 </div>
             </div>
@@ -718,6 +778,7 @@ export default function SalaryMonitoringPage() {
                     getPrevPeriod={getPrevPeriod}
                     getNextPeriod={getNextPeriod}
                     isCustomRangeActive={isCustomRangeActive}
+                    isDemo={isDemo}
                 />
             </div>
 
@@ -735,11 +796,12 @@ export default function SalaryMonitoringPage() {
                 setEmpFormMultiplier={setEmpFormMultiplier}
                 editingEmpId={editingEmpId}
                 setEditingEmpId={setEditingEmpId}
-                isPending={manageEmployee.isPending}
+                isPending={manageEmployee.isPending || isDemo}
                 isEmpLoading={isEmpLoading}
                 employees={employees}
                 handleEditClick={handleEditClick}
                 handleDeleteEmployee={handleDeleteEmployee}
+                isDemo={isDemo}
             />
 
             <EmployeeManagementModalTour isModalOpen={isManageModalOpen} />

@@ -4,27 +4,28 @@ import { supabase } from '../lib/supabaseClient';
 
 export default HistoryPage;
 
-export async function getServerSideProps(context) {
+export async function getServerSideProps() {
     const queryClient = new QueryClient();
 
-    // Prefetch the core data your hook (e.g., useSales) relies on.
     await queryClient.prefetchQuery({
-        queryKey: ['sales'], 
+        queryKey: ['sales'],
         queryFn: async () => {
             const { data, error } = await supabase
                 .from('sales')
                 .select('*')
                 .order('created_at', { ascending: false })
                 .limit(50);
-            
-            if (error) throw new Error(error.message);
-            return data;
+
+            if (error) {
+                console.warn('History SSR prefetch skipped:', error.message);
+                return [];
+            }
+            return data || [];
         }
     });
 
     return {
         props: {
-            // Dehydrate the cache and pass it to _app.js via props
             dehydratedState: dehydrate(queryClient),
         },
     };

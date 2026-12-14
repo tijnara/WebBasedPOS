@@ -1,5 +1,5 @@
 // src/pages/404.js
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import Head from 'next/head';
 import { useStore } from '../store/useStore';
 import OfflineScreen from '../components/OfflineScreen';
@@ -34,6 +34,7 @@ export default function Custom404Page() {
     const [isRecovering, setIsRecovering] = useState(true);
     const [isOffline, setIsOffline] = useState(false);
     const [isReconnected, setIsReconnected] = useState(false);
+    const redirectTimerRef = useRef(null);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -65,6 +66,8 @@ export default function Custom404Page() {
     useEffect(() => {
         if (!sessionLoaded || typeof window === 'undefined' || isOffline) return;
 
+        let cancelled = false;
+
         const recover = async () => {
             const rawPath = window.location.pathname.replace(/\/+$/, '') || '/';
             const lowerPath = rawPath.toLowerCase();
@@ -84,17 +87,28 @@ export default function Custom404Page() {
                 // Ignore cache errors
             }
 
+            if (cancelled) return;
+
             await Promise.resolve(logout ? logout() : useStore.setState({ user: null }));
 
-            const timer = setTimeout(() => {
+            if (cancelled) return;
+
+            redirectTimerRef.current = setTimeout(() => {
+                if (cancelled) return;
                 setIsRecovering(false);
                 window.location.replace('/');
             }, 600);
-
-            return () => clearTimeout(timer);
         };
 
         recover();
+
+        return () => {
+            cancelled = true;
+            if (redirectTimerRef.current) {
+                clearTimeout(redirectTimerRef.current);
+                redirectTimerRef.current = null;
+            }
+        };
     }, [sessionLoaded, logout, isOffline]);
 
     if (isOffline) {
@@ -104,7 +118,7 @@ export default function Custom404Page() {
                 onRetry={async () => {
                     if (navigator.onLine) {
                         setIsReconnected(true);
-                        setTimeout(() => window.location.replace('/'), 1350);
+                        redirectTimerRef.current = setTimeout(() => window.location.replace('/'), 1350);
                         return true;
                     }
                     return false;

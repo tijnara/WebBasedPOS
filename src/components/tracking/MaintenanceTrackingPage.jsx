@@ -1,5 +1,5 @@
 // src/components/tracking/MaintenanceTrackingPage.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import { logActivity } from '../../hooks/useActivityLogs';
@@ -39,9 +39,30 @@ const DEFAULT_WATER_TEST_SCHEDULE = {
     last_tested_at: null
 };
 
-export default function MaintenanceTrackingPage() {
+const DEMO_VEHICLES = [
+    {
+        id: 'demo-veh-1',
+        name: 'Delivery Multicab #1',
+        lifespan_days: 180,
+        lifespan_months: 6,
+        purpose: 'Change engine oil, brake check & tune-up',
+        created_at: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString()
+    }
+];
+
+const DEMO_HISTORY = [
+    {
+        id: 'demo-hist-1',
+        item_id: '1',
+        item_type: 'filter',
+        replaced_at: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
+        replaced_by: 'demo-user'
+    }
+];
+
+export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
     const { user, addToast } = useStore();
-    const isDemo = user?.isDemo;
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
     const queryClient = useQueryClient();
 
     const isAdmin = Boolean(
@@ -53,7 +74,6 @@ export default function MaintenanceTrackingPage() {
         )
     );
 
-    // Segmented Active Tab: 'filters' or 'fleet'
     const [activeTab, setActiveTab] = useState('filters');
 
     const [filterConfigs, setFilterConfigs] = useState(FILTER_CONFIG);
@@ -66,7 +86,6 @@ export default function MaintenanceTrackingPage() {
     const [isPurchasing, setIsPurchasing] = useState(false);
     const [deletingHistoryId, setDeletingHistoryId] = useState(null);
 
-    // Water Test Schedule & Saved Test Types State
     const [waterTestSchedule, setWaterTestSchedule] = useState(DEFAULT_WATER_TEST_SCHEDULE);
     const [waterTestTypes, setWaterTestTypes] = useState(DEFAULT_WATER_TEST_TYPES);
     const [isSavingWaterTest, setIsSavingWaterTest] = useState(false);
@@ -84,7 +103,6 @@ export default function MaintenanceTrackingPage() {
         notes: DEFAULT_WATER_TEST_SCHEDULE.notes
     });
 
-    // Modals
     const [recordModal, setRecordModal] = useState({
         isOpen: false,
         itemId: null,
@@ -95,7 +113,6 @@ export default function MaintenanceTrackingPage() {
     const [historyModal, setHistoryModal] = useState({ isOpen: false, itemId: null, itemName: '' });
     const [manageVehiclesModal, setManageVehiclesModal] = useState(false);
 
-    // Filter Edit Modal State
     const [editFilterModal, setEditFilterModal] = useState({
         isOpen: false,
         filterId: '',
@@ -105,7 +122,6 @@ export default function MaintenanceTrackingPage() {
         cost: 0
     });
 
-    // Vehicle Form State
     const [vehicleForm, setVehicleForm] = useState({
         id: null,
         name: '',
@@ -115,6 +131,21 @@ export default function MaintenanceTrackingPage() {
         lastMaintenanceDate: format(new Date(), 'yyyy-MM-dd')
     });
 
+    const guardLiveAction = useCallback(
+        (actionLabel = 'Maintenance changes') => {
+            if (isDemo) {
+                addToast({
+                    title: 'Demo Mode',
+                    description: `${actionLabel} are disabled in demo mode.`,
+                    variant: 'warning'
+                });
+                return false;
+            }
+            return true;
+        },
+        [isDemo, addToast]
+    );
+
     const preventEnterReload = (e) => {
         if (e.key === 'Enter') {
             e.preventDefault();
@@ -123,6 +154,7 @@ export default function MaintenanceTrackingPage() {
     };
 
     const invalidateMaintenanceCaches = () => {
+        if (isDemo) return;
         queryClient.invalidateQueries({ queryKey: ['dashboard-live-maintenance-lifespans'] });
         queryClient.invalidateQueries({ queryKey: ['overdue-vehicles'] });
         queryClient.invalidateQueries({ queryKey: ['maintenance-alerts'] });
@@ -132,12 +164,20 @@ export default function MaintenanceTrackingPage() {
     const fetchTrackingData = async () => {
         setIsLoading(true);
         if (isDemo) {
+            setFilterConfigs(FILTER_CONFIG);
+            setDbVehicles(DEMO_VEHICLES);
+            setFullHistory(DEMO_HISTORY);
+            setUsersMap({ 'demo-user': 'Demo User' });
+            setTrackingData({
+                1: DEMO_HISTORY[0].replaced_at,
+                'demo-veh-1': DEMO_VEHICLES[0].created_at
+            });
+            setUsageData({ 1: 120 });
             setIsLoading(false);
             return;
         }
 
         try {
-            // 1. Fetch DB overrides for filter limits
             let activeFilters = FILTER_CONFIG;
             try {
                 const { data: dbConfigs, error: configError } = await supabase
@@ -163,7 +203,6 @@ export default function MaintenanceTrackingPage() {
             }
             setFilterConfigs(activeFilters);
 
-            // 2. Fetch Vehicles, Maintenance History, Users, Water Test Schedule, and Water Test Types
             const [vehiclesRes, historyRes, usersRes, waterTestRes, testTypesRes] = await Promise.all([
                 supabase.from('vehicles').select('*').order('created_at', { ascending: true }),
                 supabase
@@ -230,7 +269,6 @@ export default function MaintenanceTrackingPage() {
             });
             setTrackingData(latestDates);
 
-            // 3. Compute Filter Usages (Sold since last replacement for volume monitoring)
             const mappedUsage = {};
             for (const filter of activeFilters) {
                 const latestFilterDate = latestDates[String(filter.id)];
@@ -264,6 +302,7 @@ export default function MaintenanceTrackingPage() {
     }, [isDemo]);
 
     const checkNotifications = (dates, filters) => {
+        if (isDemo) return;
         const overdueItems = [];
 
         filters.forEach(filter => {
@@ -284,7 +323,6 @@ export default function MaintenanceTrackingPage() {
         }
     };
 
-    // Calculate processed values: Time is the replacement driver; Gallons are for volume monitoring
     const processedFilters = filterConfigs.map(filter => {
         const rawDate = trackingData[String(filter.id)];
         const lastReplaced = rawDate ? new Date(rawDate) : new Date();
@@ -312,7 +350,6 @@ export default function MaintenanceTrackingPage() {
         };
     });
 
-    // Calculate processed values for vehicles strictly by time/days
     const processedVehicles = dbVehicles.map(vehicle => {
         const rawDate = trackingData[String(vehicle.id)];
         const lastReplaced = rawDate ? new Date(rawDate) : new Date(vehicle.created_at || new Date());
@@ -339,13 +376,11 @@ export default function MaintenanceTrackingPage() {
     const totalOverdueCost = overdueFilters.reduce((sum, f) => sum + (Number(f.cost || 0) * Number(f.pcs || 1)), 0);
     const overdueVehicles = processedVehicles.filter(v => v.isOverdue);
 
-    // Filtered history rows for the active History Modal
     const modalHistoryRecords = useMemo(() => {
         if (!historyModal.itemId) return [];
         return fullHistory.filter(h => String(h.item_id) === String(historyModal.itemId));
     }, [fullHistory, historyModal.itemId]);
 
-    // --- Water Test Types & Schedule Handlers ---
     const handleOpenWaterTestModal = () => {
         if (!isAdmin) return;
         setIsAddingTestType(false);
@@ -371,7 +406,7 @@ export default function MaintenanceTrackingPage() {
     };
 
     const handleAddNewTestType = async () => {
-        if (!isAdmin || isDemo) return;
+        if (!isAdmin || !guardLiveAction('Adding water test types')) return;
         const cleanName = newTestTypeName.trim();
         if (!cleanName) {
             addToast({ title: 'Name Required', description: 'Please enter a water test type name.', variant: 'destructive' });
@@ -458,7 +493,7 @@ export default function MaintenanceTrackingPage() {
     };
 
     const handleDeleteTestType = async (typeObj) => {
-        if (!isAdmin || isDemo || !typeObj) return;
+        if (!isAdmin || !guardLiveAction('Deleting water test types') || !typeObj) return;
         if (!window.confirm(`Remove "${typeObj.name}" from saved water test types?`)) return;
 
         try {
@@ -503,7 +538,7 @@ export default function MaintenanceTrackingPage() {
 
     const handleSaveWaterTestSchedule = async (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (!isAdmin || isDemo) return;
+        if (!isAdmin || !guardLiveAction('Saving water test schedules')) return;
         setIsSavingWaterTest(true);
 
         try {
@@ -570,7 +605,7 @@ export default function MaintenanceTrackingPage() {
     };
 
     const handleRecordWaterTestComplete = async () => {
-        if (isDemo) return;
+        if (!guardLiveAction('Logging water tests')) return;
         setIsSavingWaterTest(true);
 
         try {
@@ -636,7 +671,6 @@ export default function MaintenanceTrackingPage() {
         }
     };
 
-    // Filter limits edit
     const handleOpenEditFilter = (filter) => {
         if (!isAdmin) return;
         setEditFilterModal({
@@ -651,7 +685,7 @@ export default function MaintenanceTrackingPage() {
 
     const handleSaveFilterLimits = async (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (!isAdmin || isDemo) return;
+        if (!isAdmin || !guardLiveAction('Updating filter targets')) return;
 
         try {
             const lifespanDays = parseInt(editFilterModal.lifespanDays, 10) || 28;
@@ -700,7 +734,7 @@ export default function MaintenanceTrackingPage() {
 
     const handleConfirmRecord = async (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (isDemo || !recordModal.customDate) return;
+        if (!guardLiveAction('Recording maintenance') || !recordModal.customDate) return;
 
         const { error } = await supabase.from('maintenance_history').insert({
             item_id: String(recordModal.itemId),
@@ -731,7 +765,7 @@ export default function MaintenanceTrackingPage() {
     };
 
     const handleDeleteHistoryRecord = async (record) => {
-        if (!isAdmin || isDemo || !record?.id) return;
+        if (!isAdmin || !guardLiveAction('Deleting history records') || !record?.id) return;
         if (!window.confirm('Delete this maintenance history log?')) return;
 
         setDeletingHistoryId(record.id);
@@ -760,9 +794,8 @@ export default function MaintenanceTrackingPage() {
         }
     };
 
-    // Records filter replacement ONLY — staff manually log expenses on the Expenses page
     const handlePurchaseAndRecord = async () => {
-        if (isDemo || overdueFilters.length === 0) return;
+        if (!guardLiveAction('Recording filter replacements') || overdueFilters.length === 0) return;
         setIsPurchasing(true);
         try {
             const historyPromises = overdueFilters.map(f => supabase.from('maintenance_history').insert({
@@ -798,10 +831,9 @@ export default function MaintenanceTrackingPage() {
         }
     };
 
-    // Vehicle CRUD Logic
     const handleSaveVehicle = async (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (isDemo || !vehicleForm.name.trim()) return;
+        if (!guardLiveAction('Saving vehicles') || !vehicleForm.name.trim()) return;
 
         try {
             let vehicleId = vehicleForm.id;
@@ -874,7 +906,7 @@ export default function MaintenanceTrackingPage() {
     };
 
     const handleDeleteVehicle = async (id) => {
-        if (isDemo) return addToast({ title: 'Demo Mode', description: 'Deleting vehicles is disabled in demo mode.', variant: 'warning' });
+        if (!guardLiveAction('Deleting vehicles')) return;
         if (!window.confirm("Delete this vehicle? Its history will remain but detached.")) return;
 
         const targetVehicle = dbVehicles.find(v => v.id === id);
@@ -955,14 +987,20 @@ export default function MaintenanceTrackingPage() {
                 }
             `}</style>
 
-            {/* Top Bar: Title & Admin Settings Triggers */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-3 border-b border-slate-200 dark:border-slate-800 pb-2.5 sm:pb-3 px-0.5 sm:px-0">
                 <div>
-                    <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                        Filter &amp; Maintenance Tracking
+                    <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                        <span>Filter &amp; Maintenance Tracking</span>
+                        {isDemo && (
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                Demo Mode
+                            </span>
+                        )}
                     </h1>
                     <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">
-                        Monitor water filtration lifespans, laboratory water test schedules, and delivery vehicle servicing.
+                        {isDemo
+                            ? 'Viewing sample filter, water test, and fleet records in read-only demo mode.'
+                            : 'Monitor water filtration lifespans, laboratory water test schedules, and delivery vehicle servicing.'}
                     </p>
                 </div>
                 {isAdmin && (
@@ -993,7 +1031,6 @@ export default function MaintenanceTrackingPage() {
                 )}
             </div>
 
-            {/* Segmented Control Tabs */}
             <div
                 id="tour-maint-tabs"
                 className="flex items-center gap-1.5 sm:gap-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl sm:rounded-2xl w-full sm:w-max border border-slate-200/80 dark:border-slate-700/60 select-none"
@@ -1047,10 +1084,8 @@ export default function MaintenanceTrackingPage() {
                 </div>
             ) : (
                 <div className="space-y-2.5 sm:space-y-4">
-                    {/* Tab 1: Water Filtration */}
                     {activeTab === 'filters' && (
                         <div className="flex flex-col lg:flex-row gap-2.5 sm:gap-5 items-start">
-                            {/* Right Sidebar: Filter Status Note + Live Water Test Schedule Countdown */}
                             <div
                                 id="tour-maint-filter-sidebar"
                                 className="w-full lg:w-80 shrink-0 order-first lg:order-last space-y-2.5 sm:space-y-4"
@@ -1065,7 +1100,7 @@ export default function MaintenanceTrackingPage() {
 
                                 <WaterTestScheduleCard
                                     schedule={waterTestSchedule}
-                                    isAdmin={isAdmin}
+                                    isAdmin={isAdmin && !isDemo}
                                     isSaving={isSavingWaterTest}
                                     onOpenScheduleModal={handleOpenWaterTestModal}
                                     onRecordTestComplete={handleRecordWaterTestComplete}
@@ -1079,7 +1114,6 @@ export default function MaintenanceTrackingPage() {
                                 />
                             </div>
 
-                            {/* Filter Cards List */}
                             <div
                                 id="tour-maint-filter-list"
                                 className="flex-1 w-full order-last lg:order-first"
@@ -1089,14 +1123,13 @@ export default function MaintenanceTrackingPage() {
                                     handleReplace={(id) => handleOpenRecordModal(id, filterConfigs.find(f => f.id === id)?.name, 'filter')}
                                     handleViewHistory={(id) => setHistoryModal({ isOpen: true, itemId: id, itemName: filterConfigs.find(f => f.id === id)?.name })}
                                     handleEditFilter={handleOpenEditFilter}
-                                    isAdmin={isAdmin}
+                                    isAdmin={isAdmin && !isDemo}
                                     isPurchasing={isPurchasing}
                                 />
                             </div>
                         </div>
                     )}
 
-                    {/* Tab 2: Delivery Fleet */}
                     {activeTab === 'fleet' && (
                         <div id="tour-maint-vehicle-list" className="w-full">
                             <VehicleList
@@ -1104,7 +1137,7 @@ export default function MaintenanceTrackingPage() {
                                 handleReplace={(id) => handleOpenRecordModal(id, dbVehicles.find(v => v.id === id)?.name, 'vehicle')}
                                 handleViewHistory={(id) => setHistoryModal({ isOpen: true, itemId: id, itemName: dbVehicles.find(v => v.id === id)?.name })}
                                 handleEditVehicle={handleEditVehicleClick}
-                                isAdmin={isAdmin}
+                                isAdmin={isAdmin && !isDemo}
                                 isPurchasing={isPurchasing}
                             />
                         </div>
@@ -1112,7 +1145,6 @@ export default function MaintenanceTrackingPage() {
                 </div>
             )}
 
-            {/* Admin Set Water Test Schedule Modal */}
             <Dialog
                 open={waterTestModal.isOpen}
                 onOpenChange={(open) => !open && setWaterTestModal(prev => ({ ...prev, isOpen: false }))}
@@ -1157,7 +1189,8 @@ export default function MaintenanceTrackingPage() {
                                     <button
                                         type="button"
                                         onClick={() => handleDeleteTestType(selectedTypeObj)}
-                                        className="h-10 w-10 shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors cursor-pointer"
+                                        disabled={isDemo}
+                                        className="h-10 w-10 shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 flex items-center justify-center transition-colors cursor-pointer"
                                         title="Delete this saved test type"
                                     >
                                         <Trash2 className="w-3.5 h-3.5" />
@@ -1277,8 +1310,8 @@ export default function MaintenanceTrackingPage() {
                                 type="button"
                                 variant="primary"
                                 onClick={handleSaveWaterTestSchedule}
-                                disabled={isSavingWaterTest}
-                                className="bg-cyan-600 hover:bg-cyan-700 text-white cursor-pointer"
+                                disabled={isSavingWaterTest || isDemo}
+                                className="bg-cyan-600 hover:bg-cyan-700 disabled:opacity-40 text-white cursor-pointer"
                             >
                                 {isSavingWaterTest ? 'Saving...' : 'Save Schedule'}
                             </Button>
@@ -1287,7 +1320,6 @@ export default function MaintenanceTrackingPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* Admin Filter Limits Edit Modal */}
             <Dialog
                 open={editFilterModal.isOpen}
                 onOpenChange={(open) => !open && setEditFilterModal(prev => ({ ...prev, isOpen: false }))}
@@ -1349,7 +1381,8 @@ export default function MaintenanceTrackingPage() {
                                 type="button"
                                 variant="primary"
                                 onClick={handleSaveFilterLimits}
-                                className="bg-[#8DB600] hover:bg-[#7ca000] text-white cursor-pointer"
+                                disabled={isDemo}
+                                className="bg-[#8DB600] hover:bg-[#7ca000] disabled:opacity-40 text-white cursor-pointer"
                             >
                                 Save Limits
                             </Button>
@@ -1358,7 +1391,6 @@ export default function MaintenanceTrackingPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* Record Custom Date Modal */}
             <Dialog open={recordModal.isOpen} onOpenChange={(open) => !open && setRecordModal(prev => ({ ...prev, isOpen: false }))}>
                 <DialogContent className="w-[95vw] sm:w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader>
@@ -1387,7 +1419,8 @@ export default function MaintenanceTrackingPage() {
                                 type="button"
                                 variant="primary"
                                 onClick={handleConfirmRecord}
-                                className="bg-[#8DB600] hover:bg-[#7ca000] text-white cursor-pointer"
+                                disabled={isDemo}
+                                className="bg-[#8DB600] hover:bg-[#7ca000] disabled:opacity-40 text-white cursor-pointer"
                             >
                                 Save Record
                             </Button>
@@ -1396,7 +1429,6 @@ export default function MaintenanceTrackingPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* View History Modal (Responsive Card List — visible on both Mobile and Desktop) */}
             <Dialog open={historyModal.isOpen} onOpenChange={(open) => !open && setHistoryModal(prev => ({ ...prev, isOpen: false }))}>
                 <DialogContent className="w-[95vw] sm:w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl">
                     <DialogHeader>
@@ -1481,7 +1513,6 @@ export default function MaintenanceTrackingPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* Manage Vehicles Modal (Responsive Card List — visible on both Mobile and Desktop) */}
             <Dialog open={manageVehiclesModal} onOpenChange={setManageVehiclesModal}>
                 <DialogContent className="w-[95vw] sm:w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader>
@@ -1560,7 +1591,8 @@ export default function MaintenanceTrackingPage() {
                                 <Button
                                     type="button"
                                     onClick={handleSaveVehicle}
-                                    className="bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold cursor-pointer"
+                                    disabled={isDemo}
+                                    className="bg-[#8DB600] hover:bg-[#7ca000] disabled:opacity-40 text-white font-bold cursor-pointer"
                                 >
                                     {vehicleForm.id ? 'Update Vehicle' : 'Add Vehicle'}
                                 </Button>
@@ -1591,7 +1623,8 @@ export default function MaintenanceTrackingPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => handleEditVehicleClick(v)}
-                                                className="p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-700 rounded-lg cursor-pointer"
+                                                disabled={isDemo}
+                                                className="p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-700 disabled:opacity-40 rounded-lg cursor-pointer"
                                                 title="Edit Vehicle"
                                             >
                                                 <Edit2 className="w-4 h-4" />
@@ -1599,7 +1632,8 @@ export default function MaintenanceTrackingPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => handleDeleteVehicle(v.id)}
-                                                className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-slate-700 rounded-lg cursor-pointer"
+                                                disabled={isDemo}
+                                                className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-slate-700 disabled:opacity-40 rounded-lg cursor-pointer"
                                                 title="Delete Vehicle"
                                             >
                                                 <Trash2 className="w-4 h-4" />

@@ -26,11 +26,32 @@ function pickCoreDebtFields(debtObj = {}) {
     return picked;
 }
 
-export function useDebts() {
-    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+export function normalizeEmployeeDebtFrequency(freq, debtType = 'employee') {
+    if (String(debtType || '').toLowerCase() !== 'employee') {
+        return freq || 'Weekly';
+    }
+    const normalized = String(freq || '').toLowerCase().trim();
+    if (
+        !normalized ||
+        normalized === 'weekly' ||
+        normalized === 'every_15_days' ||
+        normalized === 'every 15 days' ||
+        normalized === '15_days' ||
+        normalized === 'semi_monthly' ||
+        normalized === 'semi-monthly'
+    ) {
+        return 'Every 15 Days';
+    }
+    return freq;
+}
+
+export function useDebts(options = {}) {
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(options.isDemo ?? storeIsDemo);
 
     return useQuery({
         queryKey: [...DEBTS_KEY, isDemo],
+        enabled: options.enabled !== undefined ? options.enabled : true,
         queryFn: async () => {
             if (isDemo) {
                 return [
@@ -72,8 +93,8 @@ export function useDebts() {
                         total_debt_amount: 5000.0,
                         weekly_payment_amount: 500.0,
                         payoff_weeks: 10,
-                        frequency: 'Weekly',
-                        deduction_day: 'Friday',
+                        frequency: 'Every 15 Days',
+                        deduction_day: '15th & End',
                         auto_post_expense: false,
                         deduct_from_sales: false,
                         type: 'employee',
@@ -88,7 +109,11 @@ export function useDebts() {
                 .order('debt_date', { ascending: false });
 
             if (error) throw error;
-            return data || [];
+            return (data || []).map((row) =>
+                String(row?.type || '').toLowerCase() === 'employee'
+                    ? { ...row, frequency: normalizeEmployeeDebtFrequency(row.frequency, 'employee') }
+                    : row
+            );
         },
     });
 }
@@ -103,14 +128,19 @@ export function useCreateDebt() {
                 throw new Error('Demo Mode is read-only. Creating debt records is disabled.');
             }
 
+            const normalizedDebt =
+                String(newDebt?.type || '').toLowerCase() === 'employee'
+                    ? { ...newDebt, frequency: normalizeEmployeeDebtFrequency(newDebt.frequency, 'employee') }
+                    : newDebt;
+
             let { data, error } = await supabase
                 .from('debts')
-                .insert([newDebt])
+                .insert([normalizedDebt])
                 .select()
                 .single();
 
             if (error) {
-                const fallbackRow = pickCoreDebtFields(newDebt);
+                const fallbackRow = pickCoreDebtFields(normalizedDebt);
                 const retry = await supabase
                     .from('debts')
                     .insert([fallbackRow])
@@ -127,7 +157,7 @@ export function useCreateDebt() {
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'DEBT',
-                description: `Created new debt record: ${newDebt.description} (₱${newDebt.total_debt_amount})`,
+                description: `Created new debt record: ${normalizedDebt.description} (₱${normalizedDebt.total_debt_amount})`,
             });
 
             return data;

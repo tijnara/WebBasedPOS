@@ -1,4 +1,4 @@
-// src/pages/settings.jsx
+// pages/settings.jsx
 import React, { useEffect, useMemo } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -11,6 +11,7 @@ export default function SettingsPage() {
     const user = useStore((s) => s.user);
     const sessionLoaded = useStore((s) => s.sessionLoaded);
     const addToast = useStore((s) => s.addToast);
+    const isDemo = Boolean(user?.isDemo);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -37,7 +38,7 @@ export default function SettingsPage() {
     }, [user]);
 
     useEffect(() => {
-        if (!sessionLoaded) return;
+        if (isDemo || !sessionLoaded) return;
         if (!user) {
             router.replace('/');
             return;
@@ -50,9 +51,9 @@ export default function SettingsPage() {
             });
             router.replace('/pos');
         }
-    }, [sessionLoaded, user, isAdmin, router, addToast]);
+    }, [isDemo, sessionLoaded, user, isAdmin, router, addToast]);
 
-    if (!sessionLoaded) {
+    if (!isDemo && !sessionLoaded) {
         return (
             <div className="min-h-[60vh] flex items-center justify-center p-6 text-slate-400 text-xs sm:text-sm font-medium">
                 <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5 animate-spin text-[#8DB600] mr-2" />
@@ -61,7 +62,7 @@ export default function SettingsPage() {
         );
     }
 
-    if (!user || !isAdmin) {
+    if (!isDemo && (!user || !isAdmin)) {
         return (
             <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
@@ -111,7 +112,7 @@ export default function SettingsPage() {
                 }
             `}</style>
 
-            <PageSettings />
+            <PageSettings isDemo={isDemo} />
         </div>
     );
 }

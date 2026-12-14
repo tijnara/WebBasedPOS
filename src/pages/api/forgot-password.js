@@ -9,6 +9,12 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 const PH_MOBILE_REGEX = /^\+639\d{9}$/;
 
+function isDemoRequest(req) {
+    const body = req?.body || {};
+    const headerDemo = String(req?.headers?.['x-demo-mode'] || '').toLowerCase() === 'true';
+    return Boolean(body.isDemo || body.demoMode || headerDemo);
+}
+
 function getManilaTimestamp() {
     const now = new Date();
     const manilaDate = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
@@ -94,11 +100,23 @@ async function saveToContactMessages({ senderEmail, messageText, isoManila }) {
 }
 
 export default async function handler(req, res) {
-    // GET: Fetch active receiver
+    const demo = isDemoRequest(req);
+
     if (req.method === 'GET') {
         try {
+            if (demo) {
+                return res.status(200).json({
+                    ok: true,
+                    demo: true,
+                    receiver: {
+                        userId: 1,
+                        name: 'Demo Administrator',
+                        email: 'admin.demo@seaside.local'
+                    }
+                });
+            }
             const receiver = await getConfiguredReceiver();
-            return res.status(200).json({ ok: true, receiver });
+            return res.status(200).json({ ok: true, demo: false, receiver });
         } catch (err) {
             return res.status(500).json({
                 ok: false,
@@ -107,10 +125,31 @@ export default async function handler(req, res) {
         }
     }
 
-    // PUT: Update receiver (Admin-only from inside the POS system)
     if (req.method === 'PUT') {
         try {
             const { actorUserId, receiverUserId, receiverName, receiverEmail } = req.body || {};
+            const cleanEmail = (receiverEmail || '').trim().toLowerCase();
+            const cleanName = (receiverName || 'Administrator').trim();
+
+            if (!cleanEmail || !cleanEmail.includes('@')) {
+                return res.status(400).json({
+                    ok: false,
+                    message: 'Please provide a valid receiver email address.'
+                });
+            }
+
+            if (demo) {
+                return res.status(200).json({
+                    ok: true,
+                    demo: true,
+                    receiver: {
+                        userId: receiverUserId ? Number(receiverUserId) : null,
+                        name: cleanName,
+                        email: cleanEmail
+                    },
+                    message: `[Demo Mode] Previewed receiver update to ${cleanName} (${cleanEmail}) without saving.`
+                });
+            }
 
             if (!actorUserId) {
                 return res.status(401).json({ ok: false, message: 'Authentication required.' });
@@ -132,16 +171,6 @@ export default async function handler(req, res) {
                 return res.status(403).json({
                     ok: false,
                     message: 'Only Administrators can modify the Forgot Password receiver.'
-                });
-            }
-
-            const cleanEmail = (receiverEmail || '').trim().toLowerCase();
-            const cleanName = (receiverName || 'Administrator').trim();
-
-            if (!cleanEmail || !cleanEmail.includes('@')) {
-                return res.status(400).json({
-                    ok: false,
-                    message: 'Please provide a valid receiver email address.'
                 });
             }
 
@@ -181,6 +210,7 @@ export default async function handler(req, res) {
 
             return res.status(200).json({
                 ok: true,
+                demo: false,
                 receiver: {
                     userId: receiverUserId ? Number(receiverUserId) : null,
                     name: cleanName,
@@ -196,7 +226,6 @@ export default async function handler(req, res) {
         }
     }
 
-    // POST: Submit Forgot Password request from login form
     if (req.method === 'POST') {
         try {
             const { requesterEmail, requesterPhone, notes } = req.body || {};
@@ -221,6 +250,17 @@ export default async function handler(req, res) {
                 return res.status(400).json({
                     ok: false,
                     message: 'Invalid phone number. Use Philippine format +639XXXXXXXXX (numbers only).'
+                });
+            }
+
+            if (demo) {
+                return res.status(200).json({
+                    ok: true,
+                    demo: true,
+                    savedToMessages: false,
+                    emailSent: false,
+                    recipient: 'admin.demo@seaside.local',
+                    message: `[Demo Mode] Simulated password reset request for ${cleanRequester} without sending emails or writing database records.`
                 });
             }
 
@@ -309,6 +349,7 @@ export default async function handler(req, res) {
 
             return res.status(200).json({
                 ok: true,
+                demo: false,
                 savedToMessages: inboxResult.saved,
                 emailSent,
                 recipient: targetRecipient,

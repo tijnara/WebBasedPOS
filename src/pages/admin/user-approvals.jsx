@@ -1,5 +1,5 @@
 // src/pages/admin/user-approvals.jsx
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -22,6 +22,39 @@ import {
     X,
     ArrowLeft
 } from 'lucide-react';
+
+const DEMO_PENDING_USERS = [
+    {
+        id: 'demo-pending-1',
+        name: 'Jessa Mae Reyes',
+        email: 'jessa.demo@seaside.local',
+        phone: '+639171234567',
+        dateadded: '2026-12-14T08:30:00+08:00',
+        is_approved: false,
+        isadmin: false
+    }
+];
+
+const DEMO_APPROVED_USERS = [
+    {
+        id: 'demo-admin-1',
+        name: 'Aranjit Archita',
+        email: 'admin.demo@seaside.local',
+        phone: '+639181112233',
+        dateadded: '2025-10-27T09:00:00+08:00',
+        is_approved: true,
+        isadmin: true
+    },
+    {
+        id: 'demo-staff-1',
+        name: 'Marco Santos',
+        email: 'marco.demo@seaside.local',
+        phone: '+639194445566',
+        dateadded: '2026-01-15T10:15:00+08:00',
+        is_approved: true,
+        isadmin: false
+    }
+];
 
 const formatManilaDate = (dateStr) => {
     if (!dateStr) return 'N/A';
@@ -78,14 +111,41 @@ export default function UserApprovalsPage() {
     const [actionLoadingId, setActionLoadingId] = useState(null);
     const searchInputRef = useRef(null);
 
-    // Verify Admin Access once session is loaded
+    const guardLiveMutation = useCallback(
+        (actionLabel) => {
+            if (isDemo) {
+                addToast?.({
+                    title: 'Demo Mode',
+                    description: `${actionLabel} is disabled in demo mode.`,
+                    variant: 'warning'
+                });
+                return false;
+            }
+            if (!sessionLoaded || !isAdmin) {
+                addToast?.({
+                    title: 'Access Denied',
+                    description: 'Administrator privileges required.',
+                    variant: 'destructive'
+                });
+                return false;
+            }
+            return true;
+        },
+        [isDemo, sessionLoaded, isAdmin, addToast]
+    );
+
+    // Verify Admin Access once session is loaded (skip redirect in Demo Mode)
     useEffect(() => {
-        if (!sessionLoaded || !user) return;
+        if (isDemo || !sessionLoaded || !user) return;
         if (!isAdmin) {
-            addToast?.({ title: 'Access Denied', description: 'Administrator privileges required.', variant: 'destructive' });
+            addToast?.({
+                title: 'Access Denied',
+                description: 'Administrator privileges required.',
+                variant: 'destructive'
+            });
             router.push('/pos');
         }
-    }, [sessionLoaded, user, isAdmin, router, addToast]);
+    }, [isDemo, sessionLoaded, user, isAdmin, router, addToast]);
 
     // Keyboard shortcut (/) to focus search
     useEffect(() => {
@@ -101,10 +161,22 @@ export default function UserApprovalsPage() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    // Fetch Accounts
-    const fetchUsers = async () => {
+    // Fetch Accounts (uses local demo data in Demo Mode; live Supabase when non-demo admin)
+    const fetchUsers = useCallback(async () => {
         try {
             setIsLoading(true);
+            if (isDemo) {
+                setPendingUsers(DEMO_PENDING_USERS);
+                setApprovedUsers(DEMO_APPROVED_USERS);
+                return;
+            }
+
+            if (!isAdmin) {
+                setPendingUsers([]);
+                setApprovedUsers([]);
+                return;
+            }
+
             const { data, error } = await supabase
                 .from('users')
                 .select('*')
@@ -113,23 +185,30 @@ export default function UserApprovalsPage() {
             if (error) throw error;
 
             const allUsers = data || [];
-            setPendingUsers(allUsers.filter((u) => u.is_approved === false && !u.isadmin && !u.is_admin));
-            setApprovedUsers(allUsers.filter((u) => u.is_approved === true || u.isadmin === true || u.is_admin === true));
+            setPendingUsers(
+                allUsers.filter((u) => u.is_approved === false && !u.isadmin && !u.is_admin)
+            );
+            setApprovedUsers(
+                allUsers.filter(
+                    (u) => u.is_approved === true || u.isadmin === true || u.is_admin === true
+                )
+            );
         } catch (err) {
             console.error('Error fetching users:', err);
             addToast?.({ title: 'Fetch Error', description: err.message, variant: 'destructive' });
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [isDemo, isAdmin, addToast]);
 
     useEffect(() => {
-        if (isAdmin) {
+        if (isDemo || isAdmin) {
             fetchUsers();
         }
-    }, [isAdmin]);
+    }, [isDemo, isAdmin, fetchUsers]);
 
     const syncUserCaches = () => {
+        if (isDemo) return;
         queryClient.invalidateQueries({ queryKey: ['pending-approvals-count'] });
         queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
         queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -142,10 +221,8 @@ export default function UserApprovalsPage() {
 
     // 1. ACCEPT / APPROVE USER
     const handleApprove = async (targetUser, makeAdmin = false) => {
-        if (isDemo) {
-            addToast?.({ title: 'Demo Mode', description: 'Approving users is disabled in demo mode.', variant: 'warning' });
-            return;
-        }
+        if (!guardLiveMutation('Approving users')) return;
+
         setActionLoadingId(targetUser.id);
         try {
             const { error } = await supabase
@@ -185,21 +262,19 @@ export default function UserApprovalsPage() {
 
     // 2. DELETE / REJECT USER REGISTRATION
     const handleReject = async (targetUser) => {
-        if (isDemo) {
-            addToast?.({ title: 'Demo Mode', description: 'Rejecting users is disabled in demo mode.', variant: 'warning' });
-            return;
-        }
-        if (!window.confirm(`Are you sure you want to reject and remove the registration for "${targetUser.name}"?`)) {
+        if (!guardLiveMutation('Rejecting users')) return;
+
+        if (
+            !window.confirm(
+                `Are you sure you want to reject and remove the registration for "${targetUser.name}"?`
+            )
+        ) {
             return;
         }
 
         setActionLoadingId(targetUser.id);
         try {
-            const { error } = await supabase
-                .from('users')
-                .delete()
-                .eq('id', targetUser.id);
-
+            const { error } = await supabase.from('users').delete().eq('id', targetUser.id);
             if (error) throw error;
 
             await logActivity({
@@ -227,12 +302,14 @@ export default function UserApprovalsPage() {
 
     // 3. PROMOTING & DEMOTING USER ROLES
     const handleToggleRole = async (targetUser) => {
-        if (isDemo) {
-            addToast?.({ title: 'Demo Mode', description: 'Changing user roles is disabled in demo mode.', variant: 'warning' });
-            return;
-        }
+        if (!guardLiveMutation('Changing user roles')) return;
+
         if (String(targetUser.id) === String(user?.id)) {
-            addToast?.({ title: 'Action Blocked', description: 'You cannot change your own administrator status.', variant: 'warning' });
+            addToast?.({
+                title: 'Action Blocked',
+                description: 'You cannot change your own administrator status.',
+                variant: 'warning'
+            });
             return;
         }
 
@@ -284,12 +361,14 @@ export default function UserApprovalsPage() {
 
     // 4. REVOKE ACCESS (Demote back to unapproved)
     const handleRevokeApproval = async (targetUser) => {
-        if (isDemo) {
-            addToast?.({ title: 'Demo Mode', description: 'Revoking access is disabled in demo mode.', variant: 'warning' });
-            return;
-        }
+        if (!guardLiveMutation('Revoking access')) return;
+
         if (String(targetUser.id) === String(user?.id)) {
-            addToast?.({ title: 'Action Blocked', description: 'You cannot revoke access to your own account.', variant: 'warning' });
+            addToast?.({
+                title: 'Action Blocked',
+                description: 'You cannot revoke access to your own account.',
+                variant: 'warning'
+            });
             return;
         }
 
@@ -303,7 +382,11 @@ export default function UserApprovalsPage() {
             return;
         }
 
-        if (!window.confirm(`Revoke login access for "${targetUser.name}"? They will not be able to log in until re-approved.`)) {
+        if (
+            !window.confirm(
+                `Revoke login access for "${targetUser.name}"? They will not be able to log in until re-approved.`
+            )
+        ) {
             return;
         }
 
@@ -349,7 +432,7 @@ export default function UserApprovalsPage() {
         );
     });
 
-    if (!isAdmin) {
+    if (!isDemo && !isAdmin) {
         return (
             <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400">
                 <p className="text-sm font-semibold">Verifying administrator authorization...</p>
@@ -385,10 +468,19 @@ export default function UserApprovalsPage() {
                 <div>
                     <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
                         <Shield className="w-5 h-5 sm:w-6 sm:h-6 text-[#8DB600] dark:text-lime-400 shrink-0" />
-                        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Staff Account Management</h1>
+                        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+                            Staff Account Management
+                        </h1>
+                        {isDemo && (
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                Demo Mode
+                            </span>
+                        )}
                     </div>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                        Authorize incoming registrations and configure user permission levels.
+                        {isDemo
+                            ? 'Previewing sample account requests in read-only demo mode.'
+                            : 'Authorize incoming registrations and configure user permission levels.'}
                     </p>
                 </div>
 
@@ -410,13 +502,15 @@ export default function UserApprovalsPage() {
                         disabled={isLoading}
                         className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-xs cursor-pointer select-none"
                     >
-                        <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
+                        <RefreshCw
+                            className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin' : ''}`}
+                        />
                         <span>Refresh</span>
                     </button>
                 </div>
             </div>
 
-            {/* KPI Metric Toggle Cards (Side-by-side 2-column on all screens) */}
+            {/* KPI Metric Toggle Cards */}
             <div id="tour-approvals-tabs" className="grid grid-cols-2 gap-2 sm:gap-4">
                 <button
                     type="button"
@@ -439,7 +533,9 @@ export default function UserApprovalsPage() {
                             {pendingUsers.length}
                         </span>
                     </div>
-                    <p className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100">{pendingUsers.length}</p>
+                    <p className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+                        {pendingUsers.length}
+                    </p>
                     <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 sm:mt-1 line-clamp-1 sm:line-clamp-none">
                         Awaiting admin confirmation
                     </p>
@@ -466,7 +562,9 @@ export default function UserApprovalsPage() {
                             {approvedUsers.length}
                         </span>
                     </div>
-                    <p className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100">{approvedUsers.length}</p>
+                    <p className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+                        {approvedUsers.length}
+                    </p>
                     <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 sm:mt-1 line-clamp-1 sm:line-clamp-none">
                         Authorized POS personnel
                     </p>
@@ -500,7 +598,8 @@ export default function UserApprovalsPage() {
                     )}
                 </div>
                 <span className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium px-0.5 sm:px-0">
-                    Showing <strong className="text-slate-900 dark:text-slate-100">{filteredUsers.length}</strong> {activeTab === 'pending' ? 'requests' : 'accounts'}
+                    Showing <strong className="text-slate-900 dark:text-slate-100">{filteredUsers.length}</strong>{' '}
+                    {activeTab === 'pending' ? 'requests' : 'accounts'}
                 </span>
             </div>
 
@@ -652,7 +751,11 @@ export default function UserApprovalsPage() {
                         </div>
                     ) : filteredUsers.length === 0 ? (
                         <div className="py-16 text-center text-slate-400 dark:text-slate-500 text-xs font-medium">
-                            {searchTerm ? 'No accounts matched your search filter.' : activeTab === 'pending' ? 'No new accounts are pending approval.' : 'No active staff accounts found.'}
+                            {searchTerm
+                                ? 'No accounts matched your search filter.'
+                                : activeTab === 'pending'
+                                    ? 'No new accounts are pending approval.'
+                                    : 'No active staff accounts found.'}
                         </div>
                     ) : (
                         <table className="w-full text-left text-xs divide-y divide-slate-100 dark:divide-slate-800">
@@ -673,10 +776,18 @@ export default function UserApprovalsPage() {
                                 const isLastAdmin = isUserAdmin && totalAdminsCount <= 1;
 
                                 return (
-                                    <tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                                    <tr
+                                        key={u.id}
+                                        className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors"
+                                    >
                                         <td className="py-3.5 px-5">
                                             <div className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                                                {u.name} {isSelf && <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold ml-1">(You)</span>}
+                                                {u.name}{' '}
+                                                {isSelf && (
+                                                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold ml-1">
+                                                            (You)
+                                                        </span>
+                                                )}
                                             </div>
                                             <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono mt-0.5">
                                                 ID #{u.id}
@@ -686,7 +797,9 @@ export default function UserApprovalsPage() {
                                         <td className="py-3.5 px-4">
                                             <div className="flex items-center gap-1.5 text-slate-800 dark:text-slate-200 font-medium">
                                                 <Mail className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
-                                                <span className="truncate max-w-[200px]">{u.email || 'No email provided'}</span>
+                                                <span className="truncate max-w-[200px]">
+                                                        {u.email || 'No email provided'}
+                                                    </span>
                                             </div>
                                             <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
                                                 <Phone className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
@@ -704,16 +817,16 @@ export default function UserApprovalsPage() {
                                         <td className="py-3.5 px-4 text-center whitespace-nowrap">
                                             {isUserAdmin ? (
                                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/60 px-2.5 py-0.5 rounded-md shadow-2xs">
-                                                    <Shield className="w-3 h-3 text-indigo-500 dark:text-indigo-400" /> Admin
-                                                </span>
+                                                        <Shield className="w-3 h-3 text-indigo-500 dark:text-indigo-400" /> Admin
+                                                    </span>
                                             ) : u.is_approved ? (
                                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 px-2.5 py-0.5 rounded-md shadow-2xs">
-                                                    <UserCheck className="w-3 h-3 text-emerald-500 dark:text-emerald-400" /> Staff
-                                                </span>
+                                                        <UserCheck className="w-3 h-3 text-emerald-500 dark:text-emerald-400" /> Staff
+                                                    </span>
                                             ) : (
                                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/60 px-2.5 py-0.5 rounded-md shadow-2xs">
-                                                    <Clock className="w-3 h-3 text-amber-500 dark:text-amber-400" /> Pending Review
-                                                </span>
+                                                        <Clock className="w-3 h-3 text-amber-500 dark:text-amber-400" /> Pending Review
+                                                    </span>
                                             )}
                                         </td>
 
@@ -764,7 +877,9 @@ export default function UserApprovalsPage() {
                                                                         : 'text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50'
                                                                 }`}
                                                             >
-                                                                {isUserAdmin ? 'Demote to Staff' : 'Promote to Admin'}
+                                                                {isUserAdmin
+                                                                    ? 'Demote to Staff'
+                                                                    : 'Promote to Admin'}
                                                             </button>
 
                                                             <button

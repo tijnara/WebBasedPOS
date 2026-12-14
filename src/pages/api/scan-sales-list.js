@@ -18,6 +18,12 @@ const FALLBACK_SCAN_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'].
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function isDemoRequest(req) {
+    const body = req?.body || {};
+    const headerDemo = String(req?.headers?.['x-demo-mode'] || '').toLowerCase() === 'true';
+    return Boolean(body.isDemo || body.demoMode || headerDemo);
+}
+
 function getServerSupabase() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key =
@@ -96,29 +102,32 @@ async function logServerGeminiUsage({
     }
 }
 
-// Universal parser: parses pipe-separated lines, markdown tables, or JSON
 function parseOcrOutput(rawText) {
     let clean = (rawText || '').trim();
     clean = clean.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
 
-    // 1. Try JSON if wrapped in an array or object
     try {
         const parsed = JSON.parse(clean);
-        const arr = Array.isArray(parsed) ? parsed : (parsed.sales || parsed.items || parsed.rows || parsed.data || []);
+        const arr = Array.isArray(parsed)
+            ? parsed
+            : (parsed.sales || parsed.items || parsed.rows || parsed.data || []);
         if (arr.length > 0) {
-            return arr.map(item => ({
-                name: (item.name || item.customer_name || '').trim(),
-                qty: Math.max(1, parseInt(item.qty || item.quantity || 1, 10)),
-                total: parseFloat(item.total || item.total_amount || 0),
-                pd: item.pd !== false
-            })).filter(r => r.name && !/^(date|feb|jan|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(r.name));
+            return arr
+                .map((item) => ({
+                    name: (item.name || item.customer_name || '').trim(),
+                    qty: Math.max(1, parseInt(item.qty || item.quantity || 1, 10)),
+                    total: parseFloat(item.total || item.total_amount || 0),
+                    pd: item.pd !== false,
+                }))
+                .filter(
+                    (r) => r.name && !/^(date|feb|jan|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(r.name)
+                );
         }
     } catch {
         // Fall back to line-by-line parsing
     }
 
-    // 2. Line-by-line parser (handles "Name | Qty | Total | pd" and Markdown tables)
-    const lines = clean.split('\n').map(l => l.trim()).filter(Boolean);
+    const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean);
     const results = [];
 
     for (const line of lines) {
@@ -127,17 +136,15 @@ function parseOcrOutput(rawText) {
         let parts = [];
         if (line.includes('|')) {
             const stripped = line.replace(/^\|/, '').replace(/\|$/, '');
-            parts = stripped.split('|').map(p => p.trim());
+            parts = stripped.split('|').map((p) => p.trim());
         } else if (line.includes('\t')) {
-            parts = line.split('\t').map(p => p.trim());
+            parts = line.split('\t').map((p) => p.trim());
         } else if (line.includes(',')) {
-            parts = line.split(',').map(p => p.trim());
+            parts = line.split(',').map((p) => p.trim());
         }
 
         if (parts.length >= 3) {
             const rawName = parts[0];
-
-            // Ignore table headers and date titles (e.g., "Feb 13", "Feb 03", "Feb 10")
             if (/^(customer|name|item|qty|total|price|status)$/i.test(rawName)) continue;
             if (/^(date|feb|jan|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(rawName)) continue;
 
@@ -153,14 +160,17 @@ function parseOcrOutput(rawText) {
                     name: rawName || 'Walk-in',
                     qty: qty || 1,
                     total: total || 0,
-                    pd: isPaid
+                    pd: isPaid,
                 });
             }
         }
     }
 
-    // Guard against phantom first-row "Walk-in" if the second row is the actual first customer
-    if (results.length > 1 && results[0].name.toLowerCase() === 'walk-in' && results[1].name.toLowerCase() !== 'walk-in') {
+    if (
+        results.length > 1 &&
+        results[0].name.toLowerCase() === 'walk-in' &&
+        results[1].name.toLowerCase() !== 'walk-in'
+    ) {
         results.shift();
     }
 
@@ -174,11 +184,6 @@ export default async function handler(req, res) {
         return res.status(405).json({ error: 'Method not allowed' });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-        return res.status(500).json({ error: 'GEMINI_API_KEY environment variable is not configured.' });
-    }
-
     const {
         imageBase64,
         mimeType = 'image/jpeg',
@@ -190,6 +195,49 @@ export default async function handler(req, res) {
 
     if (!imageBase64) {
         return res.status(400).json({ error: 'Missing image data' });
+    }
+
+    if (isDemoRequest(req)) {
+        const fallbackProd =
+            products.find((p) => (p.name || '').toLowerCase().includes('refill')) ||
+            products[0] || { id: 1, name: 'Water Refill', price: 25 };
+        const demoPrice = Number(fallbackProd.price) || 25;
+
+        return res.status(200).json({
+            success: true,
+            demo: true,
+            data: [
+                {
+                    customer_name: 'Demo Customer A',
+                    product_id: fallbackProd.id || null,
+                    product_name: fallbackProd.name || 'Water Refill',
+                    quantity: 2,
+                    unit_price: demoPrice,
+                    total_amount: demoPrice * 2,
+                    payment_method: 'Cash',
+                },
+                {
+                    customer_name: 'Demo Customer B',
+                    product_id: fallbackProd.id || null,
+                    product_name: fallbackProd.name || 'Water Refill',
+                    quantity: 3,
+                    unit_price: demoPrice,
+                    total_amount: demoPrice * 3,
+                    payment_method: 'Credit',
+                },
+            ],
+            usage: {
+                model: 'demo-mock-ocr',
+                promptTokens: 0,
+                outputTokens: 0,
+                totalTokens: 0,
+            },
+        });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+        return res.status(500).json({ error: 'GEMINI_API_KEY environment variable is not configured.' });
     }
 
     try {
@@ -243,24 +291,22 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
                 role: 'user',
                 parts: [
                     { text: prompt },
-                    { inlineData: { mimeType, data: cleanBase64 } }
-                ]
-            }
+                    { inlineData: { mimeType, data: cleanBase64 } },
+                ],
+            },
         ];
 
-        // Try primary model (with 1 quick retry on 503), then fall back if primary is overloaded
         const candidateModels = [
             { model: GEMINI_SCAN_MODEL, delayBeforeMs: 0 },
             { model: GEMINI_SCAN_MODEL, delayBeforeMs: 900 },
             ...FALLBACK_SCAN_MODELS.map((m, idx) => ({
                 model: m,
-                delayBeforeMs: 600 + idx * 500
-            }))
+                delayBeforeMs: 600 + idx * 500,
+            })),
         ];
 
         let response = null;
         let usedModel = GEMINI_SCAN_MODEL;
-        let lastErrorInfo = null;
 
         for (let i = 0; i < candidateModels.length; i += 1) {
             const attempt = candidateModels[i];
@@ -274,14 +320,13 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
                     contents,
                     config: {
                         temperature: 0.1,
-                        maxOutputTokens: 2500
-                    }
+                        maxOutputTokens: 2500,
+                    },
                 });
                 usedModel = attempt.model;
                 break;
             } catch (geminiErr) {
                 const info = parseErrorDetails(geminiErr);
-                lastErrorInfo = info;
 
                 const isRateLimited =
                     info.statusCode === 429 ||
@@ -323,9 +368,10 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
                     });
                 }
 
-                // If 503/UNAVAILABLE on primary model, continue to retry or fallback model
                 if (isTransientOverloadError(info) && i < candidateModels.length - 1) {
-                    console.warn(`Transient Gemini overload on ${attempt.model} (attempt ${i + 1}): ${info.parsedMessage}`);
+                    console.warn(
+                        `Transient Gemini overload on ${attempt.model} (attempt ${i + 1}): ${info.parsedMessage}`
+                    );
                     continue;
                 }
 
@@ -340,11 +386,10 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
             }
         }
 
-        // Record successful Gemini API call immediately (counts toward daily RPD even if text parsing fails below)
         const usageMeta = response?.usageMetadata || {};
         const promptTokens = Number(usageMeta.promptTokenCount) || 0;
         const outputTokens = Number(usageMeta.candidatesTokenCount) || 0;
-        const totalTokens = Number(usageMeta.totalTokenCount) || (promptTokens + outputTokens);
+        const totalTokens = Number(usageMeta.totalTokenCount) || promptTokens + outputTokens;
 
         await logServerGeminiUsage({
             storeId,
@@ -359,8 +404,7 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
         const rawText = response?.text || '';
         const rawRows = parseOcrOutput(rawText);
 
-        // Match unit prices and catalog products
-        const safeData = rawRows.map(row => {
+        const safeData = rawRows.map((row) => {
             const rawName = (row.name || '').trim();
             const customerName = rawName || 'Walk-in';
             const qty = Math.max(1, Number(row.qty) || 1);
@@ -369,25 +413,28 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
 
             let matchedProduct = null;
             if (unitPrice > 0 && products.length > 0) {
-                // 1. Exact price match
-                matchedProduct = products.find(p => Math.abs(Number(p.price) - unitPrice) < 0.01);
+                matchedProduct = products.find((p) => Math.abs(Number(p.price) - unitPrice) < 0.01);
 
-                // 2. Nearest price match among Refills
                 if (!matchedProduct) {
-                    const refillProducts = products.filter(p => (p.name || '').toLowerCase().includes('refill'));
+                    const refillProducts = products.filter((p) =>
+                        (p.name || '').toLowerCase().includes('refill')
+                    );
                     const candidates = refillProducts.length > 0 ? refillProducts : products;
-                    matchedProduct = candidates.reduce((prev, curr) => {
-                        return Math.abs(Number(curr.price) - unitPrice) < Math.abs(Number(prev.price) - unitPrice) ? curr : prev;
-                    });
+                    matchedProduct = candidates.reduce((prev, curr) =>
+                        Math.abs(Number(curr.price) - unitPrice) < Math.abs(Number(prev.price) - unitPrice)
+                            ? curr
+                            : prev
+                    );
                 }
             }
 
             if (!matchedProduct && products.length > 0) {
-                matchedProduct = products.find(p => (p.name || '').toLowerCase().includes('refill')) || products[0];
+                matchedProduct =
+                    products.find((p) => (p.name || '').toLowerCase().includes('refill')) || products[0];
             }
 
-            const finalPrice = matchedProduct ? Number(matchedProduct.price) : (unitPrice || 20);
-            const finalTotal = total > 0 ? total : (qty * finalPrice);
+            const finalPrice = matchedProduct ? Number(matchedProduct.price) : unitPrice || 20;
+            const finalTotal = total > 0 ? total : qty * finalPrice;
 
             return {
                 customer_name: customerName,
@@ -396,12 +443,13 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
                 quantity: qty,
                 unit_price: finalPrice,
                 total_amount: finalTotal,
-                payment_method: row.pd === false ? 'Credit' : 'Cash'
+                payment_method: row.pd === false ? 'Credit' : 'Cash',
             };
         });
 
         return res.status(200).json({
             success: true,
+            demo: false,
             data: safeData,
             usage: {
                 model: usedModel,

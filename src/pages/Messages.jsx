@@ -1,5 +1,5 @@
 // src/pages/Messages.jsx
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,21 @@ import {
   Reply,
   Trash2
 } from 'lucide-react';
+
+const DEMO_MESSAGES = [
+  {
+    id: 'demo-msg-1',
+    email: 'customer.demo@seaside.local',
+    message: 'Hi Seaside WRS, do you deliver 5-gallon purified water refills to Laois on Saturdays?',
+    created_at: '2026-12-14T09:15:00+08:00'
+  },
+  {
+    id: 'demo-msg-2',
+    email: 'inquiry.demo@seaside.local',
+    message: 'Requesting pricing for bulk container refills and dispenser rental.',
+    created_at: '2026-12-13T16:40:00+08:00'
+  }
+];
 
 const formatManilaShortDate = (dateStr) => {
   if (!dateStr) return '—';
@@ -96,9 +111,32 @@ const MessagesPage = () => {
   const searchInputRef = useRef(null);
   const selectAllRef = useRef(null);
 
-  // Protect admin-only route
+  const guardLiveAction = useCallback(
+      (actionLabel) => {
+        if (isDemo) {
+          addToast?.({
+            title: 'Demo Mode',
+            description: `${actionLabel} is disabled in demo mode.`,
+            variant: 'warning'
+          });
+          return false;
+        }
+        if (!sessionLoaded || !user || !isAdmin) {
+          addToast?.({
+            title: 'Access Denied',
+            description: 'Contact Messages is restricted to Administrators only.',
+            variant: 'destructive'
+          });
+          return false;
+        }
+        return true;
+      },
+      [isDemo, sessionLoaded, user, isAdmin, addToast]
+  );
+
+  // Protect admin-only route in live mode
   useEffect(() => {
-    if (!sessionLoaded) return;
+    if (isDemo || !sessionLoaded) return;
     if (!user) {
       router.replace('/');
       return;
@@ -111,7 +149,7 @@ const MessagesPage = () => {
       });
       router.replace('/pos');
     }
-  }, [sessionLoaded, user, isAdmin, router, addToast]);
+  }, [isDemo, sessionLoaded, user, isAdmin, router, addToast]);
 
   // Keyboard shortcuts (/ to search, Escape to close modal)
   useEffect(() => {
@@ -131,11 +169,25 @@ const MessagesPage = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedMessage]);
 
-  const fetchMessages = async ({ silent = false } = {}) => {
+  const fetchMessages = useCallback(async ({ silent = false } = {}) => {
     try {
       if (!silent) {
         setLoading(true);
         setError(null);
+      }
+
+      if (isDemo) {
+        setMessages(DEMO_MESSAGES);
+        setSelectedIds([]);
+        setSelectedMessage((prev) =>
+            prev && DEMO_MESSAGES.some((m) => m.id === prev.id) ? prev : null
+        );
+        return DEMO_MESSAGES;
+      }
+
+      if (!isAdmin) {
+        setMessages([]);
+        return [];
       }
 
       const { data, error: supabaseError } = await supabase
@@ -163,13 +215,13 @@ const MessagesPage = () => {
     } finally {
       if (!silent) setLoading(false);
     }
-  };
+  }, [isDemo, isAdmin]);
 
   useEffect(() => {
-    if (isAdmin) {
+    if (isDemo || isAdmin) {
       fetchMessages();
     }
-  }, [isAdmin]);
+  }, [isDemo, isAdmin, fetchMessages]);
 
   const filteredMessages = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
@@ -226,21 +278,16 @@ const MessagesPage = () => {
     if (selectedMessage && deletedSet.has(selectedMessage.id)) {
       setSelectedMessage(null);
     }
-    await queryClient.invalidateQueries({ queryKey: ['recent-contact-messages-count'] });
-    await queryClient.invalidateQueries({ queryKey: ['contact-messages'] });
-    await fetchMessages({ silent: true });
+    if (!isDemo) {
+      await queryClient.invalidateQueries({ queryKey: ['recent-contact-messages-count'] });
+      await queryClient.invalidateQueries({ queryKey: ['contact-messages'] });
+      await fetchMessages({ silent: true });
+    }
   };
 
   const handleDeleteMessage = async (e, message) => {
     if (e?.stopPropagation) e.stopPropagation();
-    if (isDemo) {
-      addToast?.({
-        title: 'Demo Mode',
-        description: 'Deleting messages is disabled in demo mode.',
-        variant: 'warning'
-      });
-      return;
-    }
+    if (!guardLiveAction('Deleting messages')) return;
     if (!window.confirm(`Delete message from "${message.email}"?`)) return;
 
     setDeletingId(message.id);
@@ -284,14 +331,7 @@ const MessagesPage = () => {
 
   const handleBulkDelete = async () => {
     if (!selectedIds.length || isBulkDeleting) return;
-    if (isDemo) {
-      addToast?.({
-        title: 'Demo Mode',
-        description: 'Deleting messages is disabled in demo mode.',
-        variant: 'warning'
-      });
-      return;
-    }
+    if (!guardLiveAction('Deleting messages')) return;
 
     const count = selectedIds.length;
     if (!window.confirm(`Delete ${count} selected ${count === 1 ? 'message' : 'messages'}? This cannot be undone.`)) {
@@ -340,7 +380,7 @@ const MessagesPage = () => {
     }
   };
 
-  if (!sessionLoaded) {
+  if (!isDemo && !sessionLoaded) {
     return (
         <div className="min-h-[60vh] flex items-center justify-center p-6 text-slate-400 text-xs sm:text-sm font-medium">
           <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5 animate-spin text-[#8DB600] mr-2" />
@@ -349,7 +389,7 @@ const MessagesPage = () => {
     );
   }
 
-  if (!user || !isAdmin) {
+  if (!isDemo && (!user || !isAdmin)) {
     return (
         <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
@@ -394,9 +434,16 @@ const MessagesPage = () => {
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
               <Mail className="w-5 h-5 sm:w-6 sm:h-6 text-[#8DB600] dark:text-lime-400 shrink-0" />
               <span>Contact Messages</span>
+              {isDemo && (
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                    Demo Mode
+                  </span>
+              )}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Inquiries and feedback submitted through the customer-facing website contact form.
+              {isDemo
+                  ? 'Viewing sample inquiries in read-only demo mode.'
+                  : 'Inquiries and feedback submitted through the customer-facing website contact form.'}
             </p>
           </div>
 

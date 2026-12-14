@@ -14,6 +14,12 @@ const CATEGORY_PROMPT_GUIDES = {
         'isometric 3D purified drinking water supply item with glossy aqua blue and apple green (#8DB600) studio accents'
 };
 
+function isDemoRequest(req) {
+    const body = req?.body || {};
+    const headerDemo = String(req?.headers?.['x-demo-mode'] || '').toLowerCase() === 'true';
+    return Boolean(body.isDemo || body.demoMode || headerDemo);
+}
+
 async function callGeminiGenerateContentImage(modelId, apiKey, prompt) {
     const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`,
@@ -50,10 +56,6 @@ async function callGeminiGenerateContentImage(modelId, apiKey, prompt) {
     return `data:${mimeType};base64,${imagePart.inlineData.data}`;
 }
 
-/**
- * Built-in category-tuned 3D SVG studio generator used if the Gemini API key
- * does not have image-generation quota/billing enabled yet.
- */
 function buildCategoryStudio3DFallbackDataUrl(label, category) {
     const cleanTag = String(label || '3D')
         .replace(/[^a-zA-Z0-9.+ -]/g, '')
@@ -114,7 +116,6 @@ function buildCategoryStudio3DFallbackDataUrl(label, category) {
             <rect x="148" y="46" width="20" height="54" rx="8" fill="#659000"/>
         `;
     } else {
-        // Refills/Services & General
         svgBody = `
             <ellipse cx="128" cy="226" rx="64" ry="11" fill="rgba(2,132,199,0.28)"/>
             <rect x="108" y="24" width="40" height="16" rx="5" fill="#f8fafc"/>
@@ -167,7 +168,6 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Product or icon label is required.' });
     }
 
-    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
     const categoryStyle =
         CATEGORY_PROMPT_GUIDES[category] || CATEGORY_PROMPT_GUIDES.General;
 
@@ -178,6 +178,16 @@ export default async function handler(req, res) {
         `Strict rules: Stylized glossy 3D isometric UI icon, soft studio rim lighting, subtle soft shadow directly underneath, centered with generous padding, isolated on a solid pure white background (#FFFFFF), no text, no watermarks, no extra background objects.`
     ].join(' ');
 
+    if (isDemoRequest(req)) {
+        return res.status(200).json({
+            imageDataUrl: buildCategoryStudio3DFallbackDataUrl(label, category),
+            promptUsed: prompt,
+            provider: 'seaside-3d-demo-preview',
+            demo: true
+        });
+    }
+
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
     if (apiKey) {
         const models = ['gemini-2.5-flash-image', 'gemini-3.1-flash-image-preview'];
         for (const modelId of models) {
@@ -186,7 +196,8 @@ export default async function handler(req, res) {
                 return res.status(200).json({
                     imageDataUrl,
                     promptUsed: prompt,
-                    provider: modelId
+                    provider: modelId,
+                    demo: false
                 });
             } catch (err) {
                 console.warn(`[generate-3d-icon] ${modelId} failed:`, err.message);
@@ -194,11 +205,11 @@ export default async function handler(req, res) {
         }
     }
 
-    // Automatic studio 3D fallback if Gemini image quota/billing is unavailable
     const fallbackDataUrl = buildCategoryStudio3DFallbackDataUrl(label, category);
     return res.status(200).json({
         imageDataUrl: fallbackDataUrl,
         promptUsed: prompt,
-        provider: 'seaside-3d-studio-fallback'
+        provider: 'seaside-3d-studio-fallback',
+        demo: false
     });
 }

@@ -1,5 +1,5 @@
 // src/components/pages/ReportPage.jsx
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
@@ -159,7 +159,7 @@ const ExecutiveKpiCard = ({
     );
 };
 
-const EditSaleModal = ({ sale, isOpen, onClose }) => {
+const EditSaleModal = ({ sale, isOpen, onClose, isDemo, onBlockDemo }) => {
     const updateSaleMutation = useUpdateSale();
 
     const [status, setStatus] = useState(sale?.status || 'Completed');
@@ -180,6 +180,10 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isDemo) {
+            onBlockDemo?.('Editing transactions');
+            return;
+        }
         const amt = parseFloat(amountReceived);
         const change = paymentMethod === 'Cash' && amt >= sale.totalAmount
             ? amt - sale.totalAmount
@@ -225,6 +229,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 value={customerName}
                                 onChange={(e) => setCustomerName(e.target.value)}
                                 required
+                                disabled={isDemo}
                                 className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600]"
                             />
                         </div>
@@ -235,6 +240,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={paymentMethod}
                                     onChange={(e) => setPaymentMethod(e.target.value)}
+                                    disabled={isDemo}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:border-[#8DB600] cursor-pointer"
                                 >
                                     <option value="Cash" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Cash</option>
@@ -248,6 +254,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={status}
                                     onChange={(e) => setStatus(e.target.value)}
+                                    disabled={isDemo}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:border-[#8DB600] cursor-pointer"
                                 >
                                     <option value="Completed" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">Completed</option>
@@ -266,6 +273,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                     step="0.01"
                                     value={amountReceived}
                                     onChange={(e) => setAmountReceived(e.target.value)}
+                                    disabled={isDemo}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono focus:bg-white dark:focus:bg-slate-900 focus:border-[#8DB600]"
                                 />
                             </div>
@@ -278,8 +286,8 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                         </Button>
                         <Button
                             type="submit"
-                            disabled={updateSaleMutation.isPending}
-                            className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md cursor-pointer active:scale-95 transition-all"
+                            disabled={updateSaleMutation.isPending || isDemo}
+                            className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] disabled:opacity-40 text-white text-xs font-bold shadow-md cursor-pointer active:scale-95 transition-all"
                         >
                             {updateSaleMutation.isPending ? 'Saving...' : 'Save Changes'}
                         </Button>
@@ -290,7 +298,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
     );
 };
 
-const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, isDeleting }) => {
+const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, isDeleting, isDemo }) => {
     const [reason, setReason] = useState('');
 
     useEffect(() => {
@@ -353,6 +361,7 @@ const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, 
                             <Input
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
+                                disabled={isDemo}
                                 placeholder="e.g. Duplicate scan entry, test order..."
                                 className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                             />
@@ -371,8 +380,8 @@ const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, 
                         </Button>
                         <Button
                             type="submit"
-                            disabled={isDeleting}
-                            className="h-10 px-5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer"
+                            disabled={isDeleting || isDemo}
+                            className="h-10 px-5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer"
                         >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>{isDeleting ? 'Deleting...' : `Delete ${count === 1 ? 'Transaction' : `${count} Transactions`}`}</span>
@@ -384,10 +393,11 @@ const BulkDeleteSalesModal = ({ salesToDelete = [], isOpen, onClose, onConfirm, 
     );
 };
 
-const ReportPage = () => {
+const ReportPage = ({ isDemo: propIsDemo }) => {
     const searchParams = useSearchParams();
     const queryClient = useQueryClient();
     const { user, addToast } = useStore();
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -412,6 +422,17 @@ const ReportPage = () => {
 
         return false;
     }, [user]);
+
+    const handleBlockDemo = useCallback(
+        (actionLabel = 'Modifying report data') => {
+            addToast?.({
+                title: 'Demo Mode',
+                description: `${actionLabel} is disabled in demo mode.`,
+                variant: 'warning'
+            });
+        },
+        [addToast]
+    );
 
     const [activeTab, setActiveTab] = useState('sales');
     const [currentPage, setCurrentPage] = useState(1);
@@ -513,7 +534,7 @@ const ReportPage = () => {
     });
 
     const { data: frequentData, isLoading: isLoadingFrequent } = useQuery({
-        queryKey: ['frequent-customers', user?.isDemo, frequentMonth, frequentPage, frequentSortCol, frequentSortDesc, debouncedCustomerSearch],
+        queryKey: ['frequent-customers', isDemo, frequentMonth, frequentPage, frequentSortCol, frequentSortDesc, debouncedCustomerSearch],
         queryFn: async () => {
             if (!frequentMonth) return { customers: [], totalPages: 0, totalCount: 0 };
 
@@ -533,7 +554,7 @@ const ReportPage = () => {
             const from = (frequentPage - 1) * FREQUENT_PAGE_SIZE;
             const to = from + FREQUENT_PAGE_SIZE - 1;
 
-            if (user?.isDemo) {
+            if (isDemo) {
                 let mockCustomers = [
                     { customername: 'Demo Customer A', monthly_order_count: 12, weekly_order_count: 3 },
                     { customername: 'Demo Customer B', monthly_order_count: 8, weekly_order_count: 1 },
@@ -590,6 +611,9 @@ const ReportPage = () => {
 
     const bulkDeleteMutation = useMutation({
         mutationFn: async ({ targetSales, reason }) => {
+            if (isDemo) {
+                throw new Error('Demo Mode: Deleting transactions is disabled.');
+            }
             if (!targetSales || targetSales.length === 0) return 0;
 
             const saleIds = targetSales.map((s) => s.id);
@@ -713,11 +737,13 @@ const ReportPage = () => {
             });
         },
         onError: (err) => {
-            addToast({
-                title: 'Deletion Failed',
-                description: err.message || 'Could not delete selected transactions.',
-                variant: 'destructive'
-            });
+            if (!isDemo && !err.message?.includes('Demo Mode')) {
+                addToast({
+                    title: 'Deletion Failed',
+                    description: err.message || 'Could not delete selected transactions.',
+                    variant: 'destructive'
+                });
+            }
         }
     });
 
@@ -807,6 +833,10 @@ const ReportPage = () => {
     };
 
     const openDeleteModal = (saleOrId) => {
+        if (isDemo) {
+            handleBlockDemo('Deleting transactions');
+            return;
+        }
         const saleObj = typeof saleOrId === 'object'
             ? saleOrId
             : allSales.find((s) => s.id === saleOrId) || { id: saleOrId, totalAmount: 0 };
@@ -815,6 +845,10 @@ const ReportPage = () => {
     };
 
     const openBulkDeleteModal = () => {
+        if (isDemo) {
+            handleBlockDemo('Deleting transactions');
+            return;
+        }
         const selectedObjects = allSales.filter((s) => selectedSaleIds.includes(s.id));
         if (selectedObjects.length === 0) return;
         setSalesToDelete(selectedObjects);
@@ -827,6 +861,10 @@ const ReportPage = () => {
     };
 
     const handleConfirmDelete = (reason) => {
+        if (isDemo) {
+            handleBlockDemo('Deleting transactions');
+            return;
+        }
         if (salesToDelete.length > 0) {
             bulkDeleteMutation.mutate({ targetSales: salesToDelete, reason });
         }
@@ -905,6 +943,10 @@ const ReportPage = () => {
     };
 
     const openEditModal = (sale) => {
+        if (isDemo) {
+            handleBlockDemo('Editing transactions');
+            return;
+        }
         setEditingSale(sale);
     };
 
@@ -955,11 +997,18 @@ const ReportPage = () => {
                         <BarChart3 className="w-5 h-5" />
                     </div>
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
-                            Reports &amp; Analytics
+                        <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white leading-tight flex items-center gap-2">
+                            <span>Reports &amp; Analytics</span>
+                            {isDemo && (
+                                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                    Demo Mode
+                                </span>
+                            )}
                         </h1>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            Revenue performance, gallon volume trends, and customer retention insights.
+                            {isDemo
+                                ? 'Viewing analytics in read-only demo mode.'
+                                : 'Revenue performance, gallon volume trends, and customer retention insights.'}
                         </p>
                     </div>
                 </div>
@@ -1125,7 +1174,7 @@ const ReportPage = () => {
                         openDeleteModal={openDeleteModal}
                         openEditModal={openEditModal}
                         onEditSale={openEditModal}
-                        isAdmin={isAdmin}
+                        isAdmin={isAdmin && !isDemo}
                         currentDateKey={currentDateKey}
                         selectedSaleIds={selectedSaleIds}
                         onToggleSelectSale={handleToggleSelectSale}
@@ -1144,12 +1193,15 @@ const ReportPage = () => {
                 onClose={closeDeleteModal}
                 onConfirm={handleConfirmDelete}
                 isDeleting={bulkDeleteMutation.isPending}
+                isDemo={isDemo}
             />
 
             <EditSaleModal
                 sale={editingSale}
                 isOpen={!!editingSale}
                 onClose={closeEditModal}
+                isDemo={isDemo}
+                onBlockDemo={handleBlockDemo}
             />
 
             <ReportProductTour

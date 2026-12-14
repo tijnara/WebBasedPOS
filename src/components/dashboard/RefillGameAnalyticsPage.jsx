@@ -1,5 +1,5 @@
 // src/components/dashboard/RefillGameAnalyticsPage.jsx
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
     Gamepad2,
@@ -25,6 +25,87 @@ import {
 } from '../../hooks/useRefillGame';
 import { useStore } from '../../store/useStore';
 import RefillGameAnalyticsTour from './RefillGameAnalyticsTour';
+
+const DEMO_REFILL_GAME_DATA = {
+    summary: {
+        totalPlayers: 3,
+        guestPlayersCount: 2,
+        staffPlayersCount: 1,
+        totalAttempts: 6,
+        perfectCount: 3,
+        goodCount: 2,
+        underfilledCount: 1,
+        overflowCount: 0,
+        perfectRate: 50,
+        roundCount: 4,
+        slimCount: 2,
+        avgLiters: 19.65,
+        highestScore: 850,
+        topStreak: 3
+    },
+    players: [
+        {
+            id: 'demo-p-1',
+            player_key: 'guest-demo-1',
+            player_name: 'SeaBreeze Guest #1',
+            is_guest: true,
+            total_score: 850,
+            jugs_completed: 3,
+            perfect_seals: 2,
+            best_streak: 3,
+            last_jug_type: 'round',
+            updated_at: '2026-12-14T14:20:00+08:00'
+        },
+        {
+            id: 'demo-p-2',
+            player_key: 'staff-demo-1',
+            player_name: 'Demo Staff',
+            is_guest: false,
+            total_score: 620,
+            jugs_completed: 2,
+            perfect_seals: 1,
+            best_streak: 2,
+            last_jug_type: 'slim',
+            updated_at: '2026-12-14T11:05:00+08:00'
+        },
+        {
+            id: 'demo-p-3',
+            player_key: 'guest-demo-2',
+            player_name: 'Labrador Visitor',
+            is_guest: true,
+            total_score: 340,
+            jugs_completed: 1,
+            perfect_seals: 0,
+            best_streak: 1,
+            last_jug_type: 'round',
+            updated_at: '2026-12-13T16:45:00+08:00'
+        }
+    ],
+    logs: [
+        {
+            id: 'demo-l-1',
+            player_name: 'SeaBreeze Guest #1',
+            is_guest: true,
+            jug_type: 'round',
+            liters_filled: 20.0,
+            grade: 'PERFECT SEAL',
+            streak_count: 3,
+            points_earned: 350,
+            created_at: '2026-12-14T14:20:00+08:00'
+        },
+        {
+            id: 'demo-l-2',
+            player_name: 'Demo Staff',
+            is_guest: false,
+            jug_type: 'slim',
+            liters_filled: 18.9,
+            grade: 'GOOD FILL',
+            streak_count: 2,
+            points_earned: 220,
+            created_at: '2026-12-14T11:05:00+08:00'
+        }
+    ]
+};
 
 function formatManilaDateTime(isoString) {
     if (!isoString) return '—';
@@ -70,9 +151,10 @@ function getManilaDaysAgoString(days) {
     }
 }
 
-export default function RefillGameAnalyticsPage() {
+export default function RefillGameAnalyticsPage({ isDemo: propIsDemo }) {
     const user = useStore((s) => s.user);
     const addToast = useStore((s) => s.addToast);
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -87,7 +169,6 @@ export default function RefillGameAnalyticsPage() {
         );
     }, [user]);
 
-    // Filter states
     const [activeTab, setActiveTab] = useState('leaderboard'); // 'leaderboard' | 'logs'
     const [searchQuery, setSearchQuery] = useState('');
     const [playerTypeFilter, setPlayerTypeFilter] = useState('all'); // 'all' | 'guest' | 'staff'
@@ -117,11 +198,15 @@ export default function RefillGameAnalyticsPage() {
         }
     };
 
-    const { data, isLoading, isFetching, refetch } = useRefillGameDashboardData({
+    const { data: liveData, isLoading: isLiveLoading, isFetching, refetch } = useRefillGameDashboardData({
         dateFrom,
-        dateTo
+        dateTo,
+        enabled: !isDemo
     });
     const resetGameData = useResetRefillGameData();
+
+    const data = isDemo ? DEMO_REFILL_GAME_DATA : liveData;
+    const isLoading = isDemo ? false : isLiveLoading;
 
     const summary = data?.summary || {
         totalPlayers: 0,
@@ -140,7 +225,6 @@ export default function RefillGameAnalyticsPage() {
         topStreak: 0
     };
 
-    // Filtered Leaderboard Players
     const filteredPlayers = useMemo(() => {
         const list = data?.players || [];
         return list.filter((p) => {
@@ -157,7 +241,6 @@ export default function RefillGameAnalyticsPage() {
         });
     }, [data?.players, playerTypeFilter, jugFilter, searchQuery]);
 
-    // Filtered Refill Logs
     const filteredLogs = useMemo(() => {
         const list = data?.logs || [];
         return list.filter((l) => {
@@ -173,8 +256,23 @@ export default function RefillGameAnalyticsPage() {
         });
     }, [data?.logs, playerTypeFilter, jugFilter, gradeFilter, searchQuery]);
 
-    const handleResetAll = async () => {
-        if (!isAdmin || user?.isDemo) return;
+    const handleResetAll = useCallback(async () => {
+        if (isDemo) {
+            addToast?.({
+                title: 'Demo Mode',
+                description: 'Resetting simulator data is disabled in demo mode.',
+                variant: 'warning'
+            });
+            return;
+        }
+        if (!isAdmin) {
+            addToast?.({
+                title: 'Access Denied',
+                description: 'Administrator privileges are required.',
+                variant: 'destructive'
+            });
+            return;
+        }
         const confirmed = window.confirm(
             'Reset all Refill Simulator leaderboard scores and attempt logs? This cannot be undone.'
         );
@@ -188,13 +286,15 @@ export default function RefillGameAnalyticsPage() {
                 variant: 'success'
             });
         } catch (err) {
-            addToast?.({
-                title: 'Reset Failed',
-                description: err.message || 'Could not reset simulator data.',
-                variant: 'destructive'
-            });
+            if (!err.message?.includes('Demo Mode')) {
+                addToast?.({
+                    title: 'Reset Failed',
+                    description: err.message || 'Could not reset simulator data.',
+                    variant: 'destructive'
+                });
+            }
         }
-    };
+    }, [isDemo, isAdmin, resetGameData, addToast]);
 
     const roundPct =
         summary.totalAttempts > 0
@@ -261,7 +361,6 @@ export default function RefillGameAnalyticsPage() {
                 }
             `}</style>
 
-            {/* Page Header */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-slate-900 p-3 sm:p-6 rounded-xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
                 <div className="flex items-start sm:items-center gap-3 sm:gap-3.5">
                     <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#8DB600] to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-lime-600/20">
@@ -273,11 +372,13 @@ export default function RefillGameAnalyticsPage() {
                                 3D Refill Simulator Analytics
                             </h1>
                             <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider px-2 sm:px-2.5 py-0.5 rounded-full bg-lime-100 dark:bg-lime-950/70 text-[#5f7d00] dark:text-lime-400 border border-lime-300/60 dark:border-lime-800/50">
-                                Guest &amp; Staff Engagement
+                                {isDemo ? 'Demo Preview' : 'Guest & Staff Engagement'}
                             </span>
                         </div>
                         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                            Monitor landing-page visitor engagement, auto-generated guest profiles, container preferences, and precision refill logs.
+                            {isDemo
+                                ? 'Viewing sample simulator engagement metrics in read-only demo mode.'
+                                : 'Monitor landing-page visitor engagement, auto-generated guest profiles, container preferences, and precision refill logs.'}
                         </p>
                     </div>
                 </div>
@@ -288,7 +389,17 @@ export default function RefillGameAnalyticsPage() {
                 >
                     <button
                         type="button"
-                        onClick={() => refetch()}
+                        onClick={() => {
+                            if (isDemo) {
+                                addToast?.({
+                                    title: 'Demo Mode',
+                                    description: 'Displaying sample simulator analytics in demo mode.',
+                                    variant: 'info'
+                                });
+                                return;
+                            }
+                            refetch();
+                        }}
                         disabled={isFetching}
                         className="w-full lg:w-auto h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
                     >
@@ -309,7 +420,7 @@ export default function RefillGameAnalyticsPage() {
                         <button
                             type="button"
                             onClick={handleResetAll}
-                            disabled={resetGameData.isPending || user?.isDemo}
+                            disabled={resetGameData.isPending || isDemo}
                             className="col-span-2 lg:col-span-1 w-full lg:w-auto h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/50 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
                         >
                             <Trash2 className="w-3.5 h-3.5 shrink-0" />
@@ -319,9 +430,7 @@ export default function RefillGameAnalyticsPage() {
                 </div>
             </div>
 
-            {/* 4 KPI Summary Cards */}
             <div id="tour-rg-kpis" className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-4">
-                {/* KPI 1: Total Players */}
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-5 rounded-xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col justify-between min-w-0">
                     <div className="flex items-center justify-between gap-1.5">
                         <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
@@ -346,7 +455,6 @@ export default function RefillGameAnalyticsPage() {
                     </div>
                 </div>
 
-                {/* KPI 2: Refill Sessions & Precision */}
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-5 rounded-xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col justify-between min-w-0">
                     <div className="flex items-center justify-between gap-1.5">
                         <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
@@ -370,7 +478,6 @@ export default function RefillGameAnalyticsPage() {
                     </div>
                 </div>
 
-                {/* KPI 3: Top High Score & Streak */}
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-5 rounded-xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col justify-between min-w-0">
                     <div className="flex items-center justify-between gap-1.5">
                         <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
@@ -392,7 +499,6 @@ export default function RefillGameAnalyticsPage() {
                     </div>
                 </div>
 
-                {/* KPI 4: Container Type Preference */}
                 <div className="bg-white dark:bg-slate-900 p-2.5 sm:p-5 rounded-xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col justify-between min-w-0">
                     <div className="flex items-center justify-between gap-1.5">
                         <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
@@ -428,13 +534,11 @@ export default function RefillGameAnalyticsPage() {
                 </div>
             </div>
 
-            {/* Filters & View Switcher Card */}
             <div
                 id="tour-rg-filters"
                 className="bg-white dark:bg-slate-900 p-2.5 sm:p-5 rounded-xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-2.5 sm:space-y-4"
             >
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
-                    {/* View Tabs: Leaderboard vs Refill Logs */}
                     <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 w-full md:w-max">
                         <button
                             type="button"
@@ -463,7 +567,6 @@ export default function RefillGameAnalyticsPage() {
                         </button>
                     </div>
 
-                    {/* Quick Manila Date Presets */}
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                         <span className="text-slate-400 mr-0.5 hidden sm:inline">Date (Manila):</span>
                         <button
@@ -511,7 +614,6 @@ export default function RefillGameAnalyticsPage() {
                     </div>
                 </div>
 
-                {/* Search & Dropdown Filters */}
                 <div className="grid grid-cols-2 lg:grid-cols-6 gap-2 sm:gap-3">
                     <div className="relative col-span-2 lg:col-span-2">
                         <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -598,7 +700,6 @@ export default function RefillGameAnalyticsPage() {
                 </div>
             </div>
 
-            {/* Mobile Card List Views (< 768px) */}
             <div id="tour-rg-mobile-records" className="block md:hidden space-y-2">
                 {isLoading ? (
                     <div className="p-8 text-center text-xs font-semibold text-slate-400 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -727,7 +828,6 @@ export default function RefillGameAnalyticsPage() {
                 )}
             </div>
 
-            {/* Desktop Data Table Container (>= 768px) */}
             <div
                 id="tour-rg-desktop-records"
                 className="hidden md:block bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden"

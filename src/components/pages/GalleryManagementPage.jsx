@@ -1,5 +1,5 @@
 // src/components/pages/GalleryManagementPage.jsx
-import React, { useState, useRef, useMemo, useEffect } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
@@ -38,10 +38,10 @@ const formatManilaDate = (dateStr) => {
     }
 };
 
-export default function GalleryManagementPage() {
+export default function GalleryManagementPage({ isDemo: propIsDemo }) {
     const queryClient = useQueryClient();
     const { user, addToast } = useStore();
-    const isDemo = user?.isDemo;
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -80,6 +80,29 @@ export default function GalleryManagementPage() {
     const [isUploadingFile, setIsUploadingFile] = useState(false);
     const fileInputRef = useRef(null);
     const searchInputRef = useRef(null);
+
+    const guardLiveMutation = useCallback(
+        (actionLabel = 'Gallery changes') => {
+            if (isDemo) {
+                addToast({
+                    title: 'Demo Mode',
+                    description: `${actionLabel} are disabled in demo mode.`,
+                    variant: 'warning'
+                });
+                return false;
+            }
+            if (!isAdmin) {
+                addToast({
+                    title: 'Access Denied',
+                    description: 'Administrator privileges are required.',
+                    variant: 'destructive'
+                });
+                return false;
+            }
+            return true;
+        },
+        [isDemo, isAdmin, addToast]
+    );
 
     useEffect(() => {
         const handleKeyDown = (e) => {
@@ -133,6 +156,9 @@ export default function GalleryManagementPage() {
 
     const saveMutation = useMutation({
         mutationFn: async (payload) => {
+            if (isDemo || !isAdmin) {
+                throw new Error('Demo Mode or unauthorized access');
+            }
             if (editingItem) {
                 const { error } = await supabase
                     .from('gallery')
@@ -169,12 +195,17 @@ export default function GalleryManagementPage() {
             closeModal();
         },
         onError: (err) => {
-            addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
+            if (!isDemo && !err.message?.includes('Demo Mode')) {
+                addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
+            }
         }
     });
 
     const deleteMutation = useMutation({
         mutationFn: async (id) => {
+            if (isDemo || !isAdmin) {
+                throw new Error('Demo Mode or unauthorized access');
+            }
             const { error } = await supabase
                 .from('gallery')
                 .delete()
@@ -188,13 +219,17 @@ export default function GalleryManagementPage() {
             addToast({ title: 'Deleted', description: 'Image removed from gallery.', variant: 'success' });
         },
         onError: (err) => {
-            addToast({ title: 'Delete Failed', description: err.message, variant: 'destructive' });
+            if (!isDemo && !err.message?.includes('Demo Mode')) {
+                addToast({ title: 'Delete Failed', description: err.message, variant: 'destructive' });
+            }
         }
     });
 
     const handleFileUpload = async (e) => {
         const file = e.target.files?.[0];
+        if (e.target) e.target.value = '';
         if (!file) return;
+        if (!guardLiveMutation('Uploading gallery photos')) return;
 
         setIsUploadingFile(true);
         try {
@@ -234,6 +269,7 @@ export default function GalleryManagementPage() {
     };
 
     const openCreateModal = () => {
+        if (!guardLiveMutation('Adding gallery photos')) return;
         setEditingItem(null);
         setTitle('');
         setDescription('');
@@ -243,6 +279,7 @@ export default function GalleryManagementPage() {
     };
 
     const openEditModal = (item) => {
+        if (!guardLiveMutation('Editing gallery photos')) return;
         setEditingItem(item);
         setTitle(item.title || '');
         setDescription(item.description || '');
@@ -260,6 +297,8 @@ export default function GalleryManagementPage() {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
 
+        if (!guardLiveMutation('Saving gallery photos')) return;
+
         if (!title.trim()) {
             addToast({ title: 'Title Required', description: 'Please enter an image title.', variant: 'destructive' });
             return;
@@ -275,6 +314,13 @@ export default function GalleryManagementPage() {
             category,
             imageUrl: imageUrl.trim()
         });
+    };
+
+    const handleDeleteItem = (item) => {
+        if (!guardLiveMutation('Deleting gallery photos')) return;
+        if (window.confirm(`Delete photo "${item.title}"?`)) {
+            deleteMutation.mutate(item.id);
+        }
     };
 
     const filteredItems = useMemo(() => {
@@ -308,8 +354,19 @@ export default function GalleryManagementPage() {
 
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Gallery Management</h1>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Manage station photos, equipment records, facility images, and certificates.</p>
+                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                        <span>Gallery Management</span>
+                        {isDemo && (
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                Demo Mode
+                            </span>
+                        )}
+                    </h1>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {isDemo
+                            ? 'Previewing sample station photos in read-only demo mode.'
+                            : 'Manage station photos, equipment records, facility images, and certificates.'}
+                    </p>
                 </div>
 
                 <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -318,7 +375,7 @@ export default function GalleryManagementPage() {
                         onClick={openCreateModal}
                         variant="primary"
                         className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
-                        disabled={isDemo}
+                        disabled={isDemo || !isAdmin}
                     >
                         <Plus className="w-4 h-4 stroke-[2.5]" />
                         <span>Add Photo</span>
@@ -391,7 +448,7 @@ export default function GalleryManagementPage() {
                     <Button
                         type="button"
                         onClick={openCreateModal}
-                        disabled={isDemo}
+                        disabled={isDemo || !isAdmin}
                         className="h-9 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-xs cursor-pointer"
                     >
                         Add First Image
@@ -456,11 +513,7 @@ export default function GalleryManagementPage() {
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    onClick={() => {
-                                                        if (window.confirm(`Delete photo "${item.title}"?`)) {
-                                                            deleteMutation.mutate(item.id);
-                                                        }
-                                                    }}
+                                                    onClick={() => handleDeleteItem(item)}
                                                     className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
                                                     title="Delete Photo"
                                                     disabled={isDemo}
@@ -497,6 +550,7 @@ export default function GalleryManagementPage() {
                                     value={title}
                                     onChange={(e) => setTitle(e.target.value)}
                                     placeholder="e.g. Reverse Osmosis Filtration System"
+                                    disabled={isDemo}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900"
                                 />
                             </div>
@@ -507,6 +561,7 @@ export default function GalleryManagementPage() {
                                     <select
                                         value={category}
                                         onChange={(e) => setCategory(e.target.value)}
+                                        disabled={isDemo}
                                         className="h-10 mt-1 w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 px-3 bg-slate-50 dark:bg-slate-800/90 text-slate-900 dark:text-slate-100 outline-none cursor-pointer"
                                     >
                                         {CATEGORIES.filter(c => c !== 'All Categories').map(cat => (
@@ -521,12 +576,14 @@ export default function GalleryManagementPage() {
                                         ref={fileInputRef}
                                         onChange={handleFileUpload}
                                         accept="image/*"
+                                        disabled={isDemo}
                                         className="hidden"
                                     />
                                     <Button
                                         type="button"
                                         variant="outline"
                                         onClick={() => fileInputRef.current?.click()}
+                                        disabled={isDemo || isUploadingFile}
                                         className="h-10 mt-1 w-full text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center gap-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
                                     >
                                         <Upload className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
@@ -541,6 +598,7 @@ export default function GalleryManagementPage() {
                                     value={imageUrl}
                                     onChange={(e) => setImageUrl(e.target.value)}
                                     placeholder="https://... or upload path"
+                                    disabled={isDemo}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 font-mono focus:bg-white dark:focus:bg-slate-900"
                                 />
                             </div>
@@ -557,6 +615,7 @@ export default function GalleryManagementPage() {
                                     value={description}
                                     onChange={(e) => setDescription(e.target.value)}
                                     placeholder="Short description or notes..."
+                                    disabled={isDemo}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900"
                                 />
                             </div>

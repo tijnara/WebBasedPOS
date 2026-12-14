@@ -6,6 +6,7 @@ import { useStore } from '../../store/useStore';
 import { useDebtLedger, getManilaDateStr } from '../../hooks/useDebtLedger';
 import { useDebtMutations } from '../../hooks/useDebtMutations';
 import { useDueDayRecurringExpenses } from '../../hooks/useDueDayRecurringExpenses';
+import { normalizeEmployeeDebtFrequency } from '../../hooks/useDebts';
 import { Card, CardContent } from '../ui';
 
 import DebtMetricsCards from '../debts/DebtMetricsCards';
@@ -20,10 +21,10 @@ import DebtRegistryHeaderAndControls, {
 } from '../debts/DebtRegistryHeaderAndControls';
 import DebtHistoryLedgerModal from '../debts/DebtHistoryLedgerModal';
 
-export default function DebtManagementPage() {
+export default function DebtManagementPage({ isDemo: propIsDemo }) {
     const user = useStore((s) => s.user);
     const addToast = useStore((s) => s.addToast);
-    const isDemo = Boolean(user?.isDemo);
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
     const [mounted, setMounted] = useState(false);
     useEffect(() => {
@@ -67,8 +68,28 @@ export default function DebtManagementPage() {
         statusFilter,
     });
 
+    const normalizedEmployeeDebts = useMemo(
+        () =>
+            (employeeDebts || []).map((debt) => ({
+                ...debt,
+                frequency: normalizeEmployeeDebtFrequency(debt.frequency, 'employee'),
+                frequencyLabel: '/ 15d',
+            })),
+        [employeeDebts]
+    );
+
+    const normalizedDisplayedDebts = useMemo(() => {
+        if (activeTab !== 'employee') return displayedDebts || [];
+        return (displayedDebts || []).map((debt) => ({
+            ...debt,
+            frequency: normalizeEmployeeDebtFrequency(debt.frequency, 'employee'),
+            frequencyLabel: '/ 15d',
+        }));
+    }, [activeTab, displayedDebts]);
+
     const handleDueDayEntriesPosted = useCallback(
         (result, legacyDateStr) => {
+            if (isDemo) return;
             const isObj = result && typeof result === 'object';
             const manilaDateStr = isObj ? result.manilaDateStr : legacyDateStr || getManilaDateStr();
             const expenseCount = isObj ? Number(result.expenseCount || 0) : Number(result) || 0;
@@ -87,17 +108,17 @@ export default function DebtManagementPage() {
             }
             invalidateAllDebtQueries?.();
         },
-        [addToast, invalidateAllDebtQueries]
+        [isDemo, addToast, invalidateAllDebtQueries]
     );
 
     const allDebtsForDueCheck = useMemo(
-        () => [...(companyDebts || []), ...(employeeDebts || [])],
-        [companyDebts, employeeDebts]
+        () => [...(companyDebts || []), ...normalizedEmployeeDebts],
+        [companyDebts, normalizedEmployeeDebts]
     );
 
     useDueDayRecurringExpenses({
         debts: allDebtsForDueCheck,
-        isAdmin,
+        isAdmin: isAdmin && !isDemo,
         isDemo,
         onPosted: handleDueDayEntriesPosted,
     });
@@ -115,11 +136,11 @@ export default function DebtManagementPage() {
     const historyModalTarget = useMemo(() => {
         if (!historyModalDebtId) return null;
         return (
-            [...employeeDebts, ...companyDebts].find(
+            [...normalizedEmployeeDebts, ...(companyDebts || [])].find(
                 (d) => String(d.id) === String(historyModalDebtId)
             ) || null
         );
-    }, [historyModalDebtId, employeeDebts, companyDebts]);
+    }, [historyModalDebtId, normalizedEmployeeDebts, companyDebts]);
 
     const {
         isFormSubmitting,
@@ -134,12 +155,12 @@ export default function DebtManagementPage() {
         handleAdminSaveLedgerEdit,
         handleAdminDeleteLedgerEvent,
     } = useDebtMutations({
-        isAdmin,
+        isAdmin: isAdmin && !isDemo,
         isDemo,
         employeeById,
         additionsByDebtId,
         companyDebts,
-        employeeDebts,
+        employeeDebts: normalizedEmployeeDebts,
         historyModalTarget,
         ledgerAddMode,
         ledgerNewDate,
@@ -158,6 +179,17 @@ export default function DebtManagementPage() {
         findExistingActiveEmployeeDebt,
         recordDebtAdditionRow,
     });
+
+    const handleEmployeeDebtSubmit = useCallback(
+        (payload) => {
+            return handleCreateDebt({
+                ...payload,
+                type: 'employee',
+                frequency: normalizeEmployeeDebtFrequency(payload?.frequency, 'employee'),
+            });
+        },
+        [handleCreateDebt]
+    );
 
     const closeHistoryModal = () => {
         setHistoryModalDebtId(null);
@@ -225,11 +257,16 @@ export default function DebtManagementPage() {
                                 <span>Employee Debt Management</span>
                             </>
                         )}
+                        {isDemo && (
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                Demo Mode
+                            </span>
+                        )}
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                         {activeTab === 'company'
                             ? 'Log capital liabilities and track real-time amortization balances.'
-                            : 'New advances stack onto existing balances while preserving a full editable Admin debt & payment history.'}
+                            : 'Employee advance deductions run every 15 days across cutoffs while preserving full Admin debt & payment history.'}
                     </p>
                 </div>
 
@@ -260,8 +297,10 @@ export default function DebtManagementPage() {
                         ) : (
                             <EmployeeDebtForm
                                 employees={employees}
-                                activeEmployeeDebts={employeeDebts.filter((d) => d.remainingDebt > 0)}
-                                onSubmit={handleCreateDebt}
+                                activeEmployeeDebts={normalizedEmployeeDebts.filter((d) => d.remainingDebt > 0)}
+                                defaultFrequency="Every 15 Days"
+                                frequencyLabel="/ 15d"
+                                onSubmit={handleEmployeeDebtSubmit}
                                 isSubmitting={isFormSubmitting}
                                 isDemo={isDemo}
                             />
@@ -275,7 +314,7 @@ export default function DebtManagementPage() {
                         statusFilter={statusFilter}
                         onStatusFilterChange={setStatusFilter}
                         metrics={currentMetrics}
-                        displayedDebts={displayedDebts}
+                        displayedDebts={normalizedDisplayedDebts}
                         isAdmin={isAdmin}
                         onOpenHistory={(debt) => {
                             setHistoryModalDebtId(debt.id);
@@ -290,16 +329,16 @@ export default function DebtManagementPage() {
                     >
                         <CardContent className="p-0">
                             <DebtRegistryTable
-                                data={displayedDebts}
+                                data={normalizedDisplayedDebts}
                                 isLoading={isLoading}
                                 emptyMessage={
                                     statusFilter === 'active'
                                         ? 'No active debts found. All cleared!'
                                         : 'No debt records found.'
                                 }
-                                onPay={isAdmin ? setPaymentModalTarget : undefined}
-                                onEdit={isAdmin ? setEditingDebt : undefined}
-                                onDelete={isAdmin ? handleDeleteDebt : undefined}
+                                onPay={isAdmin && !isDemo ? setPaymentModalTarget : undefined}
+                                onEdit={isAdmin && !isDemo ? setEditingDebt : undefined}
+                                onDelete={isAdmin && !isDemo ? handleDeleteDebt : undefined}
                                 onViewHistory={(debt) => {
                                     setHistoryModalDebtId(debt.id);
                                     setLedgerAddMode(null);

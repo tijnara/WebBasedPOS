@@ -1,10 +1,12 @@
+import React from 'react';
 import dynamic from 'next/dynamic';
+import { useStore } from '../store/useStore';
 
-// Dynamically import the ReportPage so Chart.js isn't bundled on the initial load
 const ReportPage = dynamic(() => import('../components/pages/ReportPage'), {
     ssr: false
 });
 
-export default function Report() {
-    return <ReportPage />;
+export default function Report(props) {
+    const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+    return <ReportPage {...props} isDemo={isDemo} />;
 }

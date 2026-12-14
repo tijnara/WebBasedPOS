@@ -23,13 +23,30 @@ const formatDateSafe = (dateStr, formatPattern = 'MMM dd, yyyy') => {
     }
 };
 
-const formatFrequencySuffix = (frequency) => {
+const isEmployee15DayDebt = (debt) => {
+    const isEmployee = String(debt?.type || '').toLowerCase() === 'employee';
+    const normalizedFreq = String(debt?.frequency || '').toLowerCase().trim();
+    return (
+        debt?.frequencyLabel === '/ 15d' ||
+        isEmployee ||
+        normalizedFreq === 'every 15 days' ||
+        normalizedFreq === 'every_15_days' ||
+        normalizedFreq === '15_days' ||
+        normalizedFreq === 'semi_monthly' ||
+        normalizedFreq === 'semi-monthly'
+    );
+};
+
+const formatFrequencySuffix = (debt) => {
+    if (isEmployee15DayDebt(debt)) return ' / 15d';
+    const frequency = debt?.frequency;
     if (frequency === 'Daily') return ' / day';
     if (frequency === 'Monthly') return ' / mo';
     return ' / wk';
 };
 
 const formatDeductionDayLabel = (debt) => {
+    if (isEmployee15DayDebt(debt)) return 'Every 15d';
     if (!debt?.deduction_day || debt.frequency === 'Daily') return null;
     if (debt.frequency === 'Monthly') return `Day ${debt.deduction_day}`;
     return debt.deduction_day;
@@ -145,7 +162,7 @@ export default function DebtRegistryTable({
                                             {currency(debt.weekly_payment_amount || 0, {
                                                 symbol: '₱',
                                             }).format()}
-                                            {formatFrequencySuffix(debt.frequency)}
+                                            {formatFrequencySuffix(debt)}
                                         </div>
                                     </td>
 
@@ -395,7 +412,7 @@ export default function DebtRegistryTable({
                                         {currency(debt.weekly_payment_amount || 0, {
                                             symbol: '₱',
                                         }).format()}
-                                        {formatFrequencySuffix(debt.frequency)}
+                                        {formatFrequencySuffix(debt)}
                                     </strong>
                                 </span>
                             </div>

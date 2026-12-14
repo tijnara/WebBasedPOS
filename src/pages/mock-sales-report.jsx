@@ -6,10 +6,15 @@ import TabBar from '../components/TabBar';
 import { format, subWeeks } from 'date-fns';
 import { useSales } from '../hooks/useSales';
 import { useProducts } from '../hooks/useProducts';
+import { useStore } from '../store/useStore';
 
 const TARGET_TOTAL = 3845;
 
 const FALLBACK_CUSTOMERS = ["Wendy", "John", "Alice", "Bob", "Charlie"];
+const FALLBACK_PRODUCTS = [
+    { id: 2, name: '20L Purified Refill', price: 25 },
+    { id: 3, name: '5-Gal Alkaline Refill', price: 30 }
+];
 const ADDRESSES = ["Labrador", "Lingayen"];
 
 function getWeekBounds(date = new Date()) {
@@ -36,6 +41,9 @@ function createSeededRandom(seed) {
 }
 
 export default function MockSalesReportPage() {
+    const user = useStore((s) => s.user);
+    const isDemo = Boolean(user?.isDemo);
+
     const [transactions, setTransactions] = useState([]);
     const [seed, setSeed] = useState(null);
     const [isHovered, setIsHovered] = useState(false);
@@ -56,16 +64,23 @@ export default function MockSalesReportPage() {
     const { data: prevSalesData, isLoading: isLoadingPrevSales } = useSales({
         startDate: prevMonday,
         endDate: prevSunday,
-        fetchAll: true
+        fetchAll: true,
+        enabled: !isDemo
     });
 
-    const { data: productsData, isLoading: isLoadingProducts } = useProducts({ fetchAll: true });
+    const { data: productsData, isLoading: isLoadingProducts } = useProducts({
+        fetchAll: true,
+        enabled: !isDemo
+    });
 
     useEffect(() => {
-        if (seed === null || isLoadingPrevSales || isLoadingProducts) return;
+        if (seed === null) return;
+        if (!isDemo && (isLoadingPrevSales || isLoadingProducts)) return;
 
-        const realSales = prevSalesData?.sales || [];
-        const allProducts = productsData?.products || [];
+        const realSales = isDemo ? [] : (prevSalesData?.sales || []);
+        const allProducts = isDemo
+            ? FALLBACK_PRODUCTS
+            : ((productsData?.products || []).length > 0 ? productsData.products : FALLBACK_PRODUCTS);
 
         const customerSet = new Set();
         realSales.forEach(sale => {
@@ -116,10 +131,10 @@ export default function MockSalesReportPage() {
                 item = allProducts[Math.floor(random() * allProducts.length)];
             }
 
-            if (!item) continue;
+            if (!item || !Number(item.price)) continue;
 
-            const qty = Math.max(1, Math.round(finalTransactionTotal / item.price));
-            const total = item.price * qty;
+            const qty = Math.max(1, Math.round(finalTransactionTotal / Number(item.price)));
+            const total = Number(item.price) * qty;
 
             generated.push({
                 id: random().toString(36).substr(2, 9),
@@ -128,7 +143,7 @@ export default function MockSalesReportPage() {
                 address: randomAddress,
                 item: item.name,
                 quantity: qty,
-                costPerItem: item.price,
+                costPerItem: Number(item.price),
                 total: total
             });
 
@@ -138,7 +153,7 @@ export default function MockSalesReportPage() {
         generated.sort((a, b) => a.date - b.date);
         setTransactions(generated);
 
-    }, [prevSalesData, productsData, isLoadingPrevSales, isLoadingProducts, currentMonday, seed]);
+    }, [isDemo, prevSalesData, productsData, isLoadingPrevSales, isLoadingProducts, currentMonday, seed]);
 
     const actualTotal = transactions.reduce((sum, tx) => sum + tx.total, 0);
 
@@ -168,14 +183,21 @@ export default function MockSalesReportPage() {
             <main className="p-1 sm:p-2 md:p-8 max-w-4xl mx-auto">
                 <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Mock Weekly Sales Report</h1>
-                        <p className="text-sm text-gray-500">Using actual items and customers from the <span className="font-semibold">previous week</span> to generate a total close to ₱3,845.</p>
+                        <h1 className="text-xl sm:text-2xl font-bold text-gray-800">
+                            Mock Weekly Sales Report {isDemo ? '(Demo Mode)' : ''}
+                        </h1>
+                        <p className="text-sm text-gray-500">
+                            {isDemo
+                                ? 'Previewing simulated weekly transactions in demo mode without querying live sales.'
+                                : <>Using actual items and customers from the <span className="font-semibold">previous week</span> to generate a total close to ₱3,845.</>}
+                        </p>
                     </div>
                     <div className="flex items-center gap-2 sm:gap-4">
                         <div className="bg-green-100 text-green-800 px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg font-bold text-lg border border-green-200">
                             Total: ₱{actualTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </div>
                         <button
+                            type="button"
                             onClick={handleReshuffle}
                             style={buttonStyle}
                             onMouseEnter={() => setIsHovered(true)}
@@ -201,7 +223,7 @@ export default function MockSalesReportPage() {
                             </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-50 text-sm">
-                            {isLoadingPrevSales || isLoadingProducts || seed === null ? (
+                            {(!isDemo && (isLoadingPrevSales || isLoadingProducts)) || seed === null ? (
                                 <tr>
                                     <td colSpan="7" className="p-8 text-center text-gray-500">
                                         Loading data...

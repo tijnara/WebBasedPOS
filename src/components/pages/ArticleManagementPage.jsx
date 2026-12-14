@@ -1,5 +1,5 @@
 // src/components/pages/ArticleManagementPage.jsx
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import { useStore } from '../../store/useStore';
 import {
@@ -24,6 +24,29 @@ import {
 } from 'lucide-react';
 
 const ICON_OPTIONS = ['Droplets', 'Shield', 'Sun', 'Snowflake', 'Truck', 'Microscope', 'HeartPulse', 'AlertTriangle', 'BookOpen'];
+
+const DEMO_ARTICLES = [
+    {
+        id: 'demo-art-1',
+        title: 'How 21-Stage Purification Keeps Drinking Water Safe',
+        slug: '21-stage-water-purification-guide',
+        description: 'A quick overview of filtration, UV sterilization, and mineral balance at Seaside WRS.',
+        content: '<p>Every container refilled at Seaside undergoes multi-stage filtration and sanitization.</p>',
+        icon_name: 'Droplets',
+        image_url: '/seaside.png',
+        is_published: true
+    },
+    {
+        id: 'demo-art-2',
+        title: 'Container Care & Refill Schedule Tips',
+        slug: 'container-care-refill-tips',
+        description: 'Best practices for keeping reusable jugs clean between scheduled deliveries.',
+        content: '<p>Rinse jugs promptly after use and keep caps sealed before delivery pickup.</p>',
+        icon_name: 'BookOpen',
+        image_url: null,
+        is_published: false
+    }
+];
 
 const sanitizeSlug = (raw) =>
     String(raw || '')
@@ -76,7 +99,7 @@ const ImageUploader = ({ previewUrl, onFileSelect, disabled }) => {
     );
 };
 
-export default function ArticleManagementPage() {
+export default function ArticleManagementPage({ isDemo: propIsDemo }) {
     const router = useRouter();
     const { addToast, user } = useStore();
     const [mounted, setMounted] = useState(false);
@@ -84,6 +107,8 @@ export default function ArticleManagementPage() {
     useEffect(() => {
         setMounted(true);
     }, []);
+
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -105,9 +130,10 @@ export default function ArticleManagementPage() {
         return false;
     }, [user]);
 
-    const isDemo = Boolean(user?.isDemo);
+    const { data: liveArticles = [], isLoading: isLiveArticlesLoading } = useArticles({ enabled: !isDemo && isAdmin });
+    const articles = isDemo ? DEMO_ARTICLES : liveArticles;
+    const isLoading = isDemo ? false : isLiveArticlesLoading;
 
-    const { data: articles = [], isLoading } = useArticles();
     const createArticle = useCreateArticle();
     const updateArticle = useUpdateArticle();
     const deleteArticle = useDeleteArticle();
@@ -130,6 +156,29 @@ export default function ArticleManagementPage() {
     const [isPublished, setIsPublished] = useState(false);
     const [imageFile, setImageFile] = useState(null);
     const [imagePreview, setImagePreview] = useState(null);
+
+    const guardLiveMutation = useCallback(
+        (actionLabel = 'Actions') => {
+            if (isDemo) {
+                addToast?.({
+                    title: 'Demo Mode',
+                    description: `${actionLabel} are disabled in demo mode.`,
+                    variant: 'warning'
+                });
+                return false;
+            }
+            if (!isAdmin) {
+                addToast?.({
+                    title: 'Access Denied',
+                    description: 'Administrator privileges are required.',
+                    variant: 'destructive'
+                });
+                return false;
+            }
+            return true;
+        },
+        [isDemo, isAdmin, addToast]
+    );
 
     const metrics = useMemo(() => {
         const total = articles.length;
@@ -194,7 +243,7 @@ export default function ArticleManagementPage() {
         );
     }
 
-    if (!isAdmin) {
+    if (!isDemo && !isAdmin) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6">
                 <ShieldAlert className="w-16 h-16 text-rose-500 mb-4" />
@@ -228,6 +277,7 @@ export default function ArticleManagementPage() {
     };
 
     const handleEdit = (article) => {
+        if (!guardLiveMutation('Editing articles')) return;
         if (imagePreview && imagePreview.startsWith('blob:')) {
             URL.revokeObjectURL(imagePreview);
         }
@@ -252,6 +302,7 @@ export default function ArticleManagementPage() {
     };
 
     const handleFileSelect = (file) => {
+        if (isDemo) return;
         if (imagePreview && imagePreview.startsWith('blob:')) {
             URL.revokeObjectURL(imagePreview);
         }
@@ -269,7 +320,7 @@ export default function ArticleManagementPage() {
     };
 
     const handleTogglePublish = async (article) => {
-        if (isDemo) return addToast({ title: 'Demo Mode', description: 'Action disabled in demo.', variant: 'warning' });
+        if (!guardLiveMutation('Publishing articles')) return;
         try {
             await updateArticle.mutateAsync({
                 id: article.id,
@@ -290,10 +341,7 @@ export default function ArticleManagementPage() {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
 
-        if (isDemo) {
-            addToast({ title: 'Demo Mode', description: 'Actions are disabled in demo mode.', variant: 'warning' });
-            return;
-        }
+        if (!guardLiveMutation('Saving articles')) return;
 
         const cleanSlug = sanitizeSlug(slug);
 
@@ -343,10 +391,7 @@ export default function ArticleManagementPage() {
     };
 
     const handleDelete = async (article) => {
-        if (isDemo) {
-            addToast({ title: 'Demo Mode', description: 'Actions are disabled in demo mode.', variant: 'warning' });
-            return;
-        }
+        if (!guardLiveMutation('Deleting articles')) return;
         if (!window.confirm(`Delete article "${article.title}"? This cannot be undone.`)) return;
         try {
             await deleteArticle.mutateAsync(article.id);
@@ -384,16 +429,27 @@ export default function ArticleManagementPage() {
                     <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
                         <FileText className="w-5 h-5 sm:w-6 sm:h-6 text-[#8DB600] dark:text-lime-400 shrink-0" />
                         <span>Resource Articles</span>
+                        {isDemo && (
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                Demo Mode
+                            </span>
+                        )}
                     </h1>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                        Manage customer-facing educational guides, health tips, and station SEO content.
+                        {isDemo
+                            ? 'Previewing sample resource articles in read-only demo mode.'
+                            : 'Manage customer-facing educational guides, health tips, and station SEO content.'}
                     </p>
                 </div>
 
                 <div id="tour-article-new-btn" className="flex items-center gap-2 w-full sm:w-auto">
                     <Button
                         type="button"
-                        onClick={() => { resetForm(); setIsModalOpen(true); }}
+                        onClick={() => {
+                            if (!guardLiveMutation('Creating articles')) return;
+                            resetForm();
+                            setIsModalOpen(true);
+                        }}
                         variant="primary"
                         disabled={isDemo}
                         className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"

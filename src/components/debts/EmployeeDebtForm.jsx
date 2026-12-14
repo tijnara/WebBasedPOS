@@ -3,6 +3,8 @@ import React, { useState, useMemo } from 'react';
 import { Card, CardHeader, CardContent, Button, Input, Label, Select } from '../ui';
 import { PlusCircle } from 'lucide-react';
 
+const EMPLOYEE_FREQUENCY = 'Every 15 days';
+
 const getTodayString = () => {
     return new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Manila',
@@ -34,6 +36,7 @@ function getNextSalaryPeriodLabel(dateStr) {
 export default function EmployeeDebtForm({
                                              employees = [],
                                              activeEmployeeDebts = [],
+                                             defaultFrequency = EMPLOYEE_FREQUENCY,
                                              onSubmit,
                                              isSubmitting,
                                              isDemo,
@@ -43,7 +46,7 @@ export default function EmployeeDebtForm({
     const [empReason, setEmpReason] = useState('');
     const [empTotalDebtAmount, setEmpTotalDebtAmount] = useState('');
     const [empWeeklyPaymentAmount, setEmpWeeklyPaymentAmount] = useState('');
-    const [empDebtFrequency, setEmpDebtFrequency] = useState('Weekly');
+    const [empDebtFrequency, setEmpDebtFrequency] = useState(defaultFrequency || EMPLOYEE_FREQUENCY);
 
     const employeeUnpaidDebts = useMemo(() => {
         if (!selectedEmployeeId) return [];
@@ -91,7 +94,7 @@ export default function EmployeeDebtForm({
             description: finalDescription,
             total_debt_amount: parseFloat(empTotalDebtAmount),
             weekly_payment_amount: newPaymentInput,
-            frequency: empDebtFrequency,
+            frequency: empDebtFrequency || EMPLOYEE_FREQUENCY,
             type: 'employee',
             employee_id: selectedEmployeeId ? parseInt(selectedEmployeeId, 10) : null,
         });
@@ -100,7 +103,7 @@ export default function EmployeeDebtForm({
         setEmpReason('');
         setEmpTotalDebtAmount('');
         setEmpWeeklyPaymentAmount('');
-        setEmpDebtFrequency('Weekly');
+        setEmpDebtFrequency(defaultFrequency || EMPLOYEE_FREQUENCY);
     };
 
     return (
@@ -121,11 +124,12 @@ export default function EmployeeDebtForm({
                             type="date"
                             value={empDebtDate}
                             onChange={(e) => setEmpDebtDate(e.target.value)}
+                            disabled={isDemo}
                             required
                             className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                         />
                         <p className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1">
-                            Effectivity: Next salary period ({nextSalaryWindow})
+                            Effectivity: Next salary period ({nextSalaryWindow}) • Every 15 days
                         </p>
                     </div>
 
@@ -136,6 +140,7 @@ export default function EmployeeDebtForm({
                         <Select
                             value={selectedEmployeeId}
                             onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                            disabled={isDemo}
                             required
                             className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                         >
@@ -158,6 +163,7 @@ export default function EmployeeDebtForm({
                             type="text"
                             value={empReason}
                             onChange={(e) => setEmpReason(e.target.value)}
+                            disabled={isDemo}
                             placeholder="e.g., Medical Emergency, Motor Repair"
                             className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                         />
@@ -172,6 +178,7 @@ export default function EmployeeDebtForm({
                             step="0.01"
                             value={empTotalDebtAmount}
                             onChange={(e) => setEmpTotalDebtAmount(e.target.value)}
+                            disabled={isDemo}
                             placeholder="0.00"
                             required
                             className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-mono"
@@ -181,13 +188,14 @@ export default function EmployeeDebtForm({
                     <div className="grid grid-cols-2 gap-3">
                         <div>
                             <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                {matchingActiveDebt ? 'Additional Deduction (₱)' : 'Deduction (₱)'}
+                                {matchingActiveDebt ? 'Additional Deduction (₱)' : 'Deduction / 15d (₱)'}
                             </Label>
                             <Input
                                 type="number"
                                 step="0.01"
                                 value={empWeeklyPaymentAmount}
                                 onChange={(e) => setEmpWeeklyPaymentAmount(e.target.value)}
+                                disabled={isDemo}
                                 placeholder="0.00"
                                 className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-mono"
                             />
@@ -199,10 +207,10 @@ export default function EmployeeDebtForm({
                             <Select
                                 value={empDebtFrequency}
                                 onChange={(e) => setEmpDebtFrequency(e.target.value)}
+                                disabled={isDemo}
                                 required
                                 className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                             >
-                                <option value="Weekly">Weekly</option>
                                 <option value="Every 15 days">Every 15 days</option>
                             </Select>
                         </div>
@@ -218,7 +226,7 @@ export default function EmployeeDebtForm({
                                 {newPaymentInput > 0 ? ` + ₱${newPaymentInput.toFixed(2)} (new)` : ''}
                             </div>
                             <div className="font-extrabold pt-0.5 border-t border-amber-200/80 dark:border-amber-800/60">
-                                Total Scheduled Deduction: ₱{combinedPaymentPreview.toFixed(2)} ({nextSalaryWindow})
+                                Total Scheduled Deduction: ₱{combinedPaymentPreview.toFixed(2)} / 15d ({nextSalaryWindow})
                             </div>
                         </div>
                     )}

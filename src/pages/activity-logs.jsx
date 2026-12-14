@@ -14,8 +14,8 @@ import ActivityLogsTour from '../components/activity-logs/ActivityLogsTour';
 export default function ActivityLogsPage() {
     const user = useStore((s) => s.user);
     const sessionLoaded = useStore((s) => s.sessionLoaded);
+    const isDemo = Boolean(user?.isDemo);
 
-    // Safe multi-field admin check (handles both boolean flags and string/object roles)
     const isAdmin = useMemo(() => {
         if (!user) return false;
         if (
@@ -44,20 +44,19 @@ export default function ActivityLogsPage() {
     const [filterType, setFilterType] = useState('ALL');
     const [page, setPage] = useState(1);
 
-    // Fetch 20 logs per page based on current page and filters
     const { data, isLoading } = useActivityLogs({
         page,
         pageSize: 20,
         searchTerm,
         filterAction,
-        filterType
+        filterType,
+        isDemo
     });
 
     const logs = data?.logs || [];
     const totalPages = Math.max(1, data?.totalPages || 1);
     const totalCount = data?.totalCount ?? logs.length;
 
-    // Reset page to 1 whenever a filter changes
     const handleSearchChange = (val) => {
         setSearchTerm(val);
         setPage(1);
@@ -80,7 +79,7 @@ export default function ActivityLogsPage() {
         );
     }
 
-    if (!isAdmin) {
+    if (!isDemo && !isAdmin) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6">
                 <ShieldAlert className="w-14 h-14 sm:w-16 sm:h-16 text-rose-500 mb-3" />
@@ -98,7 +97,6 @@ export default function ActivityLogsPage() {
                 <title>Activity Logs | Seaside POS</title>
             </Head>
 
-            {/* Match POS and all management pages edge-to-edge .container fit on mobile (< 640px) & prevent search icon overlap */}
             <style jsx global>{`
                 @media (max-width: 639px) {
                     .app:has(.activity-logs-page) .container {
@@ -121,7 +119,7 @@ export default function ActivityLogsPage() {
             `}</style>
 
             <div id="tour-al-header" className="px-0.5 sm:px-0">
-                <ActivityLogsHeader />
+                <ActivityLogsHeader isDemo={isDemo} />
             </div>
 
             <Card className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl sm:rounded-2xl shadow-sm overflow-hidden flex flex-col">
@@ -137,10 +135,9 @@ export default function ActivityLogsPage() {
                 </div>
 
                 <CardContent id="tour-al-table" className="p-0">
-                    <ActivityLogsTable logs={logs} isLoading={isLoading} />
+                    <ActivityLogsTable logs={logs} isLoading={isLoading} isDemo={isDemo} />
                 </CardContent>
 
-                {/* Pagination Controls */}
                 <div
                     id="tour-al-pagination"
                     className="flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 px-3 py-2.5 sm:p-4 bg-slate-50/90 dark:bg-slate-800/70"

@@ -1,5 +1,5 @@
 // src/components/pages/InventoryPage.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import { useProducts } from '../../hooks/useProducts';
 import { logActivity } from '../../hooks/useActivityLogs';
@@ -19,6 +19,46 @@ import {
     Boxes, ArrowRight, Layers, XCircle, X, Infinity as InfinityIcon
 } from 'lucide-react';
 
+const DEMO_PRODUCTS = [
+    {
+        id: 'demo-prod-1',
+        name: '20L Purified Water Refill',
+        category: 'Refills/Services',
+        track_stock: false,
+        stock: 0,
+        minStock: 10
+    },
+    {
+        id: 'demo-prod-2',
+        name: 'Slim Gallon Container (5 Gal)',
+        category: 'Containers',
+        track_stock: true,
+        barcode: '480000000002',
+        stock: 48,
+        minStock: 15
+    },
+    {
+        id: 'demo-prod-3',
+        name: '500mL Bottled Water (Case of 24)',
+        category: 'Bottled Water',
+        track_stock: true,
+        barcode: '480000000003',
+        stock: 6,
+        minStock: 10
+    },
+    {
+        id: 'demo-prod-4',
+        name: '500mL Bottled Water (Single)',
+        category: 'Bottled Water',
+        track_stock: true,
+        barcode: '480000000004',
+        parent_product_id: 'demo-prod-3',
+        conversion_rate: 24,
+        stock: 30,
+        minStock: 12
+    }
+];
+
 const isServiceProduct = (product) =>
     product?.category === 'Refills/Services' || product?.track_stock === false;
 
@@ -27,12 +67,17 @@ const isValidCatalogItem = (product) => {
     return Boolean(cleanName) && cleanName !== 'unknown' && !cleanName.includes('removed');
 };
 
-function BreakBulk({ products, onSuccess, isDemo }) {
+function BreakBulk({ products, onSuccess, isDemo, onBlockDemo }) {
     const childProducts = products.filter(p => p.parent_product_id && p.conversion_rate > 1);
     const { user, addToast } = useStore();
     const queryClient = useQueryClient();
 
     const handleBreak = async (child) => {
+        if (isDemo) {
+            onBlockDemo?.('Unboxing bulk cases');
+            return;
+        }
+
         const parent = products.find(p => p.id === child.parent_product_id);
         if (!parent || parent.stock < 1) {
             addToast({
@@ -136,7 +181,7 @@ function BreakBulk({ products, onSuccess, isDemo }) {
                                     type="button"
                                     onClick={() => handleBreak(child)}
                                     disabled={!canBreak || isDemo}
-                                    className={`w-full h-9 text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer ${canBreak ? 'bg-[#8DB600] hover:bg-[#7ca000] text-white active:scale-95' : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'}`}
+                                    className={`w-full h-9 text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer ${canBreak && !isDemo ? 'bg-[#8DB600] hover:bg-[#7ca000] text-white active:scale-95' : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'}`}
                                 >
                                     {canBreak ? (
                                         <span className="flex items-center justify-center gap-1.5">
@@ -155,11 +200,11 @@ function BreakBulk({ products, onSuccess, isDemo }) {
     );
 }
 
-export default function InventoryPage() {
+export default function InventoryPage({ isDemo: propIsDemo }) {
     const router = useRouter();
     const queryClient = useQueryClient();
     const { user, addToast } = useStore();
-    const isDemo = user?.isDemo;
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
@@ -174,6 +219,17 @@ export default function InventoryPage() {
 
     const { restockProductId } = router.query;
 
+    const handleBlockDemo = useCallback(
+        (actionLabel = 'Inventory changes') => {
+            addToast({
+                title: 'Demo Mode',
+                description: `${actionLabel} are disabled in demo mode.`,
+                variant: 'warning'
+            });
+        },
+        [addToast]
+    );
+
     const preventEnterReload = (e) => {
         if (e.key === 'Enter') {
             e.preventDefault();
@@ -182,6 +238,7 @@ export default function InventoryPage() {
     };
 
     useEffect(() => {
+        if (isDemo) return;
         const fetchProductForRestock = async () => {
             if (!restockProductId) return;
 
@@ -205,7 +262,7 @@ export default function InventoryPage() {
         if (router.isReady && restockProductId) {
             fetchProductForRestock();
         }
-    }, [router.isReady, restockProductId, router]);
+    }, [isDemo, router.isReady, restockProductId, router]);
 
     useEffect(() => {
         const handler = setTimeout(() => {
@@ -228,15 +285,28 @@ export default function InventoryPage() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    const { data: productsData, refetch, isLoading } = useProducts({
+    const { data: productsData, refetch, isLoading: isLiveLoading } = useProducts({
         searchTerm: debouncedSearchTerm,
         page: currentPage,
         itemsPerPage: itemsPerPage,
-        fetchAll: viewMode === 'convert'
+        fetchAll: viewMode === 'convert',
+        enabled: !isDemo
     });
 
-    const rawProducts = (productsData?.products || []).filter(isValidCatalogItem);
-    const totalPages = productsData?.totalPages || 1;
+    const isLoading = isDemo ? false : isLiveLoading;
+    const rawProducts = (
+        isDemo
+            ? DEMO_PRODUCTS.filter((p) => {
+                const q = debouncedSearchTerm.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                    p.name?.toLowerCase().includes(q) ||
+                    p.barcode?.toLowerCase().includes(q)
+                );
+            })
+            : (productsData?.products || [])
+    ).filter(isValidCatalogItem);
+    const totalPages = isDemo ? 1 : (productsData?.totalPages || 1);
 
     const filteredProducts = rawProducts.filter(p => {
         const isService = isServiceProduct(p);
@@ -252,7 +322,10 @@ export default function InventoryPage() {
 
     const handleConfirmRestock = async (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (isDemo) return addToast({ title: 'Demo Mode', description: 'Adding stock is disabled in demo mode.', variant: 'warning' });
+        if (isDemo) {
+            handleBlockDemo('Adding stock');
+            return;
+        }
         const { product, qty, expiry } = restockModal;
         const addQty = parseInt(qty, 10);
 
@@ -294,7 +367,10 @@ export default function InventoryPage() {
 
     const handleConfirmAdjustment = async (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (isDemo) return addToast({ title: 'Demo Mode', description: 'Adjusting stock is disabled in demo mode.', variant: 'warning' });
+        if (isDemo) {
+            handleBlockDemo('Adjusting stock');
+            return;
+        }
         const { product, qty, reason } = adjustModal;
         const adjQty = parseInt(qty, 10);
 
@@ -372,8 +448,19 @@ export default function InventoryPage() {
 
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Inventory Management</h1>
-                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">Monitor station levels, record deliveries, and manage stock losses.</p>
+                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                        <span>Inventory Management</span>
+                        {isDemo && (
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                Demo Mode
+                            </span>
+                        )}
+                    </h1>
+                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">
+                        {isDemo
+                            ? 'Viewing sample inventory levels in read-only demo mode.'
+                            : 'Monitor station levels, record deliveries, and manage stock losses.'}
+                    </p>
                 </div>
 
                 <div
@@ -452,7 +539,12 @@ export default function InventoryPage() {
 
             {viewMode === 'convert' && (
                 <div id="tour-inv-break-bulk">
-                    <BreakBulk products={rawProducts} onSuccess={refetch} isDemo={isDemo} />
+                    <BreakBulk
+                        products={rawProducts}
+                        onSuccess={refetch}
+                        isDemo={isDemo}
+                        onBlockDemo={handleBlockDemo}
+                    />
                 </div>
             )}
 
@@ -827,7 +919,8 @@ export default function InventoryPage() {
                             <Button
                                 type="button"
                                 onClick={handleConfirmRestock}
-                                className="bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold cursor-pointer"
+                                disabled={isDemo}
+                                className="bg-[#8DB600] hover:bg-[#7ca000] disabled:opacity-40 text-white font-bold cursor-pointer"
                             >
                                 Confirm Restock
                             </Button>
@@ -899,7 +992,8 @@ export default function InventoryPage() {
                             <Button
                                 type="button"
                                 onClick={handleConfirmAdjustment}
-                                className="bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                                disabled={isDemo}
+                                className="bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-bold cursor-pointer"
                             >
                                 Confirm Removal
                             </Button>

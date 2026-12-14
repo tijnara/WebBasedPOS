@@ -1,5 +1,5 @@
 // src/components/pages/HistoryPage.jsx
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useSales, useSettleSale, useDeleteSale, useUpdateSale } from '../../hooks/useSales';
 import { useProducts } from '../../hooks/useProducts';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -55,7 +55,7 @@ const StatusBadge = ({ status }) => {
     return <span className={className}>{status}</span>;
 };
 
-const EditSaleModal = ({ sale, isOpen, onClose }) => {
+const EditSaleModal = ({ sale, isOpen, onClose, isDemo, onBlockDemo }) => {
     if (!sale) return null;
     const updateSaleMutation = useUpdateSale();
 
@@ -75,6 +75,10 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
 
     const handleSave = async (e) => {
         if (e?.preventDefault) e.preventDefault();
+        if (isDemo) {
+            onBlockDemo?.('Editing transactions');
+            return;
+        }
         if (!customerName.trim()) return;
 
         const amt = parseFloat(amountReceived);
@@ -127,6 +131,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 value={customerName}
                                 onChange={(e) => setCustomerName(e.target.value)}
                                 required
+                                disabled={isDemo}
                                 className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                             />
                         </div>
@@ -137,6 +142,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={paymentMethod}
                                     onChange={(e) => setPaymentMethod(e.target.value)}
+                                    disabled={isDemo}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
                                 >
                                     <option value="Cash" className="bg-white dark:bg-slate-900">Cash</option>
@@ -150,6 +156,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                 <Select
                                     value={status}
                                     onChange={(e) => setStatus(e.target.value)}
+                                    disabled={isDemo}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 cursor-pointer"
                                 >
                                     <option value="Completed" className="bg-white dark:bg-slate-900">Completed</option>
@@ -168,6 +175,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                                     step="0.01"
                                     value={amountReceived}
                                     onChange={(e) => setAmountReceived(e.target.value)}
+                                    disabled={isDemo}
                                     className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
                                 />
                             </div>
@@ -181,7 +189,7 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
                         <Button
                             type="button"
                             onClick={handleSave}
-                            disabled={updateSaleMutation.isPending}
+                            disabled={updateSaleMutation.isPending || isDemo}
                             className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md cursor-pointer"
                         >
                             {updateSaleMutation.isPending ? 'Saving...' : 'Save Changes'}
@@ -193,11 +201,15 @@ const EditSaleModal = ({ sale, isOpen, onClose }) => {
     );
 };
 
-const DeleteSaleDialog = ({ sale, isOpen, onClose }) => {
+const DeleteSaleDialog = ({ sale, isOpen, onClose, isDemo, onBlockDemo }) => {
     if (!sale) return null;
     const deleteSaleMutation = useDeleteSale();
 
     const handleConfirm = async () => {
+        if (isDemo) {
+            onBlockDemo?.('Deleting transactions');
+            return;
+        }
         await deleteSaleMutation.mutateAsync(sale);
         onClose();
     };
@@ -239,7 +251,7 @@ const DeleteSaleDialog = ({ sale, isOpen, onClose }) => {
                     <Button
                         type="button"
                         onClick={handleConfirm}
-                        disabled={deleteSaleMutation.isPending}
+                        disabled={deleteSaleMutation.isPending || isDemo}
                         className="h-10 px-6 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md cursor-pointer"
                     >
                         {deleteSaleMutation.isPending ? 'Deleting...' : 'Confirm Delete'}
@@ -351,8 +363,8 @@ const SaleDetailsModal = ({ sale, isOpen, onClose }) => {
 };
 
 export default function HistoryPage() {
-    const { user } = useStore();
-    const isDemo = user?.isDemo;
+    const { user, addToast } = useStore();
+    const isDemo = Boolean(user?.isDemo);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -377,6 +389,17 @@ export default function HistoryPage() {
 
         return false;
     }, [user]);
+
+    const handleBlockDemo = useCallback(
+        (actionLabel = 'Modifying sales') => {
+            addToast?.({
+                title: 'Demo Mode',
+                description: `${actionLabel} is disabled in demo mode.`,
+                variant: 'warning'
+            });
+        },
+        [addToast]
+    );
 
     const [searchTerm, setSearchTerm] = useState('');
     const debouncedSearchTerm = useDebounce(searchTerm, 300);
@@ -415,6 +438,10 @@ export default function HistoryPage() {
     const settleSale = useSettleSale();
 
     const handleSettle = (sale) => {
+        if (isDemo) {
+            handleBlockDemo('Settling sales');
+            return;
+        }
         if (window.confirm(`Settle ₱${sale.totalAmount} for ${sale.customerName}?`)) {
             settleSale.mutate({
                 saleId: sale.id,
@@ -488,8 +515,19 @@ export default function HistoryPage() {
             <div>
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-2.5 sm:mb-5 px-0.5 sm:px-0 gap-2">
                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Sales History</h1>
-                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">View and manage all completed station transactions</p>
+                        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                            <span>Sales History</span>
+                            {isDemo && (
+                                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                    Demo Mode
+                                </span>
+                            )}
+                        </h1>
+                        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                            {isDemo
+                                ? 'Viewing sales history in read-only demo mode.'
+                                : 'View and manage all completed station transactions'}
+                        </p>
                     </div>
                 </div>
 
@@ -653,7 +691,8 @@ export default function HistoryPage() {
                                                                 {s.status === 'Unpaid' && (
                                                                     <button
                                                                         type="button"
-                                                                        className="px-2 py-1 text-[10px] font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-lg shadow-2xs transition-colors shrink-0 cursor-pointer"
+                                                                        disabled={isDemo}
+                                                                        className="px-2 py-1 text-[10px] font-bold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-40 rounded-lg shadow-2xs transition-colors shrink-0 cursor-pointer"
                                                                         onClick={() => handleSettle(s)}
                                                                     >
                                                                         Settle
@@ -665,7 +704,7 @@ export default function HistoryPage() {
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => setEditingSale(s)}
-                                                                            className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                                            className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors disabled:opacity-30 cursor-pointer"
                                                                             title="Edit Transaction"
                                                                             disabled={isDemo}
                                                                         >
@@ -674,7 +713,7 @@ export default function HistoryPage() {
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => setDeletingSale(s)}
-                                                                            className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                                            className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors disabled:opacity-30 cursor-pointer"
                                                                             title="Delete Transaction & Restock"
                                                                             disabled={isDemo}
                                                                         >
@@ -756,7 +795,7 @@ export default function HistoryPage() {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setEditingSale(s)}
-                                                                    className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+                                                                    className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg disabled:opacity-30 cursor-pointer"
                                                                     disabled={isDemo}
                                                                     aria-label="Edit Transaction"
                                                                 >
@@ -765,7 +804,7 @@ export default function HistoryPage() {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setDeletingSale(s)}
-                                                                    className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+                                                                    className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg disabled:opacity-30 cursor-pointer"
                                                                     disabled={isDemo}
                                                                     aria-label="Delete Transaction"
                                                                 >
@@ -778,7 +817,8 @@ export default function HistoryPage() {
                                                     {s.status === 'Unpaid' && (
                                                         <button
                                                             type="button"
-                                                            className="px-2.5 py-1 text-[11px] font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-lg shadow-2xs cursor-pointer"
+                                                            disabled={isDemo}
+                                                            className="px-2.5 py-1 text-[11px] font-bold text-white bg-orange-600 hover:bg-orange-700 disabled:opacity-40 rounded-lg shadow-2xs cursor-pointer"
                                                             onClick={() => handleSettle(s)}
                                                         >
                                                             Settle
@@ -798,8 +838,20 @@ export default function HistoryPage() {
                 </div>
 
                 <SaleDetailsModal sale={selectedSale} isOpen={isModalOpen} onClose={closeModal} />
-                <EditSaleModal sale={editingSale} isOpen={!!editingSale} onClose={() => setEditingSale(null)} />
-                <DeleteSaleDialog sale={deletingSale} isOpen={!!deletingSale} onClose={() => setDeletingSale(null)} />
+                <EditSaleModal
+                    sale={editingSale}
+                    isOpen={!!editingSale}
+                    onClose={() => setEditingSale(null)}
+                    isDemo={isDemo}
+                    onBlockDemo={handleBlockDemo}
+                />
+                <DeleteSaleDialog
+                    sale={deletingSale}
+                    isOpen={!!deletingSale}
+                    onClose={() => setDeletingSale(null)}
+                    isDemo={isDemo}
+                    onBlockDemo={handleBlockDemo}
+                />
             </div>
 
             <HistoryProductTour isSalesLoading={isLoading} isAdmin={isAdmin} />

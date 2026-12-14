@@ -1,5 +1,5 @@
 // src/components/dashboard/PageSettings.jsx
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Card, CardHeader, CardContent, Button, Input, Label, Textarea, Select } from '../ui';
 import { useSettings, useUpdateSettings } from '../../hooks/useSettings';
 import { supabase } from '../../lib/supabaseClient';
@@ -75,11 +75,11 @@ const FREQUENCY_OPTIONS = [
     { value: 'testing', label: 'Test mode (show right away)' }
 ];
 
-export default function PageSettings() {
+export default function PageSettings({ isDemo: propIsDemo }) {
     const { data: settings, isLoading } = useSettings();
     const updateSettings = useUpdateSettings();
     const { addToast, user } = useStore();
-    const isDemo = user?.isDemo;
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
     const isAdmin = useMemo(() => {
         if (!user) return false;
@@ -91,6 +91,29 @@ export default function PageSettings() {
         if (user.role_id === 1 || user.roleId === 1) return true;
         return false;
     }, [user]);
+
+    const guardLiveMutation = useCallback(
+        (actionLabel = 'Changing settings') => {
+            if (isDemo) {
+                addToast({
+                    title: 'Demo Mode',
+                    description: `${actionLabel} is disabled in demo mode.`,
+                    variant: 'warning'
+                });
+                return false;
+            }
+            if (!isAdmin) {
+                addToast({
+                    title: 'Access Denied',
+                    description: 'Administrator privileges are required.',
+                    variant: 'destructive'
+                });
+                return false;
+            }
+            return true;
+        },
+        [isDemo, isAdmin, addToast]
+    );
 
     const [formData, setFormData] = useState({
         business_name: '',
@@ -125,7 +148,6 @@ export default function PageSettings() {
     const [imagePreview, setImagePreview] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
 
-    // Folded by default on initial load to keep the page shorter
     const [openSections, setOpenSections] = useState({
         bannerAndServices: false,
         locationAndLinks: false
@@ -178,11 +200,13 @@ export default function PageSettings() {
     }, [settings]);
 
     const handleInputChange = (e) => {
+        if (isDemo) return;
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
     const handleFrequencyChange = (e) => {
+        if (!guardLiveMutation('Changing reminder frequency')) return;
         const newFreq = e.target.value;
         const resetTimestamp = new Date().toISOString();
 
@@ -220,6 +244,7 @@ export default function PageSettings() {
     };
 
     const handleManualReset = () => {
+        if (!guardLiveMutation('Resetting reminder status')) return;
         const resetTimestamp = new Date().toISOString();
         resetScheduledFloaterStorage();
         setFormData(prev => ({
@@ -239,6 +264,7 @@ export default function PageSettings() {
     };
 
     const handleServiceChange = (index, field, value) => {
+        if (isDemo) return;
         setServicesData(prev => {
             const updated = [...prev];
             updated[index] = { ...updated[index], [field]: value };
@@ -248,10 +274,11 @@ export default function PageSettings() {
 
     const handleFileSelect = (e) => {
         const file = e.target.files?.[0];
-        if (file) {
-            setImageFile(file);
-            setImagePreview(URL.createObjectURL(file));
-        }
+        if (e.target) e.target.value = '';
+        if (!file) return;
+        if (!guardLiveMutation('Uploading station logo')) return;
+        setImageFile(file);
+        setImagePreview(URL.createObjectURL(file));
     };
 
     const handlePreviewFloater = () => {
@@ -273,7 +300,7 @@ export default function PageSettings() {
 
     const handleSave = async (e) => {
         e.preventDefault();
-        if (!isAdmin) return;
+        if (!guardLiveMutation('Saving settings')) return;
         setIsSaving(true);
         try {
             let logo_url = settings?.logo_url || null;
@@ -319,13 +346,15 @@ export default function PageSettings() {
             addToast({ title: 'Settings Saved', description: 'Your page and reminder updates are now live.', variant: 'success' });
             setImageFile(null);
         } catch (error) {
-            addToast({ title: 'Error', description: error.message, variant: 'destructive' });
+            if (!error.message?.includes('Demo Mode')) {
+                addToast({ title: 'Error', description: error.message, variant: 'destructive' });
+            }
         } finally {
             setIsSaving(false);
         }
     };
 
-    if (!isAdmin) {
+    if (!isDemo && !isAdmin) {
         return (
             <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-2 mt-6">
                 <ShieldAlert className="w-8 h-8 text-rose-500 mx-auto" />
@@ -335,7 +364,7 @@ export default function PageSettings() {
         );
     }
 
-    if (isLoading) {
+    if (!isDemo && isLoading) {
         return (
             <div className="p-8 text-center text-slate-400 dark:text-slate-500 text-sm">
                 Loading page settings...
@@ -359,11 +388,18 @@ export default function PageSettings() {
                         <Sliders className="w-4 h-4 stroke-[2.5]" />
                     </div>
                     <div>
-                        <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 tracking-tight">
-                            Page Settings
+                        <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                            <span>Page Settings</span>
+                            {isDemo && (
+                                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                    Demo Mode
+                                </span>
+                            )}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Update your station details, website text, service prices, and staff reminders in one place.
+                            {isDemo
+                                ? 'Previewing station settings in read-only demo mode.'
+                                : 'Update your station details, website text, service prices, and staff reminders in one place.'}
                         </p>
                     </div>
                 </div>
@@ -372,7 +408,6 @@ export default function PageSettings() {
             <CardContent className="p-4 sm:p-6">
                 <form onSubmit={handleSave} className="space-y-5">
 
-                    {/* 1. STAFF POP-UP REMINDER */}
                     <section
                         id="tour-ps-floater"
                         className="p-4 sm:p-5 rounded-2xl bg-lime-50/50 dark:bg-lime-950/20 border border-lime-200/80 dark:border-lime-900/50 space-y-4"
@@ -396,7 +431,8 @@ export default function PageSettings() {
                                 <button
                                     type="button"
                                     onClick={handleManualReset}
-                                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1.5 cursor-pointer"
+                                    disabled={isDemo}
+                                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
                                 >
                                     <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
                                     <span>Reset Seen</span>
@@ -415,7 +451,10 @@ export default function PageSettings() {
                                     <input
                                         type="checkbox"
                                         checked={Boolean(formData.promo_floater_enabled)}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, promo_floater_enabled: e.target.checked }))}
+                                        onChange={(e) => {
+                                            if (isDemo) return;
+                                            setFormData(prev => ({ ...prev, promo_floater_enabled: e.target.checked }));
+                                        }}
                                         disabled={isDemo}
                                         className="w-4 h-4 rounded text-[#8DB600] focus:ring-[#8DB600] border-slate-300 cursor-pointer"
                                     />
@@ -471,7 +510,10 @@ export default function PageSettings() {
                                 <Select
                                     name="promo_floater_month"
                                     value={formData.promo_floater_month}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, promo_floater_month: Number(e.target.value) }))}
+                                    onChange={(e) => {
+                                        if (isDemo) return;
+                                        setFormData(prev => ({ ...prev, promo_floater_month: Number(e.target.value) }));
+                                    }}
                                     disabled={isDemo || isDateWindowBypassed}
                                     className="h-10 mt-1 text-xs rounded-xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-semibold cursor-pointer"
                                 >
@@ -548,7 +590,6 @@ export default function PageSettings() {
                         </div>
                     </section>
 
-                    {/* 2. STATION INFO & LOGO */}
                     <section
                         id="tour-ps-station"
                         className="p-4 sm:p-5 rounded-2xl bg-slate-50/70 dark:bg-slate-800/35 border border-slate-200/80 dark:border-slate-800 space-y-4"
@@ -573,17 +614,24 @@ export default function PageSettings() {
                                     Station Logo
                                 </Label>
                                 <div
-                                    onClick={() => fileInputRef.current?.click()}
-                                    className="cursor-pointer group relative w-40 h-40 bg-white dark:bg-slate-900 border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#8DB600] dark:hover:border-lime-500 rounded-2xl flex flex-col items-center justify-center transition-all overflow-hidden"
+                                    onClick={() => {
+                                        if (!guardLiveMutation('Uploading station logo')) return;
+                                        fileInputRef.current?.click();
+                                    }}
+                                    className={`group relative w-40 h-40 bg-white dark:bg-slate-900 border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl flex flex-col items-center justify-center transition-all overflow-hidden ${
+                                        isDemo ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-[#8DB600] dark:hover:border-lime-500'
+                                    }`}
                                 >
                                     {imagePreview ? (
                                         <>
                                             <img src={imagePreview} alt="Logo Preview" className="w-full h-full object-contain p-3" />
-                                            <div className="absolute inset-0 bg-black/45 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <span className="text-white font-bold text-xs bg-black/70 px-3 py-1.5 rounded-lg">
-                                                    Change Logo
-                                                </span>
-                                            </div>
+                                            {!isDemo && (
+                                                <div className="absolute inset-0 bg-black/45 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <span className="text-white font-bold text-xs bg-black/70 px-3 py-1.5 rounded-lg">
+                                                        Change Logo
+                                                    </span>
+                                                </div>
+                                            )}
                                         </>
                                     ) : (
                                         <div className="flex flex-col items-center text-slate-400 dark:text-slate-500 group-hover:text-[#8DB600] dark:group-hover:text-lime-400 transition-colors p-4 text-center">
@@ -649,7 +697,6 @@ export default function PageSettings() {
                         </div>
                     </section>
 
-                    {/* 3. COLLAPSIBLE: LANDING BANNER, PRICES & SERVICES */}
                     <section
                         id="tour-ps-banner-services"
                         className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
@@ -862,7 +909,6 @@ export default function PageSettings() {
                         )}
                     </section>
 
-                    {/* 4. COLLAPSIBLE: LOCATION, HOURS & SOCIAL LINKS */}
                     <section
                         id="tour-ps-location-links"
                         className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"

@@ -1,5 +1,5 @@
 // src/components/pages/ProductManagementPage.jsx
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import { useStore } from '../../store/useStore';
 import { supabase } from '../../lib/supabaseClient';
@@ -79,13 +79,17 @@ async function uploadUniformProductFile(file) {
     return null;
 }
 
-export default function ProductManagementPage() {
+export default function ProductManagementPage({ isDemo: propIsDemo }) {
     const router = useRouter();
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('All');
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 10;
+
+    const addToast = useStore(s => s.addToast);
+    const user = useStore(s => s.user);
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
     const { data: productsData = { products: [], totalPages: 1 }, isLoading } = useProducts({
         page: currentPage,
@@ -98,9 +102,6 @@ export default function ProductManagementPage() {
     const products = productsData.products || [];
     const totalPages = productsData.totalPages || 1;
 
-    const addToast = useStore(s => s.addToast);
-    const user = useStore(s => s.user);
-
     const isAdmin = useMemo(() => {
         if (!user) return false;
         if (user.isAdmin || user.isadmin || user.is_admin || user.isSuperAdmin) return true;
@@ -109,7 +110,29 @@ export default function ProductManagementPage() {
             .trim();
         return ['admin', 'administrator', 'owner', 'superadmin', 'manager'].some(k => role.includes(k));
     }, [user]);
-    const isDemo = user?.isDemo;
+
+    const guardLiveMutation = useCallback(
+        (actionLabel = 'Product changes') => {
+            if (isDemo) {
+                addToast({
+                    title: 'Demo Mode',
+                    description: `${actionLabel} are disabled in demo mode.`,
+                    variant: 'warning'
+                });
+                return false;
+            }
+            if (!isAdmin) {
+                addToast({
+                    title: 'Access Denied',
+                    description: 'Administrator privileges are required.',
+                    variant: 'destructive'
+                });
+                return false;
+            }
+            return true;
+        },
+        [isDemo, isAdmin, addToast]
+    );
 
     const createProduct = useCreateProduct();
     const updateProduct = useUpdateProduct();
@@ -200,6 +223,7 @@ export default function ProductManagementPage() {
     };
 
     const startEdit = (p) => {
+        if (!guardLiveMutation('Editing products')) return;
         setEditing(p);
         setName(p?.name || '');
         setPrice(p?.price != null ? String(p.price) : '');
@@ -230,6 +254,7 @@ export default function ProductManagementPage() {
     };
 
     const openModal = async () => {
+        if (!guardLiveMutation('Adding products')) return;
         resetForm();
         setIsModalOpen(true);
         await applyDefaultPreset('walk-in-refill');
@@ -263,6 +288,7 @@ export default function ProductManagementPage() {
     };
 
     const handleImageSelection = ({ imageUrl, file, preset, presetId, source }) => {
+        if (isDemo) return;
         if (!source) {
             setSelectedPresetId(null);
             setPreviewImageUrl('');
@@ -291,6 +317,7 @@ export default function ProductManagementPage() {
     const handleSaveClick = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
+        if (!guardLiveMutation('Saving products')) return;
 
         const parsedPrice = currency(price).value;
 
@@ -340,7 +367,7 @@ export default function ProductManagementPage() {
             }
 
             const targetId = savedRecord?.id || editing?.id;
-            if (targetId) {
+            if (!isDemo && targetId) {
                 await supabase
                     .from('products')
                     .update({
@@ -352,13 +379,16 @@ export default function ProductManagementPage() {
 
             closeModal();
         } catch (err) {
-            addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
+            if (!err.message?.includes('Demo Mode')) {
+                addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
+            }
         } finally {
             setSaving(false);
         }
     };
 
     const toggleHide = async (p) => {
+        if (!guardLiveMutation('Updating product visibility')) return;
         const newVisibility = !p.is_hidden;
         try {
             await updateProduct.mutateAsync({ id: p.id, is_hidden: newVisibility });
@@ -368,16 +398,20 @@ export default function ProductManagementPage() {
                 variant: 'success'
             });
         } catch (err) {
-            addToast({ title: 'Error', description: err.message, variant: 'destructive' });
+            if (!err.message?.includes('Demo Mode')) {
+                addToast({ title: 'Error', description: err.message, variant: 'destructive' });
+            }
         }
     };
 
     const remove = async (p) => {
+        if (!guardLiveMutation('Deleting products')) return;
         if (!confirm(`Are you sure you want to delete ${p.name}?`)) return;
         try {
             await deleteProduct.mutateAsync(p.id);
             addToast({ title: 'Deleted', description: `${p.name} was removed.`, variant: 'success' });
         } catch (e) {
+            if (e.message?.includes('Demo Mode')) return;
             if (e.code === '23503') {
                 addToast({
                     title: 'Cannot Delete Product',
@@ -421,6 +455,7 @@ export default function ProductManagementPage() {
     const categories = ['All', ...mergedCategories];
 
     const addCategory = () => {
+        if (!guardLiveMutation('Adding categories')) return;
         const cat = (newCategoryName || '').trim();
         if (!cat) return;
         if (!mergedCategories.some(c => c.toLowerCase() === cat.toLowerCase())) {
@@ -471,8 +506,19 @@ export default function ProductManagementPage() {
 
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
-                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Product Management</h1>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Control refilling services, 3D station visuals, bottle inventory, and POS availability.</p>
+                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                        <span>Product Management</span>
+                        {isDemo && (
+                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                Demo Mode
+                            </span>
+                        )}
+                    </h1>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {isDemo
+                            ? 'Viewing catalog items in read-only demo mode.'
+                            : 'Control refilling services, 3D station visuals, bottle inventory, and POS availability.'}
+                    </p>
                 </div>
 
                 <div
@@ -493,7 +539,7 @@ export default function ProductManagementPage() {
                         variant="primary"
                         onClick={openModal}
                         className="w-full sm:w-auto h-9 sm:h-10 px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
-                        disabled={isDemo}
+                        disabled={isDemo || !isAdmin}
                     >
                         <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
                         <span>Add Product</span>
@@ -688,10 +734,13 @@ export default function ProductManagementPage() {
                                                         <div className="flex items-center justify-end gap-1.5">
                                                             <button
                                                                 type="button"
-                                                                onClick={() => router.push(`/inventory?restockProductId=${p.id}`)}
+                                                                onClick={() => {
+                                                                    if (!guardLiveMutation('Restocking products')) return;
+                                                                    router.push(`/inventory?restockProductId=${p.id}`);
+                                                                }}
                                                                 className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[#8DB600] dark:text-lime-400 hover:bg-lime-50 dark:hover:bg-lime-950/40 hover:border-lime-300 transition-colors cursor-pointer"
                                                                 title="Restock in Inventory"
-                                                                disabled={isDemo}
+                                                                disabled={isDemo || !isAdmin}
                                                             >
                                                                 <Boxes className="w-4 h-4" />
                                                             </button>
@@ -701,7 +750,7 @@ export default function ProductManagementPage() {
                                                                 onClick={() => toggleHide(p)}
                                                                 className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                                                                 title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}
-                                                                disabled={isDemo}
+                                                                disabled={isDemo || !isAdmin}
                                                             >
                                                                 {p.is_hidden ? <EyeOff className="w-4 h-4 text-amber-600 dark:text-amber-400" /> : <Eye className="w-4 h-4" />}
                                                             </button>
@@ -711,7 +760,7 @@ export default function ProductManagementPage() {
                                                                 onClick={() => startEdit(p)}
                                                                 className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors cursor-pointer"
                                                                 title="Edit Details & Visual"
-                                                                disabled={isDemo}
+                                                                disabled={isDemo || !isAdmin}
                                                             >
                                                                 <EditIcon className="w-4 h-4" />
                                                             </button>
@@ -721,7 +770,7 @@ export default function ProductManagementPage() {
                                                                 onClick={() => remove(p)}
                                                                 className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                                                                 title="Delete Product"
-                                                                disabled={isDemo}
+                                                                disabled={isDemo || !isAdmin}
                                                             >
                                                                 <DeleteIcon className="w-4 h-4" />
                                                             </button>
@@ -800,20 +849,23 @@ export default function ProductManagementPage() {
                                     <div className="flex items-center gap-1">
                                         <button
                                             type="button"
-                                            onClick={() => router.push(`/inventory?restockProductId=${p.id}`)}
+                                            onClick={() => {
+                                                if (!guardLiveMutation('Restocking products')) return;
+                                                router.push(`/inventory?restockProductId=${p.id}`);
+                                            }}
                                             className="p-1.5 text-[#8DB600] dark:text-lime-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-lime-50 dark:hover:bg-lime-950/30 cursor-pointer"
                                             title="Restock"
-                                            disabled={isDemo}
+                                            disabled={isDemo || !isAdmin}
                                         >
                                             <Boxes className="w-3.5 h-3.5" />
                                         </button>
-                                        <button type="button" onClick={() => toggleHide(p)} className="p-1.5 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer" disabled={isDemo} title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}>
+                                        <button type="button" onClick={() => toggleHide(p)} className="p-1.5 text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer" disabled={isDemo || !isAdmin} title={p.is_hidden ? 'Show on POS' : 'Hide from POS'}>
                                             {p.is_hidden ? <EyeOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> : <Eye className="w-3.5 h-3.5" />}
                                         </button>
-                                        <button type="button" onClick={() => startEdit(p)} className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer" disabled={isDemo} title="Edit Product">
+                                        <button type="button" onClick={() => startEdit(p)} className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer" disabled={isDemo || !isAdmin} title="Edit Product">
                                             <EditIcon className="w-3.5 h-3.5" />
                                         </button>
-                                        <button type="button" onClick={() => remove(p)} className="p-1.5 text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer" disabled={isDemo} title="Delete Product">
+                                        <button type="button" onClick={() => remove(p)} className="p-1.5 text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer" disabled={isDemo || !isAdmin} title="Delete Product">
                                             <DeleteIcon className="w-3.5 h-3.5" />
                                         </button>
                                     </div>
@@ -987,6 +1039,7 @@ export default function ProductManagementPage() {
                                                 type="checkbox"
                                                 checked={trackStock}
                                                 onChange={e => setTrackStock(e.target.checked)}
+                                                disabled={isDemo}
                                                 className="rounded text-[#8DB600] focus:ring-[#8DB600] dark:bg-slate-800 dark:border-slate-700"
                                             />
                                             <span>Track Physical Stock</span>
@@ -1074,7 +1127,7 @@ export default function ProductManagementPage() {
                             <Button
                                 type="button"
                                 onClick={handleSaveClick}
-                                disabled={isMutating || isDemo}
+                                disabled={isMutating || isDemo || !isAdmin}
                                 className="h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer"
                             >
                                 {isMutating ? 'Saving...' : (editing ? 'Update Product' : 'Create Product')}
