@@ -60,6 +60,7 @@ export default function DebtRegistryTable({
                                               onEdit,
                                               onDelete,
                                               onViewHistory,
+                                              onItemClick,
                                               isDemo,
                                           }) {
     const [expandedRows, setExpandedRows] = useState(new Set());
@@ -115,7 +116,10 @@ export default function DebtRegistryTable({
                         return (
                             <React.Fragment key={debt.id}>
                                 <tr
+                                    onClick={() => onItemClick?.(debt)}
                                     className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
+                                        onItemClick ? 'cursor-pointer' : ''
+                                    } ${
                                         isFullyPaid
                                             ? 'bg-slate-50/40 dark:bg-slate-800/20 opacity-75'
                                             : ''
@@ -123,16 +127,16 @@ export default function DebtRegistryTable({
                                 >
                                     <td className="py-3.5 px-3.5 align-middle">
                                         <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span
-                                                    className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate max-w-[185px]"
-                                                    title={debt.description}
-                                                >
-                                                    {debt.description}
-                                                </span>
+                                            <span
+                                                className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate max-w-[185px]"
+                                                title={debt.description}
+                                            >
+                                                {debt.description}
+                                            </span>
                                             {isFullyPaid && (
                                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-                                                        <CheckCircle2 className="w-2.5 h-2.5" /> Cleared
-                                                    </span>
+                                                    <CheckCircle2 className="w-2.5 h-2.5" /> Cleared
+                                                </span>
                                             )}
                                         </div>
                                         <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono mt-0.5 whitespace-nowrap">
@@ -176,12 +180,12 @@ export default function DebtRegistryTable({
                                             />
                                         </div>
                                         <div className="flex justify-between items-center gap-1 mt-1 text-[10px] font-bold whitespace-nowrap">
-                                                <span className="text-emerald-700 dark:text-emerald-400 font-mono">
-                                                    {currency(totalPaid, { symbol: '₱' }).format()} PAID
-                                                </span>
+                                            <span className="text-emerald-700 dark:text-emerald-400 font-mono">
+                                                {currency(totalPaid, { symbol: '₱' }).format()} PAID
+                                            </span>
                                             <span className="text-slate-400">
-                                                    {Math.round(progressPct)}%
-                                                </span>
+                                                {Math.round(progressPct)}%
+                                            </span>
                                         </div>
                                     </td>
 
@@ -197,7 +201,10 @@ export default function DebtRegistryTable({
                                         </div>
                                     </td>
 
-                                    <td className="py-3.5 pl-3 pr-4 text-right align-middle whitespace-nowrap">
+                                    <td
+                                        className="py-3.5 pl-3 pr-4 text-right align-middle whitespace-nowrap"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
                                         <div className="inline-flex items-center justify-end gap-1.5 shrink-0">
                                             {!isFullyPaid && typeof onPay === 'function' && (
                                                 <button
@@ -272,15 +279,18 @@ export default function DebtRegistryTable({
                                 </tr>
 
                                 {isExpanded && (
-                                    <tr className="bg-slate-50/70 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800">
+                                    <tr
+                                        className="bg-slate-50/70 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
                                         <td colSpan={5} className="p-0">
                                             <div className="p-4 border-l-4 border-l-[#8DB600] bg-white dark:bg-slate-900 m-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
                                                 <div className="flex items-center justify-between mb-2">
                                                     <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                                                         <Receipt className="w-4 h-4 text-[#8DB600]" />
                                                         <span>
-                                                                Payment History ({sortedPayments.length})
-                                                            </span>
+                                                            Payment History ({sortedPayments.length})
+                                                        </span>
                                                     </div>
                                                     {!isFullyPaid && typeof onPay === 'function' && (
                                                         <button
@@ -368,7 +378,13 @@ export default function DebtRegistryTable({
                     const deductionDayLabel = formatDeductionDayLabel(debt);
 
                     return (
-                        <div key={debt.id} className="p-4 space-y-3 bg-white dark:bg-slate-900">
+                        <div
+                            key={debt.id}
+                            onClick={() => onItemClick?.(debt)}
+                            className={`p-4 space-y-3 bg-white dark:bg-slate-900 transition-colors ${
+                                onItemClick ? 'cursor-pointer active:bg-slate-50/80 dark:active:bg-slate-800/40' : ''
+                            }`}
+                        >
                             <div className="flex justify-between items-start gap-2">
                                 <div className="min-w-0">
                                     <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
@@ -434,7 +450,10 @@ export default function DebtRegistryTable({
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                            <div
+                                className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800"
+                                onClick={(e) => e.stopPropagation()}
+                            >
                                 <div className="flex items-center gap-1.5">
                                     <button
                                         type="button"
@@ -502,7 +521,10 @@ export default function DebtRegistryTable({
                             </div>
 
                             {isExpanded && (
-                                <div className="mt-2 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl space-y-1.5">
+                                <div
+                                    className="mt-2 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl space-y-1.5"
+                                    onClick={(e) => e.stopPropagation()}
+                                >
                                     {sortedPayments.length > 0 ? (
                                         sortedPayments.map((p, idx) => (
                                             <div
