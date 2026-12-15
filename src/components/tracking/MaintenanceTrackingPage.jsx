@@ -5,60 +5,27 @@ import { useStore } from '../../store/useStore';
 import { logActivity } from '../../hooks/useActivityLogs';
 import { addDays, format } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
-    Button, Input, Label, Textarea, Select
-} from '../ui';
+import { Button } from '../ui';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
-import {
-    Edit2, Trash2, Sliders, Droplets, Truck, AlertTriangle,
-    FlaskConical, Plus, Check, History, Calendar, User
-} from 'lucide-react';
+import { Sliders, Droplets, Truck, AlertTriangle, FlaskConical } from 'lucide-react';
 
-import PendingPurchases from '../tracking/PendingPurchases';
-import FilterList from '../tracking/FilterList';
-import VehicleList from '../tracking/VehicleList';
-import WaterTestScheduleCard from '../tracking/WaterTestScheduleCard';
-import MaintenanceTrackingTour from '../tracking/MaintenanceTrackingTour';
+import PendingPurchases from './PendingPurchases';
+import FilterList from './FilterList';
+import VehicleList from './VehicleList';
+import WaterTestScheduleCard from './WaterTestScheduleCard';
+import MaintenanceTrackingTour from './MaintenanceTrackingTour';
+import WaterTestScheduleModal from './WaterTestScheduleModal';
+import MaintenanceRecordModals from './MaintenanceRecordModals';
+import ManageVehiclesModal from './ManageVehiclesModal';
 import { FILTER_CONFIG } from '../../config/constants';
-
-const DEFAULT_WATER_TEST_TYPES = [
-    { id: 'default-1', name: 'Monthly Bacteriological & Physico-Chemical Test', default_interval_days: 30 },
-    { id: 'default-2', name: 'Monthly Bacteriological Water Test (HPC & Coliform)', default_interval_days: 30 },
-    { id: 'default-3', name: 'Semi-Annual Physico-Chemical Water Analysis', default_interval_days: 180 },
-    { id: 'default-4', name: 'Weekly TDS, pH & Residual Chlorine Check', default_interval_days: 7 }
-];
-
-const DEFAULT_WATER_TEST_SCHEDULE = {
-    id: 1,
-    next_test_date: format(addDays(new Date(), 15), 'yyyy-MM-dd'),
-    test_time: '09:00',
-    interval_days: 30,
-    test_type: 'Monthly Bacteriological & Physico-Chemical Test',
-    notes: 'Water quality parameters are normal. Prepare sterile sample bottles prior to scheduled lab testing.',
-    last_tested_at: null
-};
-
-const DEMO_VEHICLES = [
-    {
-        id: 'demo-veh-1',
-        name: 'Delivery Multicab #1',
-        lifespan_days: 180,
-        lifespan_months: 6,
-        purpose: 'Change engine oil, brake check & tune-up',
-        created_at: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString()
-    }
-];
-
-const DEMO_HISTORY = [
-    {
-        id: 'demo-hist-1',
-        item_id: '1',
-        item_type: 'filter',
-        replaced_at: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
-        replaced_by: 'demo-user'
-    }
-];
+import {
+    DEFAULT_WATER_TEST_TYPES,
+    DEFAULT_WATER_TEST_SCHEDULE,
+    DEMO_VEHICLES,
+    DEMO_HISTORY,
+    computeProcessedFilters,
+    computeProcessedVehicles
+} from './maintenanceDefaults';
 
 export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
     const { user, addToast } = useStore();
@@ -163,7 +130,32 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
         queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
     };
 
-    const fetchTrackingData = async () => {
+    const checkNotifications = useCallback(
+        (dates, filters) => {
+            if (isDemo) return;
+            const overdueItems = [];
+
+            filters.forEach((filter) => {
+                const rawDate = dates[String(filter.id)];
+                const lastReplaced = rawDate ? new Date(rawDate) : new Date();
+                const daysPassed = Math.floor((new Date() - lastReplaced) / (1000 * 60 * 60 * 24));
+                if (daysPassed >= filter.lifespanDays) {
+                    overdueItems.push(filter.name);
+                }
+            });
+
+            if (overdueItems.length > 0) {
+                addToast({
+                    title: 'Filter Replacement Required!',
+                    description: `Filters overdue by time: ${overdueItems.join(', ')}`,
+                    variant: 'destructive'
+                });
+            }
+        },
+        [isDemo, addToast]
+    );
+
+    const fetchTrackingData = useCallback(async () => {
         setIsLoading(true);
         if (isDemo) {
             setFilterConfigs(FILTER_CONFIG);
@@ -187,8 +179,8 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                     .select('*');
 
                 if (!configError && dbConfigs && dbConfigs.length > 0) {
-                    activeFilters = FILTER_CONFIG.map(defaultFilter => {
-                        const matched = dbConfigs.find(c => String(c.id) === String(defaultFilter.id));
+                    activeFilters = FILTER_CONFIG.map((defaultFilter) => {
+                        const matched = dbConfigs.find((c) => String(c.id) === String(defaultFilter.id));
                         if (!matched) return defaultFilter;
                         return {
                             ...defaultFilter,
@@ -222,7 +214,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
 
             if (!usersRes.error && Array.isArray(usersRes.data)) {
                 const map = {};
-                usersRes.data.forEach(u => {
+                usersRes.data.forEach((u) => {
                     if (u?.id != null) {
                         map[String(u.id)] = u.name || `Staff #${u.id}`;
                     }
@@ -263,7 +255,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
             setFullHistory(historyList);
 
             const latestDates = {};
-            historyList.forEach(record => {
+            historyList.forEach((record) => {
                 const key = String(record.item_id);
                 if (!latestDates[key]) {
                     latestDates[key] = record.replaced_at;
@@ -292,95 +284,34 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
 
             checkNotifications(latestDates, activeFilters);
         } catch (error) {
-            console.error("Error fetching data:", error);
+            console.error('Error fetching data:', error);
             addToast({ title: 'Error', description: 'Failed to load tracking data.', variant: 'destructive' });
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [isDemo, addToast, checkNotifications]);
 
     useEffect(() => {
         fetchTrackingData();
-    }, [isDemo]);
+    }, [fetchTrackingData]);
 
-    const checkNotifications = (dates, filters) => {
-        if (isDemo) return;
-        const overdueItems = [];
+    const processedFilters = useMemo(
+        () => computeProcessedFilters(filterConfigs, trackingData, usageData),
+        [filterConfigs, trackingData, usageData]
+    );
 
-        filters.forEach(filter => {
-            const rawDate = dates[String(filter.id)];
-            const lastReplaced = rawDate ? new Date(rawDate) : new Date();
-            const daysPassed = Math.floor((new Date() - lastReplaced) / (1000 * 60 * 60 * 24));
-            if (daysPassed >= filter.lifespanDays) {
-                overdueItems.push(filter.name);
-            }
-        });
+    const processedVehicles = useMemo(
+        () => computeProcessedVehicles(dbVehicles, trackingData),
+        [dbVehicles, trackingData]
+    );
 
-        if (overdueItems.length > 0) {
-            addToast({
-                title: 'Filter Replacement Required!',
-                description: `Filters overdue by time: ${overdueItems.join(', ')}`,
-                variant: 'destructive'
-            });
-        }
-    };
-
-    const processedFilters = filterConfigs.map(filter => {
-        const rawDate = trackingData[String(filter.id)];
-        const lastReplaced = rawDate ? new Date(rawDate) : new Date();
-        const daysPassed = Math.max(0, Math.floor((new Date() - lastReplaced) / (1000 * 60 * 60 * 24)));
-        const daysLeft = Math.max(0, filter.lifespanDays - daysPassed);
-        const timePercent = Math.min(100, Math.max(0, (daysPassed / filter.lifespanDays) * 100));
-        const isTimeOverdue = daysPassed >= filter.lifespanDays;
-
-        const containersSold = usageData[filter.id] || 0;
-        const containerLimit = Number(filter.containerLimit || 1500);
-        const containersLeft = Math.max(0, containerLimit - containersSold);
-        const usagePercent = Math.min(100, Math.max(0, (containersSold / containerLimit) * 100));
-
-        return {
-            ...filter,
-            daysPassed,
-            daysLeft,
-            timePercent,
-            isTimeOverdue,
-            containersSold,
-            containerLimit,
-            containersLeft,
-            usagePercent,
-            isOverdue: isTimeOverdue
-        };
-    });
-
-    const processedVehicles = dbVehicles.map(vehicle => {
-        const rawDate = trackingData[String(vehicle.id)];
-        const lastReplaced = rawDate ? new Date(rawDate) : new Date(vehicle.created_at || new Date());
-        const now = new Date();
-
-        const totalLifespanDays = vehicle.lifespan_days || (vehicle.lifespan_months ? vehicle.lifespan_months * 30 : 180);
-        const daysPassed = Math.max(0, Math.floor((now - lastReplaced) / (1000 * 60 * 60 * 24)));
-        const daysLeft = Math.max(0, totalLifespanDays - daysPassed);
-        const timePercent = Math.min(100, Math.max(0, (daysPassed / totalLifespanDays) * 100));
-        const isTimeOverdue = daysPassed >= totalLifespanDays;
-
-        return {
-            ...vehicle,
-            daysPassed,
-            daysLeft,
-            totalLifespanDays,
-            timePercent,
-            isTimeOverdue,
-            isOverdue: isTimeOverdue
-        };
-    });
-
-    const overdueFilters = processedFilters.filter(f => f.isOverdue);
-    const totalOverdueCost = overdueFilters.reduce((sum, f) => sum + (Number(f.cost || 0) * Number(f.pcs || 1)), 0);
-    const overdueVehicles = processedVehicles.filter(v => v.isOverdue);
+    const overdueFilters = processedFilters.filter((f) => f.isOverdue);
+    const totalOverdueCost = overdueFilters.reduce((sum, f) => sum + Number(f.cost || 0) * Number(f.pcs || 1), 0);
+    const overdueVehicles = processedVehicles.filter((v) => v.isOverdue);
 
     const modalHistoryRecords = useMemo(() => {
         if (!historyModal.itemId) return [];
-        return fullHistory.filter(h => String(h.item_id) === String(historyModal.itemId));
+        return fullHistory.filter((h) => String(h.item_id) === String(historyModal.itemId));
     }, [fullHistory, historyModal.itemId]);
 
     const handleOpenWaterTestModal = () => {
@@ -399,8 +330,8 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
     };
 
     const handleSelectTestType = (selectedName) => {
-        const matched = waterTestTypes.find(t => t.name === selectedName);
-        setWaterTestModal(prev => ({
+        const matched = waterTestTypes.find((t) => t.name === selectedName);
+        setWaterTestModal((prev) => ({
             ...prev,
             testType: selectedName,
             intervalDays: matched?.default_interval_days ? Number(matched.default_interval_days) : prev.intervalDays
@@ -415,9 +346,9 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
             return;
         }
 
-        const existing = waterTestTypes.find(t => t.name.toLowerCase() === cleanName.toLowerCase());
+        const existing = waterTestTypes.find((t) => t.name.toLowerCase() === cleanName.toLowerCase());
         if (existing) {
-            setWaterTestModal(prev => ({
+            setWaterTestModal((prev) => ({
                 ...prev,
                 testType: existing.name,
                 intervalDays: Number(existing.default_interval_days || prev.intervalDays)
@@ -479,7 +410,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                 localStorage.setItem('seaside_water_test_types', JSON.stringify(updatedList));
             }
 
-            setWaterTestModal(prev => ({
+            setWaterTestModal((prev) => ({
                 ...prev,
                 testType: createdItem.name,
                 intervalDays: defaultInterval
@@ -515,7 +446,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
             });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
 
-            const updatedList = waterTestTypes.filter(t => t.name !== typeObj.name);
+            const updatedList = waterTestTypes.filter((t) => t.name !== typeObj.name);
             const fallbackList = updatedList.length > 0 ? updatedList : DEFAULT_WATER_TEST_TYPES;
             setWaterTestTypes(fallbackList);
 
@@ -524,7 +455,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
             }
 
             if (waterTestModal.testType === typeObj.name) {
-                setWaterTestModal(prev => ({
+                setWaterTestModal((prev) => ({
                     ...prev,
                     testType: fallbackList[0].name,
                     intervalDays: Number(fallbackList[0].default_interval_days || 30)
@@ -597,7 +528,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                 });
             }
 
-            setWaterTestModal(prev => ({ ...prev, isOpen: false }));
+            setWaterTestModal((prev) => ({ ...prev, isOpen: false }));
         } catch (err) {
             console.error('Water test schedule save error:', err);
             addToast({ title: 'Error', description: err.message, variant: 'destructive' });
@@ -701,7 +632,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                     name: editFilterModal.filterName,
                     lifespan_days: lifespanDays,
                     container_limit: containerLimit,
-                    cost: cost,
+                    cost,
                     updated_at: new Date().toISOString()
                 });
 
@@ -715,7 +646,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
             });
 
             addToast({ title: 'Limits Updated', description: 'Filter lifespan and container target updated.', variant: 'success' });
-            setEditFilterModal(prev => ({ ...prev, isOpen: false }));
+            setEditFilterModal((prev) => ({ ...prev, isOpen: false }));
             invalidateMaintenanceCaches();
             await fetchTrackingData();
         } catch (err) {
@@ -800,7 +731,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
         if (!guardLiveAction('Recording filter replacements') || overdueFilters.length === 0) return;
         setIsPurchasing(true);
         try {
-            const historyPromises = overdueFilters.map(f => supabase.from('maintenance_history').insert({
+            const historyPromises = overdueFilters.map((f) => supabase.from('maintenance_history').insert({
                 item_id: String(f.id),
                 item_type: 'filter',
                 replaced_at: new Date().toISOString(),
@@ -909,9 +840,9 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
 
     const handleDeleteVehicle = async (id) => {
         if (!guardLiveAction('Deleting vehicles')) return;
-        if (!window.confirm("Delete this vehicle? Its history will remain but detached.")) return;
+        if (!window.confirm('Delete this vehicle? Its history will remain but detached.')) return;
 
-        const targetVehicle = dbVehicles.find(v => v.id === id);
+        const targetVehicle = dbVehicles.find((v) => v.id === id);
         const { error } = await supabase.from('vehicles').delete().eq('id', id);
         if (error) {
             addToast({ title: 'Error', description: error.message, variant: 'destructive' });
@@ -951,7 +882,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
         const list = [...waterTestTypes];
         if (
             waterTestModal.testType &&
-            !list.some(t => t.name.toLowerCase() === waterTestModal.testType.toLowerCase())
+            !list.some((t) => t.name.toLowerCase() === waterTestModal.testType.toLowerCase())
         ) {
             list.unshift({
                 id: 'current-active',
@@ -962,7 +893,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
         return list;
     }, [waterTestTypes, waterTestModal.testType, waterTestModal.intervalDays]);
 
-    const selectedTypeObj = waterTestTypes.find(t => t.name === waterTestModal.testType);
+    const selectedTypeObj = waterTestTypes.find((t) => t.name === waterTestModal.testType);
 
     return (
         <div className="maintenance-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-5 sm:pt-5 sm:pb-32 md:p-6 space-y-2.5 sm:space-y-4 transition-colors">
@@ -1122,8 +1053,8 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                             >
                                 <FilterList
                                     processedFilters={processedFilters}
-                                    handleReplace={(id) => handleOpenRecordModal(id, filterConfigs.find(f => f.id === id)?.name, 'filter')}
-                                    handleViewHistory={(id) => setHistoryModal({ isOpen: true, itemId: id, itemName: filterConfigs.find(f => f.id === id)?.name })}
+                                    handleReplace={(id) => handleOpenRecordModal(id, filterConfigs.find((f) => f.id === id)?.name, 'filter')}
+                                    handleViewHistory={(id) => setHistoryModal({ isOpen: true, itemId: id, itemName: filterConfigs.find((f) => f.id === id)?.name })}
                                     handleEditFilter={handleOpenEditFilter}
                                     isAdmin={isAdmin && !isDemo}
                                     isPurchasing={isPurchasing}
@@ -1137,8 +1068,8 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                         <div id="tour-maint-vehicle-list" className="w-full">
                             <VehicleList
                                 processedVehicles={processedVehicles}
-                                handleReplace={(id) => handleOpenRecordModal(id, dbVehicles.find(v => v.id === id)?.name, 'vehicle')}
-                                handleViewHistory={(id) => setHistoryModal({ isOpen: true, itemId: id, itemName: dbVehicles.find(v => v.id === id)?.name })}
+                                handleReplace={(id) => handleOpenRecordModal(id, dbVehicles.find((v) => v.id === id)?.name, 'vehicle')}
+                                handleViewHistory={(id) => setHistoryModal({ isOpen: true, itemId: id, itemName: dbVehicles.find((v) => v.id === id)?.name })}
                                 handleEditVehicle={handleEditVehicleClick}
                                 isAdmin={isAdmin && !isDemo}
                                 isPurchasing={isPurchasing}
@@ -1149,517 +1080,58 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                 </div>
             )}
 
-            <Dialog
-                open={waterTestModal.isOpen}
-                onOpenChange={(open) => !open && setWaterTestModal(prev => ({ ...prev, isOpen: false }))}
-            >
-                <DialogContent className="w-[95vw] sm:w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                            <FlaskConical className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
-                            <span>Set Water Test Schedule</span>
-                        </DialogTitle>
-                    </DialogHeader>
-                    <div onKeyDown={preventEnterReload} className="p-4 space-y-4">
-                        <div id="tour-wt-type-section" className="space-y-2">
-                            <div className="flex items-center justify-between">
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-0">
-                                    Test Title / Laboratory Type
-                                </Label>
-                                <button
-                                    type="button"
-                                    onClick={() => setIsAddingTestType(prev => !prev)}
-                                    className="text-[11px] font-bold text-cyan-700 dark:text-cyan-400 hover:underline flex items-center gap-1 cursor-pointer"
-                                >
-                                    <Plus className="w-3 h-3" />
-                                    <span>{isAddingTestType ? 'Cancel' : 'Add New Type'}</span>
-                                </button>
-                            </div>
+            <WaterTestScheduleModal
+                waterTestModal={waterTestModal}
+                setWaterTestModal={setWaterTestModal}
+                dropdownTestTypes={dropdownTestTypes}
+                selectedTypeObj={selectedTypeObj}
+                waterTestTypes={waterTestTypes}
+                isAddingTestType={isAddingTestType}
+                setIsAddingTestType={setIsAddingTestType}
+                newTestTypeName={newTestTypeName}
+                setNewTestTypeName={setNewTestTypeName}
+                newTestTypeInterval={newTestTypeInterval}
+                setNewTestTypeInterval={setNewTestTypeInterval}
+                isSavingTestType={isSavingTestType}
+                isSavingWaterTest={isSavingWaterTest}
+                isDemo={isDemo}
+                onSelectTestType={handleSelectTestType}
+                onAddNewTestType={handleAddNewTestType}
+                onDeleteTestType={handleDeleteTestType}
+                onSaveWaterTestSchedule={handleSaveWaterTestSchedule}
+                preventEnterReload={preventEnterReload}
+            />
 
-                            <div className="flex items-center gap-1.5">
-                                <Select
-                                    value={waterTestModal.testType}
-                                    onChange={(e) => handleSelectTestType(e.target.value)}
-                                    className="h-10 text-xs font-bold bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl flex-1 cursor-pointer"
-                                >
-                                    {dropdownTestTypes.map((t) => (
-                                        <option key={t.id || t.name} value={t.name} className="bg-white dark:bg-slate-900">
-                                            {t.name} ({t.default_interval_days}d)
-                                        </option>
-                                    ))}
-                                </Select>
+            <MaintenanceRecordModals
+                editFilterModal={editFilterModal}
+                setEditFilterModal={setEditFilterModal}
+                onSaveFilterLimits={handleSaveFilterLimits}
+                recordModal={recordModal}
+                setRecordModal={setRecordModal}
+                onConfirmRecord={handleConfirmRecord}
+                historyModal={historyModal}
+                setHistoryModal={setHistoryModal}
+                modalHistoryRecords={modalHistoryRecords}
+                usersMap={usersMap}
+                isAdmin={isAdmin}
+                isDemo={isDemo}
+                deletingHistoryId={deletingHistoryId}
+                onDeleteHistoryRecord={handleDeleteHistoryRecord}
+                preventEnterReload={preventEnterReload}
+            />
 
-                                {selectedTypeObj && typeof selectedTypeObj.id === 'number' && waterTestTypes.length > 1 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => handleDeleteTestType(selectedTypeObj)}
-                                        disabled={isDemo}
-                                        className="h-10 w-10 shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 flex items-center justify-center transition-colors cursor-pointer"
-                                        title="Delete this saved test type"
-                                    >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                )}
-                            </div>
-
-                            {isAddingTestType && (
-                                <div className="p-3 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800/70 space-y-2.5 animate-in fade-in duration-150">
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-cyan-800 dark:text-cyan-300 block">
-                                        Save New Water Test Type to Database
-                                    </span>
-                                    <div className="grid grid-cols-3 gap-2">
-                                        <div className="col-span-2">
-                                            <Input
-                                                type="text"
-                                                value={newTestTypeName}
-                                                onChange={(e) => setNewTestTypeName(e.target.value)}
-                                                placeholder="e.g. Monthly HPC Lab Test"
-                                                className="h-9 text-xs bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                            />
-                                        </div>
-                                        <div>
-                                            <Input
-                                                type="number"
-                                                min="1"
-                                                value={newTestTypeInterval}
-                                                onChange={(e) => setNewTestTypeInterval(e.target.value)}
-                                                placeholder="Days"
-                                                title="Default cycle interval (days)"
-                                                className="h-9 text-xs font-mono bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="flex justify-end">
-                                        <button
-                                            type="button"
-                                            onClick={handleAddNewTestType}
-                                            disabled={isSavingTestType || isDemo}
-                                            className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs cursor-pointer disabled:opacity-50"
-                                        >
-                                            <Check className="w-3 h-3" />
-                                            <span>{isSavingTestType ? 'Saving...' : 'Save & Select Type'}</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        <div id="tour-wt-schedule-fields" className="space-y-4">
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                        Next Scheduled Date
-                                    </Label>
-                                    <Input
-                                        type="date"
-                                        value={waterTestModal.nextTestDate}
-                                        onChange={e => setWaterTestModal(prev => ({ ...prev, nextTestDate: e.target.value }))}
-                                        className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                    />
-                                </div>
-
-                                <div>
-                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                        Scheduled Time (Manila)
-                                    </Label>
-                                    <Input
-                                        type="time"
-                                        value={waterTestModal.testTime}
-                                        onChange={e => setWaterTestModal(prev => ({ ...prev, testTime: e.target.value }))}
-                                        className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                    />
-                                </div>
-                            </div>
-
-                            <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    Recurring Cycle Interval (Days)
-                                </Label>
-                                <Input
-                                    type="number"
-                                    min="1"
-                                    value={waterTestModal.intervalDays}
-                                    onChange={e => setWaterTestModal(prev => ({ ...prev, intervalDays: e.target.value }))}
-                                    className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
-                                />
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                                    Automatically advances the next test date by this many days when &ldquo;Log Test Done&rdquo; is clicked.
-                                </p>
-                            </div>
-
-                            <div>
-                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                    Status Note / Instructions
-                                </Label>
-                                <Textarea
-                                    rows={3}
-                                    value={waterTestModal.notes}
-                                    onChange={e => setWaterTestModal(prev => ({ ...prev, notes: e.target.value }))}
-                                    placeholder="e.g. Water quality parameters are normal. Prepare sterile sample bottles prior to scheduled lab testing."
-                                    className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                />
-                            </div>
-                        </div>
-
-                        <DialogFooter id="tour-wt-footer" className="pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setWaterTestModal(prev => ({ ...prev, isOpen: false }))}
-                                className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="primary"
-                                onClick={handleSaveWaterTestSchedule}
-                                disabled={isSavingWaterTest || isDemo}
-                                className="bg-cyan-600 hover:bg-cyan-700 disabled:opacity-40 text-white cursor-pointer"
-                            >
-                                {isSavingWaterTest ? 'Saving...' : 'Save Schedule'}
-                            </Button>
-                        </DialogFooter>
-                    </div>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog
-                open={editFilterModal.isOpen}
-                onOpenChange={(open) => !open && setEditFilterModal(prev => ({ ...prev, isOpen: false }))}
-            >
-                <DialogContent className="w-[95vw] sm:w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
-                            <Sliders className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                            <span>Edit Filter Targets: {editFilterModal.filterName}</span>
-                        </DialogTitle>
-                    </DialogHeader>
-                    <div onKeyDown={preventEnterReload} className="p-4 space-y-4">
-                        <div>
-                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Total Lifespan (Days)</Label>
-                            <Input
-                                type="number"
-                                min="1"
-                                value={editFilterModal.lifespanDays}
-                                onChange={e => setEditFilterModal(prev => ({ ...prev, lifespanDays: e.target.value }))}
-                                className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
-                            />
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Primary trigger for filter replacement.</p>
-                        </div>
-
-                        <div>
-                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Volume Capacity Target (Containers)</Label>
-                            <Input
-                                type="number"
-                                min="1"
-                                value={editFilterModal.containerLimit}
-                                onChange={e => setEditFilterModal(prev => ({ ...prev, containerLimit: e.target.value }))}
-                                className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
-                            />
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Calibrates the Gallon Volume Filtered monitoring bar.</p>
-                        </div>
-
-                        <div>
-                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Cost per Piece (₱)</Label>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                value={editFilterModal.cost}
-                                onChange={e => setEditFilterModal(prev => ({ ...prev, cost: e.target.value }))}
-                                className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
-                            />
-                        </div>
-
-                        <DialogFooter className="pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setEditFilterModal(prev => ({ ...prev, isOpen: false }))}
-                                className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="primary"
-                                onClick={handleSaveFilterLimits}
-                                disabled={isDemo}
-                                className="bg-[#8DB600] hover:bg-[#7ca000] disabled:opacity-40 text-white cursor-pointer"
-                            >
-                                Save Limits
-                            </Button>
-                        </DialogFooter>
-                    </div>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={recordModal.isOpen} onOpenChange={(open) => !open && setRecordModal(prev => ({ ...prev, isOpen: false }))}>
-                <DialogContent className="w-[95vw] sm:w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
-                    <DialogHeader>
-                        <DialogTitle className="text-slate-900 dark:text-slate-100">Record Maintenance: {recordModal.itemName}</DialogTitle>
-                    </DialogHeader>
-                    <div onKeyDown={preventEnterReload} className="p-4 space-y-4">
-                        <div>
-                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Date of Replacement / Maintenance</Label>
-                            <Input
-                                type="datetime-local"
-                                value={recordModal.customDate}
-                                onChange={e => setRecordModal(prev => ({ ...prev, customDate: e.target.value }))}
-                                className="mt-1 bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                            />
-                        </div>
-                        <DialogFooter>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setRecordModal(prev => ({ ...prev, isOpen: false }))}
-                                className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="primary"
-                                onClick={handleConfirmRecord}
-                                disabled={isDemo}
-                                className="bg-[#8DB600] hover:bg-[#7ca000] disabled:opacity-40 text-white cursor-pointer"
-                            >
-                                Save Record
-                            </Button>
-                        </DialogFooter>
-                    </div>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={historyModal.isOpen} onOpenChange={(open) => !open && setHistoryModal(prev => ({ ...prev, isOpen: false }))}>
-                <DialogContent className="w-[95vw] sm:w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center justify-between gap-2 text-slate-900 dark:text-slate-100 pr-6">
-                            <span className="flex items-center gap-2 truncate">
-                                <History className="w-4 h-4 text-[#8DB600] shrink-0" />
-                                <span className="truncate">History: {historyModal.itemName}</span>
-                            </span>
-                            {modalHistoryRecords.length > 0 && (
-                                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
-                                    {modalHistoryRecords.length} {modalHistoryRecords.length === 1 ? 'log' : 'logs'}
-                                </span>
-                            )}
-                        </DialogTitle>
-                    </DialogHeader>
-
-                    <div className="p-4 max-h-96 overflow-y-auto space-y-2.5">
-                        {modalHistoryRecords.length === 0 ? (
-                            <div className="text-center py-8 px-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-200 dark:border-slate-700">
-                                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                                    No replacement history found for this item yet.
-                                </p>
-                            </div>
-                        ) : (
-                            modalHistoryRecords.map((record, idx) => {
-                                const replacedDate = new Date(record.replaced_at);
-                                const recordedByName =
-                                    record.replaced_by != null
-                                        ? usersMap[String(record.replaced_by)] || `Staff #${record.replaced_by}`
-                                        : 'System User';
-
-                                return (
-                                    <div
-                                        key={record.id}
-                                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80"
-                                    >
-                                        <div className="min-w-0 space-y-1">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
-                                                    <Calendar className="w-3.5 h-3.5 text-[#8DB600] shrink-0" />
-                                                    <span>{format(replacedDate, 'MMM d, yyyy • h:mm a')}</span>
-                                                </span>
-                                                {idx === 0 && (
-                                                    <span className="text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-lime-100 dark:bg-lime-950/70 text-[#5f7d00] dark:text-lime-400 border border-lime-200 dark:border-lime-800/60">
-                                                        Latest
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                                <User className="w-3 h-3 shrink-0" />
-                                                <span>Recorded by {recordedByName}</span>
-                                            </div>
-                                        </div>
-
-                                        {isAdmin && !isDemo && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteHistoryRecord(record)}
-                                                disabled={deletingHistoryId === record.id}
-                                                className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors shrink-0 cursor-pointer disabled:opacity-40"
-                                                title="Delete this history record"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        )}
-                                    </div>
-                                );
-                            })
-                        )}
-                    </div>
-
-                    <DialogFooter className="p-4 border-t border-slate-100 dark:border-slate-800">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setHistoryModal(prev => ({ ...prev, isOpen: false }))}
-                            className="w-full sm:w-auto border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
-                        >
-                            Close
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            <Dialog open={manageVehiclesModal} onOpenChange={setManageVehiclesModal}>
-                <DialogContent className="w-[95vw] sm:w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
-                    <DialogHeader>
-                        <DialogTitle className="text-slate-900 dark:text-slate-100">Manage Vehicles</DialogTitle>
-                    </DialogHeader>
-                    <div className="p-4 space-y-5 max-h-[80vh] overflow-y-auto">
-                        <div
-                            id="tour-veh-form"
-                            onKeyDown={preventEnterReload}
-                            className="space-y-4 bg-slate-50 dark:bg-slate-800/60 p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-700"
-                        >
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-                                <div>
-                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Vehicle Name</Label>
-                                    <Input
-                                        value={vehicleForm.name}
-                                        onChange={e => setVehicleForm(prev => ({ ...prev, name: e.target.value }))}
-                                        placeholder="e.g. Delivery Multicab #1"
-                                        className="mt-1 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                    />
-                                </div>
-                                <div>
-                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Maintenance Interval (Days)</Label>
-                                    <Input
-                                        type="number"
-                                        min="1"
-                                        value={vehicleForm.lifespanDays}
-                                        onChange={e => {
-                                            const days = parseInt(e.target.value, 10) || 1;
-                                            setVehicleForm(prev => ({
-                                                ...prev,
-                                                lifespanDays: days,
-                                                lifespanMonths: Math.max(1, Math.round(days / 30))
-                                            }));
-                                        }}
-                                        className="mt-1 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
-                                    />
-                                </div>
-                                <div>
-                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Last Maintained Date</Label>
-                                    <Input
-                                        type="date"
-                                        value={vehicleForm.lastMaintenanceDate}
-                                        onChange={e => setVehicleForm(prev => ({ ...prev, lastMaintenanceDate: e.target.value }))}
-                                        className="mt-1 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                    />
-                                </div>
-                                <div>
-                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">Maintenance Purpose / Note</Label>
-                                    <Input
-                                        value={vehicleForm.purpose}
-                                        onChange={e => setVehicleForm(prev => ({ ...prev, purpose: e.target.value }))}
-                                        placeholder="e.g. Change engine oil, tune-up, filter check"
-                                        className="mt-1 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                                    />
-                                </div>
-                            </div>
-                            <div className="flex justify-end gap-2">
-                                {vehicleForm.id && (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        onClick={() => setVehicleForm({
-                                            id: null,
-                                            name: '',
-                                            lifespanDays: 180,
-                                            lifespanMonths: 6,
-                                            purpose: '',
-                                            lastMaintenanceDate: format(new Date(), 'yyyy-MM-dd')
-                                        })}
-                                        className="text-slate-600 dark:text-slate-300 cursor-pointer"
-                                    >
-                                        Cancel Edit
-                                    </Button>
-                                )}
-                                <Button
-                                    type="button"
-                                    onClick={handleSaveVehicle}
-                                    disabled={isDemo}
-                                    className="bg-[#8DB600] hover:bg-[#7ca000] disabled:opacity-40 text-white font-bold cursor-pointer"
-                                >
-                                    {vehicleForm.id ? 'Update Vehicle' : 'Add Vehicle'}
-                                </Button>
-                            </div>
-                        </div>
-
-                        <div id="tour-veh-list" className="max-h-80 overflow-y-auto space-y-2">
-                            {dbVehicles.length === 0 ? (
-                                <p className="text-center text-xs text-slate-400 py-6 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
-                                    No vehicles registered yet.
-                                </p>
-                            ) : (
-                                dbVehicles.map(v => (
-                                    <div
-                                        key={v.id}
-                                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700"
-                                    >
-                                        <div className="min-w-0">
-                                            <div className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
-                                                {v.name}
-                                            </div>
-                                            <div className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                                                Every {v.lifespan_days || (v.lifespan_months ? v.lifespan_months * 30 : 180)} Days
-                                                {v.purpose ? ` • ${v.purpose}` : ''}
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleEditVehicleClick(v)}
-                                                disabled={isDemo}
-                                                className="p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-700 disabled:opacity-40 rounded-lg cursor-pointer"
-                                                title="Edit Vehicle"
-                                            >
-                                                <Edit2 className="w-4 h-4" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteVehicle(v.id)}
-                                                disabled={isDemo}
-                                                className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-slate-700 disabled:opacity-40 rounded-lg cursor-pointer"
-                                                title="Delete Vehicle"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-                    </div>
-                    <DialogFooter className="p-4 border-t border-slate-100 dark:border-slate-800">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setManageVehiclesModal(false)}
-                            className="border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
-                        >
-                            Close
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <ManageVehiclesModal
+                isOpen={manageVehiclesModal}
+                onOpenChange={setManageVehiclesModal}
+                vehicleForm={vehicleForm}
+                setVehicleForm={setVehicleForm}
+                dbVehicles={dbVehicles}
+                isDemo={isDemo}
+                onSaveVehicle={handleSaveVehicle}
+                onEditVehicleClick={handleEditVehicleClick}
+                onDeleteVehicle={handleDeleteVehicle}
+                preventEnterReload={preventEnterReload}
+            />
 
             <MaintenanceTrackingTour
                 isDataLoading={showPageLoader}
