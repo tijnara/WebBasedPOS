@@ -4,7 +4,8 @@ import Head from 'next/head';
 import { useStore } from '../store/useStore';
 import { useActivityLogs } from '../hooks/useActivityLogs';
 import { Card, CardContent, Button } from '../components/ui';
-import { ShieldAlert, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import InlineWaterLoader from '../components/ui/InlineWaterLoader';
+import { ShieldAlert, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import ActivityLogsHeader from '../components/activity-logs/ActivityLogsHeader';
 import ActivityLogsFilters from '../components/activity-logs/ActivityLogsFilters';
@@ -70,11 +71,14 @@ export default function ActivityLogsPage() {
         setPage(1);
     };
 
-    if (!sessionLoaded) {
+    if (!sessionLoaded && !isDemo) {
         return (
-            <div className="flex items-center justify-center min-h-[60vh] text-slate-400 text-xs sm:text-sm font-medium">
-                <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5 animate-spin text-[#8DB600] mr-2" />
-                <span>Verifying authorization...</span>
+            <div className="flex items-center justify-center min-h-[60vh]">
+                <InlineWaterLoader
+                    text="Verifying authorization..."
+                    variant="neon-ring"
+                    className="py-4 min-h-0"
+                />
             </div>
         );
     }
@@ -146,7 +150,7 @@ export default function ActivityLogsPage() {
                         type="button"
                         variant="outline"
                         onClick={() => setPage((p) => Math.max(1, p - 1))}
-                        disabled={page === 1 || isLoading}
+                        disabled={page === 1 || (isLoading && !isDemo)}
                         className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center gap-1 text-xs font-bold cursor-pointer disabled:opacity-40"
                     >
                         <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -168,7 +172,7 @@ export default function ActivityLogsPage() {
                         type="button"
                         variant="outline"
                         onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                        disabled={page >= totalPages || isLoading}
+                        disabled={page >= totalPages || (isLoading && !isDemo)}
                         className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center gap-1 text-xs font-bold cursor-pointer disabled:opacity-40"
                     >
                         <span>Next</span>
@@ -177,7 +181,7 @@ export default function ActivityLogsPage() {
                 </div>
             </Card>
 
-            <ActivityLogsTour isLogsLoading={isLoading} />
+            <ActivityLogsTour isLogsLoading={isLoading && !isDemo} />
         </div>
     );
 }

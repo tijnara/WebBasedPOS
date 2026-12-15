@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabaseClient';
 import { Card, CardHeader, CardContent } from './ui';
+import InlineWaterLoader from './ui/InlineWaterLoader';
 import { formatDistanceToNow, subHours } from 'date-fns';
 import { useStore } from '../store/useStore';
 
@@ -20,6 +21,7 @@ export default function FloatingMessages() {
     const containerRef = useRef(null);
 
     const user = useStore(s => s.user);
+    const isDemo = Boolean(user?.isDemo);
 
     useEffect(() => {
         setMounted(true);
@@ -48,7 +50,7 @@ export default function FloatingMessages() {
         const { data, error } = await supabase
             .from('contact_messages')
             .select('id, created_at, email, message')
-            .gte('created_at', twentyFourHoursAgo) 
+            .gte('created_at', twentyFourHoursAgo)
             .order('created_at', { ascending: false });
 
         if (!error && data) {
@@ -84,7 +86,7 @@ export default function FloatingMessages() {
             ref={containerRef}
             style={{
                 position: 'fixed',
-                bottom: '130px', // Adjusted to avoid overlap with FloatingNotes AND TabBar
+                bottom: '130px',
                 right: '20px',
                 zIndex: 2147483646,
                 display: 'flex',
@@ -104,8 +106,10 @@ export default function FloatingMessages() {
                     </CardHeader>
                     <CardContent className="p-0 flex flex-grow overflow-hidden bg-blue-50/30">
                         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                            {isLoading ? (
-                                <p className="text-center text-sm text-gray-500">Checking inbox...</p>
+                            {isLoading && !isDemo ? (
+                                <div className="py-6 flex justify-center">
+                                    <InlineWaterLoader text="Checking inbox..." variant="neon-ring" className="py-2 min-h-0" />
+                                </div>
                             ) : messages.length === 0 ? (
                                 <p className="text-center text-sm text-gray-500 mt-10">No messages received in the last 24 hours.</p>
                             ) : (
@@ -144,8 +148,7 @@ export default function FloatingMessages() {
                 <div className="scale-90">
                     <MailIcon />
                 </div>
-                
-                {/* --- NOTIFICATION BADGE --- */}
+
                 {!isOpen && messages.length > 0 && (
                     <div style={{
                         position: 'absolute',

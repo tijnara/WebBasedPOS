@@ -7,13 +7,14 @@ import currency from 'currency.js';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import { Card, CardHeader, CardContent } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { Users, CalendarRange, RotateCcw, ChevronLeft, ChevronRight } from 'lucide-react';
 
 const Bar = dynamic(() => import('react-chartjs-2').then((mod) => mod.Bar), {
     ssr: false,
     loading: () => (
-        <div className="flex items-center justify-center h-full text-slate-400 text-sm">
-            Loading Customers Chart...
+        <div className="flex items-center justify-center h-full">
+            <InlineWaterLoader text="Loading Customers Chart..." variant="neon-ring" className="py-2 min-h-0" />
         </div>
     ),
 });
@@ -413,11 +414,9 @@ export default function TopCustomersCard({ mode = 'last-1-month' }) {
                     </div>
                 )}
 
-                <div className="flex-1 w-full h-full min-h-[235px] relative">
+                <div className="flex-1 w-full h-full min-h-[235px] relative flex items-center justify-center">
                     {isLoading ? (
-                        <div className="flex items-center justify-center w-full h-full text-slate-400 text-sm">
-                            Loading customers...
-                        </div>
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
                     ) : visibleCustomers.length === 0 ? (
                         <div className="flex items-center justify-center w-full h-full text-slate-400 text-sm">
                             {isLastMonth

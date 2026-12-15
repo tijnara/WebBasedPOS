@@ -89,9 +89,12 @@ const ExecutiveKpiCard = ({
                               percentage = 0,
                               isPositive = true,
                               isLoading = false,
+                              isDemo = false,
                               icon: Icon,
                               accent = 'lime'
                           }) => {
+    const showLoader = Boolean(isLoading && !isDemo);
+
     const accentStyles = {
         lime: 'bg-lime-50 dark:bg-lime-950/50 text-[#659000] dark:text-lime-400 border-lime-200/70 dark:border-lime-800/50',
         cyan: 'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 border-cyan-200/70 dark:border-cyan-800/50',
@@ -112,7 +115,7 @@ const ExecutiveKpiCard = ({
                 )}
             </div>
 
-            {isLoading ? (
+            {showLoader ? (
                 <InlineWaterLoader text="" variant="neon-ring" className="py-3 min-h-0" />
             ) : (
                 <>
@@ -791,6 +794,7 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
                 <ExecutiveKpiCard
                     title="Monthly Sales"
                     isLoading={isMonthlyGrowthLoading}
+                    isDemo={isDemo}
                     value={formatCurrency(monthlyGrowthData?.thisMonthSales || 0)}
                     previousValue={formatCurrency(monthlyGrowthData?.lastMonthSales || 0)}
                     comparisonRange={monthComparisonRange}
@@ -803,6 +807,7 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
                 <ExecutiveKpiCard
                     title="Monthly Volume"
                     isLoading={isMonthlyGrowthLoading}
+                    isDemo={isDemo}
                     value={`${(monthlyGrowthData?.thisMonthGallons || 0).toLocaleString()} gal`}
                     previousValue={`${(monthlyGrowthData?.lastMonthGallons || 0).toLocaleString()} gal`}
                     comparisonRange={monthComparisonRange}
@@ -815,6 +820,7 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
                 <ExecutiveKpiCard
                     title="Weekly Sales"
                     isLoading={isWeeklyGrowthLoading}
+                    isDemo={isDemo}
                     value={formatCurrency(weeklyGrowthData?.thisWeekSales || 0)}
                     previousValue={formatCurrency(weeklyGrowthData?.lastWeekSales || 0)}
                     comparisonRange={weekComparisonRange}
@@ -827,6 +833,7 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
                 <ExecutiveKpiCard
                     title="Weekly Volume"
                     isLoading={isWeeklyGrowthLoading}
+                    isDemo={isDemo}
                     value={`${(weeklyGrowthData?.thisWeekGallons || 0).toLocaleString()} gal`}
                     previousValue={`${(weeklyGrowthData?.lastWeekGallons || 0).toLocaleString()} gal`}
                     comparisonRange={weekComparisonRange}
@@ -913,6 +920,7 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
                         elevated={elevated}
                         totalRevenue={totalRevenue}
                         isLoading={isLoading}
+                        isDemo={isDemo}
                         activeRangeLabel={activeRangeLabel}
                         fromDate={fromDate}
                         handleFromDateChange={handleFromDateChange}

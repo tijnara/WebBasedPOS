@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { Mail, Check } from 'lucide-react';
 
 export default function ForgotReceiverSettingsCard({ canManageUsers = false }) {
@@ -14,6 +15,7 @@ export default function ForgotReceiverSettingsCard({ canManageUsers = false }) {
     const [receiverName, setReceiverName] = useState('Aranjit Archita');
     const [receiverEmail, setReceiverEmail] = useState('aranjitarchita@gmail.com');
     const [isEditing, setIsEditing] = useState(false);
+    const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
 
     useEffect(() => {
@@ -21,26 +23,35 @@ export default function ForgotReceiverSettingsCard({ canManageUsers = false }) {
         let mounted = true;
 
         async function loadData() {
-            // Load Admin accounts from public.users
-            const { data: admins } = await supabase
-                .from('users')
-                .select('id, name, email, isadmin')
-                .eq('isadmin', true)
-                .order('id', { ascending: true });
-
-            if (mounted && admins?.length) {
-                setAdminOptions(admins);
+            if (!isDemo) {
+                setLoading(true);
             }
+            try {
+                // Load Admin accounts from public.users
+                const { data: admins } = await supabase
+                    .from('users')
+                    .select('id, name, email, isadmin')
+                    .eq('isadmin', true)
+                    .order('id', { ascending: true });
 
-            // Load active receiver config
-            const res = await fetch('/api/forgot-password');
-            const json = await res.json();
-            if (mounted && json?.ok && json.receiver) {
-                setReceiverName(json.receiver.name || 'Aranjit Archita');
-                setReceiverEmail(json.receiver.email || 'aranjitarchita@gmail.com');
-                setSelectedAdminId(
-                    json.receiver.userId ? String(json.receiver.userId) : 'custom'
-                );
+                if (mounted && admins?.length) {
+                    setAdminOptions(admins);
+                }
+
+                // Load active receiver config
+                const res = await fetch('/api/forgot-password');
+                const json = await res.json();
+                if (mounted && json?.ok && json.receiver) {
+                    setReceiverName(json.receiver.name || 'Aranjit Archita');
+                    setReceiverEmail(json.receiver.email || 'aranjitarchita@gmail.com');
+                    setSelectedAdminId(
+                        json.receiver.userId ? String(json.receiver.userId) : 'custom'
+                    );
+                }
+            } finally {
+                if (mounted) {
+                    setLoading(false);
+                }
             }
         }
 
@@ -48,7 +59,7 @@ export default function ForgotReceiverSettingsCard({ canManageUsers = false }) {
         return () => {
             mounted = false;
         };
-    }, [canManageUsers]);
+    }, [canManageUsers, isDemo]);
 
     if (!canManageUsers) return null;
 
@@ -108,17 +119,23 @@ export default function ForgotReceiverSettingsCard({ canManageUsers = false }) {
                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
                         Forgot Password Request Receiver (Admin Only)
                     </span>
-                    <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate mt-0.5">
-                        {receiverName} —{' '}
-                        <span className="text-[#0284c7] dark:text-sky-400">{receiverEmail}</span>
-                    </p>
+                    {loading && !isDemo ? (
+                        <div className="py-1">
+                            <InlineWaterLoader text="" variant="neon-ring" className="py-1 min-h-0" />
+                        </div>
+                    ) : (
+                        <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate mt-0.5">
+                            {receiverName} —{' '}
+                            <span className="text-[#0284c7] dark:text-sky-400">{receiverEmail}</span>
+                        </p>
+                    )}
                 </div>
             </div>
 
             {!isEditing ? (
                 <button
                     type="button"
-                    disabled={isDemo}
+                    disabled={isDemo || loading}
                     onClick={() => setIsEditing(true)}
                     className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition cursor-pointer shrink-0 disabled:opacity-50"
                 >
@@ -140,13 +157,22 @@ export default function ForgotReceiverSettingsCard({ canManageUsers = false }) {
                     </select>
 
                     {selectedAdminId === 'custom' && (
-                        <input
-                            type="email"
-                            value={receiverEmail}
-                            onChange={(e) => setReceiverEmail(e.target.value)}
-                            placeholder="admin@seaside.com"
-                            className="h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                        />
+                        <>
+                            <input
+                                type="text"
+                                value={receiverName}
+                                onChange={(e) => setReceiverName(e.target.value)}
+                                placeholder="Receiver name"
+                                className="h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                            />
+                            <input
+                                type="email"
+                                value={receiverEmail}
+                                onChange={(e) => setReceiverEmail(e.target.value)}
+                                placeholder="admin@seaside.com"
+                                className="h-9 px-3 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                            />
+                        </>
                     )}
 
                     <div className="flex items-center gap-1.5">

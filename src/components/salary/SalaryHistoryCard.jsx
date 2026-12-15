@@ -5,6 +5,7 @@ import {
     Card, CardHeader, CardContent, Button, Input, Select,
     Table, TableHeader, TableRow, TableHead, TableBody, TableCell
 } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { ChevronLeft, ChevronRight, Calendar, FileDown, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 
@@ -16,6 +17,14 @@ const toNum = (val) => {
 };
 
 const formatPeso = (val) => currency(toNum(val), { symbol: '₱' }).format();
+
+const formatPhpPdf = (val) => {
+    const num = toNum(val);
+    return `${num < 0 ? '-' : ''}PHP ${Math.abs(num).toLocaleString('en-PH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+};
 
 const formatManilaDateTime = (rawDate, pattern = 'EEE, MMM d, yyyy h:mm a') => {
     if (!rawDate) return 'N/A';
@@ -121,6 +130,7 @@ export default function SalaryHistoryCard({
                                               setCustomEndDate,
                                               handleApplyCustomDate,
                                               isSalaryLoading,
+                                              isDemo = false,
                                               groupedRecords,
                                               handleSetPeriod,
                                               getPrevPeriod,
@@ -128,6 +138,7 @@ export default function SalaryHistoryCard({
                                               isCustomRangeActive,
                                           }) {
     const [isExporting, setIsExporting] = useState(false);
+    const [exportingEmployee, setExportingEmployee] = useState(null);
     const [expandedEmployees, setExpandedEmployees] = useState(() => new Set());
 
     const toggleEmployee = (empName) => {
@@ -136,6 +147,157 @@ export default function SalaryHistoryCard({
             next.has(empName) ? next.delete(empName) : next.add(empName);
             return next;
         });
+    };
+
+    const handleDownloadEmployeePayslip = async (e, empName, records) => {
+        e?.stopPropagation?.();
+        setExportingEmployee(empName);
+        try {
+            const { default: jsPDF } = await import('jspdf');
+            const { default: autoTable } = await import('jspdf-autotable');
+
+            const doc = new jsPDF({
+                orientation: 'portrait',
+                unit: 'mm',
+                format: 'a4',
+            });
+
+            doc.setFillColor(141, 182, 0);
+            doc.rect(0, 0, 210, 6, 'F');
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(14);
+            doc.setTextColor(15, 23, 42);
+            doc.text('SEASIDE PURIFIED WATER REFILLING STATION', 14, 17);
+
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9.5);
+            doc.setTextColor(100, 116, 139);
+            doc.text('EMPLOYEE PAY SLIP', 14, 23);
+
+            doc.setFontSize(8.5);
+            doc.setTextColor(30, 41, 59);
+            doc.setFont('helvetica', 'bold');
+            doc.text(`Employee: ${empName}`, 14, 31);
+            doc.setFont('helvetica', 'normal');
+            doc.text(`Payroll Period: ${period?.start || 'N/A'} to ${period?.end || 'N/A'}`, 14, 36);
+
+            const generatedAt = new Date().toLocaleString('en-US', {
+                timeZone: TIME_ZONE,
+                month: 'short',
+                day: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+            });
+            doc.text(`Issued: ${generatedAt} (PHT)`, 125, 31);
+
+            let empNetTotal = 0;
+            let empBonusTotal = 0;
+            let empDeductionTotal = 0;
+
+            const splitItems = (records || []).flatMap(splitSalaryRecord);
+
+            const tableRows = splitItems.map((item) => {
+                const dateStr = formatManilaDateTime(item.date, 'EEE, MMM d, yyyy h:mm a');
+                const numAmt = toNum(item.amount);
+                empNetTotal += numAmt;
+                if (item.isBonus) empBonusTotal += numAmt;
+                if (numAmt < 0 || item.isDeduction) empDeductionTotal += Math.abs(numAmt);
+
+                return [dateStr, item.description, formatPhpPdf(numAmt)];
+            });
+
+            const empBaseTotal = Math.max(0, empNetTotal + empDeductionTotal - empBonusTotal);
+
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(22, 101, 52);
+            doc.text(`Net Pay Slip: ${formatPhpPdf(empNetTotal)}`, 125, 36);
+
+            doc.setDrawColor(226, 232, 240);
+            doc.line(14, 40, 196, 40);
+
+            autoTable(doc, {
+                startY: 45,
+                head: [['Date & Time', 'Description', 'Amount']],
+                body: tableRows.length > 0
+                    ? tableRows
+                    : [['—', 'No salary records for this period', formatPhpPdf(0)]],
+                foot: [
+                    ['', 'Net Pay Slip Total', formatPhpPdf(empNetTotal)],
+                ],
+                theme: 'grid',
+                margin: { left: 14, right: 14 },
+                headStyles: {
+                    fillColor: [30, 41, 59],
+                    textColor: [255, 255, 255],
+                    fontStyle: 'bold',
+                    fontSize: 8,
+                },
+                bodyStyles: {
+                    fontSize: 8,
+                    textColor: [51, 65, 85],
+                },
+                footStyles: {
+                    fillColor: [241, 245, 249],
+                    textColor: [15, 23, 42],
+                    fontStyle: 'bold',
+                    fontSize: 8.5,
+                },
+                columnStyles: {
+                    0: { cellWidth: 50 },
+                    1: { cellWidth: 'auto' },
+                    2: { cellWidth: 36, halign: 'right', fontStyle: 'bold' },
+                },
+            });
+
+            const summaryY = (doc.lastAutoTable?.finalY || 60) + 8;
+
+            autoTable(doc, {
+                startY: summaryY,
+                head: [['PAY SLIP SUMMARY', 'AMOUNT']],
+                body: [
+                    ['Base Salary', formatPhpPdf(empBaseTotal)],
+                    ['Excess Gallon Bonuses', formatPhpPdf(empBonusTotal)],
+                    ['Deductions / Bale', `-${formatPhpPdf(empDeductionTotal).replace(/^-/, '')}`],
+                    ['Net Take-Home Pay', formatPhpPdf(empNetTotal)],
+                ],
+                theme: 'plain',
+                margin: { left: 85, right: 14 },
+                headStyles: {
+                    fillColor: [141, 182, 0],
+                    textColor: [255, 255, 255],
+                    fontStyle: 'bold',
+                    fontSize: 8,
+                },
+                bodyStyles: {
+                    fontSize: 8,
+                    textColor: [30, 41, 59],
+                },
+                columnStyles: {
+                    0: { fontStyle: 'bold' },
+                    1: { halign: 'right', fontStyle: 'bold' },
+                },
+            });
+
+            doc.setFontSize(7.5);
+            doc.setFont('helvetica', 'normal');
+            doc.setTextColor(148, 163, 184);
+            doc.text(
+                'Employee Pay Slip • Seaside WRS POS & Salary Management System',
+                14,
+                doc.internal.pageSize.height - 8
+            );
+
+            const safeEmployee = (empName || 'Employee').replace(/[^a-zA-Z0-9_-]/g, '_');
+            doc.save(`Pay_Slip_${safeEmployee}_${period?.start || 'period'}_to_${period?.end || 'end'}.pdf`);
+        } catch (err) {
+            console.error('Pay slip PDF export failed:', err);
+            alert('Failed to generate pay slip PDF. Make sure "jspdf" and "jspdf-autotable" are installed.');
+        } finally {
+            setExportingEmployee(null);
+        }
     };
 
     const handleDownloadPDF = async () => {
@@ -187,10 +349,7 @@ export default function SalaryHistoryCard({
             doc.setFont('helvetica', 'bold');
             doc.setTextColor(22, 101, 52);
             doc.text(
-                `Net Period Total: PHP ${grandTotal.toLocaleString('en-PH', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                })}`,
+                `Net Period Total: ${formatPhpPdf(grandTotal)}`,
                 128,
                 35
             );
@@ -231,14 +390,7 @@ export default function SalaryHistoryCard({
                         if (item.isBonus) empBonusTotal += numAmt;
                         if (numAmt < 0) empDeductionTotal += Math.abs(numAmt);
 
-                        const formattedAmt = `${numAmt < 0 ? '-' : ''}PHP ${Math.abs(
-                            numAmt
-                        ).toLocaleString('en-PH', {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                        })}`;
-
-                        return [dateStr, item.description, formattedAmt];
+                        return [dateStr, item.description, formatPhpPdf(numAmt)];
                     });
 
                     grandTotalBonus += empBonusTotal;
@@ -256,10 +408,7 @@ export default function SalaryHistoryCard({
                     doc.setFontSize(8);
                     doc.setTextColor(100, 116, 139);
                     doc.text(
-                        `Subtotal: PHP ${empNetTotal.toLocaleString('en-PH', {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                        })}`,
+                        `Subtotal: ${formatPhpPdf(empNetTotal)}`,
                         192,
                         currentY + 5,
                         { align: 'right' }
@@ -275,10 +424,7 @@ export default function SalaryHistoryCard({
                             [
                                 '',
                                 `Total for ${empName}`,
-                                `PHP ${empNetTotal.toLocaleString('en-PH', {
-                                    minimumFractionDigits: 2,
-                                    maximumFractionDigits: 2,
-                                })}`,
+                                formatPhpPdf(empNetTotal),
                             ],
                         ],
                         theme: 'grid',
@@ -320,34 +466,10 @@ export default function SalaryHistoryCard({
                     startY: currentY,
                     head: [['PERIOD EXECUTIVE RECAP', 'AMOUNT']],
                     body: [
-                        [
-                            'Total Base Salary',
-                            `PHP ${grossBeforeDeductions.toLocaleString('en-PH', {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                            })}`,
-                        ],
-                        [
-                            'Total Excess Gallon Bonuses',
-                            `PHP ${grandTotalBonus.toLocaleString('en-PH', {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                            })}`,
-                        ],
-                        [
-                            'Total Debt Deductions',
-                            `-PHP ${grandTotalDeductions.toLocaleString('en-PH', {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                            })}`,
-                        ],
-                        [
-                            'Net Period Total',
-                            `PHP ${grandTotal.toLocaleString('en-PH', {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                            })}`,
-                        ],
+                        ['Total Base Salary', formatPhpPdf(grossBeforeDeductions)],
+                        ['Total Excess Gallon Bonuses', formatPhpPdf(grandTotalBonus)],
+                        ['Total Debt Deductions', `-${formatPhpPdf(grandTotalDeductions).replace(/^-/, '')}`],
+                        ['Net Period Total', formatPhpPdf(grandTotal)],
                     ],
                     theme: 'plain',
                     margin: { left: 80, right: 14 },
@@ -447,7 +569,7 @@ export default function SalaryHistoryCard({
                                     Object.keys(groupedRecords || {}).length === 0
                                 }
                                 className="h-9 px-3 rounded-xl border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50 text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 shrink-0 cursor-pointer"
-                                title="Download Salary History as PDF"
+                                title="Download All Salary History as PDF"
                             >
                                 {isExporting ? (
                                     <>
@@ -457,7 +579,7 @@ export default function SalaryHistoryCard({
                                 ) : (
                                     <>
                                         <FileDown className="w-4 h-4 text-emerald-600" />
-                                        <span>PDF</span>
+                                        <span>All PDF</span>
                                     </>
                                 )}
                             </Button>
@@ -507,10 +629,14 @@ export default function SalaryHistoryCard({
             </CardHeader>
 
             <CardContent className="p-0">
-                {isSalaryLoading ? (
-                    <p className="text-center py-8 text-xs text-gray-500">
-                        Loading salary records...
-                    </p>
+                {isSalaryLoading && !isDemo ? (
+                    <div className="py-8 flex justify-center">
+                        <InlineWaterLoader
+                            text="Loading salary records..."
+                            variant="neon-ring"
+                            className="py-2 min-h-0"
+                        />
+                    </div>
                 ) : Object.keys(groupedRecords || {}).length === 0 ? (
                     <p className="text-center py-8 text-xs text-gray-500">
                         No records found for this period.
@@ -524,6 +650,7 @@ export default function SalaryHistoryCard({
                         const splitItems = (records || []).flatMap(splitSalaryRecord);
                         const isExpanded =
                             filterEmployee !== 'all' || expandedEmployees.has(employeeName);
+                        const isSlipExporting = exportingEmployee === employeeName;
 
                         return (
                             <div
@@ -532,7 +659,7 @@ export default function SalaryHistoryCard({
                             >
                                 <div
                                     onClick={() => toggleEmployee(employeeName)}
-                                    className="bg-gray-50/80 dark:bg-slate-800/60 p-3 sm:p-3.5 flex justify-between items-center border-b border-gray-100 dark:border-slate-800 cursor-pointer select-none transition-colors hover:bg-gray-100/70 dark:hover:bg-slate-800"
+                                    className="bg-gray-50/80 dark:bg-slate-800/60 p-3 sm:p-3.5 flex justify-between items-center gap-2 border-b border-gray-100 dark:border-slate-800 cursor-pointer select-none transition-colors hover:bg-gray-100/70 dark:hover:bg-slate-800"
                                 >
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-black text-xs flex items-center justify-center shrink-0">
@@ -549,7 +676,7 @@ export default function SalaryHistoryCard({
                                         </div>
                                     </div>
 
-                                    <div className="flex items-center gap-3 shrink-0">
+                                    <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
                                         <div className="text-right">
                                             <p className="text-[9px] sm:text-[10px] text-gray-400 uppercase tracking-wider font-semibold">
                                                 Subtotal
@@ -558,6 +685,28 @@ export default function SalaryHistoryCard({
                                                 {formatPeso(employeeTotal)}
                                             </p>
                                         </div>
+
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={(e) => handleDownloadEmployeePayslip(e, employeeName, records)}
+                                            disabled={isSlipExporting || isExporting}
+                                            className="h-8 px-2.5 rounded-xl border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50 text-[11px] font-bold flex items-center gap-1 transition-all shadow-2xs active:scale-95 shrink-0 cursor-pointer"
+                                            title={`Download Pay Slip PDF for ${employeeName}`}
+                                        >
+                                            {isSlipExporting ? (
+                                                <>
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+                                                    <span className="hidden sm:inline">Slip...</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <FileDown className="w-3.5 h-3.5 text-emerald-600" />
+                                                    <span>Pay Slip</span>
+                                                </>
+                                            )}
+                                        </Button>
+
                                         <div className="md:hidden p-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-500">
                                             {isExpanded ? (
                                                 <ChevronUp className="w-3.5 h-3.5" />

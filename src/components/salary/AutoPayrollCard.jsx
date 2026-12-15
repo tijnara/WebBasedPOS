@@ -2,6 +2,7 @@
 import React from 'react';
 import currency from 'currency.js';
 import { Card, CardHeader, CardContent, Button, Input, Label, Select } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { Calculator } from 'lucide-react';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { useStore } from '../../store/useStore';
@@ -39,6 +40,7 @@ export default function AutoPayrollCard({
                                             payrollNet = 0,
                                             handleProcessPayroll,
                                             isPending,
+                                            isLoading = false,
                                         }) {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
@@ -106,82 +108,90 @@ export default function AutoPayrollCard({
                             Salary Computation
                         </div>
 
-                        {activeDeductions.length > 0 ? (
-                            <div className="px-3.5 py-3 border-b border-rose-100 dark:border-rose-950/40 bg-rose-50/50 dark:bg-rose-950/20">
-                                <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
-                                    <p className="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wide">
-                                        Active Debt Deductions ({activeDeductions.length}):
-                                    </p>
-                                    {deductionStackSummary && (
-                                        <span className="text-[10px] font-mono font-bold text-rose-700 dark:text-rose-300">
-                                            {deductionStackSummary}
-                                        </span>
-                                    )}
-                                </div>
-                                <ul className="text-xs space-y-1.5">
-                                    {activeDeductions.map((d, idx) => {
-                                        const baseVal = toNum(d?.baseAmount);
-                                        const hasRemaining =
-                                            d?.remaining !== undefined &&
-                                            d?.remaining !== null &&
-                                            Number.isFinite(Number(d.remaining));
-
-                                        return (
-                                            <li
-                                                key={d?.debt_id ?? idx}
-                                                className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1"
-                                            >
-                                                <span className="flex-1 text-slate-700 dark:text-slate-300 break-words font-medium">
-                                                    {d?.description || 'Employee Debt'}
-                                                    <span className="text-[10px] text-slate-400 block sm:inline sm:ml-2">
-                                                        (₱{baseVal.toFixed(2)} / {d?.frequency || 'Weekly'} •{' '}
-                                                        {formatManilaShortDate(d?.debtDate)}
-                                                        {hasRemaining
-                                                            ? ` • Bal: ${formatPeso(d.remaining)}`
-                                                            : ''}
-                                                        )
-                                                    </span>
-                                                </span>
-                                                <span className="font-bold text-rose-600 dark:text-rose-400 shrink-0 font-mono">
-                                                    -{formatPeso(d?.amount)}
-                                                </span>
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
+                        {isLoading && !isDemo ? (
+                            <div className="py-4 flex justify-center">
+                                <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
                             </div>
                         ) : (
-                            <div className="px-3.5 py-3 border-b border-slate-100 dark:border-slate-700 text-xs text-slate-400 italic">
-                                No active auto-deductions found for the selected date.
-                            </div>
-                        )}
+                            <>
+                                {activeDeductions.length > 0 ? (
+                                    <div className="px-3.5 py-3 border-b border-rose-100 dark:border-rose-950/40 bg-rose-50/50 dark:bg-rose-950/20">
+                                        <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+                                            <p className="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wide">
+                                                Active Debt Deductions ({activeDeductions.length}):
+                                            </p>
+                                            {deductionStackSummary && (
+                                                <span className="text-[10px] font-mono font-bold text-rose-700 dark:text-rose-300">
+                                                    {deductionStackSummary}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <ul className="text-xs space-y-1.5">
+                                            {activeDeductions.map((d, idx) => {
+                                                const baseVal = toNum(d?.baseAmount);
+                                                const hasRemaining =
+                                                    d?.remaining !== undefined &&
+                                                    d?.remaining !== null &&
+                                                    Number.isFinite(Number(d.remaining));
 
-                        <div className="p-3.5 sm:p-4 bg-indigo-50/30 dark:bg-indigo-950/20 flex flex-col sm:flex-row justify-between gap-3 sm:gap-4">
-                            <div className="flex justify-between sm:flex-col sm:justify-start">
-                                <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
-                                    History Gross
-                                </span>
-                                <span className="font-bold text-slate-800 dark:text-slate-200 text-sm sm:text-base font-mono">
-                                    {formatPeso(safeGross)}
-                                </span>
-                            </div>
-                            <div className="flex justify-between sm:flex-col sm:justify-start">
-                                <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
-                                    Total Deduction
-                                </span>
-                                <span className="font-bold text-rose-600 dark:text-rose-400 text-sm sm:text-base font-mono">
-                                    -{formatPeso(safeDeductionsTotal)}
-                                </span>
-                            </div>
-                            <div className="flex justify-between sm:flex-col sm:text-right border-t border-indigo-100 dark:border-indigo-900/50 sm:border-0 pt-2 sm:pt-0">
-                                <span className="text-[10px] text-indigo-700 dark:text-indigo-400 uppercase font-black tracking-wider">
-                                    Net Payout
-                                </span>
-                                <span className="font-black text-xl sm:text-2xl text-indigo-600 dark:text-indigo-300 font-mono">
-                                    {formatPeso(safeNet)}
-                                </span>
-                            </div>
-                        </div>
+                                                return (
+                                                    <li
+                                                        key={d?.debt_id ?? idx}
+                                                        className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1"
+                                                    >
+                                                        <span className="flex-1 text-slate-700 dark:text-slate-300 break-words font-medium">
+                                                            {d?.description || 'Employee Debt'}
+                                                            <span className="text-[10px] text-slate-400 block sm:inline sm:ml-2">
+                                                                (₱{baseVal.toFixed(2)} / {d?.frequency || 'Weekly'} •{' '}
+                                                                {formatManilaShortDate(d?.debtDate)}
+                                                                {hasRemaining
+                                                                    ? ` • Bal: ${formatPeso(d.remaining)}`
+                                                                    : ''}
+                                                                )
+                                                            </span>
+                                                        </span>
+                                                        <span className="font-bold text-rose-600 dark:text-rose-400 shrink-0 font-mono">
+                                                            -{formatPeso(d?.amount)}
+                                                        </span>
+                                                    </li>
+                                                );
+                                            })}
+                                        </ul>
+                                    </div>
+                                ) : (
+                                    <div className="px-3.5 py-3 border-b border-slate-100 dark:border-slate-700 text-xs text-slate-400 italic">
+                                        No active auto-deductions found for the selected date.
+                                    </div>
+                                )}
+
+                                <div className="p-3.5 sm:p-4 bg-indigo-50/30 dark:bg-indigo-950/20 flex flex-col sm:flex-row justify-between gap-3 sm:gap-4">
+                                    <div className="flex justify-between sm:flex-col sm:justify-start">
+                                        <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
+                                            History Gross
+                                        </span>
+                                        <span className="font-bold text-slate-800 dark:text-slate-200 text-sm sm:text-base font-mono">
+                                            {formatPeso(safeGross)}
+                                        </span>
+                                    </div>
+                                    <div className="flex justify-between sm:flex-col sm:justify-start">
+                                        <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
+                                            Total Deduction
+                                        </span>
+                                        <span className="font-bold text-rose-600 dark:text-rose-400 text-sm sm:text-base font-mono">
+                                            -{formatPeso(safeDeductionsTotal)}
+                                        </span>
+                                    </div>
+                                    <div className="flex justify-between sm:flex-col sm:text-right border-t border-indigo-100 dark:border-indigo-900/50 sm:border-0 pt-2 sm:pt-0">
+                                        <span className="text-[10px] text-indigo-700 dark:text-indigo-400 uppercase font-black tracking-wider">
+                                            Net Payout
+                                        </span>
+                                        <span className="font-black text-xl sm:text-2xl text-indigo-600 dark:text-indigo-300 font-mono">
+                                            {formatPeso(safeNet)}
+                                        </span>
+                                    </div>
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     <Button

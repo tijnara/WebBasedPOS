@@ -3,13 +3,18 @@ import React, { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import './chartSetup';
 import { Card, CardHeader, CardContent, Select } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 const Line = dynamic(() => import('react-chartjs-2').then((mod) => mod.Line), {
     ssr: false,
-    loading: () => <div className="flex items-center justify-center h-full text-slate-400 text-sm">Loading Line Chart...</div>
+    loading: () => (
+        <div className="flex items-center justify-center h-full">
+            <InlineWaterLoader text="Loading Line Chart..." variant="neon-ring" className="py-2 min-h-0" />
+        </div>
+    )
 });
 
-export default function SalesPerformanceCard({ summaryData }) {
+export default function SalesPerformanceCard({ summaryData, isLoading = false }) {
     const [salesView, setSalesView] = useState('Monthly');
 
     const lineChartData = useMemo(() => {
@@ -128,8 +133,12 @@ export default function SalesPerformanceCard({ summaryData }) {
                 </Select>
             </CardHeader>
             <CardContent className="p-4 pt-4 flex-1 flex flex-col w-full h-full">
-                <div className="flex-1 w-full h-full min-h-[280px] sm:min-h-[300px]">
-                    <Line key={`sales-line-${salesView}`} data={lineChartData} options={lineChartOptions} />
+                <div className="flex-1 w-full h-full min-h-[280px] sm:min-h-[300px] flex items-center justify-center">
+                    {isLoading ? (
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
+                    ) : (
+                        <Line key={`sales-line-${salesView}`} data={lineChartData} options={lineChartOptions} />
+                    )}
                 </div>
             </CardContent>
         </Card>

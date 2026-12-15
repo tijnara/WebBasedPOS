@@ -1,9 +1,16 @@
 // src/components/debts/DebtMetricsCards.jsx
 import React from 'react';
 import { Landmark, CheckCircle2, AlertCircle } from 'lucide-react';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
-export default function DebtMetricsCards({ metrics, activeTab }) {
+export default function DebtMetricsCards({
+                                             metrics,
+                                             activeTab,
+                                             isLoading = false,
+                                             isDemo = false,
+                                         }) {
     const isCompany = activeTab === 'company';
+    const showLoader = Boolean(isLoading && !isDemo);
 
     return (
         <div className="grid grid-cols-3 gap-2 sm:gap-4">
@@ -17,10 +24,14 @@ export default function DebtMetricsCards({ metrics, activeTab }) {
                         <Landmark className="w-4 h-4" />
                     </div>
                 </div>
-                <div className="mt-1 sm:mt-2">
-                    <span className="text-xs sm:text-xl font-black text-slate-900 dark:text-white tracking-tight break-all">
-                        {metrics?.original || '₱0.00'}
-                    </span>
+                <div className="mt-1 sm:mt-2 min-h-[24px] sm:min-h-[28px] flex items-center">
+                    {showLoader ? (
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-1 min-h-0" />
+                    ) : (
+                        <span className="text-xs sm:text-xl font-black text-slate-900 dark:text-white tracking-tight break-all">
+                            {metrics?.original || '₱0.00'}
+                        </span>
+                    )}
                 </div>
             </div>
 
@@ -34,10 +45,14 @@ export default function DebtMetricsCards({ metrics, activeTab }) {
                         <CheckCircle2 className="w-4 h-4" />
                     </div>
                 </div>
-                <div className="mt-1 sm:mt-2">
-                    <span className="text-xs sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight break-all">
-                        {metrics?.paid || '₱0.00'}
-                    </span>
+                <div className="mt-1 sm:mt-2 min-h-[24px] sm:min-h-[28px] flex items-center">
+                    {showLoader ? (
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-1 min-h-0" />
+                    ) : (
+                        <span className="text-xs sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight break-all">
+                            {metrics?.paid || '₱0.00'}
+                        </span>
+                    )}
                 </div>
             </div>
 
@@ -51,10 +66,14 @@ export default function DebtMetricsCards({ metrics, activeTab }) {
                         <AlertCircle className="w-4 h-4" />
                     </div>
                 </div>
-                <div className="mt-1 sm:mt-2">
-                    <span className="text-xs sm:text-xl font-black text-rose-600 dark:text-rose-500 tracking-tight break-all">
-                        {metrics?.remaining || '₱0.00'}
-                    </span>
+                <div className="mt-1 sm:mt-2 min-h-[24px] sm:min-h-[28px] flex items-center">
+                    {showLoader ? (
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-1 min-h-0" />
+                    ) : (
+                        <span className="text-xs sm:text-xl font-black text-rose-600 dark:text-rose-500 tracking-tight break-all">
+                            {metrics?.remaining || '₱0.00'}
+                        </span>
+                    )}
                 </div>
             </div>
         </div>

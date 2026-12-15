@@ -1,20 +1,28 @@
 // src/components/tracking/FilterList.jsx
 import React from 'react';
 import { Card, CardContent, Button } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { PackageIcon } from '../Icons';
 import { History, CheckCircle2, AlertTriangle, Edit2, Clock, Droplets, Wrench } from 'lucide-react';
 import currency from 'currency.js';
 import { useQueryClient } from '@tanstack/react-query';
+import { useStore } from '../../store/useStore';
 
 export default function FilterList({
-                                       processedFilters,
+                                       processedFilters = [],
                                        handleReplace,
                                        handleViewHistory,
                                        handleEditFilter,
                                        isAdmin,
-                                       isPurchasing
+                                       isPurchasing = false,
+                                       isLoading = false,
+                                       isDemo: propIsDemo
                                    }) {
     const queryClient = useQueryClient();
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showListLoader = Boolean(isLoading && !isDemo);
+    const showActionLoader = Boolean(isPurchasing && !isDemo);
 
     // Executes replacement and invalidates both maintenance and dashboard caches
     const onReplaceClick = async (filterId) => {
@@ -29,6 +37,20 @@ export default function FilterList({
             queryClient.invalidateQueries({ queryKey: ['filter_configs'] });
         }
     };
+
+    if (showListLoader) {
+        return (
+            <Card className="border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xs bg-white dark:bg-slate-900 w-full">
+                <CardContent className="p-6 flex items-center justify-center min-h-[180px]">
+                    <InlineWaterLoader
+                        text="Loading filter stages..."
+                        variant="neon-ring"
+                        className="py-2 min-h-0"
+                    />
+                </CardContent>
+            </Card>
+        );
+    }
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
@@ -116,7 +138,6 @@ export default function FilterList({
                             <div className="space-y-3">
                                 {/* Dual Metric Overview Boxes */}
                                 <div className="grid grid-cols-2 gap-2 text-xs">
-                                    {/* Box 1: Time Elapsed (Basis for Replacement) */}
                                     <div className="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
                                         <div className="flex justify-between items-center text-[10px] text-slate-400 uppercase tracking-wider font-bold mb-0.5">
                                             <span className="flex items-center gap-1">
@@ -131,7 +152,6 @@ export default function FilterList({
                                         </span>
                                     </div>
 
-                                    {/* Box 2: Gallons / Volume Sold (Monitoring) */}
                                     <div className="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
                                         <div className="flex justify-between items-center text-[10px] text-slate-400 uppercase tracking-wider font-bold mb-0.5">
                                             <span className="flex items-center gap-1">
@@ -147,7 +167,7 @@ export default function FilterList({
                                     </div>
                                 </div>
 
-                                {/* Progress Bar 1: Time Elapsed Lifespan (Primary Replacement Driver) */}
+                                {/* Progress Bar 1: Time Elapsed Lifespan */}
                                 <div>
                                     <div className="flex justify-between items-center text-xs mb-1">
                                         <span className="text-slate-500 dark:text-slate-400 text-[11px] font-semibold flex items-center gap-1">
@@ -178,7 +198,7 @@ export default function FilterList({
                                     </div>
                                 </div>
 
-                                {/* Progress Bar 2: Gallons / Volume Throughput Bar (Monitoring) */}
+                                {/* Progress Bar 2: Gallons / Volume Throughput Bar */}
                                 <div>
                                     <div className="flex justify-between items-center text-xs mb-1">
                                         <span className="text-slate-500 dark:text-slate-400 text-[11px] font-semibold flex items-center gap-1">
@@ -222,7 +242,11 @@ export default function FilterList({
                                                 : 'bg-[#8DB600] hover:bg-[#7ca000] text-white'
                                         }`}
                                     >
-                                        <Wrench className="w-3.5 h-3.5 stroke-[2.2]" />
+                                        {showActionLoader ? (
+                                            <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
+                                        ) : (
+                                            <Wrench className="w-3.5 h-3.5 stroke-[2.2]" />
+                                        )}
                                         <span>{isOverdue ? 'Mark as Replaced' : 'Record Replacement'}</span>
                                     </button>
                                 </div>

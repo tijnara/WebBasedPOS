@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { Card, CardHeader, CardContent } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
+import { useStore } from '../../store/useStore';
 import { format } from 'date-fns';
 import Link from 'next/link';
 
@@ -14,6 +16,7 @@ const RecentMessages = () => {
     const [messages, setMessages] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
+    const isDemo = Boolean(useStore(s => s.user?.isDemo));
 
     useEffect(() => {
         let isMounted = true;
@@ -68,23 +71,25 @@ const RecentMessages = () => {
                 </div>
             </CardHeader>
             <CardContent className="p-0">
-                {isLoading ? (
-                    <p className="p-6 text-sm text-gray-500">Loading messages...</p>
+                {isLoading && !isDemo ? (
+                    <div className="p-6 flex justify-center">
+                        <InlineWaterLoader text="Loading messages..." variant="neon-ring" className="py-2 min-h-0" />
+                    </div>
                 ) : error ? (
                     <p className="p-6 text-sm text-red-600">Unable to load contact messages: {error}</p>
                 ) : messages.length === 0 ? (
                     <p className="p-6 text-sm text-gray-500">No contact messages received yet.</p>
                 ) : (
-                <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-gray-200">
-                        <thead className="bg-gray-50">
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full divide-y divide-gray-200">
+                            <thead className="bg-gray-50">
                             <tr>
                                 <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Received</th>
                                 <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">From</th>
                                 <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Message</th>
                             </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-200 bg-white">
+                            </thead>
+                            <tbody className="divide-y divide-gray-200 bg-white">
                             {messages.map((msg) => (
                                 <tr key={msg.id} className="hover:bg-gray-50 transition-colors">
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -98,9 +103,9 @@ const RecentMessages = () => {
                                     </td>
                                 </tr>
                             ))}
-                        </tbody>
-                    </table>
-                </div>
+                            </tbody>
+                        </table>
+                    </div>
                 )}
             </CardContent>
         </Card>

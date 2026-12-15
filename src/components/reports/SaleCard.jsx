@@ -3,6 +3,7 @@ import React from 'react';
 import currency from 'currency.js';
 import { format } from 'date-fns';
 import { Pencil, Trash2 } from 'lucide-react';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 const formatCurrency = (amount) => {
     const numericAmount = typeof amount === 'string' ? currency(amount).value : currency(amount).value;
@@ -20,9 +21,27 @@ const formatDate = (dateString) => {
     }
 };
 
-const SaleCard = ({ sale, onDelete, onEdit, isAdmin }) => {
+const SaleCard = ({
+                      sale,
+                      onDelete,
+                      onEdit,
+                      onSelectSale,
+                      onItemClick,
+                      isAdmin,
+                      isLoading = false,
+                      isDemo = false,
+                  }) => {
+    if (isLoading && !isDemo) {
+        return (
+            <div className="bg-white dark:bg-slate-800/90 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xs flex items-center justify-center min-h-[140px]">
+                <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
+            </div>
+        );
+    }
+
     if (!sale) return null;
 
+    const handleCardClick = onSelectSale || onItemClick;
     const items = sale.sale_items || sale.items || [];
     const status = (sale.status || 'Completed').toLowerCase();
     const paymentMethod = sale.paymentMethod || sale.paymentmethod || 'Cash';
@@ -30,7 +49,12 @@ const SaleCard = ({ sale, onDelete, onEdit, isAdmin }) => {
     const totalAmount = sale.totalAmount || sale.totalamount || 0;
 
     return (
-        <div className="bg-white dark:bg-slate-850 dark:bg-slate-800/90 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xs space-y-3 transition-colors">
+        <div
+            onClick={() => handleCardClick?.(sale)}
+            className={`bg-white dark:bg-slate-800/90 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-2xs space-y-3 transition-colors ${
+                handleCardClick ? 'cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-800' : ''
+            }`}
+        >
             {/* Header: Date, Customer, Total, Status, and Admin Actions */}
             <div className="flex justify-between items-start gap-2">
                 <div className="min-w-0 flex-1">
@@ -60,7 +84,10 @@ const SaleCard = ({ sale, onDelete, onEdit, isAdmin }) => {
 
                     {/* Admin Actions: Edit & Delete Buttons */}
                     {isAdmin && (
-                        <div className="flex items-center gap-1.5 mt-1">
+                        <div
+                            className="flex items-center gap-1.5 mt-1"
+                            onClick={(e) => e.stopPropagation()}
+                        >
                             {onEdit && (
                                 <button
                                     type="button"

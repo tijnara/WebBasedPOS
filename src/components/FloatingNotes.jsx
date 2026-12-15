@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNotes, useCreateNote, useUpdateNote, useDeleteNote } from '../hooks/useNotes';
 import { Button, Card, CardHeader, CardContent, Textarea } from './ui';
+import InlineWaterLoader from './ui/InlineWaterLoader';
 import { format } from 'date-fns';
 import { useStore } from '../store/useStore';
 import { useQueryClient } from '@tanstack/react-query';
@@ -22,13 +23,13 @@ export default function FloatingNotes() {
     const containerRef = useRef(null);
 
     const user = useStore(s => s.user);
+    const isDemo = Boolean(user?.isDemo);
     const { data: notes = [], isLoading } = useNotes();
     const createNote = useCreateNote();
     const updateNote = useUpdateNote();
     const deleteNote = useDeleteNote();
     const queryClient = useQueryClient();
 
-    // Track last seen time using localStorage
     const [lastSeenTime, setLastSeenTime] = useState(() => {
         if (typeof window !== 'undefined') {
             return parseInt(localStorage.getItem(`notes_last_seen_${user?.id}`) || '0', 10);
@@ -56,9 +57,8 @@ export default function FloatingNotes() {
         };
     }, [isOpen]);
 
-    // Realtime subscription for notes so the unread counter stays up to date
     useEffect(() => {
-        if (!user || user.isDemo) return;
+        if (!user || isDemo) return;
         const channel = supabase.channel('realtime_notes_changes')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'notes' }, () => {
                 queryClient.invalidateQueries({ queryKey: ['notes'] });
@@ -68,9 +68,8 @@ export default function FloatingNotes() {
         return () => {
             supabase.removeChannel(channel);
         };
-    }, [user, queryClient]);
+    }, [user, isDemo, queryClient]);
 
-    // Update last seen time when modal is opened
     useEffect(() => {
         if (isOpen && user) {
             const now = Date.now();
@@ -109,7 +108,6 @@ export default function FloatingNotes() {
 
     if (!mounted) return null;
 
-    // Calculate unread notes within the last 24 hours (not created by current user)
     const twentyFourHoursAgo = Date.now() - 24 * 60 * 60 * 1000;
     const unreadCount = notes.filter(note => {
         const noteTime = new Date(note.created_at).getTime();
@@ -121,7 +119,7 @@ export default function FloatingNotes() {
             ref={containerRef}
             style={{
                 position: 'fixed',
-                bottom: '70px', // Adjusted to avoid overlap with TabBar
+                bottom: '70px',
                 right: '20px',
                 zIndex: 2147483647,
                 display: 'flex',
@@ -141,8 +139,10 @@ export default function FloatingNotes() {
                     </CardHeader>
                     <CardContent className="p-0 flex flex-col flex-1 overflow-hidden bg-yellow-50/30">
                         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                            {isLoading ? (
-                                <p className="text-center text-sm text-gray-500">Loading notes...</p>
+                            {isLoading && !isDemo ? (
+                                <div className="py-6 flex justify-center">
+                                    <InlineWaterLoader text="Loading notes..." variant="neon-ring" className="py-2 min-h-0" />
+                                </div>
                             ) : notes.length === 0 ? (
                                 <p className="text-center text-sm text-gray-500 mt-10">No notes yet. Add one below!</p>
                             ) : (
@@ -151,8 +151,8 @@ export default function FloatingNotes() {
                                         <p className="whitespace-pre-wrap text-gray-800 mb-2 text-base">{note.content}</p>
                                         <div className="flex justify-between items-center mt-2 border-t pt-2">
                                             <span className="text-xs text-gray-500 font-medium">
-                                                <span 
-                                                    className="font-semibold" 
+                                                <span
+                                                    className="font-semibold"
                                                     style={{ color: note.users?.color || '#3B82F6' }}
                                                 >
                                                     {note.users?.name || note.created_by || 'Unknown Staff'}
@@ -162,7 +162,7 @@ export default function FloatingNotes() {
                                             </span>
                                             <div className="flex gap-2">
                                                 <button onClick={() => handleEdit(note)} className="text-blue-500 hover:text-blue-700 text-xs font-semibold">Edit</button>
-                                                <button onClick={() => handleDelete(note.id)} className="text-red-500 hover:text-red-700 text-xs font-semibold">Delete</button>
+                                                <button onClick={() => handleDelete(note)} className="text-red-500 hover:text-red-700 text-xs font-semibold">Delete</button>
                                             </div>
                                         </div>
                                         {note.updated_at && (
@@ -227,7 +227,6 @@ export default function FloatingNotes() {
                     <StickyNoteIcon />
                 </div>
 
-                {/* Notification Badge */}
                 {!isOpen && unreadCount > 0 && (
                     <div style={{
                         position: 'absolute',

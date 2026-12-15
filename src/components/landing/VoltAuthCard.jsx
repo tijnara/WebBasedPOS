@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 export default function VoltAuthCard({
                                          activeCard = 'login', // 'login' | 'signup' | 'contact'
@@ -1385,6 +1386,12 @@ export default function VoltAuthCard({
                                             </button>
                                         </div>
                                     </div>
+
+                                    {(isLoggingIn || isDemoLoading) && (
+                                        <div className="flex justify-center pt-1">
+                                            <InlineWaterLoader text="" variant="neon-ring" className="py-1.5 min-h-0" />
+                                        </div>
+                                    )}
 
                                     <div className="pt-1">
                                         <button

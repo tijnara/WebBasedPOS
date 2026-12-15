@@ -3,6 +3,7 @@ import React, { memo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore } from '../../store/useStore';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 const DEFAULT_SERVICES = [
     {
@@ -41,7 +42,7 @@ const DEFAULT_SERVICES = [
 
 const ICON_NAMES = ['droplet', 'truck', 'package', 'snowflake'];
 
-const ServiceCard = memo(({ item, index }) => {
+const ServiceCard = memo(({ item, index, onItemClick }) => {
     const darkMode = useStore((s) => s.darkMode);
     const [hoverTick, setHoverTick] = useState(0);
     const iconName = ICON_NAMES[index % ICON_NAMES.length];
@@ -54,7 +55,10 @@ const ServiceCard = memo(({ item, index }) => {
             transition={{ duration: 0.45, delay: index * 0.08 }}
             whileHover={{ y: -6, scale: 1.015 }}
             onMouseEnter={() => setHoverTick((t) => t + 1)}
-            className="group bg-white/85 dark:bg-slate-900/75 backdrop-blur-xl rounded-3xl border border-slate-200/90 dark:border-white/10 p-6 flex flex-col justify-between shadow-xs hover:shadow-xl hover:border-[#8DB600]/70 dark:hover:border-[#a3d100]/50 transition-colors duration-300 relative overflow-hidden"
+            onClick={() => onItemClick?.(item)}
+            className={`group bg-white/85 dark:bg-slate-900/75 backdrop-blur-xl rounded-3xl border border-slate-200/90 dark:border-white/10 p-6 flex flex-col justify-between shadow-xs hover:shadow-xl hover:border-[#8DB600]/70 dark:hover:border-[#a3d100]/50 transition-colors duration-300 relative overflow-hidden ${
+                onItemClick ? 'cursor-pointer' : ''
+            }`}
         >
             {/* Top Gradient Accent Bar */}
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#8DB600] via-emerald-400 to-cyan-400 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -93,6 +97,7 @@ const ServiceCard = memo(({ item, index }) => {
                 </div>
                 <a
                     href="#contact"
+                    onClick={(e) => e.stopPropagation()}
                     className="p-2.5 rounded-xl bg-lime-50 dark:bg-white/10 text-[#659000] dark:text-[#a3d100] hover:bg-[#8DB600] hover:text-white dark:hover:bg-[#8DB600] dark:hover:text-white transition-all active:scale-95 flex items-center justify-center"
                     title="Inquire"
                 >
@@ -109,7 +114,18 @@ const ServiceCard = memo(({ item, index }) => {
 });
 ServiceCard.displayName = 'ServiceCard';
 
-export default function Services({ settings }) {
+export default function Services({
+                                     settings,
+                                     isLoading = false,
+                                     isDemo: propIsDemo,
+                                     onSelectService,
+                                     onItemClick,
+                                 }) {
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
+    const handleServiceSelect = onSelectService || onItemClick;
+
     const servicesList =
         settings?.services_data && Array.isArray(settings.services_data) && settings.services_data.length > 0
             ? settings.services_data
@@ -148,11 +164,26 @@ export default function Services({ settings }) {
                     </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                    {servicesList.map((service, index) => (
-                        <ServiceCard key={service.id || index} item={service} index={index} />
-                    ))}
-                </div>
+                {showLoader ? (
+                    <div className="py-10 flex items-center justify-center">
+                        <InlineWaterLoader
+                            text="Loading services..."
+                            variant="neon-ring"
+                            className="py-4 min-h-0"
+                        />
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                        {servicesList.map((service, index) => (
+                            <ServiceCard
+                                key={service.id || index}
+                                item={service}
+                                index={index}
+                                onItemClick={handleServiceSelect}
+                            />
+                        ))}
+                    </div>
+                )}
             </div>
         </section>
     );

@@ -1,6 +1,7 @@
 // src/components/tracking/PendingPurchases.jsx
 import React, { useState } from 'react';
 import { Card, CardContent, Button } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { ShoppingCart, Info, ChevronDown, ChevronUp, CheckCircle2, Wrench } from 'lucide-react';
 import currency from 'currency.js';
 
@@ -8,11 +9,28 @@ export default function PendingPurchases({
                                              overdueFilters = [],
                                              totalOverdueCost = 0,
                                              handlePurchaseAndRecord,
-                                             isPurchasing,
-                                             isDemo
+                                             isPurchasing = false,
+                                             isLoading = false,
+                                             isDemo = false
                                          }) {
     const [isExpanded, setIsExpanded] = useState(true);
     const hasOverdue = overdueFilters.length > 0;
+    const showListLoader = Boolean(isLoading && !isDemo);
+    const showActionLoader = Boolean(isPurchasing && !isDemo);
+
+    if (showListLoader) {
+        return (
+            <Card className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xs overflow-hidden">
+                <CardContent className="p-4 flex items-center justify-center min-h-[110px]">
+                    <InlineWaterLoader
+                        text="Checking overdue filters..."
+                        variant="neon-ring"
+                        className="py-2 min-h-0"
+                    />
+                </CardContent>
+            </Card>
+        );
+    }
 
     // Compact All-Clear Banner when no filters are due
     if (!hasOverdue) {
@@ -122,7 +140,11 @@ export default function PendingPurchases({
                         variant="primary"
                         className="w-full h-10 text-xs font-black shadow-xs bg-[#8DB600] hover:bg-[#7ca000] text-white rounded-xl active:scale-[0.98] transition-transform flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                        <Wrench className="w-3.5 h-3.5" />
+                        {showActionLoader ? (
+                            <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
+                        ) : (
+                            <Wrench className="w-3.5 h-3.5" />
+                        )}
                         <span>{isPurchasing ? 'Recording Replacements...' : 'Record All Replacements'}</span>
                     </Button>
                 </CardContent>

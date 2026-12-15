@@ -1,6 +1,7 @@
 // src/components/debts/EmployeeDebtForm.jsx
 import React, { useState, useMemo } from 'react';
 import { Card, CardHeader, CardContent, Button, Input, Label, Select } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { PlusCircle } from 'lucide-react';
 
 const EMPLOYEE_FREQUENCY = 'Every 15 days';
@@ -40,6 +41,7 @@ export default function EmployeeDebtForm({
                                              onSubmit,
                                              isSubmitting,
                                              isDemo,
+                                             isLoading = false,
                                          }) {
     const [empDebtDate, setEmpDebtDate] = useState(getTodayString());
     const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
@@ -47,6 +49,8 @@ export default function EmployeeDebtForm({
     const [empTotalDebtAmount, setEmpTotalDebtAmount] = useState('');
     const [empWeeklyPaymentAmount, setEmpWeeklyPaymentAmount] = useState('');
     const [empDebtFrequency, setEmpDebtFrequency] = useState(defaultFrequency || EMPLOYEE_FREQUENCY);
+
+    const showLoader = Boolean(isLoading && !isDemo);
 
     const employeeUnpaidDebts = useMemo(() => {
         if (!selectedEmployeeId) return [];
@@ -115,130 +119,136 @@ export default function EmployeeDebtForm({
                 </h3>
             </CardHeader>
             <CardContent className="p-5">
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                            Date of Advance
-                        </Label>
-                        <Input
-                            type="date"
-                            value={empDebtDate}
-                            onChange={(e) => setEmpDebtDate(e.target.value)}
-                            disabled={isDemo}
-                            required
-                            className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                        />
-                        <p className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1">
-                            Effectivity: Next salary period ({nextSalaryWindow}) • Every 15 days
-                        </p>
+                {showLoader ? (
+                    <div className="py-8 flex justify-center">
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
                     </div>
-
-                    <div>
-                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                            Employee Name
-                        </Label>
-                        <Select
-                            value={selectedEmployeeId}
-                            onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                            disabled={isDemo}
-                            required
-                            className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                        >
-                            <option value="" disabled>
-                                -- Select Staff Member --
-                            </option>
-                            {employees.map((emp) => (
-                                <option key={emp.id} value={emp.id}>
-                                    {emp.name}
-                                </option>
-                            ))}
-                        </Select>
-                    </div>
-
-                    <div>
-                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                            Reason (Optional)
-                        </Label>
-                        <Input
-                            type="text"
-                            value={empReason}
-                            onChange={(e) => setEmpReason(e.target.value)}
-                            disabled={isDemo}
-                            placeholder="e.g., Medical Emergency, Motor Repair"
-                            className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                        />
-                    </div>
-
-                    <div>
-                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                            Total Advance Amount (₱)
-                        </Label>
-                        <Input
-                            type="number"
-                            step="0.01"
-                            value={empTotalDebtAmount}
-                            onChange={(e) => setEmpTotalDebtAmount(e.target.value)}
-                            disabled={isDemo}
-                            placeholder="0.00"
-                            required
-                            className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-mono"
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
+                ) : (
+                    <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
                             <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                {matchingActiveDebt ? 'Additional Deduction (₱)' : 'Deduction / 15d (₱)'}
+                                Date of Advance
                             </Label>
                             <Input
-                                type="number"
-                                step="0.01"
-                                value={empWeeklyPaymentAmount}
-                                onChange={(e) => setEmpWeeklyPaymentAmount(e.target.value)}
+                                type="date"
+                                value={empDebtDate}
+                                onChange={(e) => setEmpDebtDate(e.target.value)}
                                 disabled={isDemo}
-                                placeholder="0.00"
-                                className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-mono"
+                                required
+                                className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                             />
+                            <p className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold mt-1">
+                                Effectivity: Next salary period ({nextSalaryWindow}) • Every 15 days
+                            </p>
                         </div>
+
                         <div>
                             <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                                Frequency
+                                Employee Name
                             </Label>
                             <Select
-                                value={empDebtFrequency}
-                                onChange={(e) => setEmpDebtFrequency(e.target.value)}
+                                value={selectedEmployeeId}
+                                onChange={(e) => setSelectedEmployeeId(e.target.value)}
                                 disabled={isDemo}
                                 required
                                 className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                             >
-                                <option value="Every 15 days">Every 15 days</option>
+                                <option value="" disabled>
+                                    -- Select Staff Member --
+                                </option>
+                                {employees.map((emp) => (
+                                    <option key={emp.id} value={emp.id}>
+                                        {emp.name}
+                                    </option>
+                                ))}
                             </Select>
                         </div>
-                    </div>
 
-                    {employeeUnpaidDebts.length > 0 && (
-                        <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 text-[11px] text-amber-900 dark:text-amber-200 space-y-1 font-mono">
-                            <div className="font-bold">
-                                Unpaid Debts ({employeeUnpaidDebts.length}):{' '}
-                                {employeeUnpaidDebts
-                                    .map((d) => `₱${Number(d.weekly_payment_amount || 0).toFixed(2)}`)
-                                    .join(' + ')}
-                                {newPaymentInput > 0 ? ` + ₱${newPaymentInput.toFixed(2)} (new)` : ''}
+                        <div>
+                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                Reason (Optional)
+                            </Label>
+                            <Input
+                                type="text"
+                                value={empReason}
+                                onChange={(e) => setEmpReason(e.target.value)}
+                                disabled={isDemo}
+                                placeholder="e.g., Medical Emergency, Motor Repair"
+                                className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                            />
+                        </div>
+
+                        <div>
+                            <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                Total Advance Amount (₱)
+                            </Label>
+                            <Input
+                                type="number"
+                                step="0.01"
+                                value={empTotalDebtAmount}
+                                onChange={(e) => setEmpTotalDebtAmount(e.target.value)}
+                                disabled={isDemo}
+                                placeholder="0.00"
+                                required
+                                className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-mono"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    {matchingActiveDebt ? 'Additional Deduction (₱)' : 'Deduction / 15d (₱)'}
+                                </Label>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    value={empWeeklyPaymentAmount}
+                                    onChange={(e) => setEmpWeeklyPaymentAmount(e.target.value)}
+                                    disabled={isDemo}
+                                    placeholder="0.00"
+                                    className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-mono"
+                                />
                             </div>
-                            <div className="font-extrabold pt-0.5 border-t border-amber-200/80 dark:border-amber-800/60">
-                                Total Scheduled Deduction: ₱{combinedPaymentPreview.toFixed(2)} / 15d ({nextSalaryWindow})
+                            <div>
+                                <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    Frequency
+                                </Label>
+                                <Select
+                                    value={empDebtFrequency}
+                                    onChange={(e) => setEmpDebtFrequency(e.target.value)}
+                                    disabled={isDemo}
+                                    required
+                                    className="h-10 mt-1 text-xs rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                                >
+                                    <option value="Every 15 days">Every 15 days</option>
+                                </Select>
                             </div>
                         </div>
-                    )}
 
-                    <Button
-                        type="submit"
-                        disabled={isSubmitting || isDemo}
-                        className="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md cursor-pointer"
-                    >
-                        {isSubmitting ? 'Logging...' : 'Save Employee Debt'}
-                    </Button>
-                </form>
+                        {employeeUnpaidDebts.length > 0 && (
+                            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 text-[11px] text-amber-900 dark:text-amber-200 space-y-1 font-mono">
+                                <div className="font-bold">
+                                    Unpaid Debts ({employeeUnpaidDebts.length}):{' '}
+                                    {employeeUnpaidDebts
+                                        .map((d) => `₱${Number(d.weekly_payment_amount || 0).toFixed(2)}`)
+                                        .join(' + ')}
+                                    {newPaymentInput > 0 ? ` + ₱${newPaymentInput.toFixed(2)} (new)` : ''}
+                                </div>
+                                <div className="font-extrabold pt-0.5 border-t border-amber-200/80 dark:border-amber-800/60">
+                                    Total Scheduled Deduction: ₱{combinedPaymentPreview.toFixed(2)} / 15d ({nextSalaryWindow})
+                                </div>
+                            </div>
+                        )}
+
+                        <Button
+                            type="submit"
+                            disabled={isSubmitting || isDemo}
+                            className="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md cursor-pointer"
+                        >
+                            {isSubmitting ? 'Logging...' : 'Save Employee Debt'}
+                        </Button>
+                    </form>
+                )}
             </CardContent>
         </Card>
     );

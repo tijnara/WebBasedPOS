@@ -3,14 +3,19 @@ import React, { useState, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import './chartSetup';
 import { Card, CardHeader, CardContent } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { BarChart3 } from 'lucide-react';
 
 const Bar = dynamic(() => import('react-chartjs-2').then((mod) => mod.Bar), {
     ssr: false,
-    loading: () => <div className="flex items-center justify-center h-full text-slate-400 text-sm">Loading Comparison Chart...</div>
+    loading: () => (
+        <div className="flex items-center justify-center h-full">
+            <InlineWaterLoader text="Loading Comparison Chart..." variant="neon-ring" className="py-2 min-h-0" />
+        </div>
+    )
 });
 
-export default function PeriodComparisonCard({ monthlyGrowthData, weeklyGrowthData }) {
+export default function PeriodComparisonCard({ monthlyGrowthData, weeklyGrowthData, isLoading = false }) {
     const [periodGraphMode, setPeriodGraphMode] = useState('revenue');
 
     const mThisSales = Number(monthlyGrowthData?.thisMonthSales) || 0;
@@ -117,8 +122,12 @@ export default function PeriodComparisonCard({ monthlyGrowthData, weeklyGrowthDa
                 </div>
             </CardHeader>
             <CardContent className="p-4 pt-3 flex-1 flex flex-col w-full h-full">
-                <div className="flex-1 w-full h-full min-h-[280px] sm:min-h-[300px]">
-                    <Bar key={`comparison-bar-${periodGraphMode}`} data={periodComparisonBarData} options={periodComparisonBarOptions} />
+                <div className="flex-1 w-full h-full min-h-[280px] sm:min-h-[300px] flex items-center justify-center">
+                    {isLoading ? (
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
+                    ) : (
+                        <Bar key={`comparison-bar-${periodGraphMode}`} data={periodComparisonBarData} options={periodComparisonBarOptions} />
+                    )}
                 </div>
             </CardContent>
         </Card>

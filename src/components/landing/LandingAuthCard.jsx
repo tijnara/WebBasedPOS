@@ -4,6 +4,7 @@ import LoginFormView from './LoginFormView';
 import SignUpFormView from './SignUpFormView';
 import ContactFormView from './ContactFormView';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 export default function LandingAuthCard({
                                             activeCard,
@@ -13,6 +14,7 @@ export default function LandingAuthCard({
                                             onLogin,
                                             onDemoLogin,
                                             isDemoLoading,
+                                            isLoggingIn = false,
                                             authError,
                                             pendingApprovalInfo,
                                             onDismissPending,
@@ -126,17 +128,25 @@ export default function LandingAuthCard({
                         )}
 
                         {activeCard === 'login' && (
-                            <LoginFormView
-                                onLogin={onLogin}
-                                onDemoLogin={onDemoLogin}
-                                isDemoLoading={isDemoLoading}
-                                authError={authError}
-                                pendingApprovalInfo={pendingApprovalInfo}
-                                onDismissPending={onDismissPending}
-                                onNotifyAdmin={onNotifyAdmin}
-                                onForgotPassword={onForgotPassword}
-                                onSwitchToSignUp={() => onSwitchCard('signup')}
-                            />
+                            <>
+                                {(isDemoLoading || isLoggingIn) && (
+                                    <div className="flex justify-center pb-3">
+                                        <InlineWaterLoader text="" variant="neon-ring" className="py-1.5 min-h-0" />
+                                    </div>
+                                )}
+                                <LoginFormView
+                                    onLogin={onLogin}
+                                    onDemoLogin={onDemoLogin}
+                                    isDemoLoading={isDemoLoading}
+                                    isLoggingIn={isLoggingIn}
+                                    authError={authError}
+                                    pendingApprovalInfo={pendingApprovalInfo}
+                                    onDismissPending={onDismissPending}
+                                    onNotifyAdmin={onNotifyAdmin}
+                                    onForgotPassword={onForgotPassword}
+                                    onSwitchToSignUp={() => onSwitchCard('signup')}
+                                />
+                            </>
                         )}
 
                         {activeCard === 'signup' && (

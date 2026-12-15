@@ -3,6 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import InlineWaterLoader from './ui/InlineWaterLoader';
 
 export function cn(...inputs) {
     return twMerge(clsx(inputs));
@@ -44,9 +45,25 @@ export const Textarea = React.forwardRef(({ className, ...props }, ref) => (
 ));
 Textarea.displayName = 'Textarea';
 
-export const Card = ({ children, className }) => (
-    <div className={cn('card', className)}>{children}</div>
-);
+export const Card = ({ children, className, isLoading = false, isDemo = false, onClick, ...props }) => {
+    const showLoader = Boolean(isLoading && !isDemo);
+
+    return (
+        <div
+            className={cn('card', className)}
+            onClick={onClick}
+            {...props}
+        >
+            {showLoader ? (
+                <div className="p-4 flex items-center justify-center min-h-[120px]">
+                    <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
+                </div>
+            ) : (
+                children
+            )}
+        </div>
+    );
+};
 export const CardHeader = ({ children, className }) => (
     <div className={cn('card__header', className)}>{children}</div>
 );
