@@ -5,14 +5,18 @@ import { useScanQuota } from '../../hooks/useScanQuota';
 import { useStore } from '../../store/useStore';
 import { useDailyScanRefreshPrompt } from '../../hooks/useDailyScanRefreshPrompt';
 import DailyScanRefreshNotice from './DailyScanRefreshNotice';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 export default function DailyScanQuotaBadge({
                                                 variant = 'card',
                                                 className = '',
                                                 showRefreshBanner = true,
+                                                isDemo: propIsDemo
                                             }) {
     const user = useStore((s) => s.user);
-    const { data: quota, isLoading } = useScanQuota();
+    const isDemo = Boolean(propIsDemo ?? user?.isDemo);
+    const { data: quota, isLoading: isQuotaRawLoading } = useScanQuota();
+    const isLoading = Boolean(isQuotaRawLoading && !isDemo);
 
     const dailyLimit =
         quota?.dailyLimit ?? (Number(process.env.NEXT_PUBLIC_GEMINI_DAILY_LIMIT) || 500);
@@ -91,9 +95,11 @@ export default function DailyScanQuotaBadge({
                                     : ''
                         }`}
                     />
-                    <span className="font-mono">
-                        {isLoading ? '...' : `${remaining}/${dailyLimit}`}
-                    </span>
+                    {isLoading ? (
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
+                    ) : (
+                        <span className="font-mono">{`${remaining}/${dailyLimit}`}</span>
+                    )}
                     <span className="hidden lg:inline font-semibold opacity-85">
                         {isLimitReached ? 'limit hit' : 'scans left'}
                     </span>
@@ -184,9 +190,9 @@ export default function DailyScanQuotaBadge({
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2">
-                    <div className="text-sm font-black text-slate-900 dark:text-white">
+                    <div className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                         {isLoading ? (
-                            <span className="text-xs text-slate-400">Checking quota...</span>
+                            <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
                         ) : (
                             <>
                                 <span

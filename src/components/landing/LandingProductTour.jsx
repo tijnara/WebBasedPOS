@@ -4,6 +4,7 @@ import { HelpCircle } from 'lucide-react';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 import { useStore } from '../../store/useStore';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 const TOUR_STORAGE_KEY = 'seaside_has_seen_page_tour';
 
@@ -37,7 +38,6 @@ function isLoadingScreenActive() {
         }
     }
 
-    // Fallback check for the 20-Liter purified water preloader overlay
     const fullScreenOverlays = document.querySelectorAll('div.fixed.inset-0');
     for (const overlay of fullScreenOverlays) {
         const text = (overlay.textContent || '').toUpperCase();
@@ -52,8 +52,12 @@ function isLoadingScreenActive() {
     return false;
 }
 
-export default function LandingProductTour({ onSwitchCard }) {
+export default function LandingProductTour({ onSwitchCard, isLoading = false, isDemo: propIsDemo }) {
     const darkMode = useStore((s) => s.darkMode);
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
+
     const driverInstanceRef = useRef(null);
     const hasAutoTriggeredRef = useRef(false);
 
@@ -87,7 +91,6 @@ export default function LandingProductTour({ onSwitchCard }) {
                 onSwitchCard?.('login');
             },
             steps: [
-                // Step 0: Centered Welcome Modal
                 {
                     popover: {
                         title: '👋 Welcome to Seaside Portal',
@@ -96,7 +99,6 @@ export default function LandingProductTour({ onSwitchCard }) {
                         align: 'center'
                     }
                 },
-                // Step 1: Top Navigation (Guests, About, Contact & Theme Toggle)
                 {
                     element: '#tour-navbar',
                     popover: {
@@ -107,7 +109,6 @@ export default function LandingProductTour({ onSwitchCard }) {
                         align: 'end'
                     }
                 },
-                // Step 2: Sign In / Staff Sign Up Tabs
                 {
                     element: '#tour-auth-tabs',
                     popover: {
@@ -118,7 +119,6 @@ export default function LandingProductTour({ onSwitchCard }) {
                         align: 'center'
                     }
                 },
-                // Step 3: Main Credentials Form (+ Volt Privacy Mascot)
                 {
                     element: '#tour-auth-card',
                     popover: {
@@ -129,7 +129,6 @@ export default function LandingProductTour({ onSwitchCard }) {
                         align: 'center'
                     }
                 },
-                // Step 4: Instant Demo Sandbox
                 {
                     element: '#tour-demo-btn',
                     popover: {
@@ -147,7 +146,6 @@ export default function LandingProductTour({ onSwitchCard }) {
         tourObj.drive();
     }, [darkMode, onSwitchCard]);
 
-    // Wait until the loading screen finishes and the landing page is visible before starting first-time tour
     useEffect(() => {
         if (typeof window === 'undefined' || hasAutoTriggeredRef.current) return;
 
@@ -171,7 +169,6 @@ export default function LandingProductTour({ onSwitchCard }) {
             if (pollTimer) clearInterval(pollTimer);
             if (maxWaitTimer) clearTimeout(maxWaitTimer);
 
-            // Brief settle pause so the landing page transition completes smoothly
             settleTimer = setTimeout(() => {
                 if (!cancelled) {
                     launchTour();
@@ -187,13 +184,11 @@ export default function LandingProductTour({ onSwitchCard }) {
             }
         };
 
-        // Initial check after mount
         checkIfReady();
 
         pollTimer = setInterval(checkIfReady, 180);
         window.addEventListener('seaside-cinematic-done', checkIfReady);
 
-        // Safety fallback in case the loading screen takes longer than expected
         maxWaitTimer = setTimeout(() => {
             if (!isLoadingScreenActive()) {
                 triggerOnceAfterSettle();
@@ -228,7 +223,6 @@ export default function LandingProductTour({ onSwitchCard }) {
                     backdrop-filter: blur(18px);
                 }
 
-                /* Night Mode Popover */
                 .driver-popover.seaside-driver-popover.dark-tour {
                     background: linear-gradient(180deg, rgba(15, 23, 42, 0.97) 0%, rgba(10, 16, 28, 0.99) 100%);
                     color: #f1f5f9;
@@ -271,7 +265,6 @@ export default function LandingProductTour({ onSwitchCard }) {
                     border-bottom-color: rgba(15, 23, 42, 0.97);
                 }
 
-                /* Day Mode Popover */
                 .driver-popover.seaside-driver-popover.light-tour {
                     background: linear-gradient(155deg, #ffffff 0%, #f0fdf8 100%);
                     color: #0f172a;
@@ -324,7 +317,6 @@ export default function LandingProductTour({ onSwitchCard }) {
                 }
             `}</style>
 
-            {/* Replay Button in Bottom-Right Corner */}
             <button
                 type="button"
                 onClick={launchTour}
@@ -336,7 +328,11 @@ export default function LandingProductTour({ onSwitchCard }) {
                         : 'bg-white/95 hover:bg-emerald-50 border-emerald-500/30 text-slate-700 shadow-teal-900/10'
                 }`}
             >
-                <HelpCircle className={`w-4 h-4 ${darkMode ? 'text-lime-400' : 'text-emerald-600'}`} />
+                {showLoader ? (
+                    <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
+                ) : (
+                    <HelpCircle className={`w-4 h-4 ${darkMode ? 'text-lime-400' : 'text-emerald-600'}`} />
+                )}
                 <span className="hidden sm:inline">Page Guide</span>
             </button>
         </>

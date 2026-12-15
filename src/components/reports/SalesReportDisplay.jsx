@@ -4,6 +4,8 @@ import { format } from 'date-fns';
 import currency from 'currency.js';
 import Pagination from '../Pagination';
 import SaleCard from './SaleCard';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
+import { useStore } from '../../store/useStore';
 import { Pencil, Trash2, Calendar, CheckSquare, Square } from 'lucide-react';
 
 const formatCurrency = (amount) => {
@@ -26,11 +28,15 @@ const SalesReportDisplay = ({
                                 customerSearch = '',
                                 selectedSaleIds = [],
                                 onToggleSelectSale,
-                                onSelectAllDay
+                                onSelectAllDay,
+                                isLoading = false,
+                                isDemo: propIsDemo
                             }) => {
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
     const handleSaleSelect = onSelectSale || onItemClick;
 
-    // Parse YYYY-MM-DD into a full date string
     const formattedDate = useMemo(() => {
         if (!currentDate) return null;
         try {
@@ -41,7 +47,6 @@ const SalesReportDisplay = ({
         }
     }, [currentDate]);
 
-    // Calculate sum of sales for this specific single day
     const dailyTotal = useMemo(() => {
         return salesList.reduce((acc, sale) => acc + Number(sale.totalAmount || sale.totalamount || 0), 0);
     }, [salesList]);
@@ -50,7 +55,6 @@ const SalesReportDisplay = ({
         return salesList.length > 0 && salesList.every((s) => selectedSaleIds.includes(s.id));
     }, [salesList, selectedSaleIds]);
 
-    // Highlight search match in customer names
     const highlightMatch = (text = '', query = '') => {
         if (!query.trim() || !text) return text;
         const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
@@ -68,7 +72,6 @@ const SalesReportDisplay = ({
 
     return (
         <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xs border border-slate-200/90 dark:border-slate-800 overflow-hidden transition-colors">
-            {/* Day Header Banner */}
             <div className="p-3.5 sm:p-4 bg-slate-50/90 dark:bg-slate-850 dark:bg-slate-800/80 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-xl bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0 shadow-2xs">
@@ -148,7 +151,15 @@ const SalesReportDisplay = ({
                     </thead>
 
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                    {salesList.length === 0 ? (
+                    {showLoader ? (
+                        <tr>
+                            <td colSpan={isAdmin ? 12 : 10} className="py-8 text-center">
+                                <div className="flex justify-center">
+                                    <InlineWaterLoader text="" variant="neon-ring" className="py-4 min-h-0" />
+                                </div>
+                            </td>
+                        </tr>
+                    ) : salesList.length === 0 ? (
                         <tr>
                             <td colSpan={isAdmin ? 12 : 10} className="text-center py-12 text-slate-400 dark:text-slate-500 font-semibold">
                                 No transaction records found for this day.
@@ -295,9 +306,13 @@ const SalesReportDisplay = ({
                 </table>
             </div>
 
-            {/* Mobile View Cards with Selection Support */}
+            {/* Mobile View Cards */}
             <div className="md:hidden p-3 bg-slate-50/70 dark:bg-slate-900/80 space-y-3">
-                {salesList.length === 0 ? (
+                {showLoader ? (
+                    <div className="py-6 flex justify-center">
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-4 min-h-0" />
+                    </div>
+                ) : salesList.length === 0 ? (
                     <div className="text-center py-8 text-slate-400 dark:text-slate-500 text-xs">
                         No sales found for this day.
                     </div>
@@ -340,7 +355,6 @@ const SalesReportDisplay = ({
                 )}
             </div>
 
-            {/* 1-Day Pagination Footer */}
             {totalPages > 1 && (
                 <div className="p-3.5 bg-slate-50/60 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                     <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">

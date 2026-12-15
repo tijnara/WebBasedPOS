@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from '../hooks/useActivityLogs';
+import InlineWaterLoader from '../components/ui/InlineWaterLoader';
 import MessagesProductTour from '../components/messages/MessagesProductTour';
 import {
   Mail,
@@ -108,6 +109,7 @@ const MessagesPage = () => {
   const [deletingId, setDeletingId] = useState(null);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
+  const showMessagesLoader = Boolean(loading && !isDemo);
   const searchInputRef = useRef(null);
   const selectAllRef = useRef(null);
 
@@ -134,7 +136,6 @@ const MessagesPage = () => {
       [isDemo, sessionLoaded, user, isAdmin, addToast]
   );
 
-  // Protect admin-only route in live mode
   useEffect(() => {
     if (isDemo || !sessionLoaded) return;
     if (!user) {
@@ -151,7 +152,6 @@ const MessagesPage = () => {
     }
   }, [isDemo, sessionLoaded, user, isAdmin, router, addToast]);
 
-  // Keyboard shortcuts (/ to search, Escape to close modal)
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && selectedMessage) {
@@ -428,7 +428,6 @@ const MessagesPage = () => {
           }
         `}</style>
 
-        {/* Header & Actions */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 sm:gap-4 px-0.5 sm:px-0">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
@@ -470,17 +469,16 @@ const MessagesPage = () => {
             <button
                 type="button"
                 onClick={() => fetchMessages()}
-                disabled={loading || isBulkDeleting}
+                disabled={showMessagesLoader || isBulkDeleting}
                 className={`${selectedIds.length > 0 ? '' : 'w-full'} sm:w-auto h-9 sm:h-10 flex items-center justify-center gap-2 px-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-2xs cursor-pointer select-none disabled:opacity-60 shrink-0`}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#8DB600] dark:text-lime-400' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${showMessagesLoader ? 'animate-spin text-[#8DB600] dark:text-lime-400' : ''}`} />
               <span>Refresh</span>
             </button>
           </div>
         </div>
 
-        {/* Search & Selection Bar */}
-        {!loading && !error && messages.length > 0 && (
+        {!showMessagesLoader && !error && messages.length > 0 && (
             <div
                 id="tour-msg-search-bar"
                 className="bg-white dark:bg-slate-900 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 transition-colors"
@@ -541,11 +539,9 @@ const MessagesPage = () => {
             </div>
         )}
 
-        {/* Main Content Area */}
-        {loading ? (
-            <div className="py-16 sm:py-20 text-center text-xs font-medium text-slate-400 dark:text-slate-500 flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <RefreshCw className="w-6 h-6 animate-spin text-[#8DB600] dark:text-lime-400" />
-              <span>Loading messages...</span>
+        {showMessagesLoader ? (
+            <div className="py-12 flex justify-center bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+              <InlineWaterLoader text="Loading messages..." variant="neon-ring" className="py-2 min-h-0" />
             </div>
         ) : error ? (
             <div className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl shadow-2xs">
@@ -567,7 +563,6 @@ const MessagesPage = () => {
             </div>
         ) : (
             <>
-              {/* Mobile Card List View (< 768px) */}
               <div id="tour-msg-mobile-list" className="block md:hidden space-y-2">
                 {filteredMessages.map((message) => {
                   const isChecked = selectedSet.has(message.id);
@@ -641,7 +636,6 @@ const MessagesPage = () => {
                 })}
               </div>
 
-              {/* Desktop Table View (>= 768px) */}
               <div
                   id="tour-msg-desktop-table"
                   className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden transition-colors"
@@ -738,7 +732,6 @@ const MessagesPage = () => {
             </>
         )}
 
-        {/* Read Message Modal */}
         {selectedMessage && (
             <div
                 className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2.5 sm:p-4 animate-in fade-in duration-150"
@@ -825,8 +818,8 @@ const MessagesPage = () => {
         )}
 
         <MessagesProductTour
-            isMessagesLoading={loading}
-            hasMessages={!loading && !error && filteredMessages.length > 0}
+            isMessagesLoading={showMessagesLoader}
+            hasMessages={!showMessagesLoader && !error && filteredMessages.length > 0}
         />
       </div>
   );

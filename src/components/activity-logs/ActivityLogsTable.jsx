@@ -2,6 +2,8 @@
 import React from 'react';
 import { format, parseISO } from 'date-fns';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
+import { useStore } from '../../store/useStore';
 
 const actionColors = {
     'CREATE': 'text-green-600 bg-green-50 dark:bg-green-900/20',
@@ -19,9 +21,21 @@ const actionColors = {
     'DEFAULT': 'text-gray-600 bg-gray-50 dark:bg-gray-800'
 };
 
-export default function ActivityLogsTable({ logs, isLoading }) {
-    if (isLoading) {
-        return <div className="text-center py-10 text-gray-500">Loading logs...</div>;
+export default function ActivityLogsTable({ logs = [], isLoading = false, isDemo: propIsDemo }) {
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
+
+    if (showLoader) {
+        return (
+            <div className="py-8 flex justify-center">
+                <InlineWaterLoader
+                    text="Loading logs..."
+                    variant="neon-ring"
+                    className="py-2 min-h-0"
+                />
+            </div>
+        );
     }
 
     if (logs.length === 0) {
@@ -44,7 +58,6 @@ export default function ActivityLogsTable({ logs, isLoading }) {
                     </TableHeader>
                     <TableBody>
                         {logs.map((log) => {
-                            // Extract user color from the joined table, default to gray if missing
                             const userColor = log.users?.color || '#9CA3AF';
 
                             return (

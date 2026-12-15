@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import { useDebts } from '../../hooks/useDebts';
 import { FILTER_CONFIG } from '../../config/constants';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { Filter, Truck, ChevronRight, Users, UserPlus, MapPin, Wrench, CheckCircle2, MinusCircle } from 'lucide-react';
 
 const LEGACY_FILTER_ALIASES = {
@@ -21,10 +22,11 @@ export default function OperationsRow() {
     const router = useRouter();
     const queryClient = useQueryClient();
     const user = useStore((state) => state.user);
+    const isDemo = Boolean(user?.isDemo);
     const [deductionsByEmployee, setDeductionsByEmployee] = useState({});
 
     useEffect(() => {
-        if (!user || user.isDemo) return;
+        if (!user || isDemo) return;
 
         const channel = supabase
             .channel(`rt:dashboard-maintenance-${Date.now()}`)
@@ -42,12 +44,12 @@ export default function OperationsRow() {
         return () => {
             supabase.removeChannel(channel);
         };
-    }, [user, queryClient]);
+    }, [user, isDemo, queryClient]);
 
-    const { data: maintenanceData, isLoading: isMaintenanceLoading } = useQuery({
-        queryKey: ['dashboard-live-maintenance-lifespans', user?.isDemo],
+    const { data: maintenanceData, isLoading: isMaintenanceRawLoading } = useQuery({
+        queryKey: ['dashboard-live-maintenance-lifespans', isDemo],
         queryFn: async () => {
-            if (user?.isDemo) {
+            if (isDemo) {
                 return {
                     filters: [
                         { id: '10_micron', name: '10 Micron Sediment', currentDays: 10, totalDays: 28, daysLeft: 18, percentUsed: 36, isOverdue: false },
@@ -175,7 +177,9 @@ export default function OperationsRow() {
         staleTime: 0
     });
 
-    const { data: rawDebts = [], isLoading: isDebtsLoading } = useDebts();
+    const isMaintenanceLoading = Boolean(isMaintenanceRawLoading && !isDemo);
+    const { data: rawDebts = [], isLoading: isDebtsRawLoading } = useDebts();
+    const isDebtsLoading = Boolean(isDebtsRawLoading && !isDemo);
 
     const handleApplyPayrollDeduction = useCallback(async (emp) => {
         const currentRemaining = Math.max(
@@ -190,7 +194,7 @@ export default function OperationsRow() {
             [emp.name]: (Number(prev[emp.name]) || 0) + applied
         }));
 
-        if (emp.primaryDebtId && user && !user.isDemo) {
+        if (emp.primaryDebtId && user && !isDemo) {
             try {
                 await supabase.from('debt_payments').insert([
                     {
@@ -205,12 +209,12 @@ export default function OperationsRow() {
                 console.error('Payroll deduction persist failed:', err);
             }
         }
-    }, [deductionsByEmployee, user, queryClient]);
+    }, [deductionsByEmployee, user, isDemo, queryClient]);
 
     const { employeeDebtsList, employeeDebtMetrics } = useMemo(() => {
         const baseList = [];
         if (!rawDebts || !rawDebts.length) {
-            if (user?.isDemo) {
+            if (isDemo) {
                 baseList.push(
                     { name: 'Mark Santos', remainingDebt: 4500, totalPaid: 5500, primaryDebtId: null },
                     { name: 'Jayson Ramos', remainingDebt: 6000, totalPaid: 2000, primaryDebtId: null },
@@ -289,12 +293,12 @@ export default function OperationsRow() {
                 activeCount: adjusted.length
             }
         };
-    }, [rawDebts, user?.isDemo, deductionsByEmployee]);
+    }, [rawDebts, isDemo, deductionsByEmployee]);
 
-    const { data: customerAnalytics, isLoading: isCustomersLoading } = useQuery({
-        queryKey: ['dashboard-customers-analytics-oct2025', user?.isDemo],
+    const { data: customerAnalytics, isLoading: isCustomersRawLoading } = useQuery({
+        queryKey: ['dashboard-customers-analytics-oct2025', isDemo],
         queryFn: async () => {
-            if (user?.isDemo) {
+            if (isDemo) {
                 return {
                     thisMonthAdded: 14,
                     lastMonthAdded: 9,
@@ -347,6 +351,7 @@ export default function OperationsRow() {
         staleTime: 1000 * 60 * 5
     });
 
+    const isCustomersLoading = Boolean(isCustomersRawLoading && !isDemo);
     const overdueFiltersCount = maintenanceData?.overdueFiltersCount || 0;
     const overdueVehiclesCount = maintenanceData?.overdueVehiclesCount || 0;
     const minDaysLeft = maintenanceData?.minDaysLeft ?? 0;
@@ -400,9 +405,8 @@ export default function OperationsRow() {
                         </div>
 
                         {isMaintenanceLoading ? (
-                            <div className="space-y-2 py-2">
-                                <div className="h-3 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
-                                <div className="h-3 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
+                            <div className="py-3 flex justify-center">
+                                <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
                             </div>
                         ) : (
                             (maintenanceData?.filters || []).map((f) => (
@@ -452,8 +456,8 @@ export default function OperationsRow() {
                         </div>
 
                         {isMaintenanceLoading ? (
-                            <div className="space-y-2 py-1">
-                                <div className="h-12 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
+                            <div className="py-2 flex justify-center">
+                                <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
                             </div>
                         ) : !(maintenanceData?.vehicles || []).length ? (
                             <div className="text-[11px] text-slate-400 py-2 text-center bg-slate-50 dark:bg-slate-800/50 rounded-xl">
@@ -514,7 +518,7 @@ export default function OperationsRow() {
                 </div>
             </div>
 
-            {/* 2. EMPLOYEE DEBT TO SEASIDE (WITH LIVE ₱500 PAYROLL DEDUCTION) */}
+            {/* 2. EMPLOYEE DEBT TO SEASIDE */}
             <div className="seaside-lift-card bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex flex-col justify-between">
                 <div>
                     <div className="flex items-center justify-between mb-2">
@@ -543,7 +547,9 @@ export default function OperationsRow() {
                         <div className="p-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/50">
                             <span className="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400 block tracking-wider">Total Unpaid</span>
                             {isDebtsLoading ? (
-                                <div className="h-6 w-20 bg-slate-100 dark:bg-slate-800 rounded animate-pulse mt-0.5" />
+                                <div className="py-1 flex justify-center">
+                                    <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
+                                </div>
                             ) : (
                                 <div className="text-base sm:text-lg font-black text-rose-600 dark:text-rose-400 mt-0.5">
                                     ₱{Number(employeeDebtMetrics.totalRemaining).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -557,7 +563,9 @@ export default function OperationsRow() {
                         <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/50">
                             <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 block tracking-wider">Total Paid</span>
                             {isDebtsLoading ? (
-                                <div className="h-6 w-20 bg-slate-100 dark:bg-slate-800 rounded animate-pulse mt-0.5" />
+                                <div className="py-1 flex justify-center">
+                                    <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
+                                </div>
                             ) : (
                                 <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
                                     ₱{Number(employeeDebtMetrics.totalPaid).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -574,8 +582,8 @@ export default function OperationsRow() {
                         </div>
 
                         {isDebtsLoading ? (
-                            <div className="space-y-1.5 py-1">
-                                <div className="h-7 bg-slate-100 dark:bg-slate-800 rounded-lg animate-pulse" />
+                            <div className="py-2 flex justify-center">
+                                <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
                             </div>
                         ) : !employeeDebtsList.length ? (
                             <div className="py-3 text-center text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/30 rounded-xl border border-emerald-100 dark:border-emerald-800/50 flex items-center justify-center gap-1.5">
@@ -677,8 +685,8 @@ export default function OperationsRow() {
                         </span>
 
                         {isCustomersLoading ? (
-                            <div className="space-y-1.5 py-1">
-                                <div className="h-6 bg-slate-100 dark:bg-slate-800 rounded animate-pulse" />
+                            <div className="py-2 flex justify-center">
+                                <InlineWaterLoader text="" variant="neon-ring" className="py-2 min-h-0" />
                             </div>
                         ) : !customerAnalytics?.recentCustomers?.length ? (
                             <div className="text-[11px] text-slate-400 py-2 text-center">No customer records found.</div>

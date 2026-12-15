@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import { logActivity } from '../../hooks/useActivityLogs';
+import InlineWaterLoader from '../../components/ui/InlineWaterLoader';
 import UserApprovalsTour from '../../components/admin/UserApprovalsTour';
 import {
     UserCheck,
@@ -103,13 +104,15 @@ export default function UserApprovalsPage() {
         );
     }, [user]);
 
-    const [activeTab, setActiveTab] = useState('pending'); // 'pending' | 'approved'
+    const [activeTab, setActiveTab] = useState('pending');
     const [pendingUsers, setPendingUsers] = useState([]);
     const [approvedUsers, setApprovedUsers] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [actionLoadingId, setActionLoadingId] = useState(null);
     const searchInputRef = useRef(null);
+
+    const showApprovalsLoader = Boolean(isLoading && !isDemo);
 
     const guardLiveMutation = useCallback(
         (actionLabel) => {
@@ -134,7 +137,6 @@ export default function UserApprovalsPage() {
         [isDemo, sessionLoaded, isAdmin, addToast]
     );
 
-    // Verify Admin Access once session is loaded (skip redirect in Demo Mode)
     useEffect(() => {
         if (isDemo || !sessionLoaded || !user) return;
         if (!isAdmin) {
@@ -147,7 +149,6 @@ export default function UserApprovalsPage() {
         }
     }, [isDemo, sessionLoaded, user, isAdmin, router, addToast]);
 
-    // Keyboard shortcut (/) to focus search
     useEffect(() => {
         const handleKeyDown = (e) => {
             const activeTag = document.activeElement?.tagName;
@@ -161,7 +162,6 @@ export default function UserApprovalsPage() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    // Fetch Accounts (uses local demo data in Demo Mode; live Supabase when non-demo admin)
     const fetchUsers = useCallback(async () => {
         try {
             setIsLoading(true);
@@ -219,7 +219,6 @@ export default function UserApprovalsPage() {
         return approvedUsers.filter((u) => u.isadmin === true || u.is_admin === true).length;
     }, [approvedUsers]);
 
-    // 1. ACCEPT / APPROVE USER
     const handleApprove = async (targetUser, makeAdmin = false) => {
         if (!guardLiveMutation('Approving users')) return;
 
@@ -260,7 +259,6 @@ export default function UserApprovalsPage() {
         }
     };
 
-    // 2. DELETE / REJECT USER REGISTRATION
     const handleReject = async (targetUser) => {
         if (!guardLiveMutation('Rejecting users')) return;
 
@@ -300,7 +298,6 @@ export default function UserApprovalsPage() {
         }
     };
 
-    // 3. PROMOTING & DEMOTING USER ROLES
     const handleToggleRole = async (targetUser) => {
         if (!guardLiveMutation('Changing user roles')) return;
 
@@ -359,7 +356,6 @@ export default function UserApprovalsPage() {
         }
     };
 
-    // 4. REVOKE ACCESS (Demote back to unapproved)
     const handleRevokeApproval = async (targetUser) => {
         if (!guardLiveMutation('Revoking access')) return;
 
@@ -463,7 +459,6 @@ export default function UserApprovalsPage() {
                 }
             `}</style>
 
-            {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 px-0.5 sm:px-0">
                 <div>
                     <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
@@ -499,18 +494,17 @@ export default function UserApprovalsPage() {
                     <button
                         type="button"
                         onClick={fetchUsers}
-                        disabled={isLoading}
+                        disabled={showApprovalsLoader}
                         className="w-full sm:w-auto h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-xs cursor-pointer select-none"
                     >
                         <RefreshCw
-                            className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin' : ''}`}
+                            className={`w-3.5 h-3.5 shrink-0 ${showApprovalsLoader ? 'animate-spin' : ''}`}
                         />
                         <span>Refresh</span>
                     </button>
                 </div>
             </div>
 
-            {/* KPI Metric Toggle Cards */}
             <div id="tour-approvals-tabs" className="grid grid-cols-2 gap-2 sm:gap-4">
                 <button
                     type="button"
@@ -571,7 +565,6 @@ export default function UserApprovalsPage() {
                 </button>
             </div>
 
-            {/* Search & Count Bar */}
             <div
                 id="tour-approvals-search"
                 className="bg-white dark:bg-slate-900 p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 transition-colors"
@@ -603,12 +596,10 @@ export default function UserApprovalsPage() {
                 </span>
             </div>
 
-            {/* Mobile Card List View (< 768px) */}
             <div id="tour-approvals-mobile-list" className="block md:hidden space-y-2">
-                {isLoading ? (
-                    <div className="py-10 text-center text-xs text-slate-400 dark:text-slate-500 font-medium flex flex-col items-center gap-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        <RefreshCw className="w-5 h-5 animate-spin text-[#8DB600] dark:text-lime-400" />
-                        <span>Loading accounts...</span>
+                {showApprovalsLoader ? (
+                    <div className="py-8 flex justify-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <InlineWaterLoader text="Loading accounts..." variant="neon-ring" className="py-2 min-h-0" />
                     </div>
                 ) : filteredUsers.length === 0 ? (
                     <div className="py-10 px-4 text-center text-slate-400 dark:text-slate-500 text-xs font-medium bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -738,16 +729,14 @@ export default function UserApprovalsPage() {
                 )}
             </div>
 
-            {/* Desktop Registry Table (>= 768px) */}
             <div
                 id="tour-approvals-desktop-table"
                 className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden transition-colors"
             >
                 <div className="overflow-x-auto">
-                    {isLoading ? (
-                        <div className="py-16 text-center text-xs text-slate-400 dark:text-slate-500 font-medium flex flex-col items-center gap-2">
-                            <RefreshCw className="w-6 h-6 animate-spin text-[#8DB600] dark:text-lime-400" />
-                            Loading accounts...
+                    {showApprovalsLoader ? (
+                        <div className="py-12 flex justify-center">
+                            <InlineWaterLoader text="Loading accounts..." variant="neon-ring" className="py-2 min-h-0" />
                         </div>
                     ) : filteredUsers.length === 0 ? (
                         <div className="py-16 text-center text-slate-400 dark:text-slate-500 text-xs font-medium">
@@ -905,7 +894,7 @@ export default function UserApprovalsPage() {
             </div>
 
             <UserApprovalsTour
-                isApprovalsLoading={isLoading}
+                isApprovalsLoading={showApprovalsLoader}
                 activeTab={activeTab}
             />
         </div>

@@ -3,13 +3,23 @@ import React, { useState, useMemo, useEffect } from 'react';
 import currency from 'currency.js';
 import { format, parseISO } from 'date-fns';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
+import { useStore } from '../../store/useStore';
 
 const ITEMS_PER_PAGE = 5;
 
 const formatPeso = (val) =>
     currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
 
-export default function ReturningCustomersTable({ customers = [] }) {
+export default function ReturningCustomersTable({
+                                                    customers = [],
+                                                    isLoading = false,
+                                                    isDemo: propIsDemo
+                                                }) {
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
+
     const [page, setPage] = useState(1);
 
     const totalPages = useMemo(
@@ -28,6 +38,14 @@ export default function ReturningCustomersTable({ customers = [] }) {
         const startIdx = (page - 1) * ITEMS_PER_PAGE;
         return customers.slice(startIdx, startIdx + ITEMS_PER_PAGE);
     }, [customers, page]);
+
+    if (showLoader) {
+        return (
+            <div className="p-6 flex justify-center">
+                <InlineWaterLoader text="" variant="neon-ring" className="py-4 min-h-0" />
+            </div>
+        );
+    }
 
     if (!Array.isArray(customers) || customers.length === 0) {
         return (
@@ -104,7 +122,6 @@ export default function ReturningCustomersTable({ customers = [] }) {
                 ))}
             </div>
 
-            {/* Pagination Controls */}
             {totalPages > 1 && (
                 <div className="flex items-center justify-center gap-4 p-3 bg-background border-t border-border">
                     <button

@@ -11,6 +11,7 @@ import {
     RotateCcw
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 const TOUR_STORAGE_KEY = 'seaside_landing_tour_completed_v1';
 
@@ -129,9 +130,15 @@ const TOUR_STEPS = [
 export default function LandingLiveTour({
                                             activeCard = 'login',
                                             onSwitchCard,
-                                            onStartDemo
+                                            onStartDemo,
+                                            isLoading = false,
+                                            isDemo: propIsDemo
                                         }) {
     const darkMode = useStore((s) => s.darkMode);
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
+
     const [isOpen, setIsOpen] = useState(false);
     const [stepIndex, setStepIndex] = useState(0);
     const [spotlightRect, setSpotlightRect] = useState(null);
@@ -139,7 +146,6 @@ export default function LandingLiveTour({
 
     const currentStep = TOUR_STEPS[stepIndex];
 
-    // Auto-start the interactive tour immediately for first-time guests/visitors
     useEffect(() => {
         if (typeof window === 'undefined') return;
         try {
@@ -158,7 +164,6 @@ export default function LandingLiveTour({
                 return () => clearTimeout(timer);
             }
         } catch {
-            // Fallback if localStorage is blocked (e.g. strict privacy mode)
             const timer = setTimeout(() => {
                 setStepIndex(0);
                 setIsOpen(true);
@@ -332,7 +337,6 @@ export default function LandingLiveTour({
 
     return (
         <>
-            {/* Replay Button in Bottom-Right Corner When Tour Is Closed */}
             {!isOpen && (
                 <div className="fixed bottom-12 right-4 sm:bottom-14 sm:right-6 z-50 flex flex-col items-end">
                     <button
@@ -358,7 +362,6 @@ export default function LandingLiveTour({
                 </div>
             )}
 
-            {/* Full-Screen Auto-Launching Spotlight & Guided Tour Card */}
             {isOpen && (
                 <div
                     className="fixed inset-0 z-[9999] pointer-events-none"
@@ -399,161 +402,173 @@ export default function LandingLiveTour({
                                 : 'bg-white/95 border-emerald-500/35 text-slate-800 shadow-[0_25px_50px_-12px_rgba(15,23,42,0.3)]'
                         }`}
                     >
-                        <div className="flex items-center justify-between gap-2 mb-2.5">
-                            <span
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider border ${
-                                    darkMode
-                                        ? 'bg-lime-400/15 text-lime-300 border-lime-400/30'
-                                        : 'bg-emerald-50 text-emerald-700 border-emerald-500/25'
-                                }`}
-                            >
-                                <Sparkles className="w-3 h-3" />
-                                {currentStep.badge}
-                            </span>
-
-                            <button
-                                type="button"
-                                onClick={closeTour}
-                                aria-label="Skip tour"
-                                className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                                    darkMode
-                                        ? 'text-slate-400 hover:text-white hover:bg-white/10'
-                                        : 'text-slate-400 hover:text-slate-800 hover:bg-slate-100'
-                                }`}
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-
-                        <h3
-                            className={`text-lg font-black tracking-tight leading-snug mb-1.5 ${
-                                darkMode ? 'text-white' : 'text-slate-900'
-                            }`}
-                        >
-                            {currentStep.title}
-                        </h3>
-
-                        <p
-                            className={`text-xs sm:text-[13px] leading-relaxed mb-3 ${
-                                darkMode ? 'text-slate-300' : 'text-slate-600'
-                            }`}
-                        >
-                            {currentStep.description}
-                        </p>
-
-                        <div
-                            className={`rounded-xl p-2.5 mb-3.5 border text-[11.5px] leading-snug flex items-start gap-2 ${
-                                darkMode
-                                    ? 'bg-[#080e1b] border-sky-400/20 text-sky-200'
-                                    : 'bg-emerald-50/80 border-emerald-500/20 text-emerald-900'
-                            }`}
-                        >
-                            <CheckCircle2
-                                className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                    darkMode ? 'text-lime-400' : 'text-emerald-600'
-                                }`}
-                            />
-                            <span>
-                                <strong className="font-extrabold">Tip: </strong>
-                                {currentStep.usageTip}
-                            </span>
-                        </div>
-
-                        {(currentStep.id === 'demo-sandbox' || currentStep.id === 'ready') &&
-                            onStartDemo && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        closeTour();
-                                        onStartDemo();
-                                    }}
-                                    className={`w-full mb-3 py-2 px-3 rounded-xl font-extrabold text-xs border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                                        darkMode
-                                            ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/40 text-lime-300'
-                                            : 'bg-emerald-600/10 hover:bg-emerald-600/20 border-emerald-600/30 text-emerald-800'
-                                    }`}
-                                >
-                                    <Play className="w-3.5 h-3.5" />
-                                    <span>Launch Demo Sandbox Right Now</span>
-                                </button>
-                            )}
-
-                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-500/15">
-                            <div className="flex items-center gap-1.5">
-                                {TOUR_STEPS.map((s, idx) => (
-                                    <button
-                                        key={s.id}
-                                        type="button"
-                                        onClick={() => setStepIndex(idx)}
-                                        aria-label={`Go to step ${idx + 1}`}
-                                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                                            idx === stepIndex
-                                                ? 'w-5 bg-gradient-to-r from-lime-400 to-emerald-500'
-                                                : darkMode
-                                                    ? 'w-1.5 bg-slate-700 hover:bg-slate-500'
-                                                    : 'w-1.5 bg-slate-300 hover:bg-slate-400'
-                                        }`}
-                                    />
-                                ))}
+                        {showLoader ? (
+                            <div className="py-4 flex justify-center">
+                                <InlineWaterLoader
+                                    text=""
+                                    variant="neon-ring"
+                                    className="py-2 min-h-0"
+                                />
                             </div>
-
-                            <div className="flex items-center gap-1.5">
-                                {stepIndex > 0 ? (
-                                    <button
-                                        type="button"
-                                        onClick={handlePrev}
-                                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1 transition-colors cursor-pointer ${
+                        ) : (
+                            <>
+                                <div className="flex items-center justify-between gap-2 mb-2.5">
+                                    <span
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase tracking-wider border ${
                                             darkMode
-                                                ? 'bg-[#080e1b] hover:bg-slate-800 border-slate-800 text-slate-300'
-                                                : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+                                                ? 'bg-lime-400/15 text-lime-300 border-lime-400/30'
+                                                : 'bg-emerald-50 text-emerald-700 border-emerald-500/25'
                                         }`}
                                     >
-                                        <ChevronLeft className="w-3.5 h-3.5" />
-                                        <span>Back</span>
-                                    </button>
-                                ) : (
+                                        <Sparkles className="w-3 h-3" />
+                                        {currentStep.badge}
+                                    </span>
+
                                     <button
                                         type="button"
                                         onClick={closeTour}
-                                        className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                                        aria-label="Skip tour"
+                                        className={`p-1 rounded-lg transition-colors cursor-pointer ${
                                             darkMode
-                                                ? 'text-slate-400 hover:text-slate-200'
-                                                : 'text-slate-500 hover:text-slate-800'
+                                                ? 'text-slate-400 hover:text-white hover:bg-white/10'
+                                                : 'text-slate-400 hover:text-slate-800 hover:bg-slate-100'
                                         }`}
                                     >
-                                        Skip tour
+                                        <X className="w-4 h-4" />
                                     </button>
-                                )}
+                                </div>
 
-                                {stepIndex === TOUR_STEPS.length - 1 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setStepIndex(0)}
-                                        title="Replay Tutorial"
-                                        className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
-                                            darkMode
-                                                ? 'bg-[#080e1b] hover:bg-slate-800 border-slate-800 text-slate-300'
-                                                : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
-                                        }`}
-                                    >
-                                        <RotateCcw className="w-3.5 h-3.5" />
-                                    </button>
-                                )}
-
-                                <button
-                                    type="button"
-                                    onClick={handleNext}
-                                    className="px-3.5 py-1.5 rounded-xl text-xs font-black text-slate-950 bg-gradient-to-r from-lime-400 to-emerald-400 hover:brightness-105 shadow-md flex items-center gap-1 cursor-pointer transition-all"
+                                <h3
+                                    className={`text-lg font-black tracking-tight leading-snug mb-1.5 ${
+                                        darkMode ? 'text-white' : 'text-slate-900'
+                                    }`}
                                 >
+                                    {currentStep.title}
+                                </h3>
+
+                                <p
+                                    className={`text-xs sm:text-[13px] leading-relaxed mb-3 ${
+                                        darkMode ? 'text-slate-300' : 'text-slate-600'
+                                    }`}
+                                >
+                                    {currentStep.description}
+                                </p>
+
+                                <div
+                                    className={`rounded-xl p-2.5 mb-3.5 border text-[11.5px] leading-snug flex items-start gap-2 ${
+                                        darkMode
+                                            ? 'bg-[#080e1b] border-sky-400/20 text-sky-200'
+                                            : 'bg-emerald-50/80 border-emerald-500/20 text-emerald-900'
+                                    }`}
+                                >
+                                    <CheckCircle2
+                                        className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                            darkMode ? 'text-lime-400' : 'text-emerald-600'
+                                        }`}
+                                    />
                                     <span>
-                                        {stepIndex === TOUR_STEPS.length - 1 ? 'Finish' : 'Next'}
+                                        <strong className="font-extrabold">Tip: </strong>
+                                        {currentStep.usageTip}
                                     </span>
-                                    {stepIndex < TOUR_STEPS.length - 1 && (
-                                        <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                                </div>
+
+                                {(currentStep.id === 'demo-sandbox' || currentStep.id === 'ready') &&
+                                    onStartDemo && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                closeTour();
+                                                onStartDemo();
+                                            }}
+                                            className={`w-full mb-3 py-2 px-3 rounded-xl font-extrabold text-xs border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                                darkMode
+                                                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/40 text-lime-300'
+                                                    : 'bg-emerald-600/10 hover:bg-emerald-600/20 border-emerald-600/30 text-emerald-800'
+                                            }`}
+                                        >
+                                            <Play className="w-3.5 h-3.5" />
+                                            <span>Launch Demo Sandbox Right Now</span>
+                                        </button>
                                     )}
-                                </button>
-                            </div>
-                        </div>
+
+                                <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-500/15">
+                                    <div className="flex items-center gap-1.5">
+                                        {TOUR_STEPS.map((s, idx) => (
+                                            <button
+                                                key={s.id}
+                                                type="button"
+                                                onClick={() => setStepIndex(idx)}
+                                                aria-label={`Go to step ${idx + 1}`}
+                                                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                                                    idx === stepIndex
+                                                        ? 'w-5 bg-gradient-to-r from-lime-400 to-emerald-500'
+                                                        : darkMode
+                                                            ? 'w-1.5 bg-slate-700 hover:bg-slate-500'
+                                                            : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                                                }`}
+                                            />
+                                        ))}
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5">
+                                        {stepIndex > 0 ? (
+                                            <button
+                                                type="button"
+                                                onClick={handlePrev}
+                                                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1 transition-colors cursor-pointer ${
+                                                    darkMode
+                                                        ? 'bg-[#080e1b] hover:bg-slate-800 border-slate-800 text-slate-300'
+                                                        : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+                                                }`}
+                                            >
+                                                <ChevronLeft className="w-3.5 h-3.5" />
+                                                <span>Back</span>
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={closeTour}
+                                                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                                                    darkMode
+                                                        ? 'text-slate-400 hover:text-slate-200'
+                                                        : 'text-slate-500 hover:text-slate-800'
+                                                }`}
+                                            >
+                                                Skip tour
+                                            </button>
+                                        )}
+
+                                        {stepIndex === TOUR_STEPS.length - 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setStepIndex(0)}
+                                                title="Replay Tutorial"
+                                                className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
+                                                    darkMode
+                                                        ? 'bg-[#080e1b] hover:bg-slate-800 border-slate-800 text-slate-300'
+                                                        : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+                                                }`}
+                                            >
+                                                <RotateCcw className="w-3.5 h-3.5" />
+                                            </button>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            onClick={handleNext}
+                                            className="px-3.5 py-1.5 rounded-xl text-xs font-black text-slate-950 bg-gradient-to-r from-lime-400 to-emerald-400 hover:brightness-105 shadow-md flex items-center gap-1 cursor-pointer transition-all"
+                                        >
+                                            <span>
+                                                {stepIndex === TOUR_STEPS.length - 1 ? 'Finish' : 'Next'}
+                                            </span>
+                                            {stepIndex < TOUR_STEPS.length - 1 && (
+                                                <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
             )}

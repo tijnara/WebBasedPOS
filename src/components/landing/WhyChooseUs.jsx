@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { useStore } from '../../store/useStore';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 function ReasonTiltCard({ reason, index }) {
     const darkMode = useStore((s) => s.darkMode);
@@ -65,8 +66,11 @@ function ReasonTiltCard({ reason, index }) {
     );
 }
 
-export default function WhyChooseUs() {
+export default function WhyChooseUs({ isLoading = false, isDemo: propIsDemo }) {
     const darkMode = useStore((s) => s.darkMode);
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
 
     const reasons = [
         {
@@ -110,7 +114,6 @@ export default function WhyChooseUs() {
     return (
         <section id="why-choose" className="py-12 lg:py-16 relative perspective-[1200px]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                {/* Header */}
                 <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
                     <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/85 dark:bg-slate-900/80 border border-lime-300/80 dark:border-white/15 text-[#5f7d00] dark:text-[#a3d100] text-xs font-bold uppercase tracking-wider mb-4 backdrop-blur-md">
                         <AnimatedLandingIcon
@@ -134,12 +137,17 @@ export default function WhyChooseUs() {
                     </p>
                 </div>
 
-                {/* 6-Card Interactive 3D Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {reasons.map((reason, index) => (
-                        <ReasonTiltCard key={index} reason={reason} index={index} />
-                    ))}
-                </div>
+                {showLoader ? (
+                    <div className="flex justify-center py-8">
+                        <InlineWaterLoader text="" variant="neon-ring" className="py-4 min-h-0" />
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                        {reasons.map((reason, index) => (
+                            <ReasonTiltCard key={index} reason={reason} index={index} />
+                        ))}
+                    </div>
+                )}
             </div>
         </section>
     );

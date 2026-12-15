@@ -38,6 +38,7 @@ const formatPeso = (val) =>
 
 export default function DashboardPage() {
     const user = useStore((state) => state.user);
+    const isDemo = Boolean(user?.isDemo);
     const cashDrawerBalance = useStore((state) => state.cashDrawer ?? state.drawerBalance ?? null);
 
     const [focusSection, setFocusSection] = useState('all');
@@ -64,9 +65,9 @@ export default function DashboardPage() {
             : null;
 
     const { data: liveTodayOrders, isLoading: isOrdersLoading } = useQuery({
-        queryKey: ['dashboard-today-orders-count', user?.isDemo],
+        queryKey: ['dashboard-today-orders-count', isDemo],
         queryFn: async () => {
-            if (user?.isDemo) return 18;
+            if (isDemo) return 18;
             try {
                 const manilaDateStr = new Intl.DateTimeFormat('en-CA', {
                     timeZone: 'Asia/Manila'
@@ -106,9 +107,9 @@ export default function DashboardPage() {
     );
 
     const { data: refillStats, isLoading: isRefillStatsLoading } = useQuery({
-        queryKey: ['dashboard-lifetime-refills-by-product-id', user?.isDemo],
+        queryKey: ['dashboard-lifetime-refills-by-product-id', isDemo],
         queryFn: async () => {
-            if (user?.isDemo) {
+            if (isDemo) {
                 return {
                     totalContainers: 24092,
                     breakdown: { 2: 8420, 3: 12150, 30: 3522 }
@@ -166,12 +167,13 @@ export default function DashboardPage() {
     const { data: monthlyGrowthData, isLoading: isMonthlyGrowthLoading } = useMonthlyGrowth();
 
     const isAnyDashboardLoading =
-        isSummaryLoading ||
-        isTodayLoading ||
-        isOrdersLoading ||
-        isRefillStatsLoading ||
-        isWeeklyGrowthLoading ||
-        isMonthlyGrowthLoading;
+        !isDemo &&
+        (isSummaryLoading ||
+            isTodayLoading ||
+            isOrdersLoading ||
+            isRefillStatsLoading ||
+            isWeeklyGrowthLoading ||
+            isMonthlyGrowthLoading);
 
     const liveCashDrawer = useMemo(() => {
         if (cashDrawerBalance !== null && cashDrawerBalance !== undefined && !Number.isNaN(Number(cashDrawerBalance))) {
@@ -382,7 +384,11 @@ export default function DashboardPage() {
 
                     {isAnyDashboardLoading ? (
                         <div className="py-12 sm:py-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
-                            <InlineWaterLoader text="Loading dashboard data..." variant="neon-ring" />
+                            <InlineWaterLoader
+                                text="Loading dashboard data..."
+                                variant="neon-ring"
+                                className="py-4 min-h-0"
+                            />
                         </div>
                     ) : (
                         <>
@@ -392,18 +398,18 @@ export default function DashboardPage() {
                                         todaySales={todaySales}
                                         yesterdaySales={yesterdaySales}
                                         recentSalesPct={recentSalesPct}
-                                        isTodayLoading={isTodayLoading}
+                                        isTodayLoading={isTodayLoading && !isDemo}
                                         todayOrdersCount={todayOrdersCount}
-                                        isOrdersLoading={isOrdersLoading}
+                                        isOrdersLoading={isOrdersLoading && !isDemo}
                                         monthlyGrowthData={monthlyGrowthData}
-                                        isMonthlyGrowthLoading={isMonthlyGrowthLoading}
+                                        isMonthlyGrowthLoading={isMonthlyGrowthLoading && !isDemo}
                                         weeklyGrowthData={weeklyGrowthData}
-                                        isWeeklyGrowthLoading={isWeeklyGrowthLoading}
+                                        isWeeklyGrowthLoading={isWeeklyGrowthLoading && !isDemo}
                                         overallSalesTotal={overallSalesTotal}
                                         lifetimeContainers={refillStats?.totalContainers ?? 24092}
-                                        isLifetimeContainersLoading={isRefillStatsLoading}
+                                        isLifetimeContainersLoading={isRefillStatsLoading && !isDemo}
                                         firstTransactionDate={firstTransactionDate}
-                                        isSummaryLoading={isSummaryLoading}
+                                        isSummaryLoading={isSummaryLoading && !isDemo}
                                         liveCashDrawer={liveCashDrawer}
                                     />
                                 </div>

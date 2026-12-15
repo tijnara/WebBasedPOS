@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Head from 'next/head';
 import { Button } from '../ui';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { useSalaryRecords, useCreateSalary, useProcessDeductions } from '../../hooks/useSalary';
 import { useEmployees, useManageEmployee } from '../../hooks/useEmployees';
 import { useDebts } from '../../hooks/useDebts';
@@ -233,6 +234,7 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
     const debts = isDemo ? [] : liveDebts;
     const isSalaryLoading = isDemo ? false : isLiveSalaryLoading;
     const isEmpLoading = isDemo ? false : isLiveEmpLoading;
+    const showPageLoader = Boolean((isSalaryLoading || isEmpLoading) && !isDemo);
 
     const memoizedPayoutStart = useMemo(
         () => (payoutDate ? startOfDay(toDate(payoutDate, { timeZone: TIME_ZONE })) : null),
@@ -681,6 +683,16 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
                 </Button>
             </div>
 
+            {showPageLoader && (
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex justify-center shadow-2xs">
+                    <InlineWaterLoader
+                        text="Loading salary data..."
+                        variant="neon-ring"
+                        className="py-2 min-h-0"
+                    />
+                </div>
+            )}
+
             <div
                 id="tour-sal-mobile-tabs"
                 className="flex xl:hidden bg-white dark:bg-slate-800 p-1 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xs"
@@ -807,10 +819,11 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
             <EmployeeManagementModalTour isModalOpen={isManageModalOpen} />
 
             <SalaryMonitoringTour
-                isDataLoading={isSalaryLoading || isEmpLoading}
+                isDataLoading={showPageLoader}
                 mobileTab={mobileTab}
                 onSwitchMobileTab={setMobileTab}
                 isManageModalOpen={isManageModalOpen}
+                isDemo={isDemo}
             />
         </div>
     );

@@ -2,13 +2,21 @@
 import React from 'react';
 import Link from 'next/link';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
+import { useStore } from '../../store/useStore';
 
 export default function LandingNavbar({
                                           activeCard,
                                           onToggleContact,
                                           darkMode,
-                                          toggleDarkMode
+                                          toggleDarkMode,
+                                          isLoading = false,
+                                          isDemo: propIsDemo
                                       }) {
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
+
     return (
         <header className="relative z-30 w-full max-w-7xl mx-auto px-3 pt-2 pb-1 sm:px-6 sm:py-3.5 lg:px-12">
             {/* Primary Single-Row Navigation Bar */}
@@ -44,6 +52,14 @@ export default function LandingNavbar({
 
                 {/* Right Controls: Desktop Guest Pill, About, Contact, Theme Toggle */}
                 <div className="flex items-center gap-1.5 sm:gap-4 md:gap-6 text-xs sm:text-sm font-semibold tracking-wide shrink-0">
+                    {showLoader && (
+                        <InlineWaterLoader
+                            text=""
+                            variant="neon-ring"
+                            className="py-0 min-h-0"
+                        />
+                    )}
+
                     {/* Tablet/Desktop Guest Pill pointing toward About */}
                     <Link
                         href="/about"

@@ -1,8 +1,20 @@
 // src/utils/exportSalesReport.js
-import { format } from 'date-fns';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 
 const TIME_ZONE = 'Asia/Manila';
+
+const formatSafeManilaDate = (rawDate, pattern) => {
+    if (!rawDate) return 'N/A';
+    try {
+        const parsed = rawDate instanceof Date ? rawDate : toDate(rawDate, { timeZone: TIME_ZONE });
+        if (!(parsed instanceof Date) || Number.isNaN(parsed.getTime())) {
+            return 'N/A';
+        }
+        return formatInTimeZone(parsed, TIME_ZONE, pattern);
+    } catch {
+        return 'N/A';
+    }
+};
 
 // --- 1. CSV EXPORT ---
 export const exportSalesToCSV = ({ sales = [], activeRangeLabel = 'Sales_Report' }) => {
@@ -23,21 +35,23 @@ export const exportSalesToCSV = ({ sales = [], activeRangeLabel = 'Sales_Report'
 
     const rows = sales.map((sale) => {
         const rawDate = sale.saleTimestamp || sale.saletimestamp || sale.date;
-        const dateStr = rawDate ? formatInTimeZone(toDate(rawDate), TIME_ZONE, 'yyyy-MM-dd') : 'N/A';
-        const timeStr = rawDate ? formatInTimeZone(toDate(rawDate), TIME_ZONE, 'h:mm a') : 'N/A';
+        const dateStr = formatSafeManilaDate(rawDate, 'yyyy-MM-dd');
+        const timeStr = formatSafeManilaDate(rawDate, 'h:mm a');
 
         const itemsPurchased = (sale.sale_items || sale.items || [])
             .map((item) => `${item.productName || item.product_name || item.name || 'Refill'} (x${item.quantity || 0})`)
             .join('; ');
 
-        const totalQty = (sale.sale_items || sale.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+        const totalQty = (sale.sale_items || sale.items || []).reduce(
+            (sum, item) => sum + Number(item.quantity || 0),
+            0
+        );
         const amount = Number(sale.totalAmount || sale.totalamount || 0).toFixed(2);
         const customer = sale.customerName || 'Walk-in';
         const payment = sale.paymentMethod || sale.paymentmethod || 'Cash';
         const status = sale.status || 'Completed';
         const staff = sale.staffName || 'Staff';
 
-        // Escape double quotes in CSV fields
         return [
             sale.id,
             `"${dateStr}"`,
@@ -85,28 +99,24 @@ export const exportSalesToPDF = async ({
         format: 'a4',
     });
 
-    // Top Seaside Accent Bar
-    doc.setFillColor(141, 182, 0); // Seaside Lime Green
+    doc.setFillColor(141, 182, 0);
     doc.rect(0, 0, 210, 6, 'F');
 
-    // Header Title
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(15);
-    doc.setTextColor(15, 23, 42); // slate-900
+    doc.setTextColor(15, 23, 42);
     doc.text('SEASIDE PURIFIED WATER REFILLING STATION', 14, 17);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9.5);
-    doc.setTextColor(100, 116, 139); // slate-500
+    doc.setTextColor(100, 116, 139);
     doc.text('Executive Sales & Operations Report', 14, 23);
 
-    // Left Column Info
     doc.setFontSize(8);
     doc.setTextColor(51, 65, 85);
     doc.text(`Selected Range: ${activeRangeLabel}`, 14, 30);
     doc.text(`Total Transactions: ${sales.length}`, 14, 35);
 
-    // Right Column Info
     const generatedAt = new Date().toLocaleString('en-US', {
         timeZone: TIME_ZONE,
         month: 'short',
@@ -123,14 +133,12 @@ export const exportSalesToPDF = async ({
         maximumFractionDigits: 2
     })}`;
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(22, 101, 52); // emerald-800
+    doc.setTextColor(22, 101, 52);
     doc.text(`Gross Revenue: ${formattedRevenue}`, 128, 35);
 
-    // Divider Line
     doc.setDrawColor(226, 232, 240);
     doc.line(14, 39, 196, 39);
 
-    // Summary Metric Cards
     doc.setFillColor(248, 250, 252);
     doc.roundedRect(14, 43, 88, 14, 2, 2, 'F');
     doc.setFont('helvetica', 'bold');
@@ -148,18 +156,24 @@ export const exportSalesToPDF = async ({
     doc.setTextColor(100, 116, 139);
     doc.text('TOTAL VOLUME DISBURSED', 112, 48);
     doc.setFontSize(11);
-    doc.setTextColor(13, 148, 136); // teal-600
+    doc.setTextColor(13, 148, 136);
     doc.text(`${Number(totalGallons || 0).toLocaleString()} Gallons`, 112, 54);
 
     let startY = 62;
 
-    // Optional: Product Breakdown Grid if items were sold
     const productEntries = Object.values(productSummary || {});
     if (productEntries.length > 0) {
-        const productRows = productEntries.map(p => [
+        if (startY > doc.internal.pageSize.height - 45) {
+            doc.addPage();
+            startY = 20;
+        }
+
+        const productRows = productEntries.map((p) => [
             p.name || 'Product',
             `${p.quantity || 0} units`,
-            p.revenue ? `PHP ${Number(p.revenue).toLocaleString('en-PH', { minimumFractionDigits: 2 })}` : '—'
+            p.revenue
+                ? `PHP ${Number(p.revenue).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`
+                : '—'
         ]);
 
         autoTable(doc, {
@@ -169,7 +183,7 @@ export const exportSalesToPDF = async ({
             theme: 'grid',
             margin: { left: 14, right: 14 },
             headStyles: {
-                fillColor: [71, 85, 105], // slate-600
+                fillColor: [71, 85, 105],
                 textColor: [255, 255, 255],
                 fontStyle: 'bold',
                 fontSize: 7.5,
@@ -188,26 +202,30 @@ export const exportSalesToPDF = async ({
         startY = doc.lastAutoTable.finalY + 8;
     }
 
-    // Ledger Header Label
+    if (startY > doc.internal.pageSize.height - 35) {
+        doc.addPage();
+        startY = 20;
+    }
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
     doc.setTextColor(15, 23, 42);
     doc.text('ITEMIZED TRANSACTION LEDGER', 14, startY);
     startY += 3;
 
-    // Transaction Table Rows
-    const tableRows = sales.map(sale => {
+    const tableRows = sales.map((sale) => {
         const rawDate = sale.saleTimestamp || sale.saletimestamp || sale.date;
-        const dateTimeStr = rawDate
-            ? formatInTimeZone(toDate(rawDate), TIME_ZONE, 'MMM d, h:mm a')
-            : 'N/A';
+        const dateTimeStr = formatSafeManilaDate(rawDate, 'MMM d, h:mm a');
 
         const itemsStr = (sale.sale_items || sale.items || [])
-            .map(item => `${item.productName || item.product_name || item.name || 'Item'} x${item.quantity}`)
+            .map((item) => `${item.productName || item.product_name || item.name || 'Item'} x${item.quantity}`)
             .join(', ');
 
         const amt = Number(sale.totalAmount || sale.totalamount || 0);
-        const formattedAmt = `PHP ${amt.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const formattedAmt = `PHP ${amt.toLocaleString('en-PH', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        })}`;
 
         return [
             dateTimeStr,
@@ -229,7 +247,7 @@ export const exportSalesToPDF = async ({
         theme: 'striped',
         margin: { left: 14, right: 14 },
         headStyles: {
-            fillColor: [30, 41, 59], // slate-800
+            fillColor: [30, 41, 59],
             textColor: [255, 255, 255],
             fontStyle: 'bold',
             fontSize: 7.5,
@@ -254,7 +272,6 @@ export const exportSalesToPDF = async ({
         }
     });
 
-    // Page Numbering Footer on all pages
     const pageCount = doc.internal.getNumberOfPages();
     for (let i = 1; i <= pageCount; i++) {
         doc.setPage(i);

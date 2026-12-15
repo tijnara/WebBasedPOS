@@ -86,6 +86,8 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
     const [isPurchasing, setIsPurchasing] = useState(false);
     const [deletingHistoryId, setDeletingHistoryId] = useState(null);
 
+    const showPageLoader = Boolean(isLoading && !isDemo);
+
     const [waterTestSchedule, setWaterTestSchedule] = useState(DEFAULT_WATER_TEST_SCHEDULE);
     const [waterTestTypes, setWaterTestTypes] = useState(DEFAULT_WATER_TEST_TYPES);
     const [isSavingWaterTest, setIsSavingWaterTest] = useState(false);
@@ -1078,7 +1080,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                 </button>
             </div>
 
-            {isLoading ? (
+            {showPageLoader ? (
                 <div className="py-12 sm:py-16 bg-white dark:bg-slate-900 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800">
                     <InlineWaterLoader text="Loading maintenance records..." variant="neon-ring" />
                 </div>
@@ -1125,6 +1127,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                                     handleEditFilter={handleOpenEditFilter}
                                     isAdmin={isAdmin && !isDemo}
                                     isPurchasing={isPurchasing}
+                                    isDemo={isDemo}
                                 />
                             </div>
                         </div>
@@ -1139,6 +1142,7 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
                                 handleEditVehicle={handleEditVehicleClick}
                                 isAdmin={isAdmin && !isDemo}
                                 isPurchasing={isPurchasing}
+                                isDemo={isDemo}
                             />
                         </div>
                     )}
@@ -1658,10 +1662,11 @@ export default function MaintenanceTrackingPage({ isDemo: propIsDemo }) {
             </Dialog>
 
             <MaintenanceTrackingTour
-                isDataLoading={isLoading}
+                isDataLoading={showPageLoader}
                 activeTab={activeTab}
                 isWaterTestModalOpen={waterTestModal.isOpen}
                 isManageVehiclesModalOpen={manageVehiclesModal}
+                isDemo={isDemo}
             />
         </div>
     );

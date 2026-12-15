@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import { useStore } from '../store/useStore';
 import { useSettings } from '../hooks/useSettings';
 import { login, register as registerAccount } from '../lib/api';
+import InlineWaterLoader from '../components/ui/InlineWaterLoader';
 
 import LandingBackground from '../components/landing/LandingBackground';
 import LandingNavbar from '../components/landing/LandingNavbar';
@@ -79,8 +80,8 @@ export default function SeasideNewLanding() {
     const setAuth = useStore((state) => state.setAuth);
     const darkMode = useStore((state) => state.darkMode);
     const toggleDarkMode = useStore((state) => state.toggleDarkMode);
+    const storeUser = useStore((state) => state.user);
 
-    // Active card view: 'login' | 'signup' | 'contact'
     const [activeCard, setActiveCard] = useState('login');
     const [forgotOpen, setForgotOpen] = useState(false);
     const [forgotInitialEmail, setForgotInitialEmail] = useState('');
@@ -92,6 +93,9 @@ export default function SeasideNewLanding() {
     const [contactPrefill, setContactPrefill] = useState(null);
     const [tilt] = useState({ x: 0, y: 0 });
     const [canRenderWebGL, setCanRenderWebGL] = useState(false);
+
+    const isDemo = Boolean(isDemoLoading || storeUser?.isDemo);
+    const showAuthLoader = Boolean(isLoggingIn && !isDemo);
 
     useEffect(() => {
         setCanRenderWebGL(checkWebGLSupport());
@@ -122,8 +126,8 @@ export default function SeasideNewLanding() {
 
     const handleDemoLogin = async () => {
         if (isLoggingIn || isDemoLoading) return;
-        setIsLoggingIn(true);
         setIsDemoLoading(true);
+        setIsLoggingIn(true);
         setAuthError(null);
         setPendingApprovalInfo(null);
 
@@ -320,26 +324,39 @@ export default function SeasideNewLanding() {
                     </div>
 
                     <div className="seaside-volt-mobile-fit w-full flex justify-center lg:justify-end">
-                        <VoltAuthCard
-                            activeCard={activeCard}
-                            onSwitchCard={switchCard}
-                            onLogin={handleLogin}
-                            onDemoLogin={handleDemoLogin}
-                            isDemoLoading={isDemoLoading}
-                            isLoggingIn={isLoggingIn}
-                            authError={authError}
-                            pendingApprovalInfo={pendingApprovalInfo}
-                            onDismissPending={() => setPendingApprovalInfo(null)}
-                            onNotifyAdmin={handleRequestApprovalFollowUp}
-                            onForgotPassword={handleOpenForgotPassword}
-                            onSignUp={handleSignUp}
-                            regError={regError}
-                            businessHours={businessHours}
-                            physicalAddress={physicalAddress}
-                            facebookLink={facebookLink}
-                            contactPrefill={contactPrefill}
-                            isDarkMode={darkMode}
-                        />
+                        <div className="relative w-full max-w-md">
+                            <VoltAuthCard
+                                activeCard={activeCard}
+                                onSwitchCard={switchCard}
+                                onLogin={handleLogin}
+                                onDemoLogin={handleDemoLogin}
+                                isDemoLoading={isDemoLoading}
+                                isLoggingIn={isLoggingIn}
+                                isDemo={isDemo}
+                                authError={authError}
+                                pendingApprovalInfo={pendingApprovalInfo}
+                                onDismissPending={() => setPendingApprovalInfo(null)}
+                                onNotifyAdmin={handleRequestApprovalFollowUp}
+                                onForgotPassword={handleOpenForgotPassword}
+                                onSignUp={handleSignUp}
+                                regError={regError}
+                                businessHours={businessHours}
+                                physicalAddress={physicalAddress}
+                                facebookLink={facebookLink}
+                                contactPrefill={contactPrefill}
+                                isDarkMode={darkMode}
+                            />
+
+                            {showAuthLoader && (
+                                <div className="mt-3 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 px-4 py-2 flex items-center justify-center shadow-sm">
+                                    <InlineWaterLoader
+                                        text=""
+                                        variant="neon-ring"
+                                        className="py-2 min-h-0"
+                                    />
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             </main>
@@ -364,7 +381,7 @@ export default function SeasideNewLanding() {
                 initialEmail={forgotInitialEmail}
             />
 
-            <LandingProductTour onSwitchCard={switchCard} />
+            <LandingProductTour onSwitchCard={switchCard} isDemo={isDemo} />
             <LandingGlobalStyles />
         </div>
     );

@@ -8,15 +8,14 @@ import SafeWebGL from '../SafeWebGL';
 import WaterStation3DModel from './WaterStation3DModel';
 import RefillSimulatorGame from './RefillSimulatorGame';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 function WaterStation2DFallback({ darkMode, stationName, onPlaySim }) {
     return (
         <div className="w-full h-full flex flex-col items-center justify-center px-4 py-2 text-center select-none">
             <div className="relative flex items-center justify-center mb-3">
-                {/* Ambient Halo */}
                 <div className="absolute w-36 h-36 rounded-full bg-cyan-400/20 dark:bg-cyan-500/15 blur-xl pointer-events-none" />
 
-                {/* 2D Vector 20L Round Purified Water Jug */}
                 <svg
                     className="w-36 h-40 sm:w-40 sm:h-44 drop-shadow-[0_14px_24px_rgba(14,165,233,0.25)]"
                     viewBox="0 0 160 185"
@@ -35,12 +34,10 @@ function WaterStation2DFallback({ darkMode, stationName, onPlaySim }) {
                         </linearGradient>
                     </defs>
 
-                    {/* Sanitary Red/Blue Non-Spill Cap */}
                     <rect x="62" y="10" width="36" height="12" rx="4" fill="#0284c7" />
                     <rect x="75" y="10" width="10" height="16" rx="2" fill="#ef4444" />
                     <rect x="58" y="22" width="44" height="7" rx="3" fill="#38bdf8" />
 
-                    {/* Molded Carry Handle */}
                     <path
                         d="M128 76C144 78 144 126 128 128"
                         stroke="#0284c7"
@@ -48,7 +45,6 @@ function WaterStation2DFallback({ darkMode, stationName, onPlaySim }) {
                         strokeLinecap="round"
                     />
 
-                    {/* Jug Body */}
                     <path
                         d="M64 29H96C96 40 128 46 128 64V152C128 163 120 171 109 171H51C40 171 32 163 32 152V64C32 46 64 40 64 29Z"
                         fill="url(#heroJugShell)"
@@ -56,22 +52,18 @@ function WaterStation2DFallback({ darkMode, stationName, onPlaySim }) {
                         strokeWidth="2.5"
                     />
 
-                    {/* Purified Water Fill */}
                     <path
                         d="M35 68C55 62 75 74 96 68C110 64 120 66 125 68V151C125 160 118 168 108 168H52C42 168 35 160 35 151V68Z"
                         fill="url(#heroJugWater)"
                     />
 
-                    {/* Structural Ribs */}
                     <path d="M35 92C65 98 95 98 125 92" stroke="white" strokeOpacity="0.45" strokeWidth="2" />
                     <path d="M35 120C65 126 95 126 125 120" stroke="white" strokeOpacity="0.45" strokeWidth="2" />
                     <path d="M35 146C65 152 95 152 125 146" stroke="white" strokeOpacity="0.45" strokeWidth="2" />
 
-                    {/* Glass Highlight */}
                     <rect x="42" y="58" width="7" height="96" rx="3.5" fill="white" fillOpacity="0.45" />
                 </svg>
 
-                {/* Center Station Emblem Badge */}
                 <div className="absolute bottom-2 px-2.5 py-1 rounded-full bg-white/95 dark:bg-slate-900/95 border border-lime-300/80 dark:border-lime-700/60 shadow-sm flex items-center gap-1.5">
                     <Image
                         src="/seaside.png"
@@ -98,21 +90,23 @@ function WaterStation2DFallback({ darkMode, stationName, onPlaySim }) {
     );
 }
 
-export default function Hero({ settings }) {
-    const { data: customersData, isLoading } = useCustomers();
+export default function Hero({ settings, isLoading: propIsLoading = false, isDemo: propIsDemo }) {
+    const { data: customersData, isLoading: isCustomersLoading } = useCustomers();
     const darkMode = useStore((s) => s.darkMode);
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const isLoading = Boolean(propIsLoading || isCustomersLoading);
+    const showLoader = Boolean(isLoading && !isDemo);
 
-    // Stage Mode: '3d-model' | 'game'
     const [stageView, setStageView] = useState('3d-model');
     const [hoveredHighlight, setHoveredHighlight] = useState(-1);
     const [highlightTick, setHighlightTick] = useState(0);
 
-    // Animated Count-Up for Served Customers
     const targetCount = customersData?.totalCount || 133;
     const [displayCount, setDisplayCount] = useState(0);
 
     useEffect(() => {
-        if (isLoading) return;
+        if (showLoader) return;
         let frameId;
         const duration = 1200;
         const start = performance.now();
@@ -129,7 +123,7 @@ export default function Hero({ settings }) {
 
         frameId = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(frameId);
-    }, [targetCount, isLoading]);
+    }, [targetCount, showLoader]);
 
     const formattedCount = new Intl.NumberFormat('en-US', {
         notation: targetCount >= 10000 ? 'compact' : 'standard',
@@ -149,7 +143,6 @@ export default function Hero({ settings }) {
     const jugPriceLabel = (settings?.jug_price_range || '₱20-₱30 / Jug').trim();
     const heroTagline = (settings?.hero_tagline || 'Always Fresh, Cold & Pure').trim();
 
-    // Framer Motion 3D Spring Tilt for Showcase Stage
     const mouseX = useMotionValue(0);
     const mouseY = useMotionValue(0);
     const springX = useSpring(mouseX, { stiffness: 180, damping: 22 });
@@ -183,14 +176,12 @@ export default function Hero({ settings }) {
         <section id="home" className="relative pt-6 pb-12 lg:pt-10 lg:pb-20 overflow-hidden bg-transparent">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-                    {/* LEFT COLUMN: Value Proposition */}
                     <motion.div
                         initial={{ opacity: 0, y: 24 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
                         className="lg:col-span-7 flex flex-col space-y-6 text-left"
                     >
-                        {/* Location Pill with Live Looping Explore Compass */}
                         <div className="inline-flex items-center gap-2 w-max px-3.5 py-1.5 rounded-full bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-lime-300/80 dark:border-white/15 shadow-xs">
                             <span className="flex h-2 w-2 rounded-full bg-[#8DB600] animate-ping" />
                             <AnimatedLandingIcon
@@ -206,7 +197,6 @@ export default function Hero({ settings }) {
                             </span>
                         </div>
 
-                        {/* Main Headline */}
                         <h1 className="text-3xl sm:text-5xl lg:text-5xl xl:text-6xl font-black text-slate-900 dark:text-white tracking-tight leading-[1.12]">
                             {settings?.hero_title ? (
                                 settings.hero_title
@@ -221,13 +211,11 @@ export default function Hero({ settings }) {
                             )}
                         </h1>
 
-                        {/* Subheading */}
                         <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 font-medium leading-relaxed max-w-xl">
                             {settings?.hero_subtitle ||
                                 'We combine commercial-grade 21-stage reverse osmosis filtration with warm local care, delivering 100% pure, remineralized drinking water straight to your home and business.'}
                         </p>
 
-                        {/* Staggered Highlight Cards with Animated Checkmarks */}
                         <div className="space-y-2.5 max-w-xl pt-1">
                             {keyHighlights.map((text, i) => (
                                 <motion.div
@@ -258,7 +246,6 @@ export default function Hero({ settings }) {
                             ))}
                         </div>
 
-                        {/* CTA Buttons */}
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-3">
                             <a
                                 href="#location"
@@ -281,7 +268,6 @@ export default function Hero({ settings }) {
                             </a>
                         </div>
 
-                        {/* Trust Badges with Live Animated Icons */}
                         <div className="pt-4 flex flex-wrap items-center gap-3 border-t border-slate-200/80 dark:border-white/10">
                             <div className="flex items-center gap-2 bg-white/85 dark:bg-slate-900/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-white/10 shadow-2xs">
                                 <AnimatedLandingIcon
@@ -290,9 +276,13 @@ export default function Hero({ settings }) {
                                     strokeColor={darkMode ? '#a3d100' : '#659000'}
                                     loop
                                 />
-                                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
-                                    {formattedCount}+ Served
-                                </span>
+                                {showLoader ? (
+                                    <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
+                                ) : (
+                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                                        {formattedCount}+ Served
+                                    </span>
+                                )}
                             </div>
                             <div className="flex items-center gap-2 bg-white/85 dark:bg-slate-900/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-white/10 shadow-2xs">
                                 <AnimatedLandingIcon
@@ -319,7 +309,6 @@ export default function Hero({ settings }) {
                         </div>
                     </motion.div>
 
-                    {/* RIGHT COLUMN: Interactive 3D WebGL Water Containers & Refill Mini-Game Stage */}
                     <motion.div
                         initial={{ opacity: 0, scale: 0.94 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -332,7 +321,6 @@ export default function Hero({ settings }) {
                             style={{ rotateX, rotateY, transformStyle: 'preserve-3d' }}
                             className="relative w-full max-w-lg lg:max-w-none rounded-[2rem] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl p-4 sm:p-5 border border-white/90 dark:border-white/15 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.16),0_0_35px_rgba(141,182,0,0.14)] dark:shadow-[0_24px_65px_-15px_rgba(0,0,0,0.85),0_0_35px_rgba(56,189,248,0.12)] flex flex-col justify-between overflow-hidden min-h-[430px] sm:min-h-[480px]"
                         >
-                            {/* Top Specular Rim */}
                             <div
                                 className="absolute top-0 inset-x-10 h-[2px] rounded-full opacity-85"
                                 style={{
@@ -341,11 +329,9 @@ export default function Hero({ settings }) {
                                 }}
                             />
 
-                            {/* Dot Grid & Caustic Glow */}
                             <div className="absolute inset-0 bg-[radial-gradient(#8DB600_1px,transparent_1px)] [background-size:16px_16px] opacity-15 pointer-events-none" />
                             <div className="absolute inset-0 bg-radial from-cyan-400/15 via-transparent to-transparent pointer-events-none" />
 
-                            {/* Top Stage Controls & Live Water Telemetry */}
                             <div className="relative z-20 flex flex-wrap items-center justify-between gap-2">
                                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/10 dark:bg-cyan-400/15 border border-cyan-500/25 text-cyan-800 dark:text-cyan-300 text-[10px] font-mono font-bold">
                                     <AnimatedLandingIcon
@@ -357,7 +343,6 @@ export default function Hero({ settings }) {
                                     <span className="truncate">{formattedTdsBadge}</span>
                                 </div>
 
-                                {/* 3D Jug vs Refill Sim Switcher */}
                                 <div className="flex bg-slate-200/80 dark:bg-slate-950/80 p-1 rounded-xl border border-slate-300/60 dark:border-white/10 shrink-0">
                                     <button
                                         type="button"
@@ -389,7 +374,6 @@ export default function Hero({ settings }) {
                                 </div>
                             </div>
 
-                            {/* Noticeable Interactive Refill Simulation Notice Banner */}
                             <AnimatePresence initial={false}>
                                 {stageView === '3d-model' && (
                                     <motion.button
@@ -432,56 +416,58 @@ export default function Hero({ settings }) {
                                 )}
                             </AnimatePresence>
 
-                            {/* Center Interactive Viewport */}
                             <div className="relative z-10 w-full flex-1 flex items-center justify-center my-auto py-1">
-                                <AnimatePresence mode="wait">
-                                    {stageView === '3d-model' && (
-                                        <motion.div
-                                            key="webgl-3d-jug"
-                                            initial={{ opacity: 0, scale: 0.92 }}
-                                            animate={{ opacity: 1, scale: 1 }}
-                                            exit={{ opacity: 0, scale: 0.92 }}
-                                            transition={{ duration: 0.3 }}
-                                            className="w-full h-[275px] sm:h-[305px] relative"
-                                        >
-                                            <SafeWebGL
-                                                fallback={
-                                                    <WaterStation2DFallback
+                                {showLoader ? (
+                                    <InlineWaterLoader text="" variant="neon-ring" className="py-4 min-h-0" />
+                                ) : (
+                                    <AnimatePresence mode="wait">
+                                        {stageView === '3d-model' && (
+                                            <motion.div
+                                                key="webgl-3d-jug"
+                                                initial={{ opacity: 0, scale: 0.92 }}
+                                                animate={{ opacity: 1, scale: 1 }}
+                                                exit={{ opacity: 0, scale: 0.92 }}
+                                                transition={{ duration: 0.3 }}
+                                                className="w-full h-[275px] sm:h-[305px] relative"
+                                            >
+                                                <SafeWebGL
+                                                    fallback={
+                                                        <WaterStation2DFallback
+                                                            darkMode={darkMode}
+                                                            stationName={rawBusinessName}
+                                                            onPlaySim={() => setStageView('game')}
+                                                        />
+                                                    }
+                                                >
+                                                    <WaterStation3DModel
                                                         darkMode={darkMode}
                                                         stationName={rawBusinessName}
-                                                        onPlaySim={() => setStageView('game')}
+                                                        tdsLabel={formattedTdsBadge}
                                                     />
-                                                }
+                                                </SafeWebGL>
+                                            </motion.div>
+                                        )}
+
+                                        {stageView === 'game' && (
+                                            <motion.div
+                                                key="refill-simulator-game"
+                                                initial={{ opacity: 0, scale: 0.94 }}
+                                                animate={{ opacity: 1, scale: 1 }}
+                                                exit={{ opacity: 0, scale: 0.94 }}
+                                                transition={{ duration: 0.25 }}
+                                                className="w-full h-[305px] sm:h-[345px]"
                                             >
-                                                <WaterStation3DModel
+                                                <RefillSimulatorGame
                                                     darkMode={darkMode}
                                                     stationName={rawBusinessName}
                                                     tdsLabel={formattedTdsBadge}
                                                 />
-                                            </SafeWebGL>
-                                        </motion.div>
-                                    )}
-
-                                    {stageView === 'game' && (
-                                        <motion.div
-                                            key="refill-simulator-game"
-                                            initial={{ opacity: 0, scale: 0.94 }}
-                                            animate={{ opacity: 1, scale: 1 }}
-                                            exit={{ opacity: 0, scale: 0.94 }}
-                                            transition={{ duration: 0.25 }}
-                                            className="w-full h-[305px] sm:h-[345px]"
-                                        >
-                                            <RefillSimulatorGame
-                                                darkMode={darkMode}
-                                                stationName={rawBusinessName}
-                                                tdsLabel={formattedTdsBadge}
-                                            />
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                )}
                             </div>
 
-                            {/* Floating Price & Station Pill */}
                             <div className="relative z-20 bg-white/90 dark:bg-slate-950/85 backdrop-blur-xl border border-lime-300/60 dark:border-white/15 rounded-2xl p-3 shadow-md flex items-center justify-between gap-2 mt-auto">
                                 <div className="min-w-0">
                                     <div className="text-[10px] font-black uppercase tracking-wider text-[#659000] dark:text-[#a3d100] truncate">

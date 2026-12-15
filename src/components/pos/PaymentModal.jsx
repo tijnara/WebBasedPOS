@@ -4,6 +4,8 @@ import {
     Button, Dialog, DialogContent, DialogCloseButton, Label, Select
 } from '../ui';
 import { UserIcon } from '../Icons';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
+import { useStore } from '../../store/useStore';
 import currency from 'currency.js';
 import PaymentModalTour from './PaymentModalTour';
 
@@ -31,8 +33,13 @@ const PaymentModal = ({
                           handleFinalizeSale,
                           createSaleMutation = { isPending: false },
                           customerPaymentInputRef,
-                          isDemo
+                          isDemo: propIsDemo
                       }) => {
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showSearchLoader = Boolean(isSearchingCustomers && !isDemo);
+    const showSubmittingLoader = Boolean(createSaleMutation?.isPending && !isDemo);
+
     const inputRef = useRef(null);
     const [isTourActive, setIsTourActive] = useState(false);
 
@@ -104,7 +111,6 @@ const PaymentModal = ({
                     }}
                     closeOnBackdropClick={false}
                 >
-                    {/* 1. Header (Fixed Dark Background & Contrast) */}
                     <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-900/95 shrink-0 transition-colors">
                         <div className="flex items-center gap-2">
                             <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 tracking-tight">
@@ -117,10 +123,7 @@ const PaymentModal = ({
                         <DialogCloseButton onClick={() => setIsOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" />
                     </div>
 
-                    {/* 2. Scrollable Body */}
                     <div className="p-4 sm:p-5 bg-white dark:bg-slate-900 overflow-y-auto flex-1 min-h-0 space-y-4">
-
-                        {/* Total Due Banner */}
                         <div
                             id="tour-pay-total-banner"
                             className="bg-gradient-to-r from-emerald-600 to-lime-600 dark:from-emerald-700 dark:to-lime-600 p-3.5 sm:p-4 rounded-2xl text-white shadow-sm flex items-center justify-between shrink-0"
@@ -144,7 +147,6 @@ const PaymentModal = ({
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                            {/* Column 1: Customer Account & Timestamps */}
                             <div id="tour-pay-customer-section" className="space-y-3">
                                 <div className="relative">
                                     <Label htmlFor="customer-search-payment" className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 block">
@@ -196,10 +198,9 @@ const PaymentModal = ({
                                                 Use Walk-in Customer
                                             </button>
 
-                                            {isSearchingCustomers ? (
-                                                <div className="p-3 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                                                    <span className="w-3.5 h-3.5 border-2 border-slate-300 dark:border-slate-600 border-t-emerald-600 rounded-full animate-spin" />
-                                                    Searching...
+                                            {showSearchLoader ? (
+                                                <div className="p-3 flex justify-center">
+                                                    <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
                                                 </div>
                                             ) : results.length > 0 ? (
                                                 results.map(customer => (
@@ -246,7 +247,6 @@ const PaymentModal = ({
                                     )}
                                 </div>
 
-                                {/* Active Customer Card */}
                                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
@@ -277,7 +277,6 @@ const PaymentModal = ({
                                     )}
                                 </div>
 
-                                {/* Date / Time Row with Native Dark Scheme */}
                                 <div className="grid grid-cols-2 gap-2">
                                     <div>
                                         <Label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1 block">
@@ -306,7 +305,6 @@ const PaymentModal = ({
                                 </div>
                             </div>
 
-                            {/* Column 2: Payment Method, Cash Input, Denominations, & Change Due */}
                             <div id="tour-pay-method-section" className="space-y-3">
                                 <div>
                                     <Label htmlFor="paymentMethod" className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 block">
@@ -353,7 +351,6 @@ const PaymentModal = ({
                                             </div>
                                         </div>
 
-                                        {/* Denomination Chips */}
                                         <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                                             <Button
                                                 type="button"
@@ -380,7 +377,6 @@ const PaymentModal = ({
                                             ))}
                                         </div>
 
-                                        {/* Change Due / Shortage Banner */}
                                         <div className={`flex justify-between items-center py-2.5 px-3.5 sm:px-4 rounded-2xl border transition-all ${
                                             isSufficientCash
                                                 ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/80 text-emerald-800 dark:text-emerald-300'
@@ -442,7 +438,6 @@ const PaymentModal = ({
                         </div>
                     </div>
 
-                    {/* 3. Footer (Fixed Dark Background & Contrast) */}
                     <div className="px-4 sm:px-5 py-3 bg-slate-50 dark:bg-slate-900/95 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2.5 shrink-0 transition-colors">
                         <Button
                             type="button"
@@ -466,7 +461,10 @@ const PaymentModal = ({
                             variant="primary"
                             className="flex-1 sm:flex-initial px-5 sm:px-6 h-10 text-xs font-black shadow-md bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl active:scale-[0.98] transition-transform flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
-                            {createSaleMutation.isPending ? 'Processing...' : 'Confirm Sale (Enter)'}
+                            {showSubmittingLoader && (
+                                <InlineWaterLoader text="" variant="neon-ring" className="py-0 min-h-0" />
+                            )}
+                            <span>{createSaleMutation.isPending ? 'Processing...' : 'Confirm Sale (Enter)'}</span>
                         </Button>
                     </div>
                 </DialogContent>

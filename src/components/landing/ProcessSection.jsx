@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore } from '../../store/useStore';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 const STEPS = [
     {
@@ -76,8 +77,11 @@ function ProcessStepCard({ step, index }) {
     );
 }
 
-export function Process() {
+export function Process({ isLoading = false, isDemo: propIsDemo }) {
     const darkMode = useStore((s) => s.darkMode);
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
 
     return (
         <section id="process" className="py-12 lg:py-16 relative">
@@ -104,21 +108,31 @@ export function Process() {
                     </p>
                 </div>
 
-                {/* 4 Process Cards with Animated Water-Flow Conduit Line on Desktop */}
-                <div className="relative mb-12">
-                    <div
-                        aria-hidden="true"
-                        className="hidden lg:block absolute top-14 inset-x-16 h-1 rounded-full bg-gradient-to-r from-[#8DB600]/30 via-cyan-400/50 to-[#8DB600]/30 overflow-hidden z-0"
-                    >
-                        <div className="w-1/2 h-full bg-gradient-to-r from-transparent via-[#8DB600] to-cyan-400 animate-shimmer" />
+                {showLoader ? (
+                    <div className="flex justify-center py-8 mb-12">
+                        <InlineWaterLoader
+                            text=""
+                            variant="neon-ring"
+                            className="py-4 min-h-0"
+                        />
                     </div>
+                ) : (
+                    /* 4 Process Cards with Animated Water-Flow Conduit Line on Desktop */
+                    <div className="relative mb-12">
+                        <div
+                            aria-hidden="true"
+                            className="hidden lg:block absolute top-14 inset-x-16 h-1 rounded-full bg-gradient-to-r from-[#8DB600]/30 via-cyan-400/50 to-[#8DB600]/30 overflow-hidden z-0"
+                        >
+                            <div className="w-1/2 h-full bg-gradient-to-r from-transparent via-[#8DB600] to-cyan-400 animate-shimmer" />
+                        </div>
 
-                    <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                        {STEPS.map((step, index) => (
-                            <ProcessStepCard key={index} step={step} index={index} />
-                        ))}
+                        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                            {STEPS.map((step, index) => (
+                                <ProcessStepCard key={index} step={step} index={index} />
+                            ))}
+                        </div>
                     </div>
-                </div>
+                )}
 
                 {/* Stat Counters Banner */}
                 <motion.div

@@ -3,6 +3,8 @@ import React, { useState, useEffect } from 'react';
 import currency from 'currency.js';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import Product3DVisual from './Product3DVisual';
+import InlineWaterLoader from '../ui/InlineWaterLoader';
+import { useStore } from '../../store/useStore';
 
 function isDirectImageUrl(url) {
     if (!url || typeof url !== 'string') return false;
@@ -44,15 +46,20 @@ function UniformPOSProductVisual({ product }) {
 }
 
 const POSProductGrid = ({
-                            isLoading,
+                            isLoading = false,
                             products = [],
                             handleAdd,
                             openCustomSale,
                             currentPage = 1,
                             totalPages = 1,
                             setCurrentPage,
-                            currentSale = {}
+                            currentSale = {},
+                            isDemo: propIsDemo
                         }) => {
+    const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const isDemo = Boolean(propIsDemo ?? storeIsDemo);
+    const showLoader = Boolean(isLoading && !isDemo);
+
     const isServiceItem = (p) => {
         if (!p) return false;
         if (p.is_custom || p.track_stock === false) return true;
@@ -71,20 +78,13 @@ const POSProductGrid = ({
 
     return (
         <div className="w-full flex-1 flex flex-col justify-between min-h-0">
-            {isLoading ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-3">
-                    {Array.from({ length: 8 }).map((_, i) => (
-                        <div
-                            key={i}
-                            className="animate-pulse bg-white dark:bg-[#161f30] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3 h-44 sm:h-48 flex flex-col justify-between"
-                        >
-                            <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto my-auto bg-slate-100 dark:bg-slate-800 rounded-2xl" />
-                            <div className="space-y-1.5 mt-2">
-                                <div className="h-2 bg-slate-100 dark:bg-slate-800 rounded w-1/3" />
-                                <div className="h-3 bg-slate-100 dark:bg-slate-800 rounded w-3/4" />
-                            </div>
-                        </div>
-                    ))}
+            {showLoader ? (
+                <div className="py-12 flex items-center justify-center">
+                    <InlineWaterLoader
+                        text=""
+                        variant="neon-ring"
+                        className="py-4 min-h-0"
+                    />
                 </div>
             ) : (
                 <>
