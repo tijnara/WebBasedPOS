@@ -2,16 +2,18 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import Head from 'next/head';
 import { parseISO, format, subWeeks, addWeeks, subDays, addDays } from 'date-fns';
-import { Receipt, BarChart3, FileDown, Loader2, CheckSquare } from 'lucide-react';
+import { Receipt, BarChart3 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-    Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, Button
-} from '../ui';
 
 import {
-    useExpenses, useCreateExpense, useUpdateExpense, useDeleteExpense,
-    useExpenseSummary, useExpenseCategories, useCreateExpenseCategory,
+    useExpenses,
+    useCreateExpense,
+    useUpdateExpense,
+    useDeleteExpense,
+    useExpenseSummary,
+    useExpenseCategories,
+    useCreateExpenseCategory,
     useUpdateExpenseCategory
 } from '../../hooks/useExpenses';
 import { useEmployees } from '../../hooks/useEmployees';
@@ -28,7 +30,6 @@ import { useWeeklyComparison } from '../../hooks/useWeeklyComparison';
 import {
     CATEGORY_STYLES,
     capitalizeWords,
-    formatPeso,
     normalizeManilaDate,
     buildManilaISOString,
     getManilaWeekBounds,
@@ -37,6 +38,12 @@ import {
     groupExpensesByMode,
 } from '../../utils/expenseHelpers';
 
+import {
+    shouldCountToExpenses,
+    generateExpensesPdf
+} from '../expenses/expensesPdfExport';
+import ExpenseOperationsHeader from '../expenses/ExpenseOperationsHeader';
+import SelectExpensesPdfModal from '../expenses/SelectExpensesPdfModal';
 import ExpenseForm from '../expenses/ExpenseForm';
 import ExpenseFilters from '../expenses/ExpenseFilters';
 import ExpenseList from '../expenses/ExpenseList';
@@ -55,124 +62,6 @@ const INITIAL_CAT_FORM = {
     is_recurring_daily: false,
     recurring_day: 1,
 };
-
-const formatPhpPdf = (val) => {
-    const num = Number(val) || 0;
-    return `${num < 0 ? '-' : ''}PHP ${Math.abs(num).toLocaleString('en-PH', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    })}`;
-};
-
-export const shouldCountToExpenses = (expense) => {
-    if (!expense) return true;
-    const raw = expense.count_to_expenses ?? expense.countToExpenses;
-    return raw === undefined || raw === null ? true : Boolean(raw);
-};
-
-async function generateExpensesPdf({
-                                       expensesToExport,
-                                       dateFrom,
-                                       dateTo,
-                                       filterCategory,
-                                       filePrefix = 'Expenses',
-                                   }) {
-    const { default: jsPDF } = await import('jspdf');
-    const { default: autoTable } = await import('jspdf-autotable');
-
-    const doc = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-    });
-
-    doc.setFillColor(141, 182, 0);
-    doc.rect(0, 0, 210, 6, 'F');
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(15);
-    doc.setTextColor(15, 23, 42);
-    doc.text('SEASIDE PURIFIED WATER REFILLING STATION', 14, 17);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    doc.setTextColor(100, 116, 139);
-    doc.text('Expenses Report (Counted Expenses Only)', 14, 23);
-
-    doc.setFontSize(8);
-    doc.setTextColor(51, 65, 85);
-    doc.text(`Period: ${dateFrom || 'Start'} to ${dateTo || 'End'}`, 14, 30);
-    doc.text(
-        `Category: ${filterCategory === 'All' ? 'All Categories' : filterCategory}`,
-        14,
-        35
-    );
-
-    const pdfTotal = (expensesToExport || []).reduce(
-        (acc, exp) => acc + (Number(exp.amount) || 0),
-        0
-    );
-
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(185, 28, 28);
-    doc.text(`Total Expenses: ${formatPhpPdf(pdfTotal)}`, 124, 30);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(51, 65, 85);
-    doc.text(`Included Items: ${(expensesToExport || []).length}`, 124, 35);
-
-    doc.setDrawColor(226, 232, 240);
-    doc.line(14, 39, 196, 39);
-
-    const rows = (expensesToExport || []).map((exp) => {
-        const expDate = normalizeManilaDate(exp.expense_date);
-        const dateLabel = expDate ? format(expDate, 'EEE, MMM d, yyyy') : '—';
-        const descLabel = exp.employee_name
-            ? `${exp.employee_name} - ${exp.description || ''}`
-            : (exp.description || '—');
-        return [
-            dateLabel,
-            exp.category || 'Uncategorized',
-            descLabel,
-            formatPhpPdf(exp.amount || 0),
-        ];
-    });
-
-    autoTable(doc, {
-        startY: 44,
-        head: [['Date', 'Category', 'Description', 'Amount']],
-        body: rows.length > 0
-            ? rows
-            : [['—', '—', 'No counted expenses selected for this PDF', formatPhpPdf(0)]],
-        foot: [['', '', 'Total Expenses', formatPhpPdf(pdfTotal)]],
-        theme: 'grid',
-        margin: { left: 14, right: 14 },
-        headStyles: {
-            fillColor: [30, 41, 59],
-            textColor: [255, 255, 255],
-            fontStyle: 'bold',
-            fontSize: 8,
-        },
-        bodyStyles: {
-            fontSize: 8,
-            textColor: [51, 65, 85],
-        },
-        footStyles: {
-            fillColor: [241, 245, 249],
-            textColor: [15, 23, 42],
-            fontStyle: 'bold',
-            fontSize: 8.5,
-        },
-        columnStyles: {
-            0: { cellWidth: 36 },
-            1: { cellWidth: 34 },
-            2: { cellWidth: 'auto' },
-            3: { cellWidth: 34, halign: 'right', fontStyle: 'bold' },
-        },
-    });
-
-    doc.save(`${filePrefix}_${dateFrom || 'period'}_to_${dateTo || 'end'}.pdf`);
-}
 
 export default function ExpensesPage() {
     const queryClient = useQueryClient();
@@ -931,110 +820,22 @@ export default function ExpensesPage() {
                 <div className={mobileTab === 'operations' ? 'block' : 'hidden lg:block'}>
                     <div className="w-full bg-transparent sm:bg-surface sm:shadow-xl flex flex-col lg:flex-row sm:rounded-2xl sm:border sm:border-slate-200/80 dark:sm:border-slate-800 overflow-hidden space-y-2 sm:space-y-0">
                         <div className="w-full lg:w-7/12 flex flex-col sm:bg-surface">
-                            <div
-                                id="tour-exp-summary"
-                                className="bg-surface text-text p-3 sm:p-6 lg:p-8 rounded-xl sm:rounded-none sm:rounded-br-[3rem] shadow-xs sm:shadow-sm z-10 border border-slate-200/80 dark:border-slate-800 sm:border-0 sm:border-b"
-                            >
-                                <div className="flex justify-between items-start gap-2 mb-2.5 sm:mb-4">
-                                    <div className="min-w-0">
-                                        <h1 className="text-lg sm:text-2xl font-bold flex items-center gap-2 text-text">
-                                            <Receipt className="text-emerald-600 w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
-                                            <span>Expense Operations</span>
-                                        </h1>
-                                        <p className="text-xs text-text-muted mt-0.5">
-                                            Record payouts, daily operations, and recurring utilities
-                                        </p>
-                                    </div>
-                                    <div className="text-right shrink-0">
-                                        <p className="text-text-muted text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
-                                            {dateFrom === initialDateFrom ? 'Week Gross' : 'Period Gross'}
-                                        </p>
-                                        <p className="text-sm sm:text-lg font-bold text-emerald-600 font-mono">
-                                            {formatPeso(salesSummary?.totalRevenue || 0)}
-                                        </p>
-                                        <p className="text-text-muted text-[9px] sm:text-[10px] font-bold uppercase tracking-wider mt-1">
-                                            {dateFrom === initialDateFrom ? 'Week Net' : 'Period Net'}
-                                        </p>
-                                        <p
-                                            className="text-base sm:text-xl font-black font-mono"
-                                            style={{
-                                                color: weekNetSales >= 0 ? '#10b981' : '#dc2626',
-                                            }}
-                                        >
-                                            {weekNetSales >= 0 ? '+' : ''}
-                                            {formatPeso(weekNetSales)}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <p className="text-text-muted text-[10px] sm:text-xs font-semibold uppercase tracking-wider">
-                                        Selected Period Expenses
-                                    </p>
-                                    <div className="flex items-center gap-1.5">
-                                        <button
-                                            type="button"
-                                            onClick={handleDownloadExpensesPdf}
-                                            disabled={isExportingPdf || (isLoading && !isDemo)}
-                                            className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-slate-700 dark:text-slate-200 hover:text-emerald-700 text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 cursor-pointer disabled:opacity-50"
-                                            title="Download All Counted Expenses as PDF"
-                                        >
-                                            {isExportingPdf ? (
-                                                <>
-                                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
-                                                    <span>PDF...</span>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <FileDown className="w-3.5 h-3.5 text-emerald-600" />
-                                                    <span>PDF</span>
-                                                </>
-                                            )}
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={handleOpenSelectPdfModal}
-                                            disabled={isExportingPdf || (isLoading && !isDemo)}
-                                            className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-slate-700 dark:text-slate-200 hover:text-emerald-700 text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 cursor-pointer disabled:opacity-50"
-                                            title="Choose Expenses to Include in PDF"
-                                        >
-                                            <CheckSquare className="w-3.5 h-3.5 text-emerald-600" />
-                                            <span>Select PDF</span>
-                                        </button>
-                                    </div>
-                                </div>
-                                <h2 className="text-2xl sm:text-4xl font-extrabold font-mono mb-2.5 sm:mb-4 text-red-600">
-                                    {formatPeso(localTotalSum || 0)}
-                                </h2>
-
-                                <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 sm:gap-8 border-t border-slate-100 dark:border-slate-800 pt-2.5 sm:pt-3 items-start sm:items-end">
-                                    <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                            <p className="text-[10px] sm:text-xs uppercase font-semibold text-text-muted">
-                                                Monthly Filter
-                                            </p>
-                                            <input
-                                                type="month"
-                                                value={selectedMonth}
-                                                onChange={(e) => setSelectedMonth(e.target.value)}
-                                                className="text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-slate-900 dark:text-slate-100 cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 dark:[color-scheme:dark]"
-                                            />
-                                        </div>
-                                        <p className="text-sm sm:text-base font-bold font-mono text-text">
-                                            {formatPeso(summary?.monthlyTotal || 0)}
-                                        </p>
-                                    </div>
-                                    <div className="min-w-0">
-                                        <p className="text-[10px] sm:text-xs uppercase font-semibold text-text-muted mb-1 pb-0.5 sm:pb-1">
-                                            All-Time Expenses
-                                        </p>
-                                        <p className="text-sm sm:text-base font-bold font-mono text-text">
-                                            {formatPeso(summary?.grandTotal || 0)}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
+                            <ExpenseOperationsHeader
+                                dateFrom={dateFrom}
+                                initialDateFrom={initialDateFrom}
+                                grossRevenue={salesSummary?.totalRevenue || 0}
+                                weekNetSales={weekNetSales}
+                                localTotalSum={localTotalSum}
+                                selectedMonth={selectedMonth}
+                                setSelectedMonth={setSelectedMonth}
+                                monthlyTotal={summary?.monthlyTotal || 0}
+                                grandTotal={summary?.grandTotal || 0}
+                                isExportingPdf={isExportingPdf}
+                                isLoading={isLoading}
+                                isDemo={isDemo}
+                                onDownloadPdf={handleDownloadExpensesPdf}
+                                onOpenSelectPdfModal={handleOpenSelectPdfModal}
+                            />
 
                             <div className="px-0 pt-2 sm:p-6 space-y-2 sm:space-y-6">
                                 <div
@@ -1127,95 +928,19 @@ export default function ExpensesPage() {
                 </div>
             </div>
 
-            <Dialog open={isSelectPdfOpen} onOpenChange={setIsSelectPdfOpen}>
-                <DialogContent className="w-[95vw] sm:max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-0 overflow-hidden dark:[color-scheme:dark]">
-                    <DialogHeader className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60">
-                        <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                            <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0" />
-                            <span>Choose Expenses for PDF</span>
-                        </DialogTitle>
-                    </DialogHeader>
-
-                    <div className="p-5 space-y-3 max-h-[65vh] overflow-y-auto text-xs sm:text-sm">
-                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-                            <label className="inline-flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
-                                <input
-                                    type="checkbox"
-                                    checked={allCountedChecked}
-                                    onChange={handleToggleAllPdfExpenses}
-                                    className="w-4 h-4 rounded border-slate-300 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer"
-                                />
-                                <span>Select All ({countedExpenses.length})</span>
-                            </label>
-                            <span className="font-mono font-bold text-rose-600 dark:text-rose-400">
-                                {selectedPdfExpenses.length} selected • {formatPeso(selectedPdfTotal)}
-                            </span>
-                        </div>
-
-                        {countedExpenses.length === 0 ? (
-                            <p className="text-center py-6 text-xs text-slate-500">
-                                No counted expenses available in this period.
-                            </p>
-                        ) : (
-                            <div className="space-y-2">
-                                {countedExpenses.map((exp) => {
-                                    const checked = pdfChosenIds.includes(exp.id);
-                                    const expDate = normalizeManilaDate(exp.expense_date);
-                                    return (
-                                        <label
-                                            key={exp.id}
-                                            className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
-                                        >
-                                            <span className="flex items-center gap-2.5 min-w-0">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={checked}
-                                                    onChange={() => handleTogglePdfExpense(exp.id)}
-                                                    className="w-4 h-4 rounded border-slate-300 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer shrink-0"
-                                                />
-                                                <span className="min-w-0">
-                                                    <span className="font-bold text-slate-800 dark:text-slate-100 block truncate text-xs">
-                                                        {exp.employee_name
-                                                            ? `${exp.employee_name} - ${exp.description || ''}`
-                                                            : (exp.description || exp.category)}
-                                                    </span>
-                                                    <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                                                        {exp.category} • {expDate ? format(expDate, 'MMM d, yyyy') : '—'}
-                                                    </span>
-                                                </span>
-                                            </span>
-                                            <span className="font-mono font-bold text-xs text-slate-900 dark:text-slate-100 shrink-0">
-                                                {formatPeso(exp.amount || 0)}
-                                            </span>
-                                        </label>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-
-                    <DialogFooter className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex items-center justify-end gap-2">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setIsSelectPdfOpen(false)}
-                            className="h-9 px-4 rounded-xl text-xs font-bold cursor-pointer"
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            type="button"
-                            onClick={handleDownloadSelectedPdf}
-                            disabled={isExportingPdf || selectedPdfExpenses.length === 0}
-                            className="h-9 px-4 rounded-xl text-xs font-bold bg-[#8DB600] hover:bg-[#7ca000] text-white cursor-pointer disabled:opacity-50"
-                        >
-                            {isExportingPdf
-                                ? 'Exporting...'
-                                : `Download PDF (${selectedPdfExpenses.length})`}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <SelectExpensesPdfModal
+                isOpen={isSelectPdfOpen}
+                onOpenChange={setIsSelectPdfOpen}
+                countedExpenses={countedExpenses}
+                pdfChosenIds={pdfChosenIds}
+                allCountedChecked={allCountedChecked}
+                selectedPdfExpenses={selectedPdfExpenses}
+                selectedPdfTotal={selectedPdfTotal}
+                isExportingPdf={isExportingPdf}
+                onToggleAll={handleToggleAllPdfExpenses}
+                onToggleItem={handleTogglePdfExpense}
+                onDownloadSelected={handleDownloadSelectedPdf}
+            />
 
             <ExpenseDetailAndEditModals
                 detailExpense={detailExpense}
