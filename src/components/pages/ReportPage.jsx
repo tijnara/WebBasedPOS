@@ -1,13 +1,10 @@
 // src/components/pages/ReportPage.jsx
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../../lib/supabaseClient';
 import { useSales } from '../../hooks/useSales';
 import { useSalesSummary } from '../../hooks/useSalesSummary';
 import { useProducts } from '../../hooks/useProducts';
 import { useDebounce } from '../../hooks/useDebounce';
-import { logActivity } from '../../hooks/useActivityLogs';
 import { useStore } from '../../store/useStore';
 import {
     format,
@@ -18,20 +15,9 @@ import {
     subDays,
     subWeeks
 } from 'date-fns';
-import InlineWaterLoader from '../ui/InlineWaterLoader';
 import { useWeeklyGrowth } from '../../hooks/useWeeklyGrowth';
 import { useMonthlyGrowth } from '../../hooks/useMonthlyGrowth';
-import currency from 'currency.js';
-import {
-    BarChart3,
-    Droplets,
-    TrendingUp,
-    TrendingDown,
-    Calendar,
-    Receipt,
-    Repeat,
-    UserX
-} from 'lucide-react';
+import { BarChart3, Calendar } from 'lucide-react';
 
 import SalesTab from '../reports/SalesTab';
 import FrequentOrdersTab from '../reports/FrequentOrdersTab';
@@ -42,127 +28,15 @@ import {
     EditSaleModal,
     BulkDeleteSalesModal
 } from '../reports/ReportModals';
+import ReportKpiAndTabs from '../reports/ReportKpiAndTabs';
+import { throttle } from '../reports/reportPageHelpers';
+import { useFrequentCustomersQuery } from '../reports/useFrequentCustomersQuery';
+import { useBulkDeleteSalesMutation } from '../reports/useBulkDeleteSalesMutation';
 
-const formatCurrency = (amount) => {
-    return currency(amount, { symbol: '₱', precision: 2 }).format();
-};
-
-function throttle(callback, delay = 200) {
-    let lastCall = 0;
-    let timerId = null;
-
-    const throttled = (...args) => {
-        const now = Date.now();
-        const remaining = delay - (now - lastCall);
-
-        if (remaining <= 0) {
-            if (timerId) {
-                clearTimeout(timerId);
-                timerId = null;
-            }
-            lastCall = now;
-            callback(...args);
-        } else if (!timerId) {
-            timerId = setTimeout(() => {
-                lastCall = Date.now();
-                timerId = null;
-                callback(...args);
-            }, remaining);
-        }
-    };
-
-    throttled.cancel = () => {
-        if (timerId) {
-            clearTimeout(timerId);
-            timerId = null;
-        }
-    };
-
-    return throttled;
-}
-
-const ExecutiveKpiCard = ({
-                              title,
-                              value,
-                              previousValue,
-                              comparisonRange,
-                              percentage = 0,
-                              isPositive = true,
-                              isLoading = false,
-                              isDemo = false,
-                              icon: Icon,
-                              accent = 'lime'
-                          }) => {
-    const showLoader = Boolean(isLoading && !isDemo);
-
-    const accentStyles = {
-        lime: 'bg-lime-50 dark:bg-lime-950/50 text-[#659000] dark:text-lime-400 border-lime-200/70 dark:border-lime-800/50',
-        cyan: 'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-600 dark:text-cyan-400 border-cyan-200/70 dark:border-cyan-800/50',
-        emerald: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-800/50',
-        blue: 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border-blue-200/70 dark:border-blue-800/50'
-    };
-
-    return (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-3 sm:p-4 shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-start justify-between gap-2">
-                <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
-                    {title}
-                </span>
-                {Icon && (
-                    <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl border flex items-center justify-center shrink-0 ${accentStyles[accent] || accentStyles.lime}`}>
-                        <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    </div>
-                )}
-            </div>
-
-            {showLoader ? (
-                <InlineWaterLoader text="" variant="neon-ring" className="py-3 min-h-0" />
-            ) : (
-                <>
-                    <div className="space-y-1 min-w-0">
-                        <div className="text-lg sm:text-2xl font-black font-mono tracking-tight text-slate-900 dark:text-white truncate">
-                            {value}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                                className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-black font-mono ${
-                                    isPositive
-                                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/60'
-                                        : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800/60'
-                                }`}
-                            >
-                                {isPositive ? (
-                                    <TrendingUp className="w-2.5 h-2.5 shrink-0" />
-                                ) : (
-                                    <TrendingDown className="w-2.5 h-2.5 shrink-0" />
-                                )}
-                                <span>{Number(percentage || 0).toFixed(1)}%</span>
-                            </span>
-
-                            {comparisonRange && (
-                                <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500 truncate">
-                                    {comparisonRange}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-1 text-[10.5px] text-slate-500 dark:text-slate-400">
-                        <span className="truncate">Prev:</span>
-                        <span className="font-mono font-bold text-slate-700 dark:text-slate-300 truncate">
-                            {previousValue}
-                        </span>
-                    </div>
-                </>
-            )}
-        </div>
-    );
-};
+const FREQUENT_PAGE_SIZE = 10;
 
 const ReportPage = ({ isDemo: propIsDemo }) => {
     const searchParams = useSearchParams();
-    const queryClient = useQueryClient();
     const { user, addToast } = useStore();
     const isDemo = Boolean(propIsDemo ?? user?.isDemo);
 
@@ -170,8 +44,16 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
         if (!user) return false;
         if (user.isAdmin || user.is_admin || user.isSuperAdmin) return true;
 
-        const role = String(user.role?.name || user.role || user.position || user.user_type || user.type || '').toLowerCase().trim();
-        if (['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k))) {
+        const role = String(
+            user.role?.name || user.role || user.position || user.user_type || user.type || ''
+        )
+            .toLowerCase()
+            .trim();
+        if (
+            ['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some((k) =>
+                role.includes(k)
+            )
+        ) {
             return true;
         }
 
@@ -179,7 +61,12 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
 
         const name = String(user.name || '').toLowerCase();
         const username = String(user.username || '').toLowerCase();
-        if (name.includes('aranjit') || name.includes('admin') || username.includes('admin') || username.includes('aranjit')) {
+        if (
+            name.includes('aranjit') ||
+            name.includes('admin') ||
+            username.includes('admin') ||
+            username.includes('aranjit')
+        ) {
             return true;
         }
 
@@ -216,15 +103,13 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
     const { data: allProductsData } = useProducts({ fetchAll: true, excludeHidden: true });
     const availableProducts = allProductsData?.products || [];
 
-    const _now = new Date();
-    const _weekFrom = format(startOfWeek(_now, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-    const _weekTo = format(endOfWeek(_now, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+    const now = new Date();
+    const initialWeekFrom = format(startOfWeek(now, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+    const initialWeekTo = format(endOfWeek(now, { weekStartsOn: 1 }), 'yyyy-MM-dd');
 
-    const [fromDate, setFromDate] = useState(_weekFrom);
-    const [toDate, setToDate] = useState(_weekTo);
+    const [fromDate, setFromDate] = useState(initialWeekFrom);
+    const [toDate, setToDate] = useState(initialWeekTo);
     const [elevated, setElevated] = useState(false);
-
-    const FREQUENT_PAGE_SIZE = 10;
 
     const [selectedSaleIds, setSelectedSaleIds] = useState([]);
     const [salesToDelete, setSalesToDelete] = useState([]);
@@ -232,9 +117,17 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
     const [editingSale, setEditingSale] = useState(null);
     const [detailSale, setDetailSale] = useState(null);
 
-    const weeklyGrowthDate = useMemo(() => toDate ? new Date(`${toDate}T12:00:00+08:00`) : new Date(), [toDate]);
-    const { data: weeklyGrowthData, isLoading: isWeeklyGrowthLoading } = useWeeklyGrowth(weeklyGrowthDate);
-    const { data: monthlyGrowthData, isLoading: isMonthlyGrowthLoading } = useMonthlyGrowth(weeklyGrowthDate);
+    const weeklyGrowthDate = useMemo(
+        () => (toDate ? new Date(`${toDate}T12:00:00+08:00`) : new Date()),
+        [toDate]
+    );
+    const { data: weeklyGrowthData, isLoading: isWeeklyGrowthRawLoading } =
+        useWeeklyGrowth(weeklyGrowthDate);
+    const { data: monthlyGrowthData, isLoading: isMonthlyGrowthRawLoading } =
+        useMonthlyGrowth(weeklyGrowthDate);
+
+    const isWeeklyGrowthLoading = Boolean(isWeeklyGrowthRawLoading && !isDemo);
+    const isMonthlyGrowthLoading = Boolean(isMonthlyGrowthRawLoading && !isDemo);
 
     useEffect(() => {
         const tab = searchParams.get('tab');
@@ -271,7 +164,11 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
 
     const activeRangeLabel = useMemo(() => {
         if (!interval.start && !interval.end) return 'All Time';
-        if (interval.start && interval.end && format(interval.start, 'yyyy-MM-dd') === format(interval.end, 'yyyy-MM-dd')) {
+        if (
+            interval.start &&
+            interval.end &&
+            format(interval.start, 'yyyy-MM-dd') === format(interval.end, 'yyyy-MM-dd')
+        ) {
             return format(interval.start, 'MMM d, yyyy');
         }
         const startStr = interval.start ? format(interval.start, 'MMM d, yyyy') : 'Start';
@@ -281,19 +178,19 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
 
     const {
         data: allSalesData,
-        isLoading: isLoadingSales,
+        isLoading: isLoadingSalesRaw,
         error: salesError
     } = useSales({
         startDate: interval.start,
         endDate: interval.end,
         productId: selectedProductId,
         searchTerm: debouncedCustomerSearch,
-        fetchAll: true,
+        fetchAll: true
     });
 
     const {
         data: summaryData,
-        isLoading: isLoadingSummary,
+        isLoading: isLoadingSummaryRaw,
         error: summaryError
     } = useSalesSummary({
         startDate: interval.start,
@@ -301,225 +198,35 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
         productId: selectedProductId
     });
 
-    const { data: frequentData, isLoading: isLoadingFrequent } = useQuery({
-        queryKey: ['frequent-customers', isDemo, frequentMonth, frequentPage, frequentSortCol, frequentSortDesc, debouncedCustomerSearch],
-        queryFn: async () => {
-            if (!frequentMonth) return { customers: [], totalPages: 0, totalCount: 0 };
+    const isLoadingSales = Boolean(isLoadingSalesRaw && !isDemo);
+    const isLoadingSummary = Boolean(isLoadingSummaryRaw && !isDemo);
 
-            const [year, month] = frequentMonth.split('-');
-            const lastDay = new Date(Number(year), Number(month), 0).getDate();
-            const paddedMonth = String(month).padStart(2, '0');
-            const paddedLastDay = String(lastDay).padStart(2, '0');
-
-            const startDate = new Date(`${year}-${paddedMonth}-01T00:00:00+08:00`).toISOString();
-            const endDate = new Date(`${year}-${paddedMonth}-${paddedLastDay}T23:59:59.999+08:00`).toISOString();
-
-            const weekStartStr = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
-            const weekEndStr = format(endOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd');
-            const weekStartIso = new Date(`${weekStartStr}T00:00:00+08:00`).toISOString();
-            const weekEndIso = new Date(`${weekEndStr}T23:59:59.999+08:00`).toISOString();
-
-            const from = (frequentPage - 1) * FREQUENT_PAGE_SIZE;
-            const to = from + FREQUENT_PAGE_SIZE - 1;
-
-            if (isDemo) {
-                let mockCustomers = [
-                    { customername: 'Demo Customer A', monthly_order_count: 12, weekly_order_count: 3 },
-                    { customername: 'Demo Customer B', monthly_order_count: 8, weekly_order_count: 1 },
-                    { customername: 'Demo Customer C', monthly_order_count: 5, weekly_order_count: 0 },
-                ];
-
-                if (debouncedCustomerSearch) {
-                    mockCustomers = mockCustomers.filter(c =>
-                        c.customername.toLowerCase().includes(debouncedCustomerSearch.toLowerCase())
-                    );
-                }
-
-                mockCustomers.sort((a, b) => {
-                    const valA = frequentSortCol === 'monthly' ? a.monthly_order_count : a.weekly_order_count;
-                    const valB = frequentSortCol === 'monthly' ? b.monthly_order_count : b.weekly_order_count;
-                    return frequentSortDesc ? valB - valA : valA - valB;
-                });
-
-                return {
-                    customers: mockCustomers.slice(from, to + 1),
-                    totalPages: Math.ceil(mockCustomers.length / FREQUENT_PAGE_SIZE),
-                    totalCount: mockCustomers.length
-                };
-            }
-
-            const { data, error, count } = await supabase
-                .rpc('get_frequent_customers',
-                    {
-                        month_start: startDate,
-                        month_end: endDate,
-                        week_start: weekStartIso,
-                        week_end: weekEndIso,
-                        sort_column: frequentSortCol,
-                        sort_desc: frequentSortDesc,
-                        search_term: debouncedCustomerSearch || ''
-                    },
-                    { count: 'exact' }
-                )
-                .range(from, to);
-
-            if (error) {
-                console.error("Error fetching frequent customers:", error);
-                throw error;
-            }
-
-            return {
-                customers: data || [],
-                totalPages: Math.ceil((count || 0) / FREQUENT_PAGE_SIZE),
-                totalCount: count || 0
-            };
-        },
-        staleTime: 1000 * 60 * 5,
+    const { data: frequentData, isLoading: isLoadingFrequentRaw } = useFrequentCustomersQuery({
+        isDemo,
+        frequentMonth,
+        frequentPage,
+        frequentSortCol,
+        frequentSortDesc,
+        debouncedCustomerSearch,
+        pageSize: FREQUENT_PAGE_SIZE
     });
+    const isLoadingFrequent = Boolean(isLoadingFrequentRaw && !isDemo);
 
-    const bulkDeleteMutation = useMutation({
-        mutationFn: async ({ targetSales, reason }) => {
-            if (isDemo) {
-                throw new Error('Demo Mode: Deleting transactions is disabled.');
-            }
-            if (!targetSales || targetSales.length === 0) return 0;
-
-            const saleIds = targetSales.map((s) => s.id);
-            const totalDeletedAmount = targetSales.reduce((sum, s) => sum + (Number(s.totalAmount || s.totalamount) || 0), 0);
-
-            const { data: itemsToRestock } = await supabase
-                .from('sale_items')
-                .select('sale_id, product_id, quantity')
-                .in('sale_id', saleIds);
-
-            if (Array.isArray(itemsToRestock) && itemsToRestock.length > 0) {
-                const restockMap = {};
-                itemsToRestock.forEach((item) => {
-                    if (item.product_id && Number(item.quantity) > 0) {
-                        restockMap[item.product_id] = (restockMap[item.product_id] || 0) + Number(item.quantity);
-                    }
-                });
-
-                for (const [prodIdStr, qtyToAdd] of Object.entries(restockMap)) {
-                    const prodId = Number(prodIdStr);
-                    const { data: prod } = await supabase
-                        .from('products')
-                        .select('*')
-                        .eq('id', prodId)
-                        .single();
-
-                    if (prod && prod.track_stock !== false) {
-                        const stockField = ['stock_quantity', 'stock', 'quantity', 'inventory', 'current_stock'].find(
-                            (field) => prod[field] !== undefined && prod[field] !== null
-                        );
-                        if (stockField) {
-                            await supabase
-                                .from('products')
-                                .update({ [stockField]: Number(prod[stockField]) + qtyToAdd })
-                                .eq('id', prodId);
-                        }
-                    }
-                }
-            }
-
-            const chargeSales = targetSales.filter(
-                (s) => s.paymentMethod === 'Charge' || s.paymentMethod === 'Credit' || s.paymentmethod === 'Charge' || s.paymentmethod === 'Credit'
-            );
-
-            if (chargeSales.length > 0) {
-                const chargeSaleIds = chargeSales.map((s) => s.id);
-                await supabase
-                    .from('customer_debts')
-                    .delete()
-                    .in('sale_id', chargeSaleIds);
-
-                const debtDeductions = {};
-                chargeSales.forEach((s) => {
-                    const cId = s.customerId || s.customerid;
-                    if (cId) {
-                        debtDeductions[cId] = (debtDeductions[cId] || 0) + (Number(s.totalAmount || s.totalamount) || 0);
-                    }
-                });
-
-                for (const [custIdStr, deductAmt] of Object.entries(debtDeductions)) {
-                    const custId = Number(custIdStr);
-                    const { data: cust } = await supabase
-                        .from('customers')
-                        .select('credit_balance')
-                        .eq('id', custId)
-                        .single();
-
-                    if (cust) {
-                        const newBal = Math.max(0, Number(cust.credit_balance || 0) - deductAmt);
-                        await supabase
-                            .from('customers')
-                            .update({ credit_balance: newBal })
-                            .eq('id', custId);
-                    }
-                }
-            }
-
-            const { error: itemsErr } = await supabase
-                .from('sale_items')
-                .delete()
-                .in('sale_id', saleIds);
-
-            if (itemsErr) throw itemsErr;
-
-            const { error: salesErr } = await supabase
-                .from('sales')
-                .delete()
-                .in('id', saleIds);
-
-            if (salesErr) throw salesErr;
-
-            const reasonSuffix = reason ? ` — Reason: ${reason}` : '';
-            logActivity({
-                user,
-                action: saleIds.length > 1 ? 'BULK_DELETE_SALES' : 'DELETE_SALE',
-                entity_type: 'SALE',
-                description: `Admin ${user?.name || 'Admin'} deleted ${saleIds.length} transaction(s) (Total: ₱${totalDeletedAmount.toFixed(2)})${reasonSuffix}`
-            });
-
-            return saleIds.length;
-        },
-        onSuccess: (deletedCount) => {
+    const bulkDeleteMutation = useBulkDeleteSalesMutation({
+        isDemo,
+        user,
+        addToast,
+        onClearedSelection: () => {
             setSelectedSaleIds([]);
             setIsDeleteModalOpen(false);
             setSalesToDelete([]);
-
-            queryClient.invalidateQueries({ queryKey: ['sales'] });
-            queryClient.invalidateQueries({ queryKey: ['sales-summary'] });
-            queryClient.invalidateQueries({ queryKey: ['daily-sales'] });
-            queryClient.invalidateQueries({ queryKey: ['weekly-growth'] });
-            queryClient.invalidateQueries({ queryKey: ['monthly-growth'] });
-            queryClient.invalidateQueries({ queryKey: ['products'] });
-            queryClient.invalidateQueries({ queryKey: ['customers'] });
-            queryClient.invalidateQueries({ queryKey: ['customer_debts'] });
-            queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
-
-            addToast({
-                title: deletedCount > 1 ? 'Transactions Deleted' : 'Transaction Deleted',
-                description: `Successfully removed ${deletedCount} transaction(s) and synchronized inventory.`,
-                variant: 'success'
-            });
-        },
-        onError: (err) => {
-            if (!isDemo && !err.message?.includes('Demo Mode')) {
-                addToast({
-                    title: 'Deletion Failed',
-                    description: err.message || 'Could not delete selected transactions.',
-                    variant: 'destructive'
-                });
-            }
         }
     });
 
-    const isLoading = activeTab === 'sales'
-        ? (isLoadingSales || isLoadingSummary)
-        : isLoadingFrequent;
+    const isLoading =
+        activeTab === 'sales' ? isLoadingSales || isLoadingSummary : isLoadingFrequent;
 
-    const error = activeTab === 'sales' ? (salesError || summaryError) : null;
+    const error = activeTab === 'sales' ? salesError || summaryError : null;
 
     const allSales = allSalesData?.sales || [];
     const chartSalesData = allSales;
@@ -533,9 +240,11 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
         const groups = {};
         const dates = [];
 
-        const sortedSales = [...allSales].sort((a, b) => new Date(b.saleTimestamp) - new Date(a.saleTimestamp));
+        const sortedSales = [...allSales].sort(
+            (a, b) => new Date(b.saleTimestamp) - new Date(a.saleTimestamp)
+        );
 
-        sortedSales.forEach(sale => {
+        sortedSales.forEach((sale) => {
             const dateObj = new Date(sale.saleTimestamp);
             const dateKey = format(dateObj, 'yyyy-MM-dd');
             if (!groups[dateKey]) {
@@ -545,7 +254,7 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
             groups[dateKey].push({
                 ...sale,
                 staffName: sale.createdBy || 'N/A',
-                status: sale.status || 'Unknown',
+                status: sale.status || 'Unknown'
             });
         });
 
@@ -555,7 +264,7 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
     const totalSalesPages = Math.max(1, dateKeys.length);
     const safeCurrentPage = Math.min(Math.max(1, currentPage), totalSalesPages);
     const currentDateKey = dateKeys[safeCurrentPage - 1] || null;
-    const processedSales = currentDateKey ? (salesByDate[currentDateKey] || []) : [];
+    const processedSales = currentDateKey ? salesByDate[currentDateKey] || [] : [];
 
     useEffect(() => {
         if (currentPage > totalSalesPages && totalSalesPages > 0) {
@@ -563,16 +272,19 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
         }
     }, [currentPage, totalSalesPages]);
 
-    const totalPages = activeTab === 'sales'
-        ? totalSalesPages
-        : (frequentData?.totalPages || 1);
+    const totalPages =
+        activeTab === 'sales' ? totalSalesPages : frequentData?.totalPages || 1;
 
     const totalRevenue = summaryData?.totalRevenue || 0;
     const totalGallonsSold = summaryData?.totalGallons || 0;
 
     const reportTitle = useMemo(() => {
         if (!interval.start && !interval.end) return 'Custom Report: All Time';
-        if (interval.start && interval.end && format(interval.start, 'yyyy-MM-dd') === format(interval.end, 'yyyy-MM-dd')) {
+        if (
+            interval.start &&
+            interval.end &&
+            format(interval.start, 'yyyy-MM-dd') === format(interval.end, 'yyyy-MM-dd')
+        ) {
             return `Daily Report: ${format(interval.start, 'MMMM d, yyyy')}`;
         }
         const startStr = interval.start ? format(interval.start, 'MMM d, yyyy') : 'Start';
@@ -588,7 +300,8 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
 
     const handleSelectAllDay = () => {
         const dayIds = processedSales.map((s) => s.id);
-        const allSelected = dayIds.length > 0 && dayIds.every((id) => selectedSaleIds.includes(id));
+        const allSelected =
+            dayIds.length > 0 && dayIds.every((id) => selectedSaleIds.includes(id));
         if (allSelected) {
             setSelectedSaleIds((prev) => prev.filter((id) => !dayIds.includes(id)));
         } else {
@@ -605,9 +318,10 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
             handleBlockDemo('Deleting transactions');
             return;
         }
-        const saleObj = typeof saleOrId === 'object'
-            ? saleOrId
-            : allSales.find((s) => s.id === saleOrId) || { id: saleOrId, totalAmount: 0 };
+        const saleObj =
+            typeof saleOrId === 'object'
+                ? saleOrId
+                : allSales.find((s) => s.id === saleOrId) || { id: saleOrId, totalAmount: 0 };
         setSalesToDelete([saleObj]);
         setIsDeleteModalOpen(true);
     };
@@ -678,8 +392,12 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
             }
             case 'last_week': {
                 const lastWeekDate = subWeeks(today, 1);
-                setFromDate(format(startOfWeek(lastWeekDate, { weekStartsOn: 1 }), 'yyyy-MM-dd'));
-                setToDate(format(endOfWeek(lastWeekDate, { weekStartsOn: 1 }), 'yyyy-MM-dd'));
+                setFromDate(
+                    format(startOfWeek(lastWeekDate, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+                );
+                setToDate(
+                    format(endOfWeek(lastWeekDate, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+                );
                 break;
             }
             case 'this_month': {
@@ -722,13 +440,27 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
         setEditingSale(null);
     };
 
-    const monthComparisonRange = monthlyGrowthData?.thisMonthStart && monthlyGrowthData?.lastMonthStart
-        ? `${format(new Date(monthlyGrowthData.thisMonthStart), 'MMM d')}–${format(new Date(monthlyGrowthData.thisMonthEnd), 'd')} vs ${format(new Date(monthlyGrowthData.lastMonthStart), 'MMM d')}–${format(new Date(monthlyGrowthData.lastMonthEnd), 'd')}`
-        : undefined;
+    const monthComparisonRange =
+        monthlyGrowthData?.thisMonthStart && monthlyGrowthData?.lastMonthStart
+            ? `${format(new Date(monthlyGrowthData.thisMonthStart), 'MMM d')}–${format(
+                new Date(monthlyGrowthData.thisMonthEnd),
+                'd'
+            )} vs ${format(new Date(monthlyGrowthData.lastMonthStart), 'MMM d')}–${format(
+                new Date(monthlyGrowthData.lastMonthEnd),
+                'd'
+            )}`
+            : undefined;
 
-    const weekComparisonRange = weeklyGrowthData?.thisWeekStart && weeklyGrowthData?.lastWeekStart
-        ? `${format(new Date(weeklyGrowthData.thisWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.thisWeekEnd), 'd')} vs ${format(new Date(weeklyGrowthData.lastWeekStart), 'MMM d')}–${format(new Date(weeklyGrowthData.lastWeekEnd), 'd')}`
-        : undefined;
+    const weekComparisonRange =
+        weeklyGrowthData?.thisWeekStart && weeklyGrowthData?.lastWeekStart
+            ? `${format(new Date(weeklyGrowthData.thisWeekStart), 'MMM d')}–${format(
+                new Date(weeklyGrowthData.thisWeekEnd),
+                'd'
+            )} vs ${format(new Date(weeklyGrowthData.lastWeekStart), 'MMM d')}–${format(
+                new Date(weeklyGrowthData.lastWeekEnd),
+                'd'
+            )}`
+            : undefined;
 
     return (
         <div className="report-page w-full max-w-7xl mx-auto px-1.5 pt-2 pb-32 sm:px-6 sm:pt-6 sm:pb-32 md:pb-8 space-y-3 sm:space-y-5 transition-colors">
@@ -790,112 +522,18 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
                 </div>
             </div>
 
-            <div id="tour-report-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-                <ExecutiveKpiCard
-                    title="Monthly Sales"
-                    isLoading={isMonthlyGrowthLoading}
-                    isDemo={isDemo}
-                    value={formatCurrency(monthlyGrowthData?.thisMonthSales || 0)}
-                    previousValue={formatCurrency(monthlyGrowthData?.lastMonthSales || 0)}
-                    comparisonRange={monthComparisonRange}
-                    percentage={Math.abs(monthlyGrowthData?.salesGrowth || 0)}
-                    isPositive={(monthlyGrowthData?.thisMonthSales || 0) >= (monthlyGrowthData?.lastMonthSales || 0)}
-                    icon={TrendingUp}
-                    accent="lime"
-                />
-
-                <ExecutiveKpiCard
-                    title="Monthly Volume"
-                    isLoading={isMonthlyGrowthLoading}
-                    isDemo={isDemo}
-                    value={`${(monthlyGrowthData?.thisMonthGallons || 0).toLocaleString()} gal`}
-                    previousValue={`${(monthlyGrowthData?.lastMonthGallons || 0).toLocaleString()} gal`}
-                    comparisonRange={monthComparisonRange}
-                    percentage={Math.abs(monthlyGrowthData?.gallonsGrowth || 0)}
-                    isPositive={(monthlyGrowthData?.thisMonthGallons || 0) >= (monthlyGrowthData?.lastMonthGallons || 0)}
-                    icon={Droplets}
-                    accent="cyan"
-                />
-
-                <ExecutiveKpiCard
-                    title="Weekly Sales"
-                    isLoading={isWeeklyGrowthLoading}
-                    isDemo={isDemo}
-                    value={formatCurrency(weeklyGrowthData?.thisWeekSales || 0)}
-                    previousValue={formatCurrency(weeklyGrowthData?.lastWeekSales || 0)}
-                    comparisonRange={weekComparisonRange}
-                    percentage={Math.abs(weeklyGrowthData?.salesGrowth || 0)}
-                    isPositive={(weeklyGrowthData?.thisWeekSales || 0) >= (weeklyGrowthData?.lastWeekSales || 0)}
-                    icon={BarChart3}
-                    accent="emerald"
-                />
-
-                <ExecutiveKpiCard
-                    title="Weekly Volume"
-                    isLoading={isWeeklyGrowthLoading}
-                    isDemo={isDemo}
-                    value={`${(weeklyGrowthData?.thisWeekGallons || 0).toLocaleString()} gal`}
-                    previousValue={`${(weeklyGrowthData?.lastWeekGallons || 0).toLocaleString()} gal`}
-                    comparisonRange={weekComparisonRange}
-                    percentage={Math.abs(weeklyGrowthData?.gallonsGrowth || 0)}
-                    isPositive={(weeklyGrowthData?.thisWeekGallons || 0) >= (weeklyGrowthData?.lastWeekGallons || 0)}
-                    icon={Droplets}
-                    accent="blue"
-                />
-            </div>
-
-            <div
-                id="tour-report-tabs"
-                className="flex bg-white dark:bg-slate-900 p-1 rounded-2xl w-full sm:w-max border border-slate-200 dark:border-slate-800 shadow-2xs"
-            >
-                <button
-                    type="button"
-                    onClick={() => handleTabChange('sales')}
-                    className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        activeTab === 'sales'
-                            ? 'bg-[#8DB600] text-white shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                    }`}
-                >
-                    <Receipt className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Sales Report</span>
-                    <span
-                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black ${
-                            activeTab === 'sales'
-                                ? 'bg-black/20 text-white'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                    >
-                        {totalSalesCount}
-                    </span>
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => handleTabChange('frequent')}
-                    className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        activeTab === 'frequent'
-                            ? 'bg-[#8DB600] text-white shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                    }`}
-                >
-                    <Repeat className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Frequent Orders</span>
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => handleTabChange('inactive')}
-                    className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 text-xs font-extrabold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                        activeTab === 'inactive'
-                            ? 'bg-[#8DB600] text-white shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                    }`}
-                >
-                    <UserX className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Dropped Off</span>
-                </button>
-            </div>
+            <ReportKpiAndTabs
+                monthlyGrowthData={monthlyGrowthData}
+                isMonthlyGrowthLoading={isMonthlyGrowthLoading}
+                monthComparisonRange={monthComparisonRange}
+                weeklyGrowthData={weeklyGrowthData}
+                isWeeklyGrowthLoading={isWeeklyGrowthLoading}
+                weekComparisonRange={weekComparisonRange}
+                isDemo={isDemo}
+                activeTab={activeTab}
+                onTabChange={handleTabChange}
+                totalSalesCount={totalSalesCount}
+            />
 
             <div id="tour-report-content">
                 {activeTab === 'frequent' && (
@@ -959,12 +597,14 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
                     />
                 )}
 
-                {activeTab === 'inactive' && <LapsedCustomersTab enabled={activeTab === 'inactive'} />}
+                {activeTab === 'inactive' && (
+                    <LapsedCustomersTab enabled={activeTab === 'inactive'} />
+                )}
             </div>
 
             <SaleDetailsModal
                 sale={detailSale}
-                isOpen={!!detailSale}
+                isOpen={Boolean(detailSale)}
                 onClose={() => setDetailSale(null)}
                 onEdit={openEditModal}
                 canEdit={isAdmin && !isDemo}
@@ -981,7 +621,7 @@ const ReportPage = ({ isDemo: propIsDemo }) => {
 
             <EditSaleModal
                 sale={editingSale}
-                isOpen={!!editingSale}
+                isOpen={Boolean(editingSale)}
                 onClose={closeEditModal}
                 isDemo={isDemo}
                 onBlockDemo={handleBlockDemo}
