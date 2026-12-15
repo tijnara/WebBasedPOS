@@ -13,6 +13,12 @@ import {
     formatManilaTime,
 } from '../../utils/expenseHelpers';
 
+const isCounted = (expense) => {
+    if (!expense) return true;
+    const raw = expense.count_to_expenses ?? expense.countToExpenses;
+    return raw === undefined || raw === null ? true : Boolean(raw);
+};
+
 export default function ExpenseDetailAndEditModals({
                                                        detailExpense,
                                                        onCloseDetail,
@@ -31,6 +37,8 @@ export default function ExpenseDetailAndEditModals({
                                                        setEditEmployeeName,
                                                        editDescription,
                                                        setEditDescription,
+                                                       editCountToExpenses = true,
+                                                       setEditCountToExpenses,
                                                        categories = [],
                                                        employees = [],
                                                        isUpdating = false,
@@ -42,6 +50,8 @@ export default function ExpenseDetailAndEditModals({
         detailExpense?.created_by_name ||
         currentUserName ||
         'Staff';
+
+    const detailCounted = isCounted(detailExpense);
 
     return (
         <>
@@ -67,13 +77,26 @@ export default function ExpenseDetailAndEditModals({
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
                                         Amount
                                     </span>
-                                    <span className="text-xl sm:text-2xl font-black font-mono text-rose-600 dark:text-rose-400">
+                                    <span
+                                        className={`text-xl sm:text-2xl font-black font-mono ${
+                                            detailCounted
+                                                ? 'text-rose-600 dark:text-rose-400'
+                                                : 'text-slate-400 dark:text-slate-500 line-through'
+                                        }`}
+                                    >
                                         {formatPeso(detailExpense.amount || 0)}
                                     </span>
                                 </div>
-                                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shrink-0">
-                                    {detailExpense.category || 'Uncategorized'}
-                                </span>
+                                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60">
+                                        {detailExpense.category || 'Uncategorized'}
+                                    </span>
+                                    {!detailCounted && (
+                                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                            Not counted in expenses
+                                        </span>
+                                    )}
+                                </div>
                             </div>
 
                             <div className="space-y-1">
@@ -163,10 +186,17 @@ export default function ExpenseDetailAndEditModals({
             >
                 <DialogContent className="w-[95vw] sm:max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-0 overflow-hidden dark:[color-scheme:dark]">
                     <DialogHeader className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60">
-                        <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                            <Pencil className="w-4 h-4 text-[#8DB600] dark:text-lime-400 shrink-0" />
-                            <span>Edit Expense #{modalEditExpense?.id}</span>
-                        </DialogTitle>
+                        <div className="flex items-center justify-between gap-2">
+                            <DialogTitle className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                                <Pencil className="w-4 h-4 text-[#8DB600] dark:text-lime-400 shrink-0" />
+                                <span>Edit Expense #{modalEditExpense?.id}</span>
+                            </DialogTitle>
+                            {!editCountToExpenses && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                    Not counted in expenses
+                                </span>
+                            )}
+                        </div>
                     </DialogHeader>
 
                     <form onSubmit={onSaveEdit} className="p-5 space-y-4 text-xs sm:text-sm">
@@ -257,6 +287,26 @@ export default function ExpenseDetailAndEditModals({
                                 className="h-10 mt-1 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                             />
                         </div>
+
+                        <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={Boolean(editCountToExpenses)}
+                                onChange={(e) => setEditCountToExpenses?.(e.target.checked)}
+                                disabled={isDemo || isUpdating}
+                                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer shrink-0"
+                            />
+                            <span className="text-xs leading-snug">
+                                <span className="font-bold text-slate-800 dark:text-slate-100 block">
+                                    Count toward expense totals
+                                </span>
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    {editCountToExpenses
+                                        ? 'Included in expense totals.'
+                                        : 'Listed in expenses only; not counted toward expense totals.'}
+                                </span>
+                            </span>
+                        </label>
 
                         <DialogFooter className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
                             <Button

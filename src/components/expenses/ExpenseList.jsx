@@ -5,6 +5,12 @@ import { format, parseISO } from 'date-fns';
 import { Receipt, Edit, Trash2, XCircle, Clock, Layers, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
 
+const isCounted = (exp) => {
+    if (!exp) return true;
+    const raw = exp.count_to_expenses ?? exp.countToExpenses;
+    return raw === undefined || raw === null ? true : Boolean(raw);
+};
+
 export default function ExpenseList({
                                         groupedExpenses,
                                         isLoading,
@@ -47,7 +53,7 @@ export default function ExpenseList({
     const selectedTotalSum = useMemo(() => {
         if (!Array.isArray(validExpenses) || selectedSet.size === 0) return 0;
         return validExpenses.reduce((sum, exp) => {
-            if (!selectedSet.has(exp.id)) return sum;
+            if (!selectedSet.has(exp.id) || !isCounted(exp)) return sum;
             return sum + (Number(exp.amount) || 0);
         }, 0);
     }, [validExpenses, selectedSet]);
@@ -199,7 +205,7 @@ export default function ExpenseList({
                         const someGroupSelected =
                             checkedInGroupCount > 0 && checkedInGroupCount < groupIds.length;
                         const groupCheckedSum = (groupExpenses || []).reduce((sum, exp) => {
-                            if (!selectedSet.has(exp.id)) return sum;
+                            if (!selectedSet.has(exp.id) || !isCounted(exp)) return sum;
                             return sum + (Number(exp.amount) || 0);
                         }, 0);
 
@@ -230,9 +236,10 @@ export default function ExpenseList({
                                 {groupExpenses.map((exp, index) => {
                                     const style = categoryStyles[exp.category] || { icon: Receipt, colorClass: 'bg-background text-text-muted' };
                                     const Icon = style.icon;
-                                    const categoryInfo = categories.find(c => c.name === exp.category);
+                                    const categoryInfo = categories.find((c) => c.name === exp.category);
                                     const isRecurring = categoryInfo?.is_recurring || categoryInfo?.is_recurring_daily;
                                     const isVoided = exp.amount === 0 || exp.amount === "0.00";
+                                    const counted = isCounted(exp);
                                     const isChecked = selectedSet.has(exp.id);
 
                                     const inputTime = getInputTimeDetails(exp);
@@ -245,14 +252,14 @@ export default function ExpenseList({
                                         exp.created_by_name ||
                                         exp.user?.name ||
                                         exp.users?.name ||
-                                        employees.find(e => e.id === exp.user_id || e.id === exp.created_by)?.name;
+                                        employees.find((e) => e.id === exp.user_id || e.id === exp.created_by)?.name;
 
                                     const staffColor =
                                         exp.userColor ||
                                         exp.user_color ||
                                         exp.user?.color ||
                                         exp.users?.color ||
-                                        employees.find(e => e.id === exp.user_id || e.id === exp.created_by)?.color ||
+                                        employees.find((e) => e.id === exp.user_id || e.id === exp.created_by)?.color ||
                                         '#8DB600';
 
                                     return (
@@ -267,7 +274,9 @@ export default function ExpenseList({
                                                         ? 'border-primary ring-1 ring-primary'
                                                         : isChecked
                                                             ? 'border-rose-300 dark:border-rose-800/70 bg-rose-50/30 dark:bg-rose-950/15'
-                                                            : 'border-slate-100 dark:border-slate-800/80'
+                                                            : !counted
+                                                                ? 'border-amber-200/80 dark:border-amber-800/60 bg-amber-50/20 dark:bg-amber-950/10'
+                                                                : 'border-slate-100 dark:border-slate-800/80'
                                                 }`}
                                             >
                                                 <div className="flex items-center gap-2.5 sm:gap-3 flex-1 pr-2 min-w-0">
@@ -284,9 +293,16 @@ export default function ExpenseList({
                                                         <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                                                     </div>
                                                     <div className="flex flex-col min-w-0 flex-1">
-                                                        <span className="font-semibold text-text text-xs sm:text-sm truncate" title={exp.description}>
-                                                            {exp.employee_name ? `${exp.employee_name} - ` : ''}{exp.description}
-                                                        </span>
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <span className="font-semibold text-text text-xs sm:text-sm truncate" title={exp.description}>
+                                                                {exp.employee_name ? `${exp.employee_name} - ` : ''}{exp.description}
+                                                            </span>
+                                                            {!counted && (
+                                                                <span className="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0">
+                                                                    Not counted in expenses
+                                                                </span>
+                                                            )}
+                                                        </div>
 
                                                         <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-medium text-text-muted mt-1">
                                                             <span className="font-bold text-slate-700 dark:text-slate-300">
@@ -333,7 +349,7 @@ export default function ExpenseList({
                                                         const isNegative = Number(exp.amount) < 0;
                                                         const displayAmount = Math.abs(Number(exp.amount));
 
-                                                        const colorClass = isVoided
+                                                        const colorClass = isVoided || !counted
                                                             ? 'text-text-muted line-through'
                                                             : (isNegative ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400');
                                                         const sign = isNegative ? '+' : '-';

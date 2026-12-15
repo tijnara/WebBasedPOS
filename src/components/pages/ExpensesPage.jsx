@@ -53,6 +53,12 @@ const INITIAL_CAT_FORM = {
     recurring_day: 1,
 };
 
+export const shouldCountToExpenses = (expense) => {
+    if (!expense) return true;
+    const raw = expense.count_to_expenses ?? expense.countToExpenses;
+    return raw === undefined || raw === null ? true : Boolean(raw);
+};
+
 export default function ExpensesPage() {
     const queryClient = useQueryClient();
     const user = useStore((s) => s.user);
@@ -85,6 +91,7 @@ export default function ExpensesPage() {
     const [editDescription, setEditDescription] = useState('');
     const [editExpenseDate, setEditExpenseDate] = useState(todayStr);
     const [editEmployeeName, setEditEmployeeName] = useState('');
+    const [editCountToExpenses, setEditCountToExpenses] = useState(true);
 
     const [selectedExpenseIds, setSelectedExpenseIds] = useState([]);
     const [isBulkDeleting, setIsBulkDeleting] = useState(false);
@@ -115,7 +122,10 @@ export default function ExpensesPage() {
     const expensesSignature = useMemo(
         () =>
             rawExpenses
-                .map((e) => `${e.id}:${e.amount}:${e.expense_date}:${e.category}:${e.description}`)
+                .map(
+                    (e) =>
+                        `${e.id}:${e.amount}:${e.expense_date}:${e.category}:${e.description}:${shouldCountToExpenses(e) ? 1 : 0}`
+                )
                 .join('|'),
         [rawExpenses]
     );
@@ -170,7 +180,9 @@ export default function ExpensesPage() {
             const expDate = normalizeManilaDate(exp.expense_date);
             return expDate && expDate >= start && expDate <= end;
         });
-        const sum = valid.reduce((acc, exp) => acc + Number(exp.amount), 0);
+        const sum = valid
+            .filter(shouldCountToExpenses)
+            .reduce((acc, exp) => acc + Number(exp.amount), 0);
         return { validExpenses: valid, localTotalSum: sum, localTotalCount: valid.length };
     }, [expenses, dateFrom, dateTo]);
 
@@ -233,6 +245,7 @@ export default function ExpensesPage() {
     const [description, setDescription] = useState('Payment for ');
     const [expenseDate, setExpenseDate] = useState(todayStr);
     const [employeeName, setEmployeeName] = useState('');
+    const [countToExpenses, setCountToExpenses] = useState(true);
     const [editingExpense, setEditingExpense] = useState(null);
 
     const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -259,6 +272,7 @@ export default function ExpensesPage() {
         setExpenseDate(todayStr);
         setCategory('');
         setEmployeeName('');
+        setCountToExpenses(true);
     }, [todayStr]);
 
     const handleToggleSelectExpense = useCallback((expenseId) => {
@@ -444,6 +458,8 @@ export default function ExpensesPage() {
                     description: capitalizedDescription,
                     expense_date: localISOString,
                     employee_name: category === 'Salary' ? employeeName : null,
+                    count_to_expenses: countToExpenses,
+                    countToExpenses,
                 });
                 setEditingExpense(null);
                 notify('Expense Updated', 'Transaction updated.', 'success');
@@ -458,6 +474,8 @@ export default function ExpensesPage() {
                     created_by: user?.id || null,
                     staff_name: currentStaffName,
                     employee_name: category === 'Salary' ? employeeName : null,
+                    count_to_expenses: countToExpenses,
+                    countToExpenses,
                 });
                 notify('Expense Added', 'Transaction saved.', 'success');
             }
@@ -480,6 +498,7 @@ export default function ExpensesPage() {
         setEditDescription(exp.description || '');
         setEditEmployeeName(exp.employee_name || '');
         setEditExpenseDate(parsedDate ? getManilaDateString(parsedDate) : todayStr);
+        setEditCountToExpenses(shouldCountToExpenses(exp));
     };
 
     const closeEditModal = () => {
@@ -489,6 +508,7 @@ export default function ExpensesPage() {
         setEditDescription('');
         setEditExpenseDate(todayStr);
         setEditEmployeeName('');
+        setEditCountToExpenses(true);
     };
 
     const handleSaveModalEdit = async (e) => {
@@ -522,6 +542,8 @@ export default function ExpensesPage() {
                 description: capitalizeWords(editDescription.trim()),
                 expense_date: buildManilaISOString(editExpenseDate),
                 employee_name: editCategory === 'Salary' ? editEmployeeName : null,
+                count_to_expenses: editCountToExpenses,
+                countToExpenses: editCountToExpenses,
             });
             notify('Expense Updated', 'Transaction updated.', 'success');
             closeEditModal();
@@ -565,6 +587,8 @@ export default function ExpensesPage() {
                 category: reasonModal.expense.category,
                 description: `[SKIPPED] ${reasonText} (Was: ${reasonModal.expense.description})`,
                 expense_date: reasonModal.expense.expense_date,
+                count_to_expenses: shouldCountToExpenses(reasonModal.expense),
+                countToExpenses: shouldCountToExpenses(reasonModal.expense),
             });
             notify('Item Skipped', 'Recurring item voided for this week.', 'success');
             setReasonModal({ show: false, expense: null });
@@ -789,6 +813,8 @@ export default function ExpensesPage() {
                                         setExpenseDate={setExpenseDate}
                                         employeeName={employeeName}
                                         setEmployeeName={setEmployeeName}
+                                        countToExpenses={countToExpenses}
+                                        setCountToExpenses={setCountToExpenses}
                                         editingExpense={editingExpense}
                                         cancelEdit={cancelEdit}
                                         handleManualSubmit={handleManualSubmit}
@@ -830,7 +856,7 @@ export default function ExpensesPage() {
                         >
                             <ExpenseList
                                 groupedExpenses={groupedExpenses}
-                                isLoading={isLoading}
+                                isLoading={isLoading && !isDemo}
                                 validExpenses={validExpenses}
                                 localTotalSum={localTotalSum}
                                 localTotalCount={localTotalCount}
@@ -883,6 +909,8 @@ export default function ExpensesPage() {
                 setEditEmployeeName={setEditEmployeeName}
                 editDescription={editDescription}
                 setEditDescription={setEditDescription}
+                editCountToExpenses={editCountToExpenses}
+                setEditCountToExpenses={setEditCountToExpenses}
                 categories={categories}
                 employees={employees}
                 isUpdating={updateExpense.isPending}
@@ -905,7 +933,7 @@ export default function ExpensesPage() {
             />
 
             <ExpensesProductTour
-                isExpensesLoading={isLoading}
+                isExpensesLoading={isLoading && !isDemo}
                 mobileTab={mobileTab}
                 onSwitchMobileTab={setMobileTab}
             />

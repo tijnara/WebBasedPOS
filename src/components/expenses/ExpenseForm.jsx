@@ -13,6 +13,8 @@ export default function ExpenseForm({
                                         setExpenseDate,
                                         employeeName,
                                         setEmployeeName,
+                                        countToExpenses = true,
+                                        setCountToExpenses,
                                         editingExpense,
                                         cancelEdit,
                                         handleManualSubmit,
@@ -29,12 +31,23 @@ export default function ExpenseForm({
                     {editingExpense ? 'Edit Expense' : 'Quick Add'}
                 </h3>
                 {editingExpense && (
-                    <button onClick={cancelEdit} className="text-text-muted hover:text-text flex items-center gap-1 text-xs font-semibold">
+                    <button
+                        type="button"
+                        onClick={cancelEdit}
+                        className="text-text-muted hover:text-text flex items-center gap-1 text-xs font-semibold cursor-pointer"
+                    >
                         <X className="w-4 h-4" /> Cancel
                     </button>
                 )}
             </div>
-            <form onSubmit={handleManualSubmit} className={`${editingExpense ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800' : 'bg-surface border-slate-100 dark:border-slate-800'} p-4 rounded-3xl border shadow-sm mb-6 transition-colors`}>
+            <form
+                onSubmit={handleManualSubmit}
+                className={`${
+                    editingExpense
+                        ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800'
+                        : 'bg-surface border-slate-100 dark:border-slate-800'
+                } p-4 rounded-3xl border shadow-sm mb-6 transition-colors`}
+            >
                 <div className="flex flex-col sm:flex-row gap-3 mb-3 items-stretch">
                     {/* Amount Input with Dedicated Left Clearance */}
                     <div className="relative flex-[1]">
@@ -77,15 +90,19 @@ export default function ExpenseForm({
                             disabled={isDemo}
                         >
                             <option value="" disabled>Select Category</option>
-                            {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                            {categories.map((c) => (
+                                <option key={c.id} value={c.name}>{c.name}</option>
+                            ))}
                             {categories.length === 0 && <option value="Food">Food</option>}
                             <option disabled>──────────</option>
-                            <option value="ADD_NEW" className="font-bold text-primary">➕ Add New Category</option>
+                            <option value="ADD_NEW" className="font-bold text-primary">
+                                ➕ Add New Category
+                            </option>
                         </select>
                         <button
                             type="button"
                             onClick={handleEditCategory}
-                            className="btn bg-background text-text-muted hover:bg-border h-11 w-11 p-0 flex items-center justify-center shrink-0 rounded-2xl"
+                            className="btn bg-background text-text-muted hover:bg-border h-11 w-11 p-0 flex items-center justify-center shrink-0 rounded-2xl cursor-pointer"
                             title="Edit Category Defaults"
                             disabled={isDemo}
                         >
@@ -105,14 +122,14 @@ export default function ExpenseForm({
                             disabled={isDemo}
                         >
                             <option value="" disabled>Select Employee...</option>
-                            {employees?.map(emp => (
+                            {employees?.map((emp) => (
                                 <option key={emp.id} value={emp.name}>{emp.name}</option>
                             ))}
                         </select>
                     </div>
                 )}
 
-                <div className="flex flex-col sm:flex-row gap-3">
+                <div className="flex flex-col sm:flex-row gap-3 mb-3">
                     <input
                         type="text"
                         value={description}
@@ -122,11 +139,35 @@ export default function ExpenseForm({
                         className="input flex-[2] h-11 text-xs sm:text-sm"
                         disabled={isDemo}
                     />
-                    <button type="submit" disabled={isPending || isDemo} className="btn btn--primary flex-1 h-11 flex justify-center items-center gap-2 font-bold text-xs sm:text-sm">
+                    <button
+                        type="submit"
+                        disabled={isPending || isDemo}
+                        className="btn btn--primary flex-1 h-11 flex justify-center items-center gap-2 font-bold text-xs sm:text-sm cursor-pointer"
+                    >
                         {isPending ? 'Saving...' : (editingExpense ? 'Update Expense' : 'Add Expense')}
                         {editingExpense ? <Edit className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                     </button>
                 </div>
+
+                <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-background/80 border border-slate-200/80 dark:border-slate-800 text-xs cursor-pointer select-none">
+                    <span className="flex items-center gap-2 min-w-0">
+                        <input
+                            type="checkbox"
+                            checked={Boolean(countToExpenses)}
+                            onChange={(e) => setCountToExpenses?.(e.target.checked)}
+                            disabled={isDemo || isPending}
+                            className="w-4 h-4 rounded border-slate-300 text-[#8DB600] focus:ring-[#8DB600] cursor-pointer shrink-0"
+                        />
+                        <span className="font-semibold text-text truncate">
+                            Count toward expense totals
+                        </span>
+                    </span>
+                    {!countToExpenses && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0">
+                            Not counted in expenses
+                        </span>
+                    )}
+                </label>
             </form>
         </>
     );

@@ -8,6 +8,12 @@ const EXPENSES_KEY = ['expenses'];
 const CATEGORIES_KEY = ['expense-categories'];
 const PAGE_SIZE = 1000;
 
+const resolveCountFlag = (row) => {
+    if (!row) return true;
+    const raw = row.count_to_expenses ?? row.countToExpenses;
+    return raw === undefined || raw === null ? true : Boolean(raw);
+};
+
 const getManilaStartOfDay = (dateStr) => {
     const clean = String(dateStr || '').trim().slice(0, 10);
     if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
@@ -35,22 +41,31 @@ async function sumExpenseAmountsBatched({ gteIso, lteIso }) {
     let from = 0;
     let hasMore = true;
     let total = 0;
+    let supportsCountFlag = true;
 
     while (hasMore) {
         let query = supabase
             .from('expenses')
-            .select('amount')
+            .select(supportsCountFlag ? 'amount, count_to_expenses' : 'amount')
             .range(from, from + PAGE_SIZE - 1);
 
         if (gteIso) query = query.gte('expense_date', gteIso);
         if (lteIso) query = query.lte('expense_date', lteIso);
 
         const { data, error } = await query;
-        if (error) throw error;
+        if (error) {
+            if (supportsCountFlag && from === 0 && total === 0) {
+                supportsCountFlag = false;
+                continue;
+            }
+            throw error;
+        }
 
         if (data && data.length > 0) {
             data.forEach((curr) => {
-                total += Number(curr.amount) || 0;
+                if (resolveCountFlag(curr)) {
+                    total += Number(curr.amount) || 0;
+                }
             });
             if (data.length < PAGE_SIZE) {
                 hasMore = false;
@@ -113,7 +128,7 @@ export function useExpenses({
                 .order('expense_date', { ascending: false })
                 .range(from, to);
 
-            let sumQuery = supabase.from('expenses').select('amount');
+            let sumQuery = supabase.from('expenses').select('amount, count_to_expenses');
 
             mainQuery = applyFilters(mainQuery);
             sumQuery = applyFilters(sumQuery);
@@ -121,12 +136,22 @@ export function useExpenses({
             const [mainRes, sumRes] = await Promise.all([mainQuery, sumQuery]);
 
             if (mainRes.error) throw mainRes.error;
-            if (sumRes.error) throw sumRes.error;
 
-            const totalSum = (sumRes.data || []).reduce((acc, curr) => acc + Number(curr.amount), 0);
+            let sumRows = sumRes.data;
+            if (sumRes.error) {
+                const fallbackSumRes = await applyFilters(supabase.from('expenses').select('amount'));
+                if (fallbackSumRes.error) throw fallbackSumRes.error;
+                sumRows = fallbackSumRes.data;
+            }
+
+            const totalSum = (sumRows || []).reduce((acc, curr) => {
+                if (!resolveCountFlag(curr)) return acc;
+                return acc + Number(curr.amount);
+            }, 0);
 
             const expenses = (mainRes.data || []).map((e) => ({
                 ...e,
+                count_to_expenses: resolveCountFlag(e),
                 staffName: e.users?.name || 'Unknown',
                 userColor: e.users?.color || '#374151',
             }));
@@ -157,6 +182,7 @@ export function useCreateExpense() {
                 ? new Date(`${rawDate}T12:00:00+08:00`).toISOString()
                 : new Date(rawDate).toISOString();
 
+            const countFlag = resolveCountFlag(expenseData);
             const payload = {
                 amount: parseFloat(expenseData.amount),
                 category: expenseData.category,
@@ -164,8 +190,14 @@ export function useCreateExpense() {
                 expense_date: normalizedIso,
                 created_by: expenseData.created_by ?? user?.id ?? null,
                 employee_name: expenseData.employee_name || null,
+                count_to_expenses: countFlag,
             };
-            const { error } = await supabase.from('expenses').insert([payload]);
+
+            let { error } = await supabase.from('expenses').insert([payload]);
+            if (error && /count_to_expenses/i.test(error.message || '')) {
+                const { count_to_expenses: _omit, ...fallbackPayload } = payload;
+                ({ error } = await supabase.from('expenses').insert([fallbackPayload]));
+            }
             if (error) throw error;
 
             const currentUser = useStore.getState().user;
@@ -173,7 +205,9 @@ export function useCreateExpense() {
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'EXPENSE',
-                description: `Recorded expense of ₱${payload.amount} for ${payload.category} (${payload.description})`,
+                description: `Recorded expense of ₱${payload.amount} for ${payload.category} (${payload.description})${
+                    countFlag ? '' : ' [Not counted in expenses]'
+                }`,
             });
         },
         onSuccess: () => {
@@ -341,16 +375,28 @@ export function useUpdateExpense() {
                 ? new Date(`${rawDate}T12:00:00+08:00`).toISOString()
                 : new Date(rawDate).toISOString();
 
-            const { error } = await supabase
+            const countFlag = resolveCountFlag(expenseData);
+            const updatePayload = {
+                amount: parseFloat(expenseData.amount),
+                category: expenseData.category,
+                description: expenseData.description,
+                expense_date: normalizedIso,
+                employee_name: expenseData.employee_name || null,
+                count_to_expenses: countFlag,
+            };
+
+            let { error } = await supabase
                 .from('expenses')
-                .update({
-                    amount: parseFloat(expenseData.amount),
-                    category: expenseData.category,
-                    description: expenseData.description,
-                    expense_date: normalizedIso,
-                    employee_name: expenseData.employee_name || null,
-                })
+                .update(updatePayload)
                 .eq('id', id);
+
+            if (error && /count_to_expenses/i.test(error.message || '')) {
+                const { count_to_expenses: _omit, ...fallbackPayload } = updatePayload;
+                ({ error } = await supabase
+                    .from('expenses')
+                    .update(fallbackPayload)
+                    .eq('id', id));
+            }
             if (error) throw error;
 
             const currentUser = useStore.getState().user;
@@ -358,7 +404,9 @@ export function useUpdateExpense() {
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'EXPENSE',
-                description: `Updated expense details for ${expenseData.category} (₱${expenseData.amount})`,
+                description: `Updated expense details for ${expenseData.category} (₱${expenseData.amount})${
+                    countFlag ? '' : ' [Not counted in expenses]'
+                }`,
             });
         },
         onSuccess: () => {
