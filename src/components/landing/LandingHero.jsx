@@ -38,7 +38,7 @@ export default function LandingHero() {
             <ul className="space-y-2.5 pt-1">
                 {FEATURES.map(({ icon: Icon, label }) => (
                     <li key={label} className="flex items-center gap-3.5 group">
-                        <div className="w-8 h-8 rounded-full bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 flex items-center justify-center text-[#659000] dark:text-[#a3e635] shadow-2xs group-hover:border-[#8DB600]/60 transition-colors shrink-0">
+                        <div className="w-8 h-8 rounded-full bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 flex items-center justify-center text-[#659000] dark:text-[#a3e635] shadow-sm group-hover:border-[#8DB600]/60 transition-colors shrink-0">
                             <Icon className="w-3.5 h-3.5" />
                         </div>
                         <span className="text-xs xl:text-sm font-bold text-slate-800 dark:text-slate-100 tracking-tight">

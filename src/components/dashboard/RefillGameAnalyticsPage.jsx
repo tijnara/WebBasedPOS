@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
-    Gamepad2,
+    Droplets,
     RefreshCw,
     Trash2,
     ExternalLink
@@ -142,7 +142,7 @@ export default function RefillGameAnalyticsPage({ isDemo: propIsDemo }) {
             return;
         }
         const confirmed = window.confirm(
-            'Reset all Refill Simulator leaderboard scores and attempt logs? This cannot be undone.'
+            'Reset all stored simulator session scores and logs? This cannot be undone.'
         );
         if (!confirmed) return;
 
@@ -150,7 +150,7 @@ export default function RefillGameAnalyticsPage({ isDemo: propIsDemo }) {
             await resetGameData.mutateAsync();
             addToast?.({
                 title: 'Simulator Data Cleared',
-                description: 'All player scores and refill logs have been reset.',
+                description: 'All stored session records and logs have been reset.',
                 variant: 'success'
             });
         } catch (err) {
@@ -184,24 +184,24 @@ export default function RefillGameAnalyticsPage({ isDemo: propIsDemo }) {
                 }
             `}</style>
 
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-slate-900 p-3 sm:p-6 rounded-xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 bg-white dark:bg-slate-900 p-3 sm:p-6 rounded-xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-sm">
                 <div className="flex items-start sm:items-center gap-3 sm:gap-3.5">
                     <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#8DB600] to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-lime-600/20">
-                        <Gamepad2 className="w-5 h-5 sm:w-6 sm:h-6" />
+                        <Droplets className="w-5 h-5 sm:w-6 sm:h-6" />
                     </div>
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                             <h1 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                                3D Refill Simulator Analytics
+                                3D Purification Process Analytics
                             </h1>
                             <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider px-2 sm:px-2.5 py-0.5 rounded-full bg-lime-100 dark:bg-lime-950/70 text-[#5f7d00] dark:text-lime-400 border border-lime-300/60 dark:border-lime-800/50">
-                                {isDemo ? 'Demo Preview' : 'Guest & Staff Engagement'}
+                                {isDemo ? 'Demo Preview' : 'Purification Walkthrough'}
                             </span>
                         </div>
                         <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
                             {isDemo
-                                ? 'Viewing sample simulator engagement metrics in read-only demo mode.'
-                                : 'Monitor landing-page visitor engagement, auto-generated guest profiles, container preferences, and precision refill logs.'}
+                                ? 'Viewing sample walkthrough engagement metrics in read-only demo mode.'
+                                : 'Monitor visitor sessions, container profiles, and historical purification process logs for the station.'}
                         </p>
                     </div>
                 </div>
@@ -216,7 +216,7 @@ export default function RefillGameAnalyticsPage({ isDemo: propIsDemo }) {
                             if (isDemo) {
                                 addToast?.({
                                     title: 'Demo Mode',
-                                    description: 'Displaying sample simulator analytics in demo mode.',
+                                    description: 'Displaying sample analytics in demo mode.',
                                     variant: 'info'
                                 });
                                 return;
@@ -233,11 +233,12 @@ export default function RefillGameAnalyticsPage({ isDemo: propIsDemo }) {
                     </button>
 
                     <Link
-                        href="/about"
+                        href="/about#process"
                         target="_blank"
-                        className="w-full lg:w-auto h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-extrabold shadow-xs transition-all"
+                        rel="noopener noreferrer"
+                        className="w-full lg:w-auto h-9 sm:h-10 inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-4 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-extrabold shadow-sm transition-all"
                     >
-                        <span className="truncate">Open Simulator</span>
+                        <span className="truncate">View Process</span>
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     </Link>
 

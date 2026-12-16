@@ -13,6 +13,7 @@ import LandingGlobalStyles from '../components/landing/LandingGlobalStyles';
 import AnimatedLandingIcon from '../components/landing/AnimatedLandingIcon';
 import Meta from '../components/landing/Meta';
 import Hero from '../components/landing/Hero';
+import PurificationWalkthroughSection from '../components/landing/PurificationWalkthroughSection';
 import WhyChooseUs from '../components/landing/WhyChooseUs';
 import Services from '../components/landing/Services';
 import { Process as ProcessSection } from '../components/landing/ProcessSection';
@@ -122,7 +123,7 @@ export default function SeasideWaterLanding() {
             >
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
                     <Link href="/" className="flex items-center gap-3 group seaside-brand-enter">
-                        <div className="relative w-10 h-10 overflow-hidden rounded-xl bg-white/90 dark:bg-white/10 backdrop-blur-md shadow-2xs border border-slate-200/80 dark:border-white/15 flex items-center justify-center p-1 seaside-tile-glow group-hover:scale-105 transition-transform shrink-0">
+                        <div className="relative w-10 h-10 overflow-hidden rounded-xl bg-white/90 dark:bg-white/10 backdrop-blur-md shadow-sm border border-slate-200/80 dark:border-white/15 flex items-center justify-center p-1 seaside-tile-glow group-hover:scale-105 transition-transform shrink-0">
                             <span
                                 aria-hidden="true"
                                 className="pointer-events-none absolute inset-0 seaside-brand-sheen"
@@ -146,7 +147,10 @@ export default function SeasideWaterLanding() {
                         </div>
                     </Link>
 
-                    <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-slate-700 dark:text-slate-300">
+                        <a href="#purification-walkthrough" className="hover:text-[#659000] dark:hover:text-[#a3d100] transition-colors">
+                            3D Process
+                        </a>
                         <a href="#services" className="hover:text-[#659000] dark:hover:text-[#a3d100] transition-colors">
                             Services
                         </a>
@@ -169,7 +173,7 @@ export default function SeasideWaterLanding() {
                             <button
                                 type="button"
                                 onClick={toggleDarkMode}
-                                className="p-2 rounded-xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-slate-200/80 dark:border-white/15 text-slate-700 dark:text-slate-200 shadow-2xs backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center"
+                                className="p-2 rounded-xl bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-slate-200/80 dark:border-white/15 text-slate-700 dark:text-slate-200 shadow-sm backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center"
                                 title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                                 aria-label="Toggle color theme"
                             >
@@ -206,6 +210,10 @@ export default function SeasideWaterLanding() {
                     <Hero settings={settings} />
 
                     <RevealSection>
+                        <PurificationWalkthroughSection settings={settings} />
+                    </RevealSection>
+
+                    <RevealSection>
                         <WhyChooseUs />
                     </RevealSection>
 
@@ -237,7 +245,7 @@ export default function SeasideWaterLanding() {
             {/* Mobile Action Bar */}
             <div className="fixed bottom-0 left-0 right-0 p-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-lg dark:shadow-black/60 flex gap-3 z-50 md:hidden transition-colors">
                 <Button
-                    className="flex-1 bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold h-11 rounded-xl shadow-xs flex items-center justify-center gap-2 text-xs active:scale-95 transition-all"
+                    className="flex-1 bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold h-11 rounded-xl shadow-sm flex items-center justify-center gap-2 text-xs active:scale-95 transition-all"
                     onClick={() => {
                         window.location.href = `sms:${cleanSmsNumber}?body=Hi%20Seaside%20WRS,%20I%20would%20like%20to%20inquire%20about%20water%20refills.`;
                     }}
@@ -246,8 +254,8 @@ export default function SeasideWaterLanding() {
                     <span>Text Message</span>
                 </Button>
                 <Button
-                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold h-11 rounded-xl shadow-xs flex items-center justify-center gap-2 text-xs active:scale-95 transition-all"
-                    onClick={() => window.open(messengerLink, '_blank')}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold h-11 rounded-xl shadow-sm flex items-center justify-center gap-2 text-xs active:scale-95 transition-all"
+                    onClick={() => window.open(messengerLink, '_blank', 'noopener,noreferrer')}
                 >
                     <AnimatedLandingIcon name="messenger" size={18} strokeColor="#ffffff" />
                     <span>Messenger</span>

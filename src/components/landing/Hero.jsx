@@ -1,16 +1,15 @@
 // src/components/landing/Hero.jsx
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
-import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
+import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { useCustomers } from '../../hooks/useCustomers';
 import { useStore } from '../../store/useStore';
 import SafeWebGL from '../SafeWebGL';
 import WaterStation3DModel from './WaterStation3DModel';
-import RefillSimulatorGame from './RefillSimulatorGame';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
 
-function WaterStation2DFallback({ darkMode, stationName, onPlaySim }) {
+function WaterStation2DFallback({ darkMode, stationName }) {
     return (
         <div className="w-full h-full flex flex-col items-center justify-center px-4 py-2 text-center select-none">
             <div className="relative flex items-center justify-center mb-3">
@@ -78,14 +77,13 @@ function WaterStation2DFallback({ darkMode, stationName, onPlaySim }) {
                 </div>
             </div>
 
-            <button
-                type="button"
-                onClick={onPlaySim}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/90 dark:bg-slate-800/90 hover:bg-[#8DB600] hover:text-white dark:hover:bg-[#8DB600] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 text-[11px] font-bold shadow-2xs transition-all cursor-pointer active:scale-95"
+            <a
+                href="#purification-walkthrough"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/90 dark:bg-slate-800/90 hover:bg-[#8DB600] hover:text-white dark:hover:bg-[#8DB600] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 text-[11px] font-bold shadow-sm transition-all active:scale-95"
             >
-                <AnimatedLandingIcon name="gamepad" size={14} strokeColor="currentColor" />
-                <span>Launch Interactive Refill Simulator</span>
-            </button>
+                <AnimatedLandingIcon name="arrowRight" size={14} strokeColor="currentColor" />
+                <span>Explore 3D Purification Process</span>
+            </a>
         </div>
     );
 }
@@ -98,7 +96,6 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
     const isLoading = Boolean(propIsLoading || isCustomersLoading);
     const showLoader = Boolean(isLoading && !isDemo);
 
-    const [stageView, setStageView] = useState('3d-model');
     const [hoveredHighlight, setHoveredHighlight] = useState(-1);
     const [highlightTick, setHighlightTick] = useState(0);
 
@@ -151,11 +148,6 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
     const rotateY = useTransform(springX, [-0.5, 0.5], [-7, 7]);
 
     const handleStageMove = (e) => {
-        if (stageView === 'game') {
-            mouseX.set(0);
-            mouseY.set(0);
-            return;
-        }
         const rect = e.currentTarget.getBoundingClientRect();
         mouseX.set((e.clientX - rect.left) / rect.width - 0.5);
         mouseY.set((e.clientY - rect.top) / rect.height - 0.5);
@@ -182,7 +174,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                         transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
                         className="lg:col-span-7 flex flex-col space-y-6 text-left"
                     >
-                        <div className="inline-flex items-center gap-2 w-max px-3.5 py-1.5 rounded-full bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-lime-300/80 dark:border-white/15 shadow-xs">
+                        <div className="inline-flex items-center gap-2 w-max px-3.5 py-1.5 rounded-full bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-lime-300/80 dark:border-white/15 shadow-sm">
                             <span className="flex h-2 w-2 rounded-full bg-[#8DB600] animate-ping" />
                             <AnimatedLandingIcon
                                 name="explore"
@@ -229,7 +221,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                                         setHighlightTick((t) => t + 1);
                                     }}
                                     onMouseLeave={() => setHoveredHighlight(-1)}
-                                    className="flex items-center gap-3.5 p-3 sm:px-4 rounded-2xl bg-white/85 dark:bg-slate-900/75 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-2xs hover:border-[#8DB600]/70 dark:hover:border-lime-400/50 transition-colors"
+                                    className="flex items-center gap-3.5 p-3 sm:px-4 rounded-2xl bg-white/85 dark:bg-slate-900/75 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-sm hover:border-[#8DB600]/70 dark:hover:border-lime-400/50 transition-colors"
                                 >
                                     <div className="w-7 h-7 rounded-lg bg-lime-100 dark:bg-lime-950/70 text-[#659000] dark:text-[#a3d100] flex items-center justify-center shrink-0 border border-lime-200/70 dark:border-lime-800/50">
                                         <AnimatedLandingIcon
@@ -261,15 +253,15 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                                 <AnimatedLandingIcon name="arrowRight" size={18} strokeColor="#ffffff" />
                             </a>
                             <a
-                                href="#services"
-                                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white/85 hover:bg-white dark:bg-slate-900/80 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200/90 dark:border-white/15 font-bold text-sm shadow-2xs backdrop-blur-md transition-all hover:scale-[1.02] active:scale-95"
+                                href="#purification-walkthrough"
+                                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white/85 hover:bg-white dark:bg-slate-900/80 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200/90 dark:border-white/15 font-bold text-sm shadow-sm backdrop-blur-md transition-all hover:scale-[1.02] active:scale-95"
                             >
-                                <span>View Refill Options</span>
+                                <span>3D Process Walkthrough</span>
                             </a>
                         </div>
 
                         <div className="pt-4 flex flex-wrap items-center gap-3 border-t border-slate-200/80 dark:border-white/10">
-                            <div className="flex items-center gap-2 bg-white/85 dark:bg-slate-900/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-white/10 shadow-2xs">
+                            <div className="flex items-center gap-2 bg-white/85 dark:bg-slate-900/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-white/10 shadow-sm">
                                 <AnimatedLandingIcon
                                     name="heart"
                                     size={18}
@@ -284,7 +276,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                                     </span>
                                 )}
                             </div>
-                            <div className="flex items-center gap-2 bg-white/85 dark:bg-slate-900/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-white/10 shadow-2xs">
+                            <div className="flex items-center gap-2 bg-white/85 dark:bg-slate-900/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-white/10 shadow-sm">
                                 <AnimatedLandingIcon
                                     name="checkmark"
                                     size={18}
@@ -295,7 +287,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                                     Sanitary DOH Standards
                                 </span>
                             </div>
-                            <div className="flex items-center gap-2 bg-white/85 dark:bg-slate-900/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-white/10 shadow-2xs">
+                            <div className="flex items-center gap-2 bg-white/85 dark:bg-slate-900/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-white/10 shadow-sm">
                                 <AnimatedLandingIcon
                                     name="infinity"
                                     size={18}
@@ -319,7 +311,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                     >
                         <motion.div
                             style={{ rotateX, rotateY, transformStyle: 'preserve-3d' }}
-                            className="relative w-full max-w-lg lg:max-w-none rounded-[2rem] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl p-4 sm:p-5 border border-white/90 dark:border-white/15 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.16),0_0_35px_rgba(141,182,0,0.14)] dark:shadow-[0_24px_65px_-15px_rgba(0,0,0,0.85),0_0_35px_rgba(56,189,248,0.12)] flex flex-col justify-between overflow-hidden min-h-[430px] sm:min-h-[480px]"
+                            className="relative w-full max-w-lg lg:max-w-none rounded-[2rem] bg-white/75 dark:bg-slate-900/70 backdrop-blur-2xl p-4 sm:p-5 border border-white/90 dark:border-white/15 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.16),0_0_35px_rgba(141,182,0,0.14)] dark:shadow-[0_24px_65px_-15px_rgba(0,0,0,0.85),0_0_35px_rgba(56,189,248,0.12)] flex flex-col justify-between overflow-hidden min-h-[410px] sm:min-h-[450px]"
                         >
                             <div
                                 className="absolute top-0 inset-x-10 h-[2px] rounded-full opacity-85"
@@ -332,7 +324,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                             <div className="absolute inset-0 bg-[radial-gradient(#8DB600_1px,transparent_1px)] [background-size:16px_16px] opacity-15 pointer-events-none" />
                             <div className="absolute inset-0 bg-radial from-cyan-400/15 via-transparent to-transparent pointer-events-none" />
 
-                            <div className="relative z-20 flex flex-wrap items-center justify-between gap-2">
+                            <div className="relative z-20 flex items-center justify-between gap-2">
                                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/10 dark:bg-cyan-400/15 border border-cyan-500/25 text-cyan-800 dark:text-cyan-300 text-[10px] font-mono font-bold">
                                     <AnimatedLandingIcon
                                         name="activity"
@@ -343,128 +335,32 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                                     <span className="truncate">{formattedTdsBadge}</span>
                                 </div>
 
-                                <div className="flex bg-slate-200/80 dark:bg-slate-950/80 p-1 rounded-xl border border-slate-300/60 dark:border-white/10 shrink-0">
-                                    <button
-                                        type="button"
-                                        onClick={() => setStageView('3d-model')}
-                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold flex items-center gap-1 transition-all cursor-pointer ${
-                                            stageView === '3d-model'
-                                                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-[#a3d100] shadow-2xs'
-                                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                                        }`}
-                                    >
-                                        <AnimatedLandingIcon name="box" size={13} strokeColor="currentColor" />
-                                        <span>3D Jug</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setStageView('game')}
-                                        className={`relative px-2.5 py-1 rounded-lg text-[10px] font-extrabold flex items-center gap-1 transition-all cursor-pointer ${
-                                            stageView === 'game'
-                                                ? 'bg-[#8DB600] text-white shadow-2xs'
-                                                : 'text-slate-700 dark:text-lime-300 hover:text-slate-900 dark:hover:text-white'
-                                        }`}
-                                    >
-                                        <AnimatedLandingIcon name="gamepad" size={13} strokeColor="currentColor" />
-                                        <span>Refill Sim</span>
-                                        {stageView !== 'game' && (
-                                            <span className="flex h-1.5 w-1.5 rounded-full bg-[#8DB600] animate-ping ml-0.5" />
-                                        )}
-                                    </button>
-                                </div>
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 text-[10px] font-extrabold">
+                                    <AnimatedLandingIcon name="box" size={13} strokeColor="currentColor" />
+                                    <span>3D Container</span>
+                                </span>
                             </div>
 
-                            <AnimatePresence initial={false}>
-                                {stageView === '3d-model' && (
-                                    <motion.button
-                                        type="button"
-                                        initial={{ opacity: 0, y: -8 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        exit={{ opacity: 0, y: -8 }}
-                                        transition={{ duration: 0.25 }}
-                                        onClick={() => setStageView('game')}
-                                        className="relative z-20 mt-2.5 w-full text-left group overflow-hidden rounded-2xl p-2.5 sm:px-3.5 bg-gradient-to-r from-[#8DB600]/18 via-emerald-500/12 to-cyan-500/18 dark:from-[#8DB600]/22 dark:via-emerald-500/15 dark:to-cyan-500/20 hover:from-[#8DB600]/28 hover:to-cyan-500/28 border border-[#8DB600]/65 dark:border-[#a3d100]/55 shadow-[0_6px_20px_-6px_rgba(141,182,0,0.45)] transition-all cursor-pointer active:scale-[0.99]"
-                                    >
-                                        <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent group-hover:animate-shimmer" />
-
-                                        <div className="relative z-10 flex items-center justify-between gap-2.5">
-                                            <div className="flex items-center gap-2.5 min-w-0">
-                                                <div className="w-8 h-8 rounded-xl bg-[#8DB600] text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform">
-                                                    <AnimatedLandingIcon name="gamepad" size={18} strokeColor="#ffffff" />
-                                                </div>
-                                                <div className="min-w-0 leading-tight">
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className="text-[11px] font-black text-slate-900 dark:text-white truncate">
-                                                            Try Refilling the Containers!
-                                                        </span>
-                                                        <span className="hidden sm:inline-block text-[8.5px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-[#8DB600]/20 text-[#5f7d00] dark:text-[#a3d100] border border-[#8DB600]/40 shrink-0">
-                                                            Mini-Game
-                                                        </span>
-                                                    </div>
-                                                    <p className="text-[10px] font-semibold text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                                                        Sanitize, fill to 20.0L &amp; snap the cap to score points
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#8DB600] group-hover:bg-[#7ca000] text-white text-[10px] font-black shadow-xs shrink-0 transition-colors">
-                                                <span>Play</span>
-                                                <AnimatedLandingIcon name="arrowRight" size={14} strokeColor="#ffffff" />
-                                            </span>
-                                        </div>
-                                    </motion.button>
-                                )}
-                            </AnimatePresence>
-
-                            <div className="relative z-10 w-full flex-1 flex items-center justify-center my-auto py-1">
+                            <div className="relative z-10 w-full flex-1 flex items-center justify-center my-auto py-2">
                                 {showLoader ? (
                                     <InlineWaterLoader text="" variant="neon-ring" className="py-4 min-h-0" />
                                 ) : (
-                                    <AnimatePresence mode="wait">
-                                        {stageView === '3d-model' && (
-                                            <motion.div
-                                                key="webgl-3d-jug"
-                                                initial={{ opacity: 0, scale: 0.92 }}
-                                                animate={{ opacity: 1, scale: 1 }}
-                                                exit={{ opacity: 0, scale: 0.92 }}
-                                                transition={{ duration: 0.3 }}
-                                                className="w-full h-[275px] sm:h-[305px] relative"
-                                            >
-                                                <SafeWebGL
-                                                    fallback={
-                                                        <WaterStation2DFallback
-                                                            darkMode={darkMode}
-                                                            stationName={rawBusinessName}
-                                                            onPlaySim={() => setStageView('game')}
-                                                        />
-                                                    }
-                                                >
-                                                    <WaterStation3DModel
-                                                        darkMode={darkMode}
-                                                        stationName={rawBusinessName}
-                                                        tdsLabel={formattedTdsBadge}
-                                                    />
-                                                </SafeWebGL>
-                                            </motion.div>
-                                        )}
-
-                                        {stageView === 'game' && (
-                                            <motion.div
-                                                key="refill-simulator-game"
-                                                initial={{ opacity: 0, scale: 0.94 }}
-                                                animate={{ opacity: 1, scale: 1 }}
-                                                exit={{ opacity: 0, scale: 0.94 }}
-                                                transition={{ duration: 0.25 }}
-                                                className="w-full h-[305px] sm:h-[345px]"
-                                            >
-                                                <RefillSimulatorGame
+                                    <div className="w-full h-[285px] sm:h-[315px] relative">
+                                        <SafeWebGL
+                                            fallback={
+                                                <WaterStation2DFallback
                                                     darkMode={darkMode}
                                                     stationName={rawBusinessName}
-                                                    tdsLabel={formattedTdsBadge}
                                                 />
-                                            </motion.div>
-                                        )}
-                                    </AnimatePresence>
+                                            }
+                                        >
+                                            <WaterStation3DModel
+                                                darkMode={darkMode}
+                                                stationName={rawBusinessName}
+                                                tdsLabel={formattedTdsBadge}
+                                            />
+                                        </SafeWebGL>
+                                    </div>
                                 )}
                             </div>
 
@@ -477,9 +373,12 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                                         {heroTagline}
                                     </div>
                                 </div>
-                                <span className="text-xs font-black px-3 py-1.5 bg-gradient-to-r from-lime-100 to-emerald-100 dark:from-lime-950/80 dark:to-emerald-950/80 text-[#5f7d00] dark:text-[#a3d100] rounded-xl border border-lime-300/70 dark:border-lime-700/50 shadow-2xs shrink-0">
+                                <a
+                                    href="#purification-walkthrough"
+                                    className="text-xs font-black px-3 py-1.5 bg-gradient-to-r from-lime-100 to-emerald-100 hover:from-[#8DB600] hover:to-emerald-500 dark:from-lime-950/80 dark:to-emerald-950/80 text-[#5f7d00] hover:text-white dark:text-[#a3d100] dark:hover:text-white rounded-xl border border-lime-300/70 dark:border-lime-700/50 shadow-sm shrink-0 transition-colors"
+                                >
                                     {jugPriceLabel}
-                                </span>
+                                </a>
                             </div>
                         </motion.div>
                     </motion.div>

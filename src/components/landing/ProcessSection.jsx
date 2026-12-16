@@ -9,30 +9,30 @@ const STEPS = [
     {
         num: '01',
         iconName: 'droplet',
-        title: 'Deep-Well Source Collection',
+        title: 'Deepwell, Raw Tank & Feed Pump',
         description:
-            'Selected from protected deep-well aquifers in Labrador, ensuring the highest grade natural raw source before processing starts.'
+            'Groundwater from the deepwell source enters the Raw Water Tank and is pumped forward toward top filtration.'
     },
     {
         num: '02',
         iconName: 'settings',
-        title: '21-Stage Micro-Reverse Osmosis',
+        title: 'Top Green FRP Tanks & Pre-RO Skid',
         description:
-            'Multi-layer activated carbon, sediment membranes, and dual RO vessels strip dissolved solids, bacteria, and particulates.'
+            'Multimedia Sand, Activated Carbon, and Water Softener FRP tanks feed into 10µm, 5µm, Carbon Block #1, and 1µm pre-RO housings.'
     },
     {
         num: '03',
         iconName: 'heart',
-        title: 'Essential Remineralization',
+        title: 'RO Membranes, Storage & Booster Pump',
         description:
-            'Crucial electrolytes (calcium and magnesium) are infused back to optimize pH balance and deliver a smooth, crisp flavor.'
+            'High-pressure RO membrane vessels route permeate into the Product Water Storage Tank and reject minerals to drain before booster pumping.'
     },
     {
         num: '04',
         iconName: 'checkmark',
-        title: 'Food-Grade Ozone Sterilization',
+        title: 'Post-RO Polish, UV & Dispensing',
         description:
-            'Every jug undergoes 3-step high-pressure bottle sanitization prior to contact-free seal capping.'
+            'Carbon Block #2 and 1µm post-RO housings pass through UV sterilization to the dispensing faucets for clean container refilling.'
     }
 ];
 
@@ -48,11 +48,11 @@ function ProcessStepCard({ step, index }) {
             transition={{ duration: 0.45, delay: index * 0.1 }}
             whileHover={{ y: -6 }}
             onMouseEnter={() => setHoverTick((t) => t + 1)}
-            className="group relative bg-white/85 dark:bg-slate-900/75 backdrop-blur-xl p-6 sm:p-7 rounded-3xl border border-slate-200/90 dark:border-white/10 shadow-xs hover:shadow-xl hover:border-[#8DB600]/70 dark:hover:border-[#a3d100]/50 transition-colors duration-300 flex flex-col justify-between"
+            className="group relative bg-white/85 dark:bg-slate-900/75 backdrop-blur-xl p-6 sm:p-7 rounded-3xl border border-slate-200/90 dark:border-white/10 shadow-sm hover:shadow-xl hover:border-[#8DB600]/70 dark:hover:border-[#a3d100]/50 transition-colors duration-300 flex flex-col justify-between"
         >
             <div>
                 <div className="flex items-center justify-between mb-5">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-lime-50 to-cyan-50 dark:from-lime-950/70 dark:to-cyan-950/50 border border-lime-200/80 dark:border-white/15 flex items-center justify-center group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-300 shadow-2xs">
+                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-lime-50 to-cyan-50 dark:from-lime-950/70 dark:to-cyan-950/50 border border-lime-200/80 dark:border-white/15 flex items-center justify-center group-hover:scale-110 group-hover:-rotate-3 transition-transform duration-300 shadow-sm">
                         <AnimatedLandingIcon
                             name={step.iconName}
                             size={30}
@@ -95,7 +95,7 @@ export function Process({ isLoading = false, isDemo: propIsDemo }) {
                             strokeColor={darkMode ? '#a3d100' : '#8DB600'}
                             loop
                         />
-                        21-Stage Quality Protocol
+                        Purification Flow Protocol
                     </div>
                     <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
                         Our Purification{' '}
@@ -104,7 +104,7 @@ export function Process({ isLoading = false, isDemo: propIsDemo }) {
                         </span>
                     </h2>
                     <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base font-medium mt-3">
-                        From raw source to final sealed container, each step is monitored to ensure pure drinking water for your home.
+                        From deepwell raw water to UV-sterilized dispensing faucets, each stage is arranged for consistent station purification[cite: 6, 7].
                     </p>
                 </div>
 
@@ -144,18 +144,18 @@ export function Process({ isLoading = false, isDemo: propIsDemo }) {
                 >
                     <div>
                         <div className="text-3xl sm:text-4xl font-black text-[#659000] dark:text-[#a3d100]">
-                            21
+                            3
                         </div>
                         <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
-                            Filtration Stages
+                            Top FRP Media Tanks[cite: 6]
                         </div>
                     </div>
                     <div>
                         <div className="text-3xl sm:text-4xl font-black text-cyan-600 dark:text-cyan-400">
-                            99.9%
+                            6
                         </div>
                         <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
-                            Micro-Purity Rating
+                            Pre &amp; Post Skid Housings[cite: 6]
                         </div>
                     </div>
                     <div>
@@ -168,10 +168,10 @@ export function Process({ isLoading = false, isDemo: propIsDemo }) {
                     </div>
                     <div>
                         <div className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400">
-                            100%
+                            UV + RO
                         </div>
                         <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
-                            Sanitary Approved
+                            Membrane &amp; Lamp Guard[cite: 6]
                         </div>
                     </div>
                 </motion.div>
