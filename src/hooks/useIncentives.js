@@ -1,7 +1,48 @@
 // src/hooks/useIncentives.js
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { format, subDays } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+
+function buildDemoIncentivesHistory() {
+    const now = new Date();
+    const d0 = format(now, 'yyyy-MM-dd');
+    const d2 = format(subDays(now, 2), 'yyyy-MM-dd');
+    const d5 = format(subDays(now, 5), 'yyyy-MM-dd');
+
+    return [
+        {
+            id: 'demo-inc-1',
+            employee_name: 'Demo Staff (Read-Only)',
+            payout_date: `${d0}T17:00:00+08:00`,
+            gallons_delivered: 112,
+            rate_per_gallon: 2,
+            amount: 224,
+            notes: 'Laois & Dulacac route refill bonus',
+            created_at: `${d0}T17:00:00+08:00`
+        },
+        {
+            id: 'demo-inc-2',
+            employee_name: 'Demo Staff (Read-Only)',
+            payout_date: `${d2}T17:00:00+08:00`,
+            gallons_delivered: 145,
+            rate_per_gallon: 2,
+            amount: 290,
+            notes: 'Poblacion & RHU Clinic delivery incentive',
+            created_at: `${d2}T17:00:00+08:00`
+        },
+        {
+            id: 'demo-inc-3',
+            employee_name: 'Demo Staff (Read-Only)',
+            payout_date: `${d5}T17:00:00+08:00`,
+            gallons_delivered: 96,
+            rate_per_gallon: 2,
+            amount: 192,
+            notes: 'Weekend high-volume refill incentive',
+            created_at: `${d5}T17:00:00+08:00`
+        }
+    ];
+}
 
 export function useIncentives({ startDate, endDate, page = 1, pageSize = 10 } = {}) {
     const queryClient = useQueryClient();
@@ -12,7 +53,12 @@ export function useIncentives({ startDate, endDate, page = 1, pageSize = 10 } = 
         queryKey: ['incentives-history', isDemo, startDate, endDate, page, pageSize],
         queryFn: async () => {
             if (isDemo) {
-                return { history: [], totalCount: 0 };
+                const list = buildDemoIncentivesHistory();
+                const from = (page - 1) * pageSize;
+                return {
+                    history: list.slice(from, from + pageSize),
+                    totalCount: list.length
+                };
             }
 
             let query = supabase

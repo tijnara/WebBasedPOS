@@ -4,13 +4,49 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 
+const DEMO_ARTICLES = [
+    {
+        id: 'demo-art-1',
+        title: 'How 21-Stage RO & UV Purification Keeps Drinking Water Safe',
+        slug: '21-stage-water-purification-guide',
+        description: 'How Seaside refines raw water through sediment, carbon, reverse osmosis, mineral, and UV stages.',
+        content: '<p>Every jug refilled at Seaside goes through multi-stage filtration, reverse osmosis, and UV sanitization.</p>',
+        icon_name: 'Droplets',
+        image_url: '/seaside.png',
+        is_published: true,
+        created_at: new Date(Date.now() - 86400000 * 3).toISOString()
+    },
+    {
+        id: 'demo-art-2',
+        title: 'Container Washing & Delivery Schedule Guide for Households',
+        slug: 'container-care-refill-tips',
+        description: 'Simple steps to keep 20L round carboys and slim jugs clean between delivery days in Labrador.',
+        content: '<p>Rinse jugs promptly after use, avoid harsh chemicals inside food-grade containers, and keep caps sealed.</p>',
+        icon_name: 'BookOpen',
+        image_url: null,
+        is_published: true,
+        created_at: new Date(Date.now() - 86400000 * 7).toISOString()
+    },
+    {
+        id: 'demo-art-3',
+        title: 'Understanding Low TDS Readings & Mineral Balance',
+        slug: 'understanding-tds-and-mineral-balance',
+        description: 'Why consistent low TDS and scheduled lab testing matter for daily hydration and tube ice.',
+        content: '<p>Regular water quality checks ensure crisp taste and safe daily drinking water for homes and businesses.</p>',
+        icon_name: 'Microscope',
+        image_url: null,
+        is_published: false,
+        created_at: new Date(Date.now() - 86400000 * 12).toISOString()
+    }
+];
+
 export const useArticles = () => {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: ['articles', isDemo],
         queryFn: async () => {
-            if (isDemo) return [];
+            if (isDemo) return DEMO_ARTICLES;
             const { data, error } = await supabase
                 .from('articles')
                 .select('*')

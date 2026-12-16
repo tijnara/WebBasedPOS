@@ -7,6 +7,42 @@ import { logActivity } from './useActivityLogs';
 const usersTableKey = ['usersTableData'];
 const categoriesTableKey = ['userCategoriesData'];
 
+const DEMO_USERS = [
+    {
+        id: 'demo-u-1',
+        name: 'Demo User',
+        email: 'demo@gmail.com',
+        phone: '0917 000 0001',
+        color: '#8DB600',
+        categoryId: 1,
+        categoryName: 'Admin',
+        isAdmin: true,
+        dateAdded: new Date('2026-04-01T08:00:00+08:00')
+    },
+    {
+        id: 'demo-u-2',
+        name: 'Demo Cashier',
+        email: 'cashier.demo@seaside.local',
+        phone: '0918 000 0002',
+        color: '#3B82F6',
+        categoryId: 2,
+        categoryName: 'Staff',
+        isAdmin: false,
+        dateAdded: new Date('2026-05-10T08:00:00+08:00')
+    },
+    {
+        id: 'demo-u-3',
+        name: 'Estelita Archita',
+        email: 'estelita.demo@seaside.local',
+        phone: '0927 000 0003',
+        color: '#10B981',
+        categoryId: 1,
+        categoryName: 'Admin',
+        isAdmin: true,
+        dateAdded: new Date('2026-04-15T08:00:00+08:00')
+    }
+];
+
 export function useUserCategories() {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
@@ -44,7 +80,28 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '' } = {}) 
     return useQuery({
         queryKey: [...usersTableKey, isDemo, page, itemsPerPage, searchTerm],
         queryFn: async () => {
-            if (isDemo) return { users: [], totalPages: 1, totalCount: 0 };
+            if (isDemo) {
+                let filtered = [...DEMO_USERS];
+                if (searchTerm && searchTerm.trim()) {
+                    const term = searchTerm.trim().toLowerCase();
+                    filtered = filtered.filter(
+                        (u) =>
+                            String(u.name || '').toLowerCase().includes(term) ||
+                            String(u.email || '').toLowerCase().includes(term) ||
+                            String(u.phone || '').toLowerCase().includes(term) ||
+                            String(u.categoryName || '').toLowerCase().includes(term)
+                    );
+                }
+                const totalCount = filtered.length;
+                const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
+                const safePage = Math.min(Math.max(1, page), totalPages);
+                const startIndex = (safePage - 1) * itemsPerPage;
+                return {
+                    users: filtered.slice(startIndex, startIndex + itemsPerPage),
+                    totalPages,
+                    totalCount
+                };
+            }
 
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage - 1;

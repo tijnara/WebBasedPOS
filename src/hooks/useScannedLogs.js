@@ -1,11 +1,75 @@
 // src/hooks/useScannedLogs.js
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
+import { format, subDays } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 
 const PAGE_SIZE = 1000;
 const BASE_QUERY_KEY = 'scanned-sales-logs';
+
+function buildDemoScannedLogsRows({ startDate, endDate }) {
+    const now = new Date();
+    const d0 = format(now, 'yyyy-MM-dd');
+    const d1 = format(subDays(now, 1), 'yyyy-MM-dd');
+    const d3 = format(subDays(now, 3), 'yyyy-MM-dd');
+
+    const rawLogs = [
+        {
+            id: 'demo-scan-1',
+            image_url: '/seaside.png',
+            delivery_date: d0,
+            items_count: 4,
+            total_amount: 1120,
+            scanned_by_name: 'Demo User',
+            created_at: `${d0}T07:50:00+08:00`,
+            items_snapshot: [
+                { customer_name: 'Aling Rosa Eatery', product_name: 'Purified Water Refill (20L)', quantity: 16, unit_price: 25, total_amount: 400, payment_method: 'Credit' },
+                { customer_name: 'Laois Sunrise Bakery', product_name: 'Purified Water Refill (20L)', quantity: 14, unit_price: 25, total_amount: 350, payment_method: 'Cash' },
+                { customer_name: 'Marco Villanueva', product_name: 'Alkaline Mineral Refill (20L)', quantity: 7, unit_price: 30, total_amount: 210, payment_method: 'Cash' },
+                { customer_name: 'Clarissa Mendoza', product_name: 'Purified Tube Ice (5kg)', quantity: 4, unit_price: 40, total_amount: 160, payment_method: 'GCash' }
+            ]
+        },
+        {
+            id: 'demo-scan-2',
+            image_url: '/seaside.png',
+            delivery_date: d1,
+            items_count: 3,
+            total_amount: 890,
+            scanned_by_name: 'Demo Cashier',
+            created_at: `${d1}T16:10:00+08:00`,
+            items_snapshot: [
+                { customer_name: 'Bombay Store', product_name: 'Purified Water Refill (20L)', quantity: 18, unit_price: 25, total_amount: 450, payment_method: 'Credit' },
+                { customer_name: 'Ramon & Tessa Clinic', product_name: 'Alkaline Mineral Refill (20L)', quantity: 8, unit_price: 30, total_amount: 240, payment_method: 'Cash' },
+                { customer_name: 'Jimmy Dela Cruz', product_name: 'Purified Water Refill (20L)', quantity: 8, unit_price: 25, total_amount: 200, payment_method: 'Cash' }
+            ]
+        },
+        {
+            id: 'demo-scan-3',
+            image_url: '/seaside.png',
+            delivery_date: d3,
+            items_count: 2,
+            total_amount: 975,
+            scanned_by_name: 'Demo User',
+            created_at: `${d3}T15:30:00+08:00`,
+            items_snapshot: [
+                { customer_name: 'Brgy. Laois Barangay Hall', product_name: 'Purified Water Refill (20L)', quantity: 15, unit_price: 25, total_amount: 375, payment_method: 'Cash' },
+                { customer_name: 'Laois Sunrise Bakery', product_name: 'Alkaline Mineral Refill (20L)', quantity: 20, unit_price: 30, total_amount: 600, payment_method: 'Credit' }
+            ]
+        }
+    ];
+
+    const cleanStart = typeof startDate === 'string' ? startDate.trim() : '';
+    const cleanEnd = typeof endDate === 'string' ? endDate.trim() : '';
+
+    return rawLogs
+        .filter((r) => {
+            if (cleanStart && r.delivery_date < cleanStart) return false;
+            if (cleanEnd && r.delivery_date > cleanEnd) return false;
+            return true;
+        })
+        .map(enrichScannedLogRow);
+}
 
 function normalizeSnapshotItems(rawSnapshot) {
     if (Array.isArray(rawSnapshot)) return rawSnapshot;
@@ -94,7 +158,7 @@ export function useScannedLogs({ startDate, endDate, searchTerm = '' } = {}) {
     return useQuery({
         queryKey: [BASE_QUERY_KEY, isDemo, startDate || '', endDate || ''],
         queryFn: async () => {
-            if (isDemo) return [];
+            if (isDemo) return buildDemoScannedLogsRows({ startDate, endDate });
             return fetchAllScannedLogs({ startDate, endDate });
         },
         select: (rows) => {

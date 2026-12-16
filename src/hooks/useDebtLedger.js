@@ -7,6 +7,34 @@ import { useStore } from '../store/useStore';
 import { useDebts } from './useDebts';
 import { useEmployees } from './useEmployees';
 
+const DEMO_DEBTS = [
+    {
+        id: 'demo-debt-1',
+        type: 'company',
+        description: 'RO Pre-Filter & Mineral Cartridge Batch',
+        total_debt_amount: 2400,
+        weekly_payment_amount: 600,
+        frequency: 'Weekly',
+        debt_date: '2026-12-02',
+        debt_payments: [
+            { id: 'demo-pay-1', debt_id: 'demo-debt-1', amount_paid: 600, date_paid: '2026-12-09' }
+        ]
+    },
+    {
+        id: 'demo-debt-2',
+        type: 'employee',
+        employee_name: 'Demo Cashier',
+        description: 'Demo Cashier - Fuel & Route Cash Advance',
+        total_debt_amount: 1500,
+        weekly_payment_amount: 500,
+        frequency: 'Weekly',
+        debt_date: '2026-12-05',
+        debt_payments: [
+            { id: 'demo-pay-2', debt_id: 'demo-debt-2', amount_paid: 500, date_paid: '2026-12-12' }
+        ]
+    }
+];
+
 export const getManilaDateStr = (dateObj = new Date()) => {
     try {
         return new Intl.DateTimeFormat('en-CA', {
@@ -81,7 +109,10 @@ export function useDebtLedger({
     const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
     const isDemo = Boolean(propIsDemo || storeIsDemo);
 
-    const { data: debts = [], isLoading, refetch } = useDebts();
+    const { data: liveDebts = [], isLoading: isLiveDebtsLoading, refetch } = useDebts();
+    const debts = isDemo ? DEMO_DEBTS : liveDebts;
+    const isLoading = isDemo ? false : isLiveDebtsLoading;
+
     const { data: employees = [] } = useEmployees();
 
     const { data: debtAdditions = [], refetch: refetchAdditions } = useQuery({

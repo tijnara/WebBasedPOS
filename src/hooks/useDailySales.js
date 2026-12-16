@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
+import { getDemoSessionSales } from '../utils/demoSessionBuffer';
 
 const PAGE_SIZE = 1000;
 
@@ -13,6 +14,7 @@ function getManilaDayBounds(offsetDays = 0) {
     }).format(base);
 
     return {
+        manilaYmd,
         startIso: new Date(`${manilaYmd}T00:00:00.000+08:00`).toISOString(),
         endIso: new Date(`${manilaYmd}T23:59:59.999+08:00`).toISOString(),
     };
@@ -59,7 +61,24 @@ export function useDailySales() {
         queryKey: ['daily-sales', isDemo],
         queryFn: async () => {
             if (isDemo) {
-                return { todaySales: 3160.46, yesterdaySales: 2896.5 };
+                const todayBounds = getManilaDayBounds(0);
+                const extraToday = getDemoSessionSales().reduce((sum, s) => {
+                    const ts = s.saleTimestamp || s.saletimestamp;
+                    const dayKey = ts
+                        ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(
+                            new Date(ts)
+                        )
+                        : todayBounds.manilaYmd;
+                    if (dayKey === todayBounds.manilaYmd && String(s.status || '').toLowerCase() !== 'voided') {
+                        return sum + (Number(s.totalAmount ?? s.totalamount) || 0);
+                    }
+                    return sum;
+                }, 0);
+
+                return {
+                    todaySales: Number((3160.46 + extraToday).toFixed(2)),
+                    yesterdaySales: 2896.5
+                };
             }
 
             const todayBounds = getManilaDayBounds(0);

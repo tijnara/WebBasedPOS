@@ -91,8 +91,22 @@ export function useReturningCustomers(startDate, endDate) {
             if (isDemo) {
                 return [
                     {
-                        customerName: 'Demo Returning Customer',
+                        customerName: 'Aling Rosa Eatery',
                         currentTotal: 450,
+                        lastOrderDate: currentStartIso,
+                        missedPeriodStart: twoWeeksBeforeStartIso,
+                        missedPeriodEnd: currentStartIso
+                    },
+                    {
+                        customerName: 'Marco Villanueva',
+                        currentTotal: 240,
+                        lastOrderDate: currentStartIso,
+                        missedPeriodStart: twoWeeksBeforeStartIso,
+                        missedPeriodEnd: currentStartIso
+                    },
+                    {
+                        customerName: 'Clarissa Mendoza',
+                        currentTotal: 520,
                         lastOrderDate: currentStartIso,
                         missedPeriodStart: twoWeeksBeforeStartIso,
                         missedPeriodEnd: currentStartIso

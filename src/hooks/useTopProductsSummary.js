@@ -4,9 +4,9 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
 const MOCK_TOP_PRODUCTS = [
-    { product_id: 'mock-p-1', name: 'Mock Alkaline (5 Gal)', total_quantity: 42, total_revenue: 56868.22 },
-    { product_id: 'mock-p-2', name: 'Mock Purified (5 Gal)', total_quantity: 35, total_revenue: 27112.4 },
-    { product_id: 'mock-p-3', name: 'Mock Mineral (1L)', total_quantity: 20, total_revenue: 25125.32 },
+    { product_id: 'mock-p-1', name: 'Purified Water Refill (20L)', total_quantity: 1420, total_revenue: 35500.0 },
+    { product_id: 'mock-p-2', name: 'Alkaline Mineral Refill (20L)', total_quantity: 640, total_revenue: 19200.0 },
+    { product_id: 'mock-p-3', name: 'Purified Tube Ice (5kg)', total_quantity: 385, total_revenue: 7700.0 },
 ];
 
 export function useTopProductsSummary(limit = 5) {

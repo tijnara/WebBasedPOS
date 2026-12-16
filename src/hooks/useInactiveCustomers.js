@@ -4,12 +4,12 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
 const MOCK_INACTIVE_CUSTOMERS = [
-    { id: 'mock-c-98', name: 'Old Customer', phone: '09123456789', last_order_date: '2025-10-01T10:00:00+08:00' },
-    { id: 'mock-c-99', name: 'New Customer (No Orders)', phone: '09987654321', last_order_date: null },
-    { id: 'mock-c-100', name: 'Another Inactive', phone: '09112223333', last_order_date: '2025-09-15T10:00:00+08:00' },
-    { id: 'mock-c-101', name: 'Yet Another', phone: '09112224444', last_order_date: null },
-    { id: 'mock-c-102', name: 'Long Ago', phone: '09112225555', last_order_date: '2024-12-01T10:00:00+08:00' },
-    { id: 'mock-c-103', name: 'Way Back', phone: '09112226666', last_order_date: '2024-10-01T10:00:00+08:00' },
+    { id: 'mock-c-98', name: 'Aling Nena Sari-Sari Store', phone: '0918 902 3341', last_order_date: '2026-11-12T10:00:00+08:00', previous_7_days_total: 420.0 },
+    { id: 'mock-c-99', name: 'Tita Lorna Boarding House', phone: '0920 612 4478', last_order_date: '2026-11-08T14:30:00+08:00', previous_7_days_total: 650.0 },
+    { id: 'mock-c-100', name: 'Cesar & Sons Auto Supply', phone: '0916 509 7731', last_order_date: '2026-11-03T09:15:00+08:00', previous_7_days_total: 350.0 },
+    { id: 'mock-c-101', name: 'Purok 7 Household Account', phone: '0998 441 9082', last_order_date: null, previous_7_days_total: 0 },
+    { id: 'mock-c-102', name: 'Brgy. Dulacac Supply', phone: '0917 773 1290', last_order_date: '2026-10-24T11:45:00+08:00', previous_7_days_total: 540.0 },
+    { id: 'mock-c-103', name: 'Ramon & Tessa Annex', phone: '0927 311 5904', last_order_date: '2026-10-15T16:00:00+08:00', previous_7_days_total: 275.0 },
 ];
 
 export function useInactiveCustomers(days_inactive = 14, { page = 1, itemsPerPage = 5 } = {}) {

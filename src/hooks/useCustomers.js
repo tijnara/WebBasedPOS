@@ -4,44 +4,162 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
 const PAGE_SIZE = 1000;
+const DAY_MS = 86400000;
 
-const MOCK_CUSTOMERS = [
+export const MOCK_CUSTOMERS = [
     {
         id: 'mock-c-1',
-        name: 'Demo Customer A',
-        phone: '09110000001',
-        address: '123 Demo St.',
+        name: 'Aling Rosa Eatery',
+        phone: '0917 812 3401',
+        address: 'Purok 2, Brgy. Laois, Labrador',
+        credit_balance: 450,
+        created_by_name: 'Demo User',
+        created_by_color: '#8DB600',
+        created_at: new Date(Date.now() - DAY_MS * 48),
+        last_seen: new Date(Date.now() - DAY_MS * 0.2),
+        utang_approved_at: new Date(Date.now() - DAY_MS * 2),
+        utang_approved_by: 'Demo User',
+    },
+    {
+        id: 'mock-c-2',
+        name: 'Laois Sunrise Bakery',
+        phone: '0927 640 1188',
+        address: 'National Hwy, Brgy. Laois, Labrador',
+        credit_balance: 780,
+        created_by_name: 'Demo User',
+        created_by_color: '#8DB600',
+        created_at: new Date(Date.now() - DAY_MS * 62),
+        last_seen: new Date(Date.now() - DAY_MS * 1),
+        utang_approved_at: new Date(Date.now() - DAY_MS * 4),
+        utang_approved_by: 'Demo User',
+    },
+    {
+        id: 'mock-c-3',
+        name: 'Marco Villanueva',
+        phone: '0918 554 9021',
+        address: 'Sitio Centro, Brgy. Dulacac, Labrador',
         credit_balance: 0,
-        created_by_name: 'Demo Staff',
+        created_by_name: 'Demo Cashier',
         created_by_color: '#3b82f6',
-        created_at: new Date(),
-        last_seen: new Date(),
+        created_at: new Date(Date.now() - DAY_MS * 35),
+        last_seen: new Date(Date.now() - DAY_MS * 0.5),
         utang_approved_at: null,
         utang_approved_by: null,
     },
     {
-        id: 'mock-c-2',
-        name: 'Demo Customer B',
-        phone: '09110000002',
-        address: '456 Demo Ave.',
-        credit_balance: 250,
-        created_by_name: 'Demo Staff',
+        id: 'mock-c-4',
+        name: 'Clarissa Mendoza',
+        phone: '0995 310 7742',
+        address: 'Purok 5, Brgy. Poblacion, Labrador',
+        credit_balance: 0,
+        created_by_name: 'Demo Cashier',
         created_by_color: '#10b981',
-        created_at: new Date(Date.now() - 86400000 * 5),
-        last_seen: new Date(Date.now() - 86400000 * 2),
-        utang_approved_at: new Date(Date.now() - 86400000 * 2),
+        created_at: new Date(Date.now() - DAY_MS * 28),
+        last_seen: new Date(Date.now() - DAY_MS * 1.5),
+        utang_approved_at: null,
+        utang_approved_by: null,
+    },
+    {
+        id: 'mock-c-5',
+        name: 'Ramon & Tessa Clinic',
+        phone: '0917 492 6610',
+        address: 'RHU Road, Brgy. Poblacion, Labrador',
+        credit_balance: 325,
+        created_by_name: 'Demo User',
+        created_by_color: '#8DB600',
+        created_at: new Date(Date.now() - DAY_MS * 54),
+        last_seen: new Date(Date.now() - DAY_MS * 2),
+        utang_approved_at: new Date(Date.now() - DAY_MS * 1),
+        utang_approved_by: 'Demo User',
+    },
+    {
+        id: 'mock-c-6',
+        name: 'Bombay Store',
+        phone: '0919 884 5120',
+        address: 'Purok 3, Brgy. Poblacion, Labrador',
+        credit_balance: 600,
+        created_by_name: 'Demo Cashier',
+        created_by_color: '#f59e0b',
+        created_at: new Date(Date.now() - DAY_MS * 70),
+        last_seen: new Date(Date.now() - DAY_MS * 3),
+        utang_approved_at: new Date(Date.now() - DAY_MS * 3),
         utang_approved_by: 'Estelita Archita',
     },
     {
-        id: 'mock-c-3',
-        name: 'Demo Customer C',
-        phone: '09110000003',
-        address: '789 Demo Blvd.',
+        id: 'mock-c-7',
+        name: 'Jimmy Dela Cruz',
+        phone: '0908 771 2093',
+        address: 'Purok 1, Brgy. Laois, Labrador',
         credit_balance: 0,
-        created_by_name: 'Demo Staff',
+        created_by_name: 'Demo Cashier',
+        created_by_color: '#3b82f6',
+        created_at: new Date(Date.now() - DAY_MS * 22),
+        last_seen: new Date(Date.now() - DAY_MS * 4),
+        utang_approved_at: null,
+        utang_approved_by: null,
+    },
+    {
+        id: 'mock-c-8',
+        name: 'Brgy. Laois Barangay Hall',
+        phone: '0917 204 8812',
+        address: 'Purok 1, Brgy. Laois, Labrador',
+        credit_balance: 0,
+        created_by_name: 'Demo User',
+        created_by_color: '#8DB600',
+        created_at: new Date(Date.now() - DAY_MS * 90),
+        last_seen: new Date(Date.now() - DAY_MS * 2),
+        utang_approved_at: null,
+        utang_approved_by: null,
+    },
+    {
+        id: 'mock-c-9',
+        name: 'Elena Soriano',
+        phone: '0928 412 8890',
+        address: 'Purok 4, Brgy. Bongalon, Labrador',
+        credit_balance: 150,
+        created_by_name: 'Demo Cashier',
+        created_by_color: '#10b981',
+        created_at: new Date(Date.now() - DAY_MS * 19),
+        last_seen: new Date(Date.now() - DAY_MS * 6),
+        utang_approved_at: new Date(Date.now() - DAY_MS * 5),
+        utang_approved_by: 'Demo Cashier',
+    },
+    {
+        id: 'mock-c-10',
+        name: 'Kuya Boy Vulcanizing',
+        phone: '0927 311 5904',
+        address: 'Highway Corner, Brgy. Uyong, Labrador',
+        credit_balance: 0,
+        created_by_name: 'Demo User',
         created_by_color: '#f59e0b',
-        created_at: new Date(Date.now() - 86400000 * 20),
-        last_seen: null,
+        created_at: new Date(Date.now() - DAY_MS * 42),
+        last_seen: new Date(Date.now() - DAY_MS * 8),
+        utang_approved_at: null,
+        utang_approved_by: null,
+    },
+    {
+        id: 'mock-c-11',
+        name: 'Tita Lorna Boarding House',
+        phone: '0920 612 4478',
+        address: 'Purok 2, Brgy. Uyong, Labrador',
+        credit_balance: 0,
+        created_by_name: 'Demo Cashier',
+        created_by_color: '#3b82f6',
+        created_at: new Date(Date.now() - DAY_MS * 75),
+        last_seen: new Date(Date.now() - DAY_MS * 34),
+        utang_approved_at: null,
+        utang_approved_by: null,
+    },
+    {
+        id: 'mock-c-12',
+        name: 'Cesar & Sons Auto Supply',
+        phone: '0916 509 7731',
+        address: 'National Rd, Brgy. Dulacac, Labrador',
+        credit_balance: 0,
+        created_by_name: 'Demo User',
+        created_by_color: '#8DB600',
+        created_at: new Date(Date.now() - DAY_MS * 84),
+        last_seen: new Date(Date.now() - DAY_MS * 41),
         utang_approved_at: null,
         utang_approved_by: null,
     },
@@ -234,7 +352,8 @@ export function useCustomers({
 
                 const totalCount = enriched.length;
                 const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
-                const startIdx = (page - 1) * itemsPerPage;
+                const safePage = Math.min(Math.max(1, page), totalPages);
+                const startIdx = (safePage - 1) * itemsPerPage;
                 const paginated = enriched.slice(startIdx, startIdx + itemsPerPage);
 
                 return { customers: paginated, totalPages, totalCount };
@@ -457,11 +576,23 @@ export function useCustomerStats() {
         queryKey: ['customer-stats', isDemo],
         queryFn: async () => {
             if (isDemo) {
+                const totalCustomers = MOCK_CUSTOMERS.length;
+                let totalDebt = 0;
+                let customersWithDebt = 0;
+
+                MOCK_CUSTOMERS.forEach((c) => {
+                    const bal = parseFloat(c.credit_balance) || 0;
+                    if (bal > 0) {
+                        totalDebt += bal;
+                        customersWithDebt += 1;
+                    }
+                });
+
                 return {
-                    totalCustomers: 3,
-                    totalDebt: 250,
-                    customersWithDebt: 1,
-                    cleanAccounts: 2,
+                    totalCustomers,
+                    totalDebt,
+                    customersWithDebt,
+                    cleanAccounts: Math.max(0, totalCustomers - customersWithDebt),
                 };
             }
 

@@ -4,16 +4,16 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
 const MOCK_TOP_CUSTOMERS = [
-    { name: 'Demo Customer A', total_revenue: 1500.5, order_count: 15 },
-    { name: 'Demo Customer B', total_revenue: 1250.0, order_count: 12 },
-    { name: 'Demo Walk-in', total_revenue: 980.25, order_count: 50 },
-    { name: 'Demo Customer C', total_revenue: 750.75, order_count: 8 },
-    { name: 'Demo Customer D', total_revenue: 500.0, order_count: 5 },
-    { name: 'Demo Customer E', total_revenue: 450.5, order_count: 6 },
-    { name: 'Demo Customer F', total_revenue: 300.0, order_count: 4 },
-    { name: 'Demo Customer G', total_revenue: 250.25, order_count: 3 },
-    { name: 'Demo Customer H', total_revenue: 150.0, order_count: 2 },
-    { name: 'Demo Customer I', total_revenue: 75.5, order_count: 1 },
+    { name: 'Aling Rosa Eatery', total_revenue: 18450.0, order_count: 42 },
+    { name: 'Laois Sunrise Bakery', total_revenue: 15200.0, order_count: 34 },
+    { name: 'Walk-in Refill Customers', total_revenue: 12940.5, order_count: 98 },
+    { name: 'Ramon & Tessa Clinic', total_revenue: 9680.0, order_count: 24 },
+    { name: 'Bombay Store', total_revenue: 8450.0, order_count: 21 },
+    { name: 'Marco Villanueva', total_revenue: 6720.0, order_count: 19 },
+    { name: 'Clarissa Mendoza', total_revenue: 5310.0, order_count: 15 },
+    { name: 'Brgy. Laois Barangay Hall', total_revenue: 4800.0, order_count: 12 },
+    { name: 'Jimmy Dela Cruz', total_revenue: 3650.0, order_count: 11 },
+    { name: 'Elena Soriano', total_revenue: 2940.0, order_count: 9 },
 ];
 
 export function useTopCustomers({ limit = 10 } = {}) {

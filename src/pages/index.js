@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from '../store/useStore';
 import { useSettings } from '../hooks/useSettings';
 import { login, register as registerAccount } from '../lib/api';
@@ -67,8 +68,22 @@ function StaticLandingFallback() {
     );
 }
 
+const DEMO_USER_PAYLOAD = {
+    id: 'demo-user',
+    name: 'Demo User',
+    username: 'demo.admin',
+    email: 'demo@gmail.com',
+    role: { name: 'Admin' },
+    isadmin: true,
+    isAdmin: true,
+    isDemo: true,
+    store_id: 1,
+    color: '#8DB600'
+};
+
 export default function SeasideNewLanding() {
     const router = useRouter();
+    const queryClient = useQueryClient();
 
     const { data: settings } = useSettings() || {};
     const businessHours =
@@ -118,6 +133,18 @@ export default function SeasideNewLanding() {
         useStore.setState({ sessionLoaded: true });
         setAuth(userPayload);
 
+        if (userPayload?.isDemo) {
+            try {
+                const { activateDemoSession } = await import('../utils/activateDemoSession');
+                activateDemoSession({
+                    setUser: setAuth,
+                    queryClient
+                });
+            } catch {
+                // Fallback if optional helper isn't present
+            }
+        }
+
         const navigated = await router.replace('/pos');
         if (!navigated && typeof window !== 'undefined') {
             window.location.assign('/pos');
@@ -132,15 +159,7 @@ export default function SeasideNewLanding() {
         setPendingApprovalInfo(null);
 
         try {
-            await completeLoginAndNavigate({
-                id: 'demo-user',
-                name: 'Demo User',
-                email: 'demo@gmail.com',
-                role: 'Admin',
-                isadmin: true,
-                isAdmin: true,
-                isDemo: true
-            });
+            await completeLoginAndNavigate(DEMO_USER_PAYLOAD);
         } catch {
             setIsDemoLoading(false);
             setIsLoggingIn(false);
@@ -156,15 +175,7 @@ export default function SeasideNewLanding() {
         try {
             if (data.email === 'demo@gmail.com' && data.password === 'demodemo') {
                 setIsDemoLoading(true);
-                await completeLoginAndNavigate({
-                    id: 'demo-user',
-                    name: 'Demo User',
-                    email: 'demo@gmail.com',
-                    role: 'Admin',
-                    isadmin: true,
-                    isAdmin: true,
-                    isDemo: true
-                });
+                await completeLoginAndNavigate(DEMO_USER_PAYLOAD);
                 return;
             }
 

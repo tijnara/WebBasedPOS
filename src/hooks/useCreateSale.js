@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
+import { pushDemoSessionSale } from '../utils/demoSessionBuffer';
 import currency from 'currency.js';
 
 export function useCreateSale() {
@@ -13,16 +14,22 @@ export function useCreateSale() {
     return useMutation({
         mutationFn: async (salePayload) => {
             if (isDemo) {
-                await new Promise((resolve) => setTimeout(resolve, 400));
+                await new Promise((resolve) => setTimeout(resolve, 350));
                 const demoId = `demo-sale-${Date.now()}`;
-                return {
+                const created = {
                     id: demoId,
                     ...salePayload,
+                    saletimestamp: salePayload.saleTimestamp || new Date().toISOString(),
+                    totalamount: salePayload.totalAmount,
+                    customername: salePayload.customerName,
+                    paymentmethod: salePayload.paymentMethod,
                     items: (salePayload.items || []).map((item) => ({
                         ...item,
                         sale_id: demoId,
                     })),
                 };
+                pushDemoSessionSale(created);
+                return created;
             }
 
             const staffId = user?.id || null;
@@ -187,6 +194,8 @@ export function useCreateSale() {
                 queryClient.invalidateQueries({ queryKey: ['customer-stats'] });
                 queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
                 queryClient.invalidateQueries({ queryKey: ['sales', 'active-shift'] });
+            } else {
+                queryClient.invalidateQueries({ queryKey: ['daily-sales', true] });
             }
         },
     });

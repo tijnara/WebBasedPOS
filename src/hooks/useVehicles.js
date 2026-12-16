@@ -1,7 +1,7 @@
 // src/hooks/useVehicles.js
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
-import { addMonths, addDays, isSameDay } from 'date-fns';
+import { addMonths, addDays, subDays, isSameDay } from 'date-fns';
 import { useStore } from '../store/useStore';
 import { FILTER_CONFIG } from '../config/constants';
 
@@ -29,6 +29,105 @@ function buildManilaTargetDate(dateStr, timeStr = '09:00') {
     return Number.isNaN(target.getTime()) ? null : target;
 }
 
+function buildDemoVehiclesAndAlerts(now = new Date()) {
+    const demoVehicles = [
+        {
+            id: 'demo-veh-1',
+            name: 'Delivery Multicab #1 (Laois / Labrador)',
+            lifespan_days: 180,
+            lifespan_months: 6,
+            purpose: 'Oil change, brake inspection & tire rotation',
+            created_at: subDays(now, 45).toISOString(),
+            lastReplaced: subDays(now, 45),
+            dueDate: addDays(subDays(now, 45), 180),
+            daysPassed: 45,
+            daysLeft: 135,
+            totalLifespanDays: 180,
+            isOverdue: false,
+            isDueSoon: false,
+            isDueWithin24h: false
+        },
+        {
+            id: 'demo-veh-2',
+            name: 'Tricycle Dispatch #2 (Poblacion / Dulacac)',
+            lifespan_days: 90,
+            lifespan_months: 3,
+            purpose: 'Spark plug, chain & suspension check',
+            created_at: subDays(now, 30).toISOString(),
+            lastReplaced: subDays(now, 30),
+            dueDate: addDays(subDays(now, 30), 90),
+            daysPassed: 30,
+            daysLeft: 60,
+            totalLifespanDays: 90,
+            isOverdue: false,
+            isDueSoon: false,
+            isDueWithin24h: false
+        }
+    ];
+
+    const demoFilters = (FILTER_CONFIG || []).map((filter, idx) => {
+        const daysPassed = 8 + idx * 4;
+        const lifespanDays = Number(filter.lifespanDays || 28);
+        const containerLimit = Number(filter.containerLimit || 1000);
+        const containersSold = 240 + idx * 110;
+        const lastReplaced = subDays(now, daysPassed);
+        return {
+            ...filter,
+            lastReplaced,
+            timeDueDate: addDays(lastReplaced, lifespanDays),
+            limitReachedAt: null,
+            daysPassed,
+            daysLeft: Math.max(0, lifespanDays - daysPassed),
+            containersSold,
+            containersLeft: Math.max(0, containerLimit - containersSold),
+            isTimeOverdue: false,
+            isUsageOverdue: false,
+            isOverdue: false,
+            isDueSoon: false,
+            isTimeDueWithin24h: false,
+            isUsageDueWithin24h: false,
+            isDueWithin24h: false,
+            reason: ''
+        };
+    });
+
+    const nextTestTarget = addDays(now, 10);
+    const waterTestAlert = {
+        id: 'water-test-schedule',
+        testType: 'Monthly Bacteriological & Physico-Chemical Test',
+        notes: 'TDS 002 PPM • Sterile sample bottles ready for station testing.',
+        formattedDate: `${nextTestTarget.toLocaleDateString('en-US', {
+            timeZone: 'Asia/Manila',
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric'
+        })} • 9:00 AM`,
+        isOverdue: false,
+        isDueSoon: false,
+        daysLeft: 10,
+        statusLabel: '10d left'
+    };
+
+    return {
+        demoVehicles,
+        alerts: {
+            dueVehicles: [],
+            dueFilters: [],
+            goodFilters: demoFilters,
+            notDueFilters: demoFilters,
+            overdueVehicles: [],
+            overdueFilters: [],
+            dueSoonFilters: [],
+            dueSoonVehicles: [],
+            allVehicles: demoVehicles,
+            allFilters: demoFilters,
+            waterTestAlert,
+            hasDueAlerts: false,
+            hasOverdue: false
+        }
+    };
+}
+
 export function useVehicles() {
     const user = useStore((s) => s.user);
     const isDemo = Boolean(user?.isDemo);
@@ -36,7 +135,8 @@ export function useVehicles() {
     return useQuery({
         queryKey: ['vehicles', user?.id, isDemo],
         queryFn: async () => {
-            if (!user || isDemo) return [];
+            if (isDemo) return buildDemoVehiclesAndAlerts().demoVehicles;
+            if (!user) return [];
             const { data, error } = await supabase
                 .from('vehicles')
                 .select('*')
@@ -44,7 +144,7 @@ export function useVehicles() {
             if (error) throw error;
             return data || [];
         },
-        enabled: Boolean(user && !isDemo),
+        enabled: Boolean(user),
         refetchOnWindowFocus: false
     });
 }
@@ -56,7 +156,10 @@ export function useMaintenanceAlerts() {
     return useQuery({
         queryKey: ['maintenance-alerts', user?.id, isDemo],
         queryFn: async () => {
-            if (!user || isDemo) {
+            if (isDemo) {
+                return buildDemoVehiclesAndAlerts().alerts;
+            }
+            if (!user) {
                 return {
                     dueVehicles: [],
                     dueFilters: [],
@@ -316,7 +419,7 @@ export function useMaintenanceAlerts() {
                     Boolean(waterTestAlert?.isOverdue)
             };
         },
-        enabled: Boolean(user && !isDemo),
+        enabled: Boolean(user),
         staleTime: 1000 * 60 * 5,
         refetchOnWindowFocus: false
     });
@@ -331,7 +434,7 @@ export function useOverdueVehicles() {
     return useQuery({
         queryKey: ['overdue-vehicles', user?.id, isDemo],
         queryFn: async () => {
-            if (!user || isDemo) return [];
+            if (isDemo || !user) return [];
 
             const [vehiclesRes, historyRes] = await Promise.all([
                 supabase.from('vehicles').select('*').order('created_at', { ascending: true }),

@@ -1,50 +1,89 @@
 // src/hooks/useSales.js
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { subDays, subHours } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
+import { getDemoSessionSales } from '../utils/demoSessionBuffer';
 import currency from 'currency.js';
 
 const PAGE_SIZE = 1000;
 
-const MOCK_SALES = [
-    {
-        id: 'mock-s-1',
-        saleTimestamp: new Date('2026-10-23T09:00:00+08:00'),
-        totalAmount: 60.0,
-        amountReceived: 100.0,
-        customerId: 'mock-c-1',
-        customerName: 'Demo Customer A',
-        sale_items: [
-            { productName: 'Mock Alkaline (5 Gal)', productPrice: 35.0, quantity: 1 },
-            { productName: 'Mock Purified (5 Gal)', productPrice: 25.0, quantity: 1 }
-        ],
-        items: [
-            { productName: 'Mock Alkaline (5 Gal)', productPrice: 35.0, quantity: 1 },
-            { productName: 'Mock Purified (5 Gal)', productPrice: 25.0, quantity: 1 }
-        ],
-        paymentMethod: 'Cash',
-        status: 'Completed',
-        createdBy: 'Demo Staff A'
-    },
-    {
-        id: 'mock-s-2',
-        saleTimestamp: new Date('2026-10-22T15:30:00+08:00'),
-        totalAmount: 99.0,
-        amountReceived: 100.0,
-        customerId: 'mock-c-2',
-        customerName: 'Demo Customer B',
-        sale_items: [
-            { productName: 'Mock Product B', productPrice: 99.0, quantity: 1 }
-        ],
-        items: [
-            { productName: 'Mock Product B', productPrice: 99.0, quantity: 1 }
-        ],
-        paymentMethod: 'GCash',
-        status: 'Completed',
-        createdBy: 'Demo Staff B'
-    }
-];
+export function buildDemoSalesFeed() {
+    const now = new Date();
+    const specs = [
+        { hoursAgo: 1, customer: 'Aling Rosa Eatery', prodId: 3, prodName: 'Refill(25)', price: 25, cost: 6, qty: 18, method: 'Credit', status: 'Unpaid', staff: 'Demo User' },
+        { hoursAgo: 2, customer: 'Marco Villanueva', prodId: 2, prodName: 'Refill(30)', price: 30, cost: 8, qty: 10, method: 'Cash', status: 'Completed', staff: 'Demo Cashier' },
+        { hoursAgo: 3, customer: 'Walk-in Customer', prodId: 'mock-p-6', prodName: 'Ice Tubes', price: 20, cost: 10, qty: 15, method: 'Cash', status: 'Completed', staff: 'Demo User' },
+        { hoursAgo: 5, customer: 'Clarissa Mendoza', prodId: 'mock-p-4', prodName: 'Container (Slim)', price: 200, cost: 150, qty: 2, method: 'GCash', status: 'Completed', staff: 'Demo Cashier' },
+        { hoursAgo: 25, customer: 'Laois Sunrise Bakery', prodId: 3, prodName: 'Refill(25)', price: 25, cost: 6, qty: 24, method: 'Credit', status: 'Unpaid', staff: 'Demo User' },
+        { hoursAgo: 29, customer: 'Ramon & Tessa Clinic', prodId: 2, prodName: 'Refill(30)', price: 30, cost: 8, qty: 12, method: 'Cash', status: 'Completed', staff: 'Demo Cashier' },
+        { hoursAgo: 50, customer: 'Bombay Store', prodId: 3, prodName: 'Refill(25)', price: 25, cost: 6, qty: 20, method: 'Credit', status: 'Unpaid', staff: 'Demo User' },
+        { hoursAgo: 74, customer: 'Jimmy Dela Cruz', prodId: 30, prodName: 'Refill-Walk-in(20)', price: 20, cost: 5, qty: 14, method: 'Cash', status: 'Completed', staff: 'Demo Cashier' },
+        { hoursAgo: 98, customer: 'Brgy. Laois Barangay Hall', prodId: 2, prodName: 'Refill(30)', price: 30, cost: 8, qty: 16, method: 'GCash', status: 'Completed', staff: 'Demo User' },
+        { daysAgo: 6, customer: 'Elena Soriano', prodId: 3, prodName: 'Refill(25)', price: 25, cost: 6, qty: 12, method: 'Cash', status: 'Completed', staff: 'Demo Cashier' },
+        { daysAgo: 8, customer: 'Aling Rosa Eatery', prodId: 3, prodName: 'Refill(25)', price: 25, cost: 6, qty: 22, method: 'Cash', status: 'Completed', staff: 'Demo User' },
+        { daysAgo: 11, customer: 'Laois Sunrise Bakery', prodId: 2, prodName: 'Refill(30)', price: 30, cost: 8, qty: 18, method: 'GCash', status: 'Completed', staff: 'Demo User' }
+    ];
+
+    const seeded = specs.map((s, idx) => {
+        const ts = s.daysAgo ? subDays(now, s.daysAgo) : subHours(now, s.hoursAgo || 1);
+        const total = Number((s.qty * s.price).toFixed(2));
+        return {
+            id: `demo-s-${1000 + idx}`,
+            saleTimestamp: ts,
+            totalAmount: total,
+            amountReceived: s.method === 'Credit' ? 0 : total,
+            changeGiven: 0,
+            customerId: `mock-c-${(idx % 6) + 1}`,
+            customerName: s.customer,
+            sale_items: [
+                {
+                    product_id: s.prodId,
+                    productId: s.prodId,
+                    productName: s.prodName,
+                    productPrice: s.price,
+                    quantity: s.qty,
+                    price_at_sale: s.price,
+                    cost_at_sale: s.cost,
+                    subtotal: total,
+                    track_stock: String(s.prodId).startsWith('mock-p-')
+                }
+            ],
+            items: [
+                {
+                    product_id: s.prodId,
+                    productId: s.prodId,
+                    productName: s.prodName,
+                    productPrice: s.price,
+                    quantity: s.qty,
+                    price_at_sale: s.price,
+                    cost_at_sale: s.cost,
+                    subtotal: total
+                }
+            ],
+            paymentMethod: s.method,
+            status: s.status,
+            createdBy: s.staff,
+            userColor: idx % 2 === 0 ? '#8DB600' : '#3B82F6'
+        };
+    });
+
+    const sessionAdded = getDemoSessionSales().map((s) => ({
+        ...s,
+        saleTimestamp: s.saleTimestamp ? new Date(s.saleTimestamp) : new Date(),
+        totalAmount: Number(s.totalAmount ?? s.totalamount) || 0,
+        amountReceived: Number(s.amountReceived) || 0,
+        changeGiven: Number(s.changeGiven) || 0,
+        customerName: s.customerName || s.customername || 'Walk-in',
+        paymentMethod: s.paymentMethod || s.paymentmethod || 'Cash',
+        status: s.status || 'Completed',
+        createdBy: s.createdBy || 'Demo User',
+        sale_items: Array.isArray(s.items) ? s.items : []
+    }));
+
+    return [...sessionAdded, ...seeded];
+}
 
 function mapSaleRow(s) {
     return {
@@ -98,7 +137,7 @@ export function useSales({
         ],
         queryFn: async () => {
             if (isDemo) {
-                let filtered = MOCK_SALES;
+                let filtered = buildDemoSalesFeed();
                 if (searchTerm) {
                     const term = searchTerm.trim().toLowerCase();
                     filtered = filtered.filter(
@@ -120,7 +159,7 @@ export function useSales({
                     filtered = filtered.filter(
                         (s) =>
                             s.sale_items &&
-                            s.sale_items.some((i) => i.productName.toLowerCase().includes(pName))
+                            s.sale_items.some((i) => (i.productName || '').toLowerCase().includes(pName))
                     );
                 }
                 if (startDate) {

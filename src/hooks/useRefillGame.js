@@ -1,6 +1,7 @@
 // src/hooks/useRefillGame.js
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { format, subDays, subHours } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
@@ -17,6 +18,139 @@ const NOUNS = [
     'Hydrator', 'Drop', 'Wave', 'Refiller', 'Ripple', 'Stream',
     'Sprinter', 'Bubble', 'Cascade', 'Pourer', 'Surfer', 'Oasis'
 ];
+
+function buildDemoRefillGameBundle() {
+    const now = new Date();
+    const todayStr = format(now, 'yyyy-MM-dd');
+    const yesterdayStr = format(subDays(now, 1), 'yyyy-MM-dd');
+
+    const players = [
+        {
+            id: 'demo-rg-p1',
+            player_key: 'demo-player',
+            player_name: 'Coastal Drop #412',
+            is_guest: true,
+            total_score: 1240,
+            best_single_score: 250,
+            jugs_completed: 7,
+            perfect_seals: 4,
+            best_streak: 4,
+            last_jug_type: 'round',
+            updated_at: subHours(now, 1).toISOString()
+        },
+        {
+            id: 'demo-rg-p2',
+            player_key: 'demo-staff-1',
+            player_name: 'Demo Staff (Bay 01)',
+            is_guest: false,
+            total_score: 980,
+            best_single_score: 225,
+            jugs_completed: 6,
+            perfect_seals: 3,
+            best_streak: 3,
+            last_jug_type: 'slim',
+            updated_at: subHours(now, 3).toISOString()
+        },
+        {
+            id: 'demo-rg-p3',
+            player_key: 'demo-guest-2',
+            player_name: 'Pure Wave #208',
+            is_guest: true,
+            total_score: 710,
+            best_single_score: 175,
+            jugs_completed: 5,
+            perfect_seals: 2,
+            best_streak: 2,
+            last_jug_type: 'slim',
+            updated_at: subHours(now, 6).toISOString()
+        },
+        {
+            id: 'demo-rg-p4',
+            player_key: 'demo-guest-3',
+            player_name: 'Tidal Ripple #519',
+            is_guest: true,
+            total_score: 430,
+            best_single_score: 150,
+            jugs_completed: 3,
+            perfect_seals: 1,
+            best_streak: 2,
+            last_jug_type: 'round',
+            updated_at: subDays(now, 1).toISOString()
+        }
+    ];
+
+    const logs = [
+        {
+            id: 'demo-rg-l1',
+            player_key: 'demo-player',
+            player_name: 'Coastal Drop #412',
+            is_guest: true,
+            jug_type: 'round',
+            liters_filled: 19.96,
+            grade: 'PERFECT SEAL',
+            points_earned: 225,
+            streak_count: 3,
+            created_at: `${todayStr}T08:05:00+08:00`
+        },
+        {
+            id: 'demo-rg-l2',
+            player_key: 'demo-staff-1',
+            player_name: 'Demo Staff (Bay 01)',
+            is_guest: false,
+            jug_type: 'slim',
+            liters_filled: 19.68,
+            grade: 'GOOD FILL',
+            points_earned: 120,
+            streak_count: 2,
+            created_at: `${todayStr}T07:40:00+08:00`
+        },
+        {
+            id: 'demo-rg-l3',
+            player_key: 'demo-guest-2',
+            player_name: 'Pure Wave #208',
+            is_guest: true,
+            jug_type: 'slim',
+            liters_filled: 20.19,
+            grade: 'OVERFLOW',
+            points_earned: 0,
+            streak_count: 0,
+            created_at: `${yesterdayStr}T16:20:00+08:00`
+        },
+        {
+            id: 'demo-rg-l4',
+            player_key: 'demo-guest-3',
+            player_name: 'Tidal Ripple #519',
+            is_guest: true,
+            jug_type: 'round',
+            liters_filled: 18.4,
+            grade: 'UNDERFILLED',
+            points_earned: 64,
+            streak_count: 0,
+            created_at: `${yesterdayStr}T11:15:00+08:00`
+        }
+    ];
+
+    return {
+        players,
+        logs,
+        summary: {
+            totalPlayers: players.length,
+            guestPlayersCount: players.filter((p) => p.is_guest).length,
+            staffPlayersCount: players.filter((p) => !p.is_guest).length,
+            totalAttempts: logs.length,
+            perfectCount: logs.filter((l) => l.grade === 'PERFECT SEAL').length,
+            goodCount: logs.filter((l) => l.grade === 'GOOD FILL').length,
+            underfilledCount: logs.filter((l) => l.grade === 'UNDERFILLED').length,
+            overflowCount: logs.filter((l) => l.grade === 'OVERFLOW').length,
+            perfectRate: 25,
+            roundCount: logs.filter((l) => l.jug_type === 'round').length,
+            slimCount: logs.filter((l) => l.jug_type === 'slim').length,
+            avgLiters: 19.35,
+            highestScore: 1240,
+            topStreak: 4
+        }
+    };
+}
 
 export function generateRandomGuestName() {
     const adj = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)];
@@ -122,7 +256,7 @@ export function useRefillGamePlayer() {
         if (isDemo) {
             setIdentity({
                 playerKey: 'demo-player',
-                playerName: 'Demo Player (Read-Only)',
+                playerName: 'Coastal Drop #412 (Demo)',
                 isGuest: true
             });
             return undefined;
@@ -196,9 +330,11 @@ export function useRefillGamePlayer() {
         }
     }, [identity, isDemo, playerQuery.data]);
 
+    const demoBundle = buildDemoRefillGameBundle();
+
     return {
         identity,
-        savedPlayer: isDemo ? null : playerQuery.data,
+        savedPlayer: isDemo ? demoBundle.players[0] : playerQuery.data,
         isLoadingPlayer: isDemo ? false : playerQuery.isLoading,
         rerollGuestName
     };
@@ -209,9 +345,10 @@ export function useRefillGameLeaderboard(limit = 10) {
 
     return useQuery({
         queryKey: ['refill-game-leaderboard', isDemo, limit],
-        enabled: !isDemo,
         queryFn: async () => {
-            if (isDemo) return [];
+            if (isDemo) {
+                return buildDemoRefillGameBundle().players.slice(0, limit);
+            }
             const { data, error } = await supabase
                 .from('refill_game_players')
                 .select('*')
@@ -310,29 +447,9 @@ export function useRefillGameDashboardData({ dateFrom = '', dateTo = '' } = {}) 
 
     return useQuery({
         queryKey: ['refill-game-dashboard', isDemo, dateFrom, dateTo],
-        enabled: !isDemo,
         queryFn: async () => {
             if (isDemo) {
-                return {
-                    players: [],
-                    logs: [],
-                    summary: {
-                        totalPlayers: 0,
-                        guestPlayersCount: 0,
-                        staffPlayersCount: 0,
-                        totalAttempts: 0,
-                        perfectCount: 0,
-                        goodCount: 0,
-                        underfilledCount: 0,
-                        overflowCount: 0,
-                        perfectRate: 0,
-                        roundCount: 0,
-                        slimCount: 0,
-                        avgLiters: 0,
-                        highestScore: 0,
-                        topStreak: 0
-                    }
-                };
+                return buildDemoRefillGameBundle();
             }
 
             const [safePlayers, safeLogs] = await Promise.all([

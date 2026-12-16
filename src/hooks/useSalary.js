@@ -1,6 +1,7 @@
 // src/hooks/useSalary.js
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import currency from 'currency.js';
+import { format, subDays } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { toDate } from 'date-fns-tz';
@@ -13,13 +14,56 @@ const toNum = (val) => {
     return Number.isFinite(n) ? n : 0;
 };
 
+function buildDemoSalaryRecords(startDate, endDate) {
+    const now = new Date();
+    const d0 = format(now, 'yyyy-MM-dd');
+    const d2 = format(subDays(now, 2), 'yyyy-MM-dd');
+    const d7 = format(subDays(now, 7), 'yyyy-MM-dd');
+
+    const rows = [
+        {
+            id: 'demo-sal-1',
+            amount: 1200,
+            category: 'Salary',
+            description: 'Delivery Crew Daily Wage (Laois & Labrador Routes)',
+            expense_date: `${d0}T17:00:00+08:00`,
+            employee_name: 'Demo Staff (Read-Only)',
+            dateStr: d0
+        },
+        {
+            id: 'demo-sal-2',
+            amount: -500,
+            category: 'Salary',
+            description: 'Payroll Deduction - Cash Advance Installment',
+            expense_date: `${d2}T17:00:00+08:00`,
+            employee_name: 'Demo Staff (Read-Only)',
+            dateStr: d2
+        },
+        {
+            id: 'demo-sal-3',
+            amount: 2400,
+            category: 'Salary',
+            description: 'Station & Refill Bay Crew Weekly Payout',
+            expense_date: `${d7}T17:00:00+08:00`,
+            employee_name: 'Demo Staff (Read-Only)',
+            dateStr: d7
+        }
+    ];
+
+    return rows.filter((r) => {
+        if (startDate && r.dateStr < startDate) return false;
+        if (endDate && r.dateStr > endDate) return false;
+        return true;
+    });
+}
+
 export function useSalaryRecords(startDate, endDate) {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: ['salary-records', isDemo, startDate, endDate],
         queryFn: async () => {
-            if (isDemo) return [];
+            if (isDemo) return buildDemoSalaryRecords(startDate, endDate);
 
             const startUTC = startDate
                 ? toDate(`${startDate}T00:00:00`, { timeZone: TIME_ZONE }).toISOString()

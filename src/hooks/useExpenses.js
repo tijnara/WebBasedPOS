@@ -1,5 +1,6 @@
 // src/hooks/useExpenses.js
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { format, subDays } from 'date-fns';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
@@ -7,6 +8,111 @@ import { logActivity } from './useActivityLogs';
 const EXPENSES_KEY = ['expenses'];
 const CATEGORIES_KEY = ['expense-categories'];
 const PAGE_SIZE = 1000;
+
+const DEMO_EXPENSE_CATEGORIES = [
+    { id: 'demo-cat-1', name: 'Electricity', default_amount: 1450, default_description: 'RO & Ice Plant Power', is_recurring: true, is_recurring_daily: false, recurring_day: 3 },
+    { id: 'demo-cat-2', name: 'Fuel & Delivery', default_amount: 650, default_description: 'Delivery Multicab Route Fuel', is_recurring: false, is_recurring_daily: true, recurring_day: 1 },
+    { id: 'demo-cat-3', name: 'Supplies', default_amount: 850, default_description: '20L Jug Caps, Seals & Sanitizer', is_recurring: true, is_recurring_daily: false, recurring_day: 1 },
+    { id: 'demo-cat-4', name: 'Salary', default_amount: 2450, default_description: 'Station & Delivery Crew Pay', is_recurring: true, is_recurring_daily: false, recurring_day: 5 },
+    { id: 'demo-cat-5', name: 'Water & Filtration', default_amount: 1250, default_description: 'Filter Cartridges & Lab Testing', is_recurring: false, is_recurring_daily: false, recurring_day: 1 }
+];
+
+function buildDemoExpensesList() {
+    const now = new Date();
+    const todayStr = format(now, 'yyyy-MM-dd');
+    const d1 = format(subDays(now, 1), 'yyyy-MM-dd');
+    const d2 = format(subDays(now, 2), 'yyyy-MM-dd');
+    const d3 = format(subDays(now, 3), 'yyyy-MM-dd');
+    const d5 = format(subDays(now, 5), 'yyyy-MM-dd');
+    const d8 = format(subDays(now, 8), 'yyyy-MM-dd');
+
+    return [
+        {
+            id: 'demo-exp-1',
+            amount: 1450,
+            category: 'Electricity',
+            description: 'RO Purification & Tube Ice Plant Power',
+            expense_date: `${todayStr}T08:00:00+08:00`,
+            created_by: 'demo-user',
+            employee_name: null,
+            count_to_expenses: true,
+            staffName: 'Demo User',
+            userColor: '#8DB600'
+        },
+        {
+            id: 'demo-exp-2',
+            amount: 650,
+            category: 'Fuel & Delivery',
+            description: 'Multicab Route Fuel — Laois & Dulacac',
+            expense_date: `${todayStr}T09:15:00+08:00`,
+            created_by: 'demo-user',
+            employee_name: null,
+            count_to_expenses: true,
+            staffName: 'Demo User',
+            userColor: '#8DB600'
+        },
+        {
+            id: 'demo-exp-3',
+            amount: 880,
+            category: 'Supplies',
+            description: '20L Tamper-Evident Caps & Ozone Sanitizer',
+            expense_date: `${d1}T14:10:00+08:00`,
+            created_by: 'demo-user',
+            employee_name: null,
+            count_to_expenses: true,
+            staffName: 'Demo User',
+            userColor: '#8DB600'
+        },
+        {
+            id: 'demo-exp-4',
+            amount: 2450,
+            category: 'Salary',
+            description: 'Weekly Station & Delivery Crew Payroll',
+            expense_date: `${d2}T17:00:00+08:00`,
+            created_by: 'demo-user',
+            employee_name: 'Demo Staff (Read-Only)',
+            count_to_expenses: true,
+            staffName: 'Demo User',
+            userColor: '#8DB600'
+        },
+        {
+            id: 'demo-exp-5',
+            amount: 540,
+            category: 'Fuel & Delivery',
+            description: 'Poblacion & Bongalon Refill Dispatch Fuel',
+            expense_date: `${d3}T10:30:00+08:00`,
+            created_by: 'demo-user',
+            employee_name: null,
+            count_to_expenses: true,
+            staffName: 'Demo User',
+            userColor: '#8DB600'
+        },
+        {
+            id: 'demo-exp-6',
+            amount: 1250,
+            category: 'Water & Filtration',
+            description: 'Sediment & CTO Cartridge Replacement',
+            expense_date: `${d5}T11:00:00+08:00`,
+            created_by: 'demo-user',
+            employee_name: null,
+            count_to_expenses: true,
+            staffName: 'Demo User',
+            userColor: '#8DB600'
+        },
+        {
+            id: 'demo-exp-7',
+            amount: 1620,
+            category: 'Electricity',
+            description: 'Prior Week RO & Chiller Power Bill',
+            expense_date: `${d8}T08:30:00+08:00`,
+            created_by: 'demo-user',
+            employee_name: null,
+            count_to_expenses: true,
+            staffName: 'Demo User',
+            userColor: '#8DB600'
+        }
+    ];
+}
 
 const resolveCountFlag = (row) => {
     if (!row) return true;
@@ -95,7 +201,34 @@ export function useExpenses({
         queryKey: [...EXPENSES_KEY, isDemo, startDate, endDate, page, pageSize, searchTerm, category, employeeName],
         queryFn: async () => {
             if (isDemo) {
-                return { expenses: [], totalCount: 0, totalPages: 1, totalSum: 0 };
+                let list = buildDemoExpensesList();
+                if (category && category !== 'All') {
+                    list = list.filter((e) => e.category === category);
+                }
+                if (employeeName && employeeName !== 'all') {
+                    list = list.filter((e) => e.employee_name === employeeName);
+                }
+                if (searchTerm && searchTerm.trim()) {
+                    const q = searchTerm.trim().toLowerCase();
+                    list = list.filter(
+                        (e) =>
+                            String(e.description || '').toLowerCase().includes(q) ||
+                            String(e.category || '').toLowerCase().includes(q)
+                    );
+                }
+                const totalSum = list.reduce(
+                    (acc, curr) => (resolveCountFlag(curr) ? acc + (Number(curr.amount) || 0) : acc),
+                    0
+                );
+                const totalCount = list.length;
+                const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+                const from = (page - 1) * pageSize;
+                return {
+                    expenses: list.slice(from, from + pageSize),
+                    totalCount,
+                    totalPages,
+                    totalSum,
+                };
             }
 
             const from = (page - 1) * pageSize;
@@ -227,7 +360,16 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth) {
         queryKey: ['expense-summary', isDemo, dateFrom, dateTo, selectedMonth],
         queryFn: async () => {
             if (isDemo) {
-                return { weeklyTotal: 0, monthlyTotal: 0, grandTotal: 0 };
+                const demoList = buildDemoExpensesList();
+                const grandTotal = demoList.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+                const monthlyTotal = demoList
+                    .slice(0, 6)
+                    .reduce((s, e) => s + (Number(e.amount) || 0), 0);
+                const weeklyTotal = demoList
+                    .slice(0, 5)
+                    .reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+                return { weeklyTotal, monthlyTotal, grandTotal };
             }
 
             const grandTotal = await sumExpenseAmountsBatched({
@@ -269,7 +411,7 @@ export function useExpenseCategories() {
     return useQuery({
         queryKey: [...CATEGORIES_KEY, isDemo],
         queryFn: async () => {
-            if (isDemo) return [];
+            if (isDemo) return DEMO_EXPENSE_CATEGORIES;
             const { data, error } = await supabase.from('expense_categories').select('*').order('name');
             if (error) throw error;
             return (data || []).filter(
