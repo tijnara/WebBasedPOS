@@ -90,12 +90,31 @@ export default function SeasideNewLanding() {
     const [isLoggingIn, setIsLoggingIn] = useState(false);
     const [contactPrefill, setContactPrefill] = useState(null);
     const [tilt] = useState({ x: 0, y: 0 });
+    const [diveSettled, setDiveSettled] = useState(true);
 
     const isDemo = Boolean(isDemoLoading || storeUser?.isDemo);
     const showAuthLoader = Boolean(isLoggingIn && !isDemo);
 
-    // Strip any padding, margin, border, rounded frame, or max-width on every ancestor wrapper
-    // (.app, .main, .container, #__next, body, html) while on the landing page, and restore on leave.
+    useIsomorphicLayoutEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+
+        if (window.__SEASIDE_CINEMATIC_ACTIVE__) {
+            setDiveSettled(false);
+        } else {
+            setDiveSettled(true);
+        }
+
+        const revealSubmergedUi = () => setDiveSettled(true);
+
+        window.addEventListener('seaside-cinematic-submerge', revealSubmergedUi);
+        window.addEventListener('seaside-cinematic-done', revealSubmergedUi);
+
+        return () => {
+            window.removeEventListener('seaside-cinematic-submerge', revealSubmergedUi);
+            window.removeEventListener('seaside-cinematic-done', revealSubmergedUi);
+        };
+    }, []);
+
     useIsomorphicLayoutEffect(() => {
         if (typeof document === 'undefined') return undefined;
         const saved = [];
@@ -138,6 +157,7 @@ export default function SeasideNewLanding() {
 
     useEffect(() => {
         router.prefetch?.('/about')?.catch(() => {});
+        router.prefetch?.('/resources')?.catch(() => {});
         router.prefetch?.('/pos')?.catch(() => {});
     }, [router]);
 
@@ -319,7 +339,9 @@ export default function SeasideNewLanding() {
 
             <div
                 ref={shellRef}
-                className="seaside-landing-shell min-h-[100dvh] lg:h-[100dvh] w-screen max-w-none m-0 p-0 border-0 rounded-none bg-transparent relative z-10 overflow-x-hidden lg:overflow-hidden font-sans text-slate-800 dark:text-slate-100 flex flex-col justify-between"
+                className={`seaside-landing-shell min-h-[100dvh] lg:h-[100dvh] w-screen max-w-none m-0 p-0 border-0 rounded-none bg-transparent relative z-10 overflow-x-hidden lg:overflow-hidden font-sans text-slate-800 dark:text-slate-100 flex flex-col justify-between ${
+                    diveSettled ? 'seaside-dive-settled' : 'seaside-dive-approaching'
+                }`}
             >
                 <div id="tour-navbar" className="shrink-0 relative z-30 bg-transparent">
                     <LandingNavbar
@@ -385,19 +407,18 @@ export default function SeasideNewLanding() {
                         </p>
                     </div>
                 </footer>
-
-                <ForgotPasswordModal
-                    isOpen={forgotOpen}
-                    onClose={() => setForgotOpen(false)}
-                    initialEmail={forgotInitialEmail}
-                />
-
-                <LandingProductTour onSwitchCard={switchCard} isDemo={isDemo} />
             </div>
+
+            <ForgotPasswordModal
+                isOpen={forgotOpen}
+                onClose={() => setForgotOpen(false)}
+                initialEmail={forgotInitialEmail}
+            />
+
+            <LandingProductTour onSwitchCard={switchCard} isDemo={isDemo} />
 
             <LandingGlobalStyles />
 
-            {/* Placed AFTER LandingGlobalStyles so no global rule can re-add borders, padding, or dark footer bars */}
             <style jsx global>{`
                 html:has(.seaside-landing-shell),
                 body:has(.seaside-landing-shell),
@@ -435,6 +456,26 @@ export default function SeasideNewLanding() {
                     box-shadow: none !important;
                     backdrop-filter: none !important;
                     -webkit-backdrop-filter: none !important;
+                }
+                .seaside-dive-approaching {
+                    opacity: 0;
+                    transform: scale(0.965) translate3d(0, 12px, 0);
+                    pointer-events: none;
+                }
+                .seaside-dive-settled {
+                    opacity: 1;
+                    transform: none;
+                    transition:
+                            opacity 680ms cubic-bezier(0.16, 1, 0.3, 1),
+                            transform 680ms cubic-bezier(0.16, 1, 0.3, 1);
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .seaside-dive-approaching,
+                    .seaside-dive-settled {
+                        opacity: 1 !important;
+                        transform: none !important;
+                        transition: none !important;
+                    }
                 }
                 @media (max-width: 1023px) and (max-height: 780px) {
                     .seaside-volt-mobile-fit {

@@ -4,7 +4,7 @@ import '../../styles/navbar.css';
 import 'react-day-picker/dist/style.css';
 import '../components/pages/POSPage.css';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useStore } from '../store/useStore';
 import { useRouter } from 'next/router';
 import Navbar from '../components/Navbar';
@@ -12,15 +12,17 @@ import TabBar from '../components/TabBar';
 import OfflineScreen from '../components/OfflineScreen';
 import GlobalVehicleAlert from '../components/tracking/GlobalVehicleAlert';
 import ScheduledFloaterToast from '../components/ScheduledFloaterToast';
-import { isWebGLAvailable } from '../components/SafeWebGL';
 import { useRealtimeSync } from '../hooks/useRealtimeSync';
 import { usePwaAutoUpdate } from '../hooks/usePwaAutoUpdate';
 import { Button } from '../components/ui';
 import { QueryClient, QueryClientProvider, HydrationBoundary, MutationCache } from '@tanstack/react-query';
 import Head from 'next/head';
-import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from '@vercel/speed-insights/next';
+import { Analytics } from '@vercel/analytics/next';
 import CinematicTransition from '../components/transitions/CinematicTransition';
+
+const useIsomorphicLayoutEffect =
+    typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const titleMap = {
     '/': 'Seaside Purified Water Refilling Station | Labrador, Pangasinan',
@@ -62,14 +64,13 @@ const NON_TRANSACTION_QUERY_KEYS = new Set([
 
 const RELOAD_GUARD_KEY = 'seaside_last_auto_reload_ts';
 const LAST_ACTIVE_STORAGE_KEY = 'seaside_last_active_at';
-const IDLE_THRESHOLD_MS = 30 * 60 * 1000; // 30 minutes closed/idle threshold
+const IDLE_THRESHOLD_MS = 30 * 60 * 1000;
 
 const isPublicRoute = (pathname) =>
     ['/', '/about', '/terms', '/privacy', '/contact', '/404'].includes(pathname) ||
     pathname.startsWith('/resources');
 
-// --- WATER RIPPLE CSS LOADER ---
-const WaterRippleLoader = ({ text = "Loading..." }) => {
+const WaterRippleLoader = ({ text = 'Loading...' }) => {
     return (
         <div
             role="status"
@@ -138,7 +139,7 @@ class TransitionErrorBoundary extends React.Component {
     }
 
     componentDidCatch(error) {
-        console.warn('3D Transition skipped:', error?.message || error);
+        console.warn('Cinematic Transition skipped:', error?.message || error);
         this.props.onErrorComplete?.();
     }
 
@@ -255,9 +256,9 @@ function safeHardNavigate(targetUrl) {
 }
 
 function AuthGate({ children }) {
-    const user = useStore(s => s.user);
-    const logout = useStore(s => s.logout);
-    const sessionLoaded = useStore(s => s.sessionLoaded);
+    const user = useStore((s) => s.user);
+    const logout = useStore((s) => s.logout);
+    const sessionLoaded = useStore((s) => s.sessionLoaded);
     const router = useRouter();
     const [isExpiringSession, setIsExpiringSession] = useState(false);
 
@@ -303,7 +304,7 @@ function AuthGate({ children }) {
     }, [user, logout, sessionLoaded, router.pathname, router]);
 
     useEffect(() => {
-        if (typeof window === 'undefined') return;
+        if (typeof window === 'undefined') return undefined;
 
         const handlePageShow = (event) => {
             if (event.persisted || !useStore.getState().user) {
@@ -316,7 +317,8 @@ function AuthGate({ children }) {
     }, [enforceLoggedOutRedirect]);
 
     useEffect(() => {
-        const isNewTabSession = typeof window !== 'undefined' && !sessionStorage.getItem('pos_tab_initialized');
+        const isNewTabSession =
+            typeof window !== 'undefined' && !sessionStorage.getItem('pos_tab_initialized');
         if (isNewTabSession) {
             sessionStorage.setItem('pos_tab_initialized', 'true');
         }
@@ -325,7 +327,9 @@ function AuthGate({ children }) {
     if (!sessionLoaded || isExpiringSession) {
         return (
             <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
-                <WaterRippleLoader text={isExpiringSession ? 'Session Expiring...' : 'Loading Workspace...'} />
+                <WaterRippleLoader
+                    text={isExpiringSession ? 'Session Expiring...' : 'Loading Workspace...'}
+                />
             </div>
         );
     }
@@ -344,32 +348,25 @@ function AuthGate({ children }) {
 export default function App({ Component, pageProps }) {
     usePwaAutoUpdate();
 
-    const toasts = useStore(s => s.toasts);
-    const dismissToast = useStore(s => s.dismissToast);
-    const darkMode = useStore(s => s.darkMode);
-    const user = useStore(s => s.user);
-    const logout = useStore(s => s.logout);
+    const toasts = useStore((s) => s.toasts);
+    const dismissToast = useStore((s) => s.dismissToast);
+    const darkMode = useStore((s) => s.darkMode);
+    const user = useStore((s) => s.user);
+    const logout = useStore((s) => s.logout);
     const router = useRouter();
 
     const [isTransitionActive, setIsTransitionActive] = useState(false);
+    const [transitionRunId, setTransitionRunId] = useState(0);
     const [isRouteLoading, setIsRouteLoading] = useState(false);
     const [isOffline, setIsOffline] = useState(false);
     const [isReconnected, setIsReconnected] = useState(false);
     const [isCheckingConnection, setIsCheckingConnection] = useState(false);
-    const [webglSupported, setWebglSupported] = useState(false);
 
     const initialCheckDoneRef = useRef(false);
     const lastWriteThrottleRef = useRef(0);
     const probeInFlightRef = useRef(false);
     const isOfflineRef = useRef(false);
     const reconnectTimerRef = useRef(null);
-
-    if (typeof window !== 'undefined') {
-        const cleanPath = (router.pathname || '').split('?')[0].split('#')[0].toLowerCase();
-        if (!initialCheckDoneRef.current && (cleanPath === '/' || cleanPath === '/about') && !isOffline) {
-            window.__SEASIDE_CINEMATIC_ACTIVE__ = true;
-        }
-    }
 
     const finishCinematicTransition = useCallback(() => {
         setIsTransitionActive(false);
@@ -399,11 +396,14 @@ export default function App({ Component, pageProps }) {
                         setTimeout(() => {
                             addToast({
                                 title: 'Demo Mode Active',
-                                description: 'Adding, editing, and deleting is disabled in this environment.',
+                                description:
+                                    'Adding, editing, and deleting is disabled in this environment.',
                                 variant: 'warning'
                             });
                         }, 0);
-                        return Promise.reject(new Error('Action blocked: Demo Mode is strictly read-only.'));
+                        return Promise.reject(
+                            new Error('Action blocked: Demo Mode is strictly read-only.')
+                        );
                     }
                 },
                 onSuccess: (_data, _variables, _context, mutation) => {
@@ -415,7 +415,9 @@ export default function App({ Component, pageProps }) {
                     client.invalidateQueries({
                         refetchType: 'active',
                         predicate: (query) => {
-                            const rootKey = Array.isArray(query.queryKey) ? String(query.queryKey[0]) : '';
+                            const rootKey = Array.isArray(query.queryKey)
+                                ? String(query.queryKey[0])
+                                : '';
                             return !NON_TRANSACTION_QUERY_KEYS.has(rootKey);
                         }
                     });
@@ -495,7 +497,7 @@ export default function App({ Component, pageProps }) {
     }, [enterOfflineState, triggerOnlineCelebration]);
 
     useEffect(() => {
-        if (typeof window === 'undefined') return;
+        if (typeof window === 'undefined') return undefined;
 
         if (navigator.onLine === false) {
             enterOfflineState();
@@ -526,7 +528,11 @@ export default function App({ Component, pageProps }) {
                             ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/`
                             : 'https://www.gstatic.com/generate_204';
 
-                        originalFetch(probeUrl, { method: 'HEAD', mode: 'no-cors', cache: 'no-store' })
+                        originalFetch(probeUrl, {
+                            method: 'HEAD',
+                            mode: 'no-cors',
+                            cache: 'no-store'
+                        })
                             .then(() => {
                                 if (isOfflineRef.current) {
                                     triggerOnlineCelebration();
@@ -555,7 +561,7 @@ export default function App({ Component, pageProps }) {
     }, [enterOfflineState, triggerOnlineCelebration, verifyInternetConnection]);
 
     useEffect(() => {
-        if (!isOffline || isReconnected) return;
+        if (!isOffline || isReconnected) return undefined;
         const interval = setInterval(() => {
             verifyInternetConnection();
         }, 4000);
@@ -563,7 +569,7 @@ export default function App({ Component, pageProps }) {
     }, [isOffline, isReconnected, verifyInternetConnection]);
 
     useEffect(() => {
-        if (typeof window === 'undefined') return;
+        if (typeof window === 'undefined') return undefined;
 
         const recordActivityThrottled = () => {
             if (!useStore.getState().user) return;
@@ -603,7 +609,10 @@ export default function App({ Component, pageProps }) {
                 return;
             }
 
-            if (router.pathname === '/404' || window.location.pathname.toLowerCase() === '/login') {
+            if (
+                router.pathname === '/404' ||
+                window.location.pathname.toLowerCase() === '/login'
+            ) {
                 safeHardNavigate('/');
                 return;
             }
@@ -653,29 +662,25 @@ export default function App({ Component, pageProps }) {
         };
     }, [router.pathname, logout, enterOfflineState]);
 
-    useEffect(() => {
-        const hasWebGL = isWebGLAvailable();
-        setWebglSupported(hasWebGL);
+    // Mounts CinematicTransition pre-paint on initial load without SSR hydration mismatch
+    useIsomorphicLayoutEffect(() => {
+        if (initialCheckDoneRef.current) return;
+        initialCheckDoneRef.current = true;
 
-        const checkShouldTransition = (path) => {
-            if (!hasWebGL) return false;
-            const cleanPath = (path || router.pathname).split('?')[0].split('#')[0].toLowerCase();
-            return cleanPath === '/' || cleanPath === '/about';
-        };
-
-        if (!initialCheckDoneRef.current) {
-            initialCheckDoneRef.current = true;
-            if (checkShouldTransition(router.pathname)) {
-                setIsTransitionActive(true);
-                if (typeof window !== 'undefined') {
-                    window.__SEASIDE_CINEMATIC_ACTIVE__ = true;
-                }
-            } else if (typeof window !== 'undefined') {
-                window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
-                window.dispatchEvent(new Event('seaside-cinematic-done'));
+        const cleanPath = (router.pathname || '').split('?')[0].split('#')[0].toLowerCase();
+        if ((cleanPath === '/' || cleanPath === '/about') && !isOfflineRef.current) {
+            setTransitionRunId((n) => n + 1);
+            setIsTransitionActive(true);
+            if (typeof window !== 'undefined') {
+                window.__SEASIDE_CINEMATIC_ACTIVE__ = true;
             }
+        } else if (typeof window !== 'undefined') {
+            window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
+            window.dispatchEvent(new Event('seaside-cinematic-done'));
         }
+    }, [router.pathname]);
 
+    useEffect(() => {
         const handleRouteChangeStart = (url) => {
             if (navigator.onLine === false) {
                 setIsRouteLoading(false);
@@ -691,20 +696,46 @@ export default function App({ Component, pageProps }) {
 
             if (!useStore.getState().user && !isPublicRoute(targetPath)) {
                 setIsRouteLoading(false);
+                if (typeof window !== 'undefined') {
+                    window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
+                    window.dispatchEvent(new Event('seaside-cinematic-done'));
+                }
                 if (currentPath !== '/') {
                     router.replace('/');
                 }
                 return;
             }
 
-            if (hasWebGL && (targetPath === '/' || targetPath === '/about')) {
+            if (targetPath === '/' || targetPath === '/about') {
+                const skipStamp =
+                    typeof window !== 'undefined'
+                        ? Number(window.__SEASIDE_SKIP_NEXT_CINEMATIC__ || 0)
+                        : 0;
+                const skipDuplicate = skipStamp > 0 && Date.now() - skipStamp < 4000;
+
+                if (skipDuplicate) {
+                    if (typeof window !== 'undefined') {
+                        window.__SEASIDE_SKIP_NEXT_CINEMATIC__ = 0;
+                        window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
+                    }
+                    setIsTransitionActive(false);
+                    setIsRouteLoading(true);
+                    return;
+                }
+
                 setIsRouteLoading(true);
+                setTransitionRunId((n) => n + 1);
                 setIsTransitionActive(true);
                 if (typeof window !== 'undefined') {
                     window.__SEASIDE_CINEMATIC_ACTIVE__ = true;
                 }
             } else {
+                setIsTransitionActive(false);
                 setIsRouteLoading(true);
+                if (typeof window !== 'undefined') {
+                    window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
+                    window.dispatchEvent(new Event('seaside-cinematic-done'));
+                }
             }
         };
 
@@ -754,6 +785,7 @@ export default function App({ Component, pageProps }) {
         }
     }, [router.pathname]);
 
+    const isLandingRoute = router.pathname === '/';
     const publicPage = isPublicRoute(router.pathname);
     const hideNav = publicPage || !user;
     const enableStaffRealtime = Boolean(user) && !publicPage;
@@ -765,13 +797,22 @@ export default function App({ Component, pageProps }) {
                 <Head>
                     <title>{titleMap[router.pathname] || 'Seaside WRS'}</title>
                     <meta property="og:title" content="Seaside WRS" />
-                    <meta property="og:description" content="Seaside Purified Water Refilling Station in Labrador, Pangasinan" />
-                    <meta property="og:image" content="https://seasidepos.vercel.app/seasideHD_.png" />
+                    <meta
+                        property="og:description"
+                        content="Seaside Purified Water Refilling Station in Labrador, Pangasinan"
+                    />
+                    <meta
+                        property="og:image"
+                        content="https://seasidepos.vercel.app/seasideHD_.png"
+                    />
                     <meta property="og:url" content="https://seasidepos.vercel.app/" />
                     <meta property="og:type" content="website" />
                     <meta property="fb:app_id" content="27475487768800861" />
                     <link rel="icon" href="/seaside.png" />
-                    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
+                    <meta
+                        name="viewport"
+                        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0"
+                    />
                     <meta name="theme-color" content="#8DB600" />
                     <link rel="manifest" href="/manifest.json" />
                     <link rel="apple-touch-icon" href="/seasidelogo_.png" />
@@ -785,9 +826,13 @@ export default function App({ Component, pageProps }) {
                     />
                 )}
 
-                {isTransitionActive && webglSupported && !isOffline && (
-                    <TransitionErrorBoundary onErrorComplete={finishCinematicTransition}>
+                {isTransitionActive && !isOffline && (
+                    <TransitionErrorBoundary
+                        key={`cinematic-boundary-${transitionRunId}`}
+                        onErrorComplete={finishCinematicTransition}
+                    >
                         <CinematicTransition
+                            key={`cinematic-run-${transitionRunId}`}
                             isRouteLoading={isRouteLoading}
                             onComplete={finishCinematicTransition}
                         />
@@ -802,12 +847,33 @@ export default function App({ Component, pageProps }) {
 
                 <AppErrorBoundary>
                     <AuthGate>
-                        <div className={`app responsive-page ${!hideNav ? 'md:pl-64' : ''}`}>
+                        <div
+                            className={`app ${
+                                isLandingRoute
+                                    ? 'm-0 p-0 max-w-none w-full'
+                                    : 'responsive-page'
+                            } ${!hideNav ? 'md:pl-64' : ''}`}
+                        >
                             {user?.isDemo && !publicPage && (
                                 <div className="fixed top-0 left-0 right-0 z-[9999] bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800/60 shadow-sm">
                                     <div className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-2 text-amber-800 dark:text-amber-200">
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                                        <span className="text-xs font-bold">Demo Mode — All data is read-only. Adding, editing, and deleting are disabled.</span>
+                                        <svg
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            className="w-4 h-4 text-amber-500 shrink-0"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="2"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                        >
+                                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                            <line x1="12" y1="9" x2="12" y2="13" />
+                                            <line x1="12" y1="17" x2="12.01" y2="17" />
+                                        </svg>
+                                        <span className="text-xs font-bold">
+                                            Demo Mode — All data is read-only. Adding, editing, and deleting are disabled.
+                                        </span>
                                     </div>
                                 </div>
                             )}
@@ -825,19 +891,48 @@ export default function App({ Component, pageProps }) {
                             )}
 
                             {toasts.length > 0 && (
-                                <div className="toasts fixed bottom-24 md:bottom-4 right-4 z-50 flex flex-col items-end gap-3" aria-live="polite">
-                                    {toasts.map(t => (
-                                        <div key={t.id} className={`toast bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4 rounded-lg shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
-                                            t.variant === 'destructive' ? 'border-l-4 border-red-500' :
-                                                t.variant === 'success' ? 'border-l-4 border-[#8DB600]' :
-                                                    t.variant === 'warning' ? 'border-l-4 border-amber-500' : 'border-l-4 border-blue-500'
-                                        }`}>
+                                <div
+                                    className="toasts fixed bottom-24 md:bottom-4 right-4 z-50 flex flex-col items-end gap-3"
+                                    aria-live="polite"
+                                >
+                                    {toasts.map((t) => (
+                                        <div
+                                            key={t.id}
+                                            className={`toast bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4 rounded-lg shadow-xl w-80 max-w-[calc(100vw-2rem)] flex items-start gap-3 ${
+                                                t.variant === 'destructive'
+                                                    ? 'border-l-4 border-red-500'
+                                                    : t.variant === 'success'
+                                                        ? 'border-l-4 border-[#8DB600]'
+                                                        : t.variant === 'warning'
+                                                            ? 'border-l-4 border-amber-500'
+                                                            : 'border-l-4 border-blue-500'
+                                            }`}
+                                        >
                                             <div className="flex-1">
-                                                <div className="toast__title font-semibold text-gray-800 dark:text-gray-100">{t.title}</div>
-                                                {t.description && <div className="toast__desc text-sm text-gray-600 dark:text-gray-300 mt-1">{t.description}</div>}
+                                                <div className="toast__title font-semibold text-gray-800 dark:text-gray-100">
+                                                    {t.title}
+                                                </div>
+                                                {t.description && (
+                                                    <div className="toast__desc text-sm text-gray-600 dark:text-gray-300 mt-1">
+                                                        {t.description}
+                                                    </div>
+                                                )}
                                             </div>
-                                            <Button type="button" variant="ghost" size="sm" className="p-1 -mr-2 -mt-2 h-auto text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full" onClick={() => dismissToast(t.id)} aria-label="Dismiss toast">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="p-1 -mr-2 -mt-2 h-auto text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full"
+                                                onClick={() => dismissToast(t.id)}
+                                                aria-label="Dismiss toast"
+                                            >
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    width="16"
+                                                    height="16"
+                                                    fill="currentColor"
+                                                    viewBox="0 0 16 16"
+                                                >
                                                     <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
                                                 </svg>
                                             </Button>
@@ -850,7 +945,7 @@ export default function App({ Component, pageProps }) {
                         {enableStaffRealtime && <ScheduledFloaterToast />}
                     </AuthGate>
                 </AppErrorBoundary>
-                <div id="modal-root"></div>
+                <div id="modal-root" />
                 <SpeedInsights />
                 <Analytics />
             </HydrationBoundary>

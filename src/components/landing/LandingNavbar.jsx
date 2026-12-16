@@ -16,13 +16,14 @@ export default function LandingNavbar({
     const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
     const isDemo = Boolean(propIsDemo ?? storeIsDemo);
     const showLoader = Boolean(isLoading && !isDemo);
+    const isContactActive = activeCard === 'contact';
 
     return (
-        <header className="relative z-30 w-full max-w-7xl mx-auto px-3 pt-2 pb-1 sm:px-6 sm:py-3.5 lg:px-12">
+        <header className="relative z-30 w-full max-w-7xl mx-auto px-3 pt-2.5 pb-1 sm:px-6 sm:py-3.5 lg:px-12 bg-transparent">
             {/* Primary Single-Row Navigation Bar */}
             <nav
                 aria-label="Primary Navigation"
-                className="flex items-center justify-between gap-2 w-full min-w-0"
+                className="flex items-center justify-between gap-2 w-full min-w-0 bg-transparent"
             >
                 {/* Seaside Brand Badge & Wordmark */}
                 <div className="group relative flex items-center gap-2 sm:gap-3 font-extrabold text-base sm:text-xl lg:text-2xl tracking-tight select-none seaside-brand-enter shrink-0">
@@ -31,7 +32,7 @@ export default function LandingNavbar({
                         className="pointer-events-none absolute left-0 w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-2xl border-2 border-[#8DB600]/60 dark:border-[#a3d100]/60 seaside-brand-ripple"
                     />
 
-                    <div className="relative w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-2xl bg-white/85 dark:bg-white/10 backdrop-blur-xl border border-white/95 dark:border-white/20 p-1 sm:p-1.5 flex items-center justify-center overflow-hidden shrink-0 seaside-tile-glow transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3">
+                    <div className="relative w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-2xl bg-white/70 dark:bg-sky-950/45 backdrop-blur-xl border border-white/90 dark:border-sky-300/25 p-1 sm:p-1.5 flex items-center justify-center overflow-hidden shrink-0 seaside-tile-glow shadow-[0_8px_22px_rgba(6,182,212,0.14)] dark:shadow-[0_8px_22px_rgba(0,0,0,0.4)] transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3">
                         <span
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-0 seaside-brand-sheen"
@@ -39,19 +40,22 @@ export default function LandingNavbar({
                         <img
                             src="/seaside.png"
                             alt="Seaside Logo"
+                            width={36}
+                            height={36}
+                            decoding="async"
                             className="relative z-10 w-full h-full object-contain seaside-palm-breeze"
                         />
                     </div>
 
                     <div className="relative overflow-hidden seaside-wordmark-enter">
-                        <span className="relative z-10 inline-block text-green-900 dark:text-white font-black drop-shadow-2xs tracking-tight">
+                        <span className="relative z-10 inline-block text-sky-950 dark:text-white font-black drop-shadow-sm tracking-tight">
                             Seaside
                         </span>
                     </div>
                 </div>
 
-                {/* Right Controls: Desktop Guest Pill, About, Contact, Theme Toggle */}
-                <div className="flex items-center gap-1.5 sm:gap-4 md:gap-6 text-xs sm:text-sm font-semibold tracking-wide shrink-0">
+                {/* Right Controls: Guest Pill, Guides, About, Contact, Theme Toggle */}
+                <div className="flex items-center gap-1.5 sm:gap-3 md:gap-4 text-xs sm:text-sm font-semibold tracking-wide shrink-0">
                     {showLoader && (
                         <InlineWaterLoader
                             text=""
@@ -63,26 +67,33 @@ export default function LandingNavbar({
                     {/* Tablet/Desktop Guest Pill pointing toward About */}
                     <Link
                         href="/about"
-                        className="hidden md:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-lime-500/35 dark:border-lime-400/25 shadow-xs hover:border-[#8DB600]/70 dark:hover:border-lime-400/50 transition-all duration-300 cursor-pointer"
+                        className="hidden md:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/65 hover:bg-white/85 dark:bg-sky-950/45 dark:hover:bg-sky-950/70 backdrop-blur-md border border-white/85 dark:border-sky-300/25 hover:border-[#8DB600]/70 dark:hover:border-lime-400/50 shadow-[0_6px_20px_rgba(6,182,212,0.1)] dark:shadow-[0_6px_20px_rgba(0,0,0,0.35)] transition-all duration-300 cursor-pointer"
                     >
                         <span className="w-1.5 h-1.5 rounded-full bg-[#8DB600] dark:bg-lime-400 animate-pulse shrink-0" />
                         <span className="text-[10px] font-black uppercase tracking-wider text-[#5f7d00] dark:text-[#a3d100] whitespace-nowrap">
                             For Our Guests:
                         </span>
-                        <span className="hidden xl:inline text-[11px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        <span className="hidden xl:inline text-[11px] font-semibold text-sky-950/85 dark:text-sky-100/90 whitespace-nowrap">
                             Learn about Seaside Station
                         </span>
                         <span
                             aria-hidden="true"
                             className="text-xs font-black text-[#5f7d00] dark:text-[#a3d100] leading-none"
                         >
-                            →
+                            &rarr;
                         </span>
                     </Link>
 
                     <Link
+                        href="/resources"
+                        className="hidden sm:inline-flex items-center text-sky-950/85 hover:text-[#5f7d00] dark:text-sky-100/85 dark:hover:text-lime-300 transition-colors duration-200 cursor-pointer font-bold px-2.5 py-1 rounded-xl hover:bg-white/45 dark:hover:bg-sky-950/40 shrink-0"
+                    >
+                        Guides
+                    </Link>
+
+                    <Link
                         href="/about"
-                        className="text-slate-700 hover:text-[#5f7d00] dark:text-white/85 dark:hover:text-white transition-colors duration-300 cursor-pointer font-bold px-2 py-1 rounded-lg ring-1 ring-lime-500/30 dark:ring-lime-400/25 shrink-0"
+                        className="inline-flex items-center text-sky-950 hover:text-[#5f7d00] dark:text-white/90 dark:hover:text-lime-300 bg-white/55 hover:bg-white/85 dark:bg-sky-950/40 dark:hover:bg-sky-950/65 backdrop-blur-md border border-white/80 dark:border-lime-400/25 hover:border-[#8DB600]/70 shadow-sm transition-all duration-200 cursor-pointer font-bold px-2.5 sm:px-3 py-1 rounded-xl shrink-0"
                     >
                         About
                     </Link>
@@ -90,28 +101,33 @@ export default function LandingNavbar({
                     <button
                         type="button"
                         onClick={onToggleContact}
-                        className="inline-flex items-center gap-1 sm:gap-1.5 text-slate-700 hover:text-[#5f7d00] dark:text-white/85 dark:hover:text-[#8DB600] transition-colors duration-200 cursor-pointer outline-none font-bold px-1 py-1 shrink-0"
+                        aria-pressed={isContactActive}
+                        className={`inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 rounded-xl font-bold transition-all duration-200 cursor-pointer outline-none shrink-0 ${
+                            isContactActive
+                                ? 'bg-[#8DB600]/20 dark:bg-[#8DB600]/25 text-[#4d6600] dark:text-lime-300 border border-[#8DB600]/50 shadow-sm'
+                                : 'text-sky-950/90 hover:text-[#5f7d00] dark:text-white/85 dark:hover:text-lime-300 hover:bg-white/45 dark:hover:bg-sky-950/40 border border-transparent'
+                        }`}
                     >
                         <AnimatedLandingIcon
-                            name={activeCard === 'contact' ? 'lock' : 'mail'}
+                            name={isContactActive ? 'lock' : 'mail'}
                             size={15}
                             strokeColor="currentColor"
                         />
-                        <span>{activeCard === 'contact' ? 'Login' : 'Contact'}</span>
+                        <span>{isContactActive ? 'Login' : 'Contact'}</span>
                     </button>
 
                     {typeof toggleDarkMode === 'function' && (
                         <button
                             type="button"
                             onClick={toggleDarkMode}
-                            className="p-1.5 sm:p-2 rounded-xl bg-white/85 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-slate-200/80 dark:border-white/15 text-slate-700 dark:text-slate-200 shadow-2xs backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center shrink-0"
+                            className="p-1.5 sm:p-2 rounded-xl bg-white/65 hover:bg-white/90 dark:bg-sky-950/45 dark:hover:bg-sky-950/70 border border-white/85 dark:border-sky-300/25 text-sky-950 dark:text-sky-100 shadow-sm backdrop-blur-md transition-all active:scale-95 cursor-pointer flex items-center justify-center shrink-0"
                             title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                             aria-label="Toggle color theme"
                         >
                             {darkMode ? (
                                 <AnimatedLandingIcon name="sun" size={16} strokeColor="#fbbf24" />
                             ) : (
-                                <AnimatedLandingIcon name="moon" size={16} strokeColor="#334155" />
+                                <AnimatedLandingIcon name="moon" size={16} strokeColor="#0c4a6e" />
                             )}
                         </button>
                     )}
@@ -122,14 +138,14 @@ export default function LandingNavbar({
             <div className="flex md:hidden items-center justify-center mt-1.5 w-full">
                 <Link
                     href="/about"
-                    className="inline-flex items-center justify-between gap-2 px-3 py-1 rounded-full bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-lime-500/35 dark:border-lime-400/25 shadow-2xs max-w-full"
+                    className="inline-flex items-center justify-between gap-2 px-3 py-1 rounded-full bg-white/65 dark:bg-sky-950/50 backdrop-blur-md border border-white/85 dark:border-sky-300/25 shadow-sm max-w-full"
                 >
                     <span className="flex items-center gap-1.5 min-w-0">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#8DB600] dark:bg-lime-400 animate-pulse shrink-0" />
                         <span className="text-[9px] font-black uppercase tracking-wider text-[#5f7d00] dark:text-[#a3d100] shrink-0">
                             For Our Guests:
                         </span>
-                        <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                        <span className="text-[10px] font-semibold text-sky-950/90 dark:text-sky-100/90 truncate">
                             Learn about Seaside Station
                         </span>
                     </span>
@@ -137,7 +153,7 @@ export default function LandingNavbar({
                         aria-hidden="true"
                         className="text-[11px] font-black text-[#5f7d00] dark:text-[#a3d100] shrink-0"
                     >
-                        → About
+                        &rarr; About
                     </span>
                 </Link>
             </div>
