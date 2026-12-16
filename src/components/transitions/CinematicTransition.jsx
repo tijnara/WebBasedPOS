@@ -127,6 +127,46 @@ function buildAppleGreenCarboyProfile() {
     return pts;
 }
 
+// Outer radius of the container at any height y in [-166, +166.5]
+function getOuterRadiusAtY(y) {
+    if (y >= 160.2) {
+        const t = clamp((y - 160.2) / 6.3, 0, 1);
+        return lerp(20.6, 22.4, Math.sin(t * Math.PI));
+    }
+    if (y >= 149.8) return 20.5;
+    if (y >= 143.0) {
+        const t = (y - 143.0) / 6.8;
+        return lerp(19.6, 20.5, t) + (t > 0.3 && t < 0.75 ? 2.7 : 0);
+    }
+    if (y >= 118.0) return 19.6;
+    if (y >= 102.0) {
+        const t = (y - 102.0) / 16.0;
+        return lerp(42.0, 19.6, 1 - Math.pow(1 - t, 2.0));
+    }
+    if (y >= 76.0) {
+        const t = (y - 76.0) / 26.0;
+        return lerp(42.0, 92.2, Math.pow(1 - t, 0.64));
+    }
+    if (y >= 46.0) {
+        const t = (y - 46.0) / 30.0;
+        const baseR = lerp(98.0, 92.2, smoothstep(0.55, 1.0, t));
+        return baseR + Math.sin(t * Math.PI) * 7.6;
+    }
+    if (y >= -8.0) return 98.0;
+    if (y >= -40.0) {
+        const t = (y + 40.0) / 32.0;
+        return 98.0 + Math.sin(t * Math.PI) * 7.4;
+    }
+    if (y >= -112.0) return 98.0;
+    if (y >= -158.0) {
+        const t = (y + 158.0) / 46.0;
+        return lerp(97.5, 98.0, t) + Math.sin(t * Math.PI) * 7.6;
+    }
+    const t = clamp((y + 166.0) / 8.0, 0, 1);
+    return lerp(64.0, 97.5, Math.sqrt(t));
+}
+
+// Inner radius of the container at any height y in [-165, +164] for water & bubbles
 function getInnerRadiusAtY(y) {
     if (y >= 118) return 17.3;
     if (y >= 102) {
@@ -167,6 +207,155 @@ function getWaterHeightForFill(fraction) {
     return lerp(114, 141, (f - 0.982) / 0.018);
 }
 
+// Builds a high-DPI offscreen label artwork canvas with Seaside logo & station name
+function buildContainerLabelTexture(logoImg, darkMode) {
+    if (typeof document === 'undefined') return null;
+
+    const texW = 960;
+    const texH = 380;
+    const off = document.createElement('canvas');
+    off.width = texW;
+    off.height = texH;
+    const lctx = off.getContext('2d');
+    if (!lctx) return null;
+
+    const padX = 20;
+    const padY = 18;
+    const cardW = texW - padX * 2;
+    const cardH = texH - padY * 2;
+    const rad = 34;
+
+    const traceCard = (ctx2d, inset = 0) => {
+        const x = padX + inset;
+        const y = padY + inset;
+        const w = cardW - inset * 2;
+        const h = cardH - inset * 2;
+        const r = Math.max(8, rad - inset);
+        ctx2d.beginPath();
+        ctx2d.moveTo(x + r, y);
+        ctx2d.lineTo(x + w - r, y);
+        ctx2d.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx2d.lineTo(x + w, y + h - r);
+        ctx2d.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx2d.lineTo(x + r, y + h);
+        ctx2d.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx2d.lineTo(x, y + r);
+        ctx2d.quadraticCurveTo(x, y, x + r, y);
+        ctx2d.closePath();
+    };
+
+    lctx.save();
+    lctx.shadowColor = darkMode ? 'rgba(0, 0, 0, 0.55)' : 'rgba(6, 78, 59, 0.22)';
+    lctx.shadowBlur = 16;
+    lctx.shadowOffsetY = 5;
+    traceCard(lctx, 0);
+    lctx.fillStyle = '#ffffff';
+    lctx.fill();
+    lctx.restore();
+
+    lctx.save();
+    traceCard(lctx, 0);
+    lctx.clip();
+
+    const bodyGrad = lctx.createLinearGradient(0, padY, 0, padY + cardH);
+    bodyGrad.addColorStop(0, '#ffffff');
+    bodyGrad.addColorStop(0.65, '#f4fdf8');
+    bodyGrad.addColorStop(1, '#dcfce7');
+    lctx.fillStyle = bodyGrad;
+    lctx.fillRect(0, 0, texW, texH);
+
+    // Top Seaside ribbon header
+    const topBandH = 62;
+    const bandGrad = lctx.createLinearGradient(padX, padY, padX + cardW, padY);
+    bandGrad.addColorStop(0, '#5f7d00');
+    bandGrad.addColorStop(0.5, '#8DB600');
+    bandGrad.addColorStop(1, '#0f766e');
+    lctx.fillStyle = bandGrad;
+    lctx.fillRect(padX, padY, cardW, topBandH);
+
+    lctx.fillStyle = '#ffffff';
+    lctx.font = '800 22px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    lctx.textAlign = 'center';
+    lctx.textBaseline = 'middle';
+    lctx.fillText(
+        '21-STAGE RO PURIFIED • 002 PPM TDS',
+        texW * 0.5,
+        padY + topBandH * 0.5 + 1
+    );
+
+    // Left Logo Medallion
+    const logoBoxSize = 176;
+    const logoBoxX = padX + 34;
+    const logoBoxY = padY + topBandH + (cardH - topBandH - logoBoxSize) * 0.5;
+
+    lctx.save();
+    lctx.fillStyle = '#f8fafc';
+    lctx.strokeStyle = 'rgba(141, 182, 0, 0.5)';
+    lctx.lineWidth = 4;
+    lctx.beginPath();
+    lctx.roundRect(logoBoxX, logoBoxY, logoBoxSize, logoBoxSize, 32);
+    lctx.fill();
+    lctx.stroke();
+
+    if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
+        const imgPad = 16;
+        lctx.drawImage(
+            logoImg,
+            logoBoxX + imgPad,
+            logoBoxY + imgPad,
+            logoBoxSize - imgPad * 2,
+            logoBoxSize - imgPad * 2
+        );
+    } else {
+        const icx = logoBoxX + logoBoxSize * 0.5;
+        const icy = logoBoxY + logoBoxSize * 0.52;
+        lctx.fillStyle = '#8DB600';
+        lctx.beginPath();
+        lctx.moveTo(icx, icy - 44);
+        lctx.bezierCurveTo(icx + 36, icy - 4, icx + 38, icy + 40, icx, icy + 44);
+        lctx.bezierCurveTo(icx - 38, icy + 40, icx - 36, icy - 4, icx, icy - 44);
+        lctx.closePath();
+        lctx.fill();
+    }
+    lctx.restore();
+
+    // High-contrast Station Brand Typography
+    const textStartX = logoBoxX + logoBoxSize + 32;
+    const textCenterY = padY + topBandH + (cardH - topBandH) * 0.5;
+
+    lctx.textAlign = 'left';
+    lctx.textBaseline = 'middle';
+
+    lctx.fillStyle = '#0f172a';
+    lctx.font = '900 54px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    lctx.fillText('SEASIDE', textStartX, textCenterY - 50);
+
+    lctx.fillStyle = '#14532d';
+    lctx.font = '800 36px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    lctx.fillText('Purified Water', textStartX, textCenterY + 2);
+
+    lctx.fillStyle = '#0f766e';
+    lctx.font = '800 31px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    lctx.fillText('Refilling Station', textStartX, textCenterY + 44);
+
+    lctx.fillStyle = '#334155';
+    lctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+    lctx.fillText('Laois, Labrador, Pangasinan', textStartX, textCenterY + 82);
+
+    lctx.fillStyle = '#8DB600';
+    lctx.fillRect(padX, padY + cardH - 12, cardW, 12);
+
+    lctx.restore();
+
+    traceCard(lctx, 1.5);
+    lctx.strokeStyle = 'rgba(20, 83, 45, 0.45)';
+    lctx.lineWidth = 3.5;
+    lctx.stroke();
+
+    return off;
+}
+
+// Clips a 3D polygon in camera space [{ x, y, z }] against z >= zNear
 function clipPolygonNear(poly, zNear = 5.0) {
     const out = [];
     const len = poly.length;
@@ -311,6 +500,16 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
         const layerCanvas = document.createElement('canvas');
         const layerCtx = layerCanvas.getContext('2d');
 
+        let labelTexture = buildContainerLabelTexture(null, darkMode);
+        let logoImg = null;
+        if (typeof Image !== 'undefined') {
+            logoImg = new Image();
+            logoImg.onload = () => {
+                labelTexture = buildContainerLabelTexture(logoImg, darkMode);
+            };
+            logoImg.src = '/seaside.png';
+        }
+
         let animationFrameId = null;
         const startTime = performance.now();
         let lastFrameTime = startTime;
@@ -391,6 +590,29 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
             }
         }
 
+        // Brand label positioned inside the marked red box on the lower barrel (-104 -> -52)
+        const LABEL_Y_BOT = -104;
+        const LABEL_Y_TOP = -52;
+        const LABEL_PHI_SPAN = 0.88;
+        const LABEL_COLS = 28;
+        const LABEL_ROWS = 6;
+
+        const labelGrid = [];
+        for (let r = 0; r <= LABEL_ROWS; r += 1) {
+            const v = r / LABEL_ROWS;
+            const wy = lerp(LABEL_Y_BOT, LABEL_Y_TOP, v);
+            const wr = getOuterRadiusAtY(wy) + 1.0;
+            const rowPts = [];
+            for (let c = 0; c <= LABEL_COLS; c += 1) {
+                const u = c / LABEL_COLS;
+                const phi = lerp(-LABEL_PHI_SPAN, LABEL_PHI_SPAN, u);
+                const wx = wr * Math.sin(phi);
+                const wz = wr * Math.cos(phi);
+                rowPts.push({ u, v, wx, wy, wz, nx: Math.sin(phi), nz: Math.cos(phi) });
+            }
+            labelGrid.push(rowPts);
+        }
+
         const exteriorDrops3D = Array.from({ length: 44 }, (_, idx) => {
             const y = -148 + ((idx * 53 + 11) % 245);
             const phi = (((idx * 67 + 19) % 100) / 100) * Math.PI * 2;
@@ -459,11 +681,6 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
         const keyLight = normalize3(-0.62, 0.36, 0.7);
         const rimLight = normalize3(0.74, 0.24, 0.63);
 
-        // Coaxial Camera Dive Y(diveT) Spline:
-        // 0.00 -> 0.34: Smooth crane up & over the +166.5 mouth rim to apex +232 (camZ reaches 0 at 0.34!)
-        // 0.34 -> 0.45: Gravity plunge straight through the open green mouth (+166.5)
-        // 0.45 -> 0.53: Pierces the rippling 3D water meniscus inside the neck (+141.0)
-        // 0.53 -> 1.00: Cushioned hydrodynamic underwater deceleration down to -88
         const camYKeyframes = [
             { t: 0.0, v: 10, m: 0 },
             { t: 0.3, v: 226, m: 140 },
@@ -518,24 +735,17 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                 const step = (holdCeiling - displayProgress) * Math.min(1, dt * 1.5);
                 displayProgress += Math.max(0, Math.min(step, 0.21 * dt));
             } else {
-                // Physical speed modulation:
-                // 0.00..0.60: Steady barrel fill (0 -> 18.5L)
-                // 0.60..0.66: Rapid neck surge (18.5 -> 20.0L)
-                // 0.66..0.71: Valve shutoff, final drop plop & nozzle retract
-                // 0.71..0.81: Crane up & brief poise over open green bottle mouth
-                // 0.81..0.88: Crisp gravity plunge through neck & water surface
-                // 0.88..1.00: Cushioned underwater deceleration + full 600ms dissolve
                 let speed = 0.22;
                 if (displayProgress >= 0.6 && displayProgress < 0.66) {
                     speed = 0.175;
                 } else if (displayProgress >= 0.66 && displayProgress < 0.71) {
                     speed = 0.13;
                 } else if (displayProgress >= 0.71 && displayProgress < 0.805) {
-                    speed = 0.135; // Smooth crane arc & apex poise looking down the open mouth
+                    speed = 0.135;
                 } else if (displayProgress >= 0.805 && displayProgress < 0.885) {
-                    speed = 0.165; // Exhilarating plunge through green throat & water meniscus
+                    speed = 0.165;
                 } else if (displayProgress >= 0.885) {
-                    speed = 0.145; // ~790ms underwater cushion so 600ms CSS dissolve completes 100% before unmount
+                    speed = 0.145;
                 }
                 displayProgress = Math.min(1, displayProgress + speed * dt);
             }
@@ -549,7 +759,6 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                 setHudHidden(true);
             }
 
-            // Signal landing/about page underneath to begin its submerged arrival glide
             if (progress >= 0.875 && !hasDispatchedSubmerge) {
                 hasDispatchedSubmerge = true;
                 if (typeof window !== 'undefined') {
@@ -557,7 +766,6 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                 }
             }
 
-            // Start 600ms CSS fade-out early enough that opacity hits 0 cleanly before progress === 1
             if (progress >= 0.895 && !hasTriggeredFade) {
                 hasTriggeredFade = true;
                 setFadeOut(true);
@@ -594,14 +802,11 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
             // 1. COAXIAL 3D PERSPECTIVE CAMERA MATRIX
             // =========================================================================
             const diveT = clamp((progress - 0.71) / 0.29, 0, 1);
-            // Reach camZ = 0 right at apex (diveT = 0.34) so plunge down the neck is 100% coaxial!
             const arcApproach = smoothstep(0.0, 0.34, diveT);
             const camX = 0;
             const camZ = 740 * Math.pow(1 - arcApproach, 1.68);
             const camY = diveT <= 0 ? 10 : evalHermiteKeyframes(camYKeyframes, diveT);
 
-            // Lock gaze onto the brimming water meniscus (y = 141) during crane-over,
-            // then pitch straight down the central axis (camY - 240) during the plunge!
             const aimAtMouth = lerp(-4, 141, smoothstep(0.0, 0.25, diveT));
             const targetY = lerp(aimAtMouth, camY - 240, smoothstep(0.24, 0.36, diveT));
 
@@ -648,7 +853,7 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
             };
 
             // =========================================================================
-            // 2. CLEAN OPEN STUDIO / CHILLED WATER ENVIRONMENT (ZERO GRAY CABINET)
+            // 2. CLEAN OPEN STUDIO / CHILLED WATER ENVIRONMENT
             // =========================================================================
             const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
             if (darkMode) {
@@ -705,8 +910,14 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                         floorCenter.v,
                         floorRx * 1.25
                     );
-                    shadowGrad.addColorStop(0, darkMode ? 'rgba(1, 6, 14, 0.65)' : 'rgba(15, 45, 30, 0.24)');
-                    shadowGrad.addColorStop(0.65, darkMode ? 'rgba(2, 12, 22, 0.25)' : 'rgba(20, 83, 45, 0.09)');
+                    shadowGrad.addColorStop(
+                        0,
+                        darkMode ? 'rgba(1, 6, 14, 0.65)' : 'rgba(15, 45, 30, 0.24)'
+                    );
+                    shadowGrad.addColorStop(
+                        0.65,
+                        darkMode ? 'rgba(2, 12, 22, 0.25)' : 'rgba(20, 83, 45, 0.09)'
+                    );
                     shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
                     ctx.fillStyle = shadowGrad;
                     ctx.save();
@@ -726,8 +937,14 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                         floorCenter.v,
                         floorRx * 0.92
                     );
-                    causticGrad.addColorStop(0, `rgba(167, 255, 188, ${0.58 * causticStrength})`);
-                    causticGrad.addColorStop(0.45, `rgba(34, 197, 94, ${0.34 * causticStrength})`);
+                    causticGrad.addColorStop(
+                        0,
+                        `rgba(167, 255, 188, ${0.58 * causticStrength})`
+                    );
+                    causticGrad.addColorStop(
+                        0.45,
+                        `rgba(34, 197, 94, ${0.34 * causticStrength})`
+                    );
                     causticGrad.addColorStop(1, 'rgba(22, 163, 74, 0)');
                     ctx.fillStyle = causticGrad;
                     ctx.save();
@@ -851,12 +1068,19 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                         const inx = -q.nx;
                         const iny = -q.ny;
                         const inz = -q.nz;
-                        const dKey = Math.max(0, inx * keyLight.x + iny * keyLight.y + inz * keyLight.z);
+                        const dKey = Math.max(
+                            0,
+                            inx * keyLight.x + iny * keyLight.y + inz * keyLight.z
+                        );
                         const dTop = Math.max(0, iny);
                         const isSubmergedWall = q.cy <= waterSurfaceY && rawFill > 0.005;
                         const puntGlow = q.cy < -152 ? (1 - (q.cy + 166) / 14) * 0.45 : 0;
                         const lit = clamp(
-                            0.32 + dKey * 0.42 + dTop * 0.28 + puntGlow + q.stippleHash * 0.08,
+                            0.32 +
+                            dKey * 0.42 +
+                            dTop * 0.28 +
+                            puntGlow +
+                            q.stippleHash * 0.08,
                             0.12,
                             1.0
                         );
@@ -937,10 +1161,17 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                     (item) => {
                         const rim = 1 - Math.max(0, item.nz);
                         const causticPulse =
-                            0.5 + 0.5 * Math.sin(item.depthFrac * 9.0 - tSec * 3.2 + item.nx * 2.5);
-                        const r = Math.round(lerp(24, 118, item.depthFrac * 0.7 + causticPulse * 0.2));
-                        const g = Math.round(lerp(178, 238, item.depthFrac * 0.65 + (1 - rim) * 0.25));
-                        const b = Math.round(lerp(142, 224, item.depthFrac * 0.6 + causticPulse * 0.25));
+                            0.5 +
+                            0.5 * Math.sin(item.depthFrac * 9.0 - tSec * 3.2 + item.nx * 2.5);
+                        const r = Math.round(
+                            lerp(24, 118, item.depthFrac * 0.7 + causticPulse * 0.2)
+                        );
+                        const g = Math.round(
+                            lerp(178, 238, item.depthFrac * 0.65 + (1 - rim) * 0.25)
+                        );
+                        const b = Math.round(
+                            lerp(142, 224, item.depthFrac * 0.6 + causticPulse * 0.25)
+                        );
                         return `rgb(${r},${g},${b})`;
                     },
                     (lCtx, _x0, _y0, _x1, _y1, lw, lh) => {
@@ -966,8 +1197,14 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                             midY,
                             Math.max(topR * 1.5, plumeH * 0.55)
                         );
-                        plumeGrad.addColorStop(0, `rgba(255, 255, 255, ${0.82 * streamTaper * shellVisibility})`);
-                        plumeGrad.addColorStop(0.5, `rgba(224, 248, 255, ${0.36 * streamTaper * shellVisibility})`);
+                        plumeGrad.addColorStop(
+                            0,
+                            `rgba(255, 255, 255, ${(0.82 * streamTaper * shellVisibility).toFixed(3)})`
+                        );
+                        plumeGrad.addColorStop(
+                            0.5,
+                            `rgba(224, 248, 255, ${(0.36 * streamTaper * shellVisibility).toFixed(3)})`
+                        );
                         plumeGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
 
                         ctx.save();
@@ -1034,13 +1271,18 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                     if (sr > 1.3) {
                         ctx.fillStyle = '#ffffff';
                         ctx.beginPath();
-                        ctx.arc(proj.u - sr * 0.32, proj.v - sr * 0.32, sr * 0.28, 0, Math.PI * 2);
+                        ctx.arc(
+                            proj.u - sr * 0.32,
+                            proj.v - sr * 0.32,
+                            sr * 0.28,
+                            0,
+                            Math.PI * 2
+                        );
                         ctx.fill();
                     }
                     ctx.restore();
                 });
 
-                // 3D Rippling Meniscus Disc (stays centered in the green neck tunnel as we plunge!)
                 if (!isSubmerged) {
                     const surfMaxR = getInnerRadiusAtY(waterSurfaceY);
                     const ringSteps = 7;
@@ -1052,10 +1294,9 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
 
                     const waveHeightAt = (rNorm, phi) => {
                         const rWorld = rNorm * surfMaxR;
-                        const crater =
-                            isPouring
-                                ? -4.4 * streamTaper * Math.exp(-(rWorld * rWorld) / 110)
-                                : 0;
+                        const crater = isPouring
+                            ? -4.4 * streamTaper * Math.exp(-(rWorld * rWorld) / 110)
+                            : 0;
                         const pourWave = isPouring
                             ? Math.sin(rWorld * 0.34 - tSec * 14.0) *
                             1.8 *
@@ -1091,10 +1332,26 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                             const h11 = waveHeightAt(rn1, p1);
                             const h10 = waveHeightAt(rn1, p0);
 
-                            const c0 = toCam(rw0 * Math.cos(p0), waterSurfaceY + h00, rw0 * Math.sin(p0));
-                            const c1 = toCam(rw0 * Math.cos(p1), waterSurfaceY + h01, rw0 * Math.sin(p1));
-                            const c2 = toCam(rw1 * Math.cos(p1), waterSurfaceY + h11, rw1 * Math.sin(p1));
-                            const c3 = toCam(rw1 * Math.cos(p0), waterSurfaceY + h10, rw1 * Math.sin(p0));
+                            const c0 = toCam(
+                                rw0 * Math.cos(p0),
+                                waterSurfaceY + h00,
+                                rw0 * Math.sin(p0)
+                            );
+                            const c1 = toCam(
+                                rw0 * Math.cos(p1),
+                                waterSurfaceY + h01,
+                                rw0 * Math.sin(p1)
+                            );
+                            const c2 = toCam(
+                                rw1 * Math.cos(p1),
+                                waterSurfaceY + h11,
+                                rw1 * Math.sin(p1)
+                            );
+                            const c3 = toCam(
+                                rw1 * Math.cos(p0),
+                                waterSurfaceY + h10,
+                                rw1 * Math.sin(p0)
+                            );
 
                             const clipped = clipPolygonNear([c0, c1, c2, c3], 4.2);
                             if (clipped.length < 3) continue;
@@ -1115,19 +1372,34 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                         meniscusQuads,
                         (item) => {
                             const highlight = clamp(
-                                0.52 + item.slope * 0.22 + Math.pow(item.rMid, 2.2) * 0.34 - diveT * 0.28,
+                                0.52 +
+                                item.slope * 0.22 +
+                                Math.pow(item.rMid, 2.2) * 0.34 -
+                                diveT * 0.28,
                                 0.08,
                                 1.0
                             );
                             const deepDiveTint = smoothstep(0.22, 0.52, diveT);
                             const r = Math.round(
-                                lerp(lerp(95, 248, highlight), darkMode ? 12 : 210, deepDiveTint * 0.55)
+                                lerp(
+                                    lerp(95, 248, highlight),
+                                    darkMode ? 12 : 210,
+                                    deepDiveTint * 0.55
+                                )
                             );
                             const g = Math.round(
-                                lerp(lerp(222, 255, highlight), darkMode ? 65 : 242, deepDiveTint * 0.45)
+                                lerp(
+                                    lerp(222, 255, highlight),
+                                    darkMode ? 65 : 242,
+                                    deepDiveTint * 0.45
+                                )
                             );
                             const b = Math.round(
-                                lerp(lerp(218, 255, highlight), darkMode ? 105 : 254, deepDiveTint * 0.45)
+                                lerp(
+                                    lerp(218, 255, highlight),
+                                    darkMode ? 105 : 254,
+                                    deepDiveTint * 0.45
+                                )
                             );
                             return `rgb(${r},${g},${b})`;
                         },
@@ -1237,7 +1509,6 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                 });
             }
 
-            // Final droplet plop from nozzle tip onto the 20.0L neck meniscus
             if (progress > 0.666 && progress < 0.696) {
                 const dropT = clamp((progress - 0.666) / 0.028, 0, 1);
                 const dropWorldY = lerp(202, getWaterHeightForFill(1), dropT * dropT);
@@ -1308,8 +1579,14 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                         const facing = clamp(ndotv, 0, 1);
                         const grazing = 1 - facing;
 
-                        const dKey = Math.max(0, q.nx * keyLight.x + q.ny * keyLight.y + q.nz * keyLight.z);
-                        const dRim = Math.max(0, q.nx * rimLight.x + q.ny * rimLight.y + q.nz * rimLight.z);
+                        const dKey = Math.max(
+                            0,
+                            q.nx * keyLight.x + q.ny * keyLight.y + q.nz * keyLight.z
+                        );
+                        const dRim = Math.max(
+                            0,
+                            q.nx * rimLight.x + q.ny * rimLight.y + q.nz * rimLight.z
+                        );
                         const dSky = Math.max(0, q.ny) * 0.38;
 
                         const h1x = keyLight.x + Vnx;
@@ -1360,7 +1637,6 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                         const rad = Math.max(45, Math.max(x1 - x0, y1 - y0) * 0.52);
 
                         const g = lCtx.createRadialGradient(cxL, cyL, rad * 0.06, cxL, cyL, rad);
-                        // Keep center bore crystal-transparent while craning over so you see straight down into the water!
                         const centerA = lerp(0.24, 0.08, smoothstep(0.18, 0.36, diveT)) * shellVisibility;
                         const midA = lerp(0.42, 0.66, smoothstep(0.2, 0.46, diveT)) * shellVisibility;
                         const edgeA = 0.88 * shellVisibility;
@@ -1373,6 +1649,105 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                         lCtx.fillRect(0, 0, lw, lh);
                     }
                 );
+
+                // PASS 3B: BRAND LABEL ON LOWER BARREL ("SEASIDE Purified Water Refilling Station" + LOGO)
+                const labelFade = shellVisibility * (1 - smoothstep(0.18, 0.36, diveT));
+                if (labelTexture && labelFade > 0.01) {
+                    const tw = labelTexture.width;
+                    const th = labelTexture.height;
+
+                    for (let r = 0; r < LABEL_ROWS; r += 1) {
+                        for (let c = 0; c < LABEL_COLS; c += 1) {
+                            const p00 = labelGrid[r][c];
+                            const p10 = labelGrid[r][c + 1];
+                            const p11 = labelGrid[r + 1][c + 1];
+                            const p01 = labelGrid[r + 1][c];
+
+                            const midX = (p00.wx + p10.wx + p11.wx + p01.wx) * 0.25;
+                            const midZ = (p00.wz + p10.wz + p11.wz + p01.wz) * 0.25;
+                            const midNx = (p00.nx + p10.nx + p11.nx + p01.nx) * 0.25;
+                            const midNz = (p00.nz + p10.nz + p11.nz + p01.nz) * 0.25;
+
+                            if (midNx * (camX - midX) + midNz * (camZ - midZ) <= 0) continue;
+
+                            const cp00 = toCam(p00.wx, p00.wy, p00.wz);
+                            const cp10 = toCam(p10.wx, p10.wy, p10.wz);
+                            const cp11 = toCam(p11.wx, p11.wy, p11.wz);
+                            const cp01 = toCam(p01.wx, p01.wy, p01.wz);
+                            if (cp00.z < 5 || cp10.z < 5 || cp11.z < 5 || cp01.z < 5) continue;
+
+                            const s00 = projectCam(cp00, 1);
+                            const s10 = projectCam(cp10, 1);
+                            const s11 = projectCam(cp11, 1);
+                            const s01 = projectCam(cp01, 1);
+
+                            const u0 = p00.u * tw;
+                            const u1 = p10.u * tw;
+                            const vTop = (1 - p01.v) * th;
+                            const vBot = (1 - p00.v) * th;
+                            const sw = Math.max(1, u1 - u0);
+                            const sh = Math.max(1, vBot - vTop);
+
+                            const drawTexturedTri = (A, B, C, srcA, srcB, srcC) => {
+                                const denom =
+                                    (srcA.x - srcC.x) * (srcB.y - srcC.y) -
+                                    (srcB.x - srcC.x) * (srcA.y - srcC.y);
+                                if (Math.abs(denom) < 0.001) return;
+
+                                ctx.save();
+                                ctx.beginPath();
+                                ctx.moveTo(A.u, A.v);
+                                ctx.lineTo(B.u, B.v);
+                                ctx.lineTo(C.u, C.v);
+                                ctx.closePath();
+                                ctx.clip();
+
+                                const m11 =
+                                    ((A.u - C.u) * (srcB.y - srcC.y) -
+                                        (B.u - C.u) * (srcA.y - srcC.y)) /
+                                    denom;
+                                const m12 =
+                                    ((B.u - C.u) * (srcA.x - srcC.x) -
+                                        (A.u - C.u) * (srcB.x - srcC.x)) /
+                                    denom;
+                                const m13 = C.u - m11 * srcC.x - m12 * srcC.y;
+
+                                const m21 =
+                                    ((A.v - C.v) * (srcB.y - srcC.y) -
+                                        (B.v - C.v) * (srcA.y - srcC.y)) /
+                                    denom;
+                                const m22 =
+                                    ((B.v - C.v) * (srcA.x - srcC.x) -
+                                        (A.v - C.v) * (srcB.x - srcC.x)) /
+                                    denom;
+                                const m23 = C.v - m21 * srcC.x - m22 * srcC.y;
+
+                                ctx.globalAlpha = labelFade * clamp(midNz * 1.25, 0, 1);
+                                ctx.transform(m11, m21, m12, m22, m13, m23);
+                                ctx.drawImage(
+                                    labelTexture,
+                                    u0,
+                                    vTop,
+                                    sw,
+                                    sh,
+                                    u0,
+                                    vTop,
+                                    sw,
+                                    sh
+                                );
+                                ctx.restore();
+                            };
+
+                            const pt00 = { x: u0, y: vBot };
+                            const pt10 = { x: u1, y: vBot };
+                            const pt11 = { x: u1, y: vTop };
+                            const pt01 = { x: u0, y: vTop };
+
+                            drawTexturedTri(s00, s10, s11, pt00, pt10, pt11);
+                            drawTexturedTri(s00, s11, s01, pt00, pt11, pt01);
+                        }
+                    }
+                }
 
                 if (specQuads.length > 0) {
                     ctx.save();
