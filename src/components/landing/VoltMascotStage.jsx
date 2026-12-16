@@ -1,7 +1,11 @@
 // src/components/landing/VoltMascotStage.jsx
 import React from 'react';
+import { Droplets } from 'lucide-react';
 
 export function VoltDialogueBubble({ voltMessage }) {
+    const isRichMessage =
+        typeof voltMessage === 'object' && voltMessage !== null && 'text' in voltMessage;
+
     return (
         <section
             aria-label="Robot dialogue"
@@ -9,9 +13,17 @@ export function VoltDialogueBubble({ voltMessage }) {
         >
             <div className="bg-[#0f172a] border border-[#1e293b] shadow-lg shadow-black/40 px-3 py-1 rounded-full text-center flex items-center gap-2 max-w-[330px]">
                 <span className="w-2 h-2 rounded-full bg-lime-400 animate-pulse shrink-0" />
-                <p className="text-[11.5px] font-semibold text-slate-200 tracking-tight leading-tight select-none">
-                    {voltMessage}
-                </p>
+                {isRichMessage ? (
+                    <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-200 tracking-tight leading-tight select-none">
+                        <span>{voltMessage.text}</span>
+                        <Droplets className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                        <Droplets className="w-3.5 h-3.5 text-[#8DB600] shrink-0" />
+                    </span>
+                ) : (
+                    <p className="text-[11.5px] font-semibold text-slate-200 tracking-tight leading-tight select-none">
+                        {voltMessage}
+                    </p>
+                )}
             </div>
             <div className="relative flex justify-center -mt-[1px]">
                 <div className="speech-tail-dark" />

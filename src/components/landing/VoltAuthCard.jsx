@@ -84,7 +84,10 @@ export default function VoltAuthCard({
         if (type === 'password') {
             setVoltMessage('Eyes closed tight! Your password is safe with me! 🤫');
         } else {
-            setVoltMessage('Showing off pure Seaside water while you type... 💧✨');
+            setVoltMessage({
+                text: 'Showing off pure Seaside water while you type...',
+                variant: 'typing-water'
+            });
         }
     };
 
