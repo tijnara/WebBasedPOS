@@ -28,8 +28,7 @@ function resolveSafeMapEmbedUrl(rawValue, fallbackAddress) {
         return candidate;
     }
 
-    // 3. If a regular Google Maps share/place URL was saved (which triggers frame-ancestors 'self'),
-    //    extract coordinates if present or fall back to an embed-safe query URL
+    // 3. Extract coordinates if a Google Maps place/share URL with @lat,lng was saved
     const coordMatch = candidate.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
     if (coordMatch) {
         const [, lat, lng] = coordMatch;
@@ -50,11 +49,19 @@ export default function Location({ settings }) {
     const physicalAddress = settings?.physical_address || 'Barangay Laois, Labrador, 2402 Pangasinan';
     const businessHours = settings?.business_hours || 'Mon - Sat: 8:00 AM - 5:00 PM';
     const phone = settings?.contact_number || '+63 960 219 6388';
+    const cleanPhoneHref = `tel:${phone.replace(/[^0-9+]/g, '')}`;
 
     const googleMapsEmbedUrl = useMemo(
         () => resolveSafeMapEmbedUrl(settings?.location_embed, physicalAddress),
         [settings?.location_embed, physicalAddress]
     );
+
+    const directionsUrl = useMemo(() => {
+        const q = encodeURIComponent(
+            `${settings?.business_name || 'SEASIDE'} Water Refilling Station, ${physicalAddress}`
+        );
+        return `https://maps.google.com/?q=${q}`;
+    }, [settings?.business_name, physicalAddress]);
 
     const iconStroke = darkMode ? '#a3d100' : '#659000';
 
@@ -65,7 +72,7 @@ export default function Location({ settings }) {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-50px' }}
             transition={{ duration: 0.6 }}
-            className="py-12 lg:py-16 relative"
+            className="scroll-mt-24 py-12 lg:py-16 relative"
         >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
@@ -80,7 +87,7 @@ export default function Location({ settings }) {
                         </span>
                     </h2>
                     <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base font-medium mt-3">
-                        Conveniently located along the provincial highway in Labrador, Pangasinan. Drive in for walk-in refills or schedule doorstep delivery.
+                        Conveniently located in Barangay Laois, Labrador, Pangasinan. Drop by for walk-in container refills or schedule local doorstep delivery.
                     </p>
                 </div>
 
@@ -92,7 +99,7 @@ export default function Location({ settings }) {
                                     {settings?.business_name || 'Seaside'} Main Bay
                                 </h3>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                                    DOH Inspected &amp; Sanitary Certified Station
+                                    PNSDW-Aligned • Sanitary Refilling &amp; Container Care
                                 </p>
                             </div>
 
@@ -161,7 +168,12 @@ export default function Location({ settings }) {
                                         <span className="font-bold text-slate-900 dark:text-white block">
                                             Phone &amp; Delivery Line
                                         </span>
-                                        <span className="text-slate-600 dark:text-slate-300">{phone}</span>
+                                        <a
+                                            href={cleanPhoneHref}
+                                            className="text-slate-600 dark:text-slate-300 hover:text-[#659000] dark:hover:text-[#a3d100] transition-colors"
+                                        >
+                                            {phone}
+                                        </a>
                                     </div>
                                 </div>
                             </div>
@@ -189,7 +201,7 @@ export default function Location({ settings }) {
                         </div>
 
                         <a
-                            href="https://maps.google.com/?q=SEASIDE+Water+Refilling+Station+Laois+Labrador+Pangasinan"
+                            href={directionsUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center justify-center gap-2 w-full h-12 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold text-sm shadow-sm transition-all duration-200 active:scale-95 group"

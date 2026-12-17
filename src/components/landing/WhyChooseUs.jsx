@@ -5,6 +5,45 @@ import { useStore } from '../../store/useStore';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
 
+const REASONS = [
+    {
+        iconName: 'settings2',
+        title: 'Multi-Barrier RO & UV Protection',
+        description:
+            'Deepwell water moves through FRP media conditioning, fine pre-filtration, a 0.0001µm reverse osmosis membrane, post-RO polishing, and UV disinfection.'
+    },
+    {
+        iconName: 'activity',
+        title: 'Daily TDS / pH & Lab Standards',
+        description:
+            'We log TDS and pH daily and follow PNSDW (DOH AO 2017-0010) guidelines—targeting RO product TDS at or below 10 mg/L—backed by accredited lab testing.'
+    },
+    {
+        iconName: 'heart',
+        title: 'Crisp, Low-TDS Drinking Water',
+        description:
+            'Reverse osmosis reduces excess dissolved minerals and hardness from deepwell water so every glass tastes clean, light, and refreshing.'
+    },
+    {
+        iconName: 'infinity',
+        title: 'Reusable Containers & Sanitary Sealing',
+        description:
+            'Refill sanitized 5-gallon round and slim containers finished with a non-spill cap and tamper-evident seal to cut single-use plastic waste.'
+    },
+    {
+        iconName: 'star',
+        title: 'Trusted Locally in Labrador',
+        description:
+            'Proudly serving families, offices, and neighborhood shops across Labrador, Pangasinan with dependable, transparent station care.'
+    },
+    {
+        iconName: 'home',
+        title: 'Convenient Doorstep Delivery',
+        description:
+            'Prompt, careful delivery right to your home or business so your household stays stocked without the heavy lifting.'
+    }
+];
+
 function ReasonTiltCard({ reason, index }) {
     const darkMode = useStore((s) => s.darkMode);
     const [hoverTick, setHoverTick] = useState(0);
@@ -72,45 +111,6 @@ export default function WhyChooseUs({ isLoading = false, isDemo: propIsDemo }) {
     const isDemo = Boolean(propIsDemo ?? storeIsDemo);
     const showLoader = Boolean(isLoading && !isDemo);
 
-    const reasons = [
-        {
-            iconName: 'settings2',
-            title: '21-Stage Filtration',
-            description:
-                'Our multi-barrier reverse osmosis system removes impurities, micro-plastics, and contaminants down to microscopic microns.'
-        },
-        {
-            iconName: 'activity',
-            title: 'Continuous Water Testing',
-            description:
-                'TDS, pH, and cleanliness benchmarks are logged daily to ensure every jug matches medical-grade drinking standards.'
-        },
-        {
-            iconName: 'heart',
-            title: 'Essential Minerals Intact',
-            description:
-                'Unlike flat distilled water, our process remineralizes hydration with calcium and magnesium for optimal electrolyte balance.'
-        },
-        {
-            iconName: 'infinity',
-            title: 'Zero Single-Use Waste',
-            description:
-                'Refill standard 5-gallon slim and round containers. We sanitize each jug with food-grade ozone before every refill.'
-        },
-        {
-            iconName: 'star',
-            title: 'Community Trusted',
-            description:
-                'Proudly family-owned and operated in Labrador, Pangasinan. Serving local schools, businesses, and neighborhoods daily.'
-        },
-        {
-            iconName: 'home',
-            title: 'Prompt Doorstep Delivery',
-            description:
-                'Fast, friendly multicab delivery right to your gate. We handle the heavy lifting so you never run dry.'
-        }
-    ];
-
     return (
         <section id="why-choose" className="py-12 lg:py-16 relative perspective-[1200px]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -128,12 +128,12 @@ export default function WhyChooseUs({ isLoading = false, isDemo: propIsDemo }) {
                     <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
                         Why Labrador Families Choose{' '}
                         <span className="bg-gradient-to-r from-[#659000] via-emerald-500 to-cyan-500 dark:from-[#a3d100] dark:to-cyan-400 bg-clip-text text-transparent">
-                            Seaside
-                        </span>
+              Seaside
+            </span>
                     </h2>
 
                     <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base font-medium mt-3 leading-relaxed">
-                        Precision filtration technology paired with trustworthy neighborhood service. Every drop is inspected for your family&apos;s complete peace of mind.
+                        Consistent reverse osmosis and UV treatment paired with careful container hygiene and reliable local service. Every refill is prepared for safe everyday drinking.
                     </p>
                 </div>
 
@@ -143,8 +143,8 @@ export default function WhyChooseUs({ isLoading = false, isDemo: propIsDemo }) {
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                        {reasons.map((reason, index) => (
-                            <ReasonTiltCard key={index} reason={reason} index={index} />
+                        {REASONS.map((reason, index) => (
+                            <ReasonTiltCard key={reason.title} reason={reason} index={index} />
                         ))}
                     </div>
                 )}

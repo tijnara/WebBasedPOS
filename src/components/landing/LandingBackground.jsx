@@ -347,7 +347,6 @@ function buildFullBleedColdGlassLayer(width, height, dpr, darkMode, beadVariants
         return 1;
     };
 
-    // 1. Coalesced refractive water beads bleeding past all 4 browser edges, corners, header & footer
     const drops = [];
     const targetDrops = width < 640 ? 74 : 140;
 
@@ -388,7 +387,6 @@ function buildFullBleedColdGlassLayer(width, height, dpr, darkMode, beadVariants
             );
         });
 
-    // 2. Full-bleed fine cold-vapor mist micro-dew across 100% of viewport + overscan
     const mistCount = width < 640 ? 400 : 820;
     for (let i = 0; i < mistCount; i += 1) {
         const x = -overscan + rng() * (width + overscan * 2);
@@ -414,7 +412,6 @@ function buildFullBleedColdGlassLayer(width, height, dpr, darkMode, beadVariants
         ctx.fill();
     }
 
-    // 3. Static clinging oxygen micro-bubbles across the glass (including footer bottle floor)
     const clingingCount = width < 640 ? 42 : 80;
     for (let i = 0; i < clingingCount; i += 1) {
         const x = -12 + rng() * (width + 24);
@@ -439,7 +436,6 @@ function buildFullBleedColdGlassLayer(width, height, dpr, darkMode, beadVariants
         ctx.restore();
     }
 
-    // 4. Stamp refractive condensation droplets & subtle wet coalescence trails
     drops.forEach((d) => {
         if (d.wakeLength > 0) {
             const wakeGrad = ctx.createLinearGradient(d.x, d.y - d.wakeLength, d.x, d.y - d.radius);
@@ -471,10 +467,6 @@ function buildFullBleedColdGlassLayer(width, height, dpr, darkMode, beadVariants
     return off;
 }
 
-/**
- * Subtle foreground glass-wall layer (z-40, pointer-events-none) so the navbar and footer
- * genuinely sit INSIDE the sweating chilled bottle wall without blocking any UI text or clicks.
- */
 function buildForegroundBottleEnclosureLayer(width, height, dpr, darkMode, beadVariants) {
     if (typeof document === 'undefined') return null;
 
@@ -484,7 +476,6 @@ function buildForegroundBottleEnclosureLayer(width, height, dpr, darkMode, beadV
     const ctx = off.getContext('2d');
     ctx.scale(dpr, dpr);
 
-    // Subtle submerged bottle-bottom chilled glass caustic refraction cradling the footer
     const baseH = Math.max(54, Math.min(92, height * 0.11));
     const floorGrad = ctx.createLinearGradient(0, height - baseH, 0, height);
     if (darkMode) {
@@ -499,7 +490,6 @@ function buildForegroundBottleEnclosureLayer(width, height, dpr, darkMode, beadV
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, height - baseH, width, baseH);
 
-    // Handful of foreground condensation beads strictly along extreme outer edges & footer floor
     const rng = createSeededRng(88412);
     const fgAnchors = [
         { nx: 0.012, ny: 0.06, r: 5.5 },
@@ -627,7 +617,6 @@ export default function LandingBackground({ tilt = { x: 0, y: 0 } }) {
 
         syncSize();
 
-        // Full-bleed 3D ice cubes — including cubes settled around the footer & top corners
         const iceBlocks = [
             { stampIdx: 0, nx: 0.015, ny: 0.025, drawSize: 140, angle: -0.22, speed: 0.48, phase: 0.2, depth: 0.85, alpha: 0.72 },
             { stampIdx: 3, nx: 0.48, ny: 0.015, drawSize: 126, angle: 0.18, speed: 0.44, phase: 1.5, depth: 0.75, alpha: 0.66 },
@@ -642,7 +631,6 @@ export default function LandingBackground({ tilt = { x: 0, y: 0 } }) {
             { stampIdx: 2, nx: 0.54, ny: 0.68, drawSize: 185, angle: -0.42, speed: 0.29, phase: 3.9, depth: 0.25, alpha: 0.32 }
         ];
 
-        // Rising oxygen micro-bubbles nucleating at the very bottom bottle floor (below the footer)
         const rng = createSeededRng(77123);
         const bubbles = Array.from({ length: 38 }, () => ({
             nx: rng(),
@@ -693,7 +681,6 @@ export default function LandingBackground({ tilt = { x: 0, y: 0 } }) {
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.clearRect(0, 0, width, height);
 
-            // 1. Multi-depth 3D submerged ice cubes
             iceBlocks.forEach((ice, idx) => {
                 if (width < 768 && idx % 2 === 1 && idx < 9) return;
                 const stamp = iceStamps[ice.stampIdx];
@@ -720,7 +707,6 @@ export default function LandingBackground({ tilt = { x: 0, y: 0 } }) {
                 ctx.restore();
             });
 
-            // 2. Full-bleed rising purified oxygen micro-bubbles (nucleating below footer & rising past top)
             bubbles.forEach((b) => {
                 if (!prefersReducedMotion) {
                     b.y -= b.speed * dt;
@@ -758,12 +744,10 @@ export default function LandingBackground({ tilt = { x: 0, y: 0 } }) {
                 ctx.restore();
             });
 
-            // 3. Full-bleed static condensation & cold mist across 100% of screen
             if (staticGlassLayer) {
                 ctx.drawImage(staticGlassLayer, 0, 0, width, height);
             }
 
-            // 4. Live stick-slip rivulets running continuously past the footer and bottom edge
             const runnerStamp = beadVariants[2];
             if (!prefersReducedMotion && runnerStamp) {
                 rivulets.forEach((rv, idx) => {
@@ -842,7 +826,6 @@ export default function LandingBackground({ tilt = { x: 0, y: 0 } }) {
 
     const sceneNodes = (
         <>
-            {/* Background Submerged Bottle Volume — Portaled directly to document.body (0,0 -> 100vw, 100dvh) */}
             <div
                 aria-hidden="true"
                 style={{
@@ -871,47 +854,46 @@ export default function LandingBackground({ tilt = { x: 0, y: 0 } }) {
 
                 <canvas ref={canvasRef} className="absolute inset-0 block w-full h-full" />
 
-                {/* Center-Channel Frosted Station Telemetry Pills */}
-                <div className="hidden xl:flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/55 dark:bg-sky-950/35 backdrop-blur-md border border-white/80 dark:border-sky-300/20 shadow-[0_12px_30px_rgba(6,182,212,0.14)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] absolute top-[22%] left-[41%] animate-float-medium opacity-80">
-                    <div className="w-6 h-6 rounded-lg bg-cyan-500/15 dark:bg-cyan-400/15 flex items-center justify-center text-cyan-600 dark:text-cyan-300">
+                {/* Side-Docked Station Telemetry Pills (kept out of the center reading column) */}
+                <div className="hidden 2xl:flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white/65 dark:bg-sky-950/45 backdrop-blur-md border border-white/80 dark:border-sky-300/20 shadow-[0_12px_30px_rgba(6,182,212,0.14)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] absolute top-[24%] right-3 animate-float-medium opacity-85 max-w-[172px]">
+                    <div className="w-6 h-6 rounded-lg bg-cyan-500/15 dark:bg-cyan-400/15 flex items-center justify-center text-cyan-600 dark:text-cyan-300 shrink-0">
                         <AnimatedLandingIcon
                             name="droplet"
-                            size={16}
+                            size={15}
                             strokeColor={darkMode ? '#7dd3fc' : '#0891b2'}
                             loop
                         />
                     </div>
-                    <div className="leading-tight">
-                        <span className="block text-[9px] font-black uppercase tracking-wider text-cyan-700 dark:text-sky-300">
-                            21-Stage RO Filtration
+                    <div className="leading-tight min-w-0">
+                        <span className="block text-[8.5px] font-black uppercase tracking-wider text-cyan-700 dark:text-sky-300 truncate">
+                            RO + UV Purified
                         </span>
-                        <span className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300/80">
-                            Chilled 99.9% Purified Water
+                        <span className="block text-[9.5px] font-semibold text-slate-600 dark:text-slate-300/80 truncate">
+                            Low-TDS Refill Water
                         </span>
                     </div>
                 </div>
 
-                <div className="hidden xl:flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/55 dark:bg-sky-950/35 backdrop-blur-md border border-white/80 dark:border-[#8DB600]/25 shadow-[0_12px_30px_rgba(141,182,0,0.12)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] absolute bottom-[18%] left-[41%] animate-float-slow opacity-80">
-                    <div className="w-6 h-6 rounded-lg bg-[#8DB600]/15 flex items-center justify-center text-[#5f7d00] dark:text-[#a3d100]">
+                <div className="hidden 2xl:flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white/65 dark:bg-sky-950/45 backdrop-blur-md border border-white/80 dark:border-[#8DB600]/25 shadow-[0_12px_30px_rgba(141,182,0,0.12)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] absolute bottom-[22%] right-3 animate-float-slow opacity-85 max-w-[172px]">
+                    <div className="w-6 h-6 rounded-lg bg-[#8DB600]/15 flex items-center justify-center text-[#5f7d00] dark:text-[#a3d100] shrink-0">
                         <AnimatedLandingIcon
                             name="activity"
-                            size={16}
+                            size={15}
                             strokeColor={darkMode ? '#a3d100' : '#5f7d00'}
                             loop
                         />
                     </div>
-                    <div className="leading-tight">
-                        <span className="block text-[9px] font-black uppercase tracking-wider text-[#5f7d00] dark:text-[#a3d100]">
+                    <div className="leading-tight min-w-0">
+                        <span className="block text-[8.5px] font-black uppercase tracking-wider text-[#5f7d00] dark:text-[#a3d100] truncate">
                             Station Live Sync
                         </span>
-                        <span className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300/80">
+                        <span className="block text-[9.5px] font-semibold text-slate-600 dark:text-slate-300/80 truncate">
                             POS • Refills • Delivery
                         </span>
                     </div>
                 </div>
             </div>
 
-            {/* Foreground Bottle-Glass Enclosure Over Footer & Outer Edges (100% click-through) */}
             <canvas
                 ref={fgCanvasRef}
                 aria-hidden="true"

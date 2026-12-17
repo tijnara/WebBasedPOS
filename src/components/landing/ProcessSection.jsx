@@ -9,30 +9,30 @@ const STEPS = [
     {
         num: '01',
         iconName: 'droplet',
-        title: 'Deepwell, Raw Tank & Feed Pump',
+        title: 'Deepwell, Buffer Tank & Feed Pump',
         description:
-            'Groundwater from the deepwell source enters the Raw Water Tank and is pumped forward toward top filtration.'
+            'Groundwater from the deepwell is stabilized in the pressurized and raw water buffer tanks before feeding into the indoor purification line.'
     },
     {
         num: '02',
         iconName: 'settings',
-        title: 'Top Green FRP Tanks & Pre-RO Skid',
+        title: '3 FRP Media Tanks & Pre-RO Bank',
         description:
-            'Multimedia Sand, Activated Carbon, and Water Softener FRP tanks feed into 10µm, 5µm, Carbon Block #1, and 1µm pre-RO housings.'
+            'Multimedia Sand, Activated Carbon, and Water Softener FRP tanks—with backwash flushing—feed the 10µm → 5µm → Carbon Block #1 → 1µm pre-RO housings to condition water and shield the membrane.'
     },
     {
         num: '03',
         iconName: 'heart',
-        title: 'RO Membranes, Storage & Booster Pump',
+        title: 'High-Pressure RO, Storage & Booster Pump',
         description:
-            'High-pressure RO membrane vessels route permeate into the Product Water Storage Tank and reject minerals to drain before booster pumping.'
+            'Pressurized water passes through the 0.0001µm RO membrane—routing reject concentrate to drain and low-TDS permeate into the Product Water Storage Tank—before booster pumping.'
     },
     {
         num: '04',
         iconName: 'checkmark',
         title: 'Post-RO Polish, UV & Dispensing',
         description:
-            'Carbon Block #2 and 1µm post-RO housings pass through UV sterilization to the dispensing faucets for clean container refilling.'
+            'Water moves through Carbon Block #2 and 1µm post-RO polishing plus UV disinfection to the dispensing faucets for clean container refilling.'
     }
 ];
 
@@ -60,9 +60,9 @@ function ProcessStepCard({ step, index }) {
                             triggerKey={hoverTick}
                         />
                     </div>
-                    <span className="text-2xl font-black text-slate-200 dark:text-slate-700 group-hover:text-[#8DB600]/60 transition-colors">
-                        {step.num}
-                    </span>
+                    <span className="text-2xl font-black text-slate-200 dark:text-slate-700 group-hover:text-[#8DB600]/60 transition-colors font-mono">
+            {step.num}
+          </span>
                 </div>
 
                 <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2 group-hover:text-[#659000] dark:group-hover:text-[#a3d100] transition-colors leading-snug">
@@ -100,11 +100,11 @@ export function Process({ isLoading = false, isDemo: propIsDemo }) {
                     <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
                         Our Purification{' '}
                         <span className="bg-gradient-to-r from-[#659000] via-emerald-500 to-cyan-500 dark:from-[#a3d100] dark:to-cyan-400 bg-clip-text text-transparent">
-                            Standard
-                        </span>
+              Standard
+            </span>
                     </h2>
                     <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base font-medium mt-3">
-                        From deepwell raw water to UV-sterilized dispensing faucets, each stage is arranged for consistent station purification[cite: 6, 7].
+                        From deepwell extraction and outdoor buffer storage to reverse osmosis, UV disinfection, and sealed container refilling, every stage is ordered to protect water quality and equipment life.
                     </p>
                 </div>
 
@@ -127,8 +127,8 @@ export function Process({ isLoading = false, isDemo: propIsDemo }) {
                         </div>
 
                         <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                            {STEPS.map((step, index) => (
-                                <ProcessStepCard key={index} step={step} index={index} />
+                            {STEPS.map((step) => (
+                                <ProcessStepCard key={step.num} step={step} index={Number(step.num) - 1} />
                             ))}
                         </div>
                     </div>
@@ -143,23 +143,23 @@ export function Process({ isLoading = false, isDemo: propIsDemo }) {
                     className="grid grid-cols-2 lg:grid-cols-4 gap-4 p-6 sm:p-8 rounded-3xl bg-white/85 dark:bg-slate-900/75 backdrop-blur-xl border border-slate-200/90 dark:border-white/10 shadow-sm text-center"
                 >
                     <div>
-                        <div className="text-3xl sm:text-4xl font-black text-[#659000] dark:text-[#a3d100]">
+                        <div className="text-3xl sm:text-4xl font-black text-[#659000] dark:text-[#a3d100] font-mono">
                             3
                         </div>
                         <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
-                            Top FRP Media Tanks[cite: 6]
+                            FRP Media Tanks
                         </div>
                     </div>
                     <div>
-                        <div className="text-3xl sm:text-4xl font-black text-cyan-600 dark:text-cyan-400">
+                        <div className="text-3xl sm:text-4xl font-black text-cyan-600 dark:text-cyan-400 font-mono">
                             6
                         </div>
                         <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
-                            Pre &amp; Post Skid Housings[cite: 6]
+                            Pre &amp; Post Housings
                         </div>
                     </div>
                     <div>
-                        <div className="text-3xl sm:text-4xl font-black text-[#659000] dark:text-[#a3d100]">
+                        <div className="text-3xl sm:text-4xl font-black text-[#659000] dark:text-[#a3d100] font-mono">
                             Daily
                         </div>
                         <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
@@ -167,11 +167,11 @@ export function Process({ isLoading = false, isDemo: propIsDemo }) {
                         </div>
                     </div>
                     <div>
-                        <div className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400">
+                        <div className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
                             UV + RO
                         </div>
                         <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
-                            Membrane &amp; Lamp Guard[cite: 6]
+                            Membrane &amp; Lamp Guard
                         </div>
                     </div>
                 </motion.div>

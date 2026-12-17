@@ -1,5 +1,5 @@
 // src/components/landing/Hero.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { useCustomers } from '../../hooks/useCustomers';
@@ -8,6 +8,17 @@ import SafeWebGL from '../SafeWebGL';
 import WaterStation3DModel from './WaterStation3DModel';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
+
+function scrollToSection(e, selector) {
+    if (e) e.preventDefault();
+    const element = document.querySelector(selector);
+    if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (typeof window !== 'undefined' && window.history?.replaceState) {
+            window.history.replaceState(null, '', selector);
+        }
+    }
+}
 
 function WaterStation2DFallback({ darkMode, stationName }) {
     return (
@@ -79,6 +90,7 @@ function WaterStation2DFallback({ darkMode, stationName }) {
 
             <a
                 href="#purification-walkthrough"
+                onClick={(e) => scrollToSection(e, '#purification-walkthrough')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/90 dark:bg-slate-800/90 hover:bg-[#8DB600] hover:text-white dark:hover:bg-[#8DB600] text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 text-[11px] font-bold shadow-sm transition-all active:scale-95"
             >
                 <AnimatedLandingIcon name="arrowRight" size={14} strokeColor="currentColor" />
@@ -87,6 +99,12 @@ function WaterStation2DFallback({ darkMode, stationName }) {
         </div>
     );
 }
+
+const KEY_HIGHLIGHTS = [
+    'Multi-barrier reverse osmosis & 254nm UV purification for low-TDS drinking water',
+    'Daily TDS and pH monitoring aligned with PNSDW (DOH AO 2017-0010) standards',
+    'Reusable 5-gallon containers sanitized and finished with a tamper-evident seal'
+];
 
 export default function Hero({ settings, isLoading: propIsLoading = false, isDemo: propIsDemo }) {
     const { data: customersData, isLoading: isCustomersLoading } = useCustomers();
@@ -103,7 +121,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
     const [displayCount, setDisplayCount] = useState(0);
 
     useEffect(() => {
-        if (showLoader) return;
+        if (showLoader) return undefined;
         let frameId;
         const duration = 1200;
         const start = performance.now();
@@ -135,10 +153,13 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
     const rawTds = (settings?.tds_reading || '002 PPM').trim();
     const formattedTdsBadge = /^tds:/i.test(rawTds)
         ? rawTds
-        : `TDS: ${rawTds} • 21-STAGE`;
+        : `TDS: ${rawTds} • RO + UV`;
 
     const jugPriceLabel = (settings?.jug_price_range || '₱20-₱30 / Jug').trim();
-    const heroTagline = (settings?.hero_tagline || 'Always Fresh, Cold & Pure').trim();
+    const heroTagline = (settings?.hero_tagline || 'Low-TDS Pure Water • Sealed Refills').trim();
+    const locationPillText = settings?.physical_address
+        ? `${settings.physical_address}'s Pure Hydration`
+        : "Laois, Labrador, Pangasinan's Pure Hydration";
 
     const mouseX = useMotionValue(0);
     const mouseY = useMotionValue(0);
@@ -147,22 +168,19 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
     const rotateX = useTransform(springY, [-0.5, 0.5], [7, -7]);
     const rotateY = useTransform(springX, [-0.5, 0.5], [-7, 7]);
 
-    const handleStageMove = (e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        mouseX.set((e.clientX - rect.left) / rect.width - 0.5);
-        mouseY.set((e.clientY - rect.top) / rect.height - 0.5);
-    };
+    const handleStageMove = useCallback(
+        (e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            mouseX.set((e.clientX - rect.left) / rect.width - 0.5);
+            mouseY.set((e.clientY - rect.top) / rect.height - 0.5);
+        },
+        [mouseX, mouseY]
+    );
 
-    const handleStageLeave = () => {
+    const handleStageLeave = useCallback(() => {
         mouseX.set(0);
         mouseY.set(0);
-    };
-
-    const keyHighlights = [
-        'Advanced 21-stage reverse osmosis multi-barrier purification',
-        'Naturally remineralized for crisp taste and optimal body hydration',
-        'Eco-friendly bottle reuse & automated container sterilization'
-    ];
+    }, [mouseX, mouseY]);
 
     return (
         <section id="home" className="relative pt-6 pb-12 lg:pt-10 lg:pb-20 overflow-hidden bg-transparent">
@@ -174,20 +192,23 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                         transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
                         className="lg:col-span-7 flex flex-col space-y-6 text-left"
                     >
-                        <div className="inline-flex items-center gap-2 w-max px-3.5 py-1.5 rounded-full bg-white/85 dark:bg-slate-900/80 backdrop-blur-md border border-lime-300/80 dark:border-white/15 shadow-sm">
-                            <span className="flex h-2 w-2 rounded-full bg-[#8DB600] animate-ping" />
+                        <a
+                            href="#location"
+                            onClick={(e) => scrollToSection(e, '#location')}
+                            title="Jump to Station Location & Delivery"
+                            className="inline-flex items-center gap-2 w-max max-w-full px-3.5 py-1.5 rounded-full bg-white/85 dark:bg-slate-900/80 hover:bg-lime-50/90 dark:hover:bg-slate-800/90 backdrop-blur-md border border-lime-300/80 dark:border-white/15 hover:border-[#8DB600] shadow-sm transition-all cursor-pointer group"
+                        >
+                            <span className="flex h-2 w-2 rounded-full bg-[#8DB600] animate-ping shrink-0" />
                             <AnimatedLandingIcon
                                 name="explore"
                                 size={18}
                                 strokeColor={darkMode ? '#a3d100' : '#659000'}
                                 loop
                             />
-                            <span className="text-xs font-bold uppercase tracking-wider text-lime-900 dark:text-lime-300">
-                                {settings?.physical_address
-                                    ? `${settings.physical_address}'s Pure Hydration`
-                                    : "Labrador, Pangasinan's Pure Hydration"}
+                            <span className="text-xs font-bold uppercase tracking-wider text-lime-900 dark:text-lime-300 group-hover:underline underline-offset-2 truncate">
+                                {locationPillText}
                             </span>
-                        </div>
+                        </a>
 
                         <h1 className="text-3xl sm:text-5xl lg:text-5xl xl:text-6xl font-black text-slate-900 dark:text-white tracking-tight leading-[1.12]">
                             {settings?.hero_title ? (
@@ -205,13 +226,13 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
 
                         <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 font-medium leading-relaxed max-w-xl">
                             {settings?.hero_subtitle ||
-                                'We combine commercial-grade 21-stage reverse osmosis filtration with warm local care, delivering 100% pure, remineralized drinking water straight to your home and business.'}
+                                'We pair deepwell media conditioning, reverse osmosis, and UV sterilization with warm local care, delivering clean, low-TDS drinking water to your home and business.'}
                         </p>
 
                         <div className="space-y-2.5 max-w-xl pt-1">
-                            {keyHighlights.map((text, i) => (
+                            {KEY_HIGHLIGHTS.map((text, i) => (
                                 <motion.div
-                                    key={i}
+                                    key={text}
                                     initial={{ opacity: 0, x: -16 }}
                                     animate={{ opacity: 1, x: 0 }}
                                     transition={{ delay: 0.15 + i * 0.1, duration: 0.45 }}
@@ -241,6 +262,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-3">
                             <a
                                 href="#location"
+                                onClick={(e) => scrollToSection(e, '#location')}
                                 style={{
                                     background:
                                         'linear-gradient(135deg, #8DB600 0%, #65a30d 55%, #0d9488 100%)',
@@ -254,6 +276,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                             </a>
                             <a
                                 href="#purification-walkthrough"
+                                onClick={(e) => scrollToSection(e, '#purification-walkthrough')}
                                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white/85 hover:bg-white dark:bg-slate-900/80 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200/90 dark:border-white/15 font-bold text-sm shadow-sm backdrop-blur-md transition-all hover:scale-[1.02] active:scale-95"
                             >
                                 <span>3D Process Walkthrough</span>
@@ -284,7 +307,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                                     loop
                                 />
                                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                                    Sanitary DOH Standards
+                                    PNSDW Sanitary Care
                                 </span>
                             </div>
                             <div className="flex items-center gap-2 bg-white/85 dark:bg-slate-900/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200/70 dark:border-white/10 shadow-sm">
@@ -295,7 +318,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                                     loop
                                 />
                                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                                    Zero Plastic Waste Model
+                                    Reusable Container Refills
                                 </span>
                             </div>
                         </div>
@@ -375,6 +398,7 @@ export default function Hero({ settings, isLoading: propIsLoading = false, isDem
                                 </div>
                                 <a
                                     href="#purification-walkthrough"
+                                    onClick={(e) => scrollToSection(e, '#purification-walkthrough')}
                                     className="text-xs font-black px-3 py-1.5 bg-gradient-to-r from-lime-100 to-emerald-100 hover:from-[#8DB600] hover:to-emerald-500 dark:from-lime-950/80 dark:to-emerald-950/80 text-[#5f7d00] hover:text-white dark:text-[#a3d100] dark:hover:text-white rounded-xl border border-lime-300/70 dark:border-lime-700/50 shadow-sm shrink-0 transition-colors"
                                 >
                                     {jugPriceLabel}
