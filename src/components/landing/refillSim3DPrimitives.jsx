@@ -45,7 +45,7 @@ export const STAGES = [
         shortName: '5. RO System',
         stageColor: 'cyan',
         detail:
-            'Multi-stage high-pressure pump drives water across the 0.0001µm RO membrane, splitting reject concentrate to drain and pure permeate forward.'
+            'Multi-stage high-pressure pump drives water across the 0.0001µm RO membrane, routing reject concentrate to drain and pure permeate forward.'
     },
     {
         step: 6,
@@ -105,6 +105,16 @@ export const LIGHTING_PRESETS = {
         uvScale: 1.45
     }
 };
+
+const CEILING_FIXTURES = [
+    { cx: 142, w: 68, spread: 118 },
+    { cx: 410, w: 96, spread: 165 },
+    { cx: 705, w: 96, spread: 165 },
+    { cx: 1005, w: 96, spread: 165 }
+];
+
+const WALL_SEAMS = [420, 565, 710, 855, 1000];
+const FLOOR_TILES = [360, 490, 620, 750, 880, 1010];
 
 export function Sim3DStyles() {
     return (
@@ -197,7 +207,6 @@ export function Sim3DStyles() {
 export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY }) {
     return (
         <defs>
-            {/* Architectural Wall & Perspective Floor Gradients */}
             <linearGradient id="outdoorSkyWall" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#081a30" />
                 <stop offset="65%" stopColor="#0c223b" />
@@ -241,7 +250,6 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
                 <stop offset="100%" stopColor="#082f49" />
             </linearGradient>
 
-            {/* 3D Spotlight Gradients */}
             <radialGradient id="stageFloorSpot" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stopColor="#a3e635" stopOpacity="0.5" />
                 <stop offset="60%" stopColor="#22d3ee" stopOpacity="0.18" />
@@ -254,7 +262,6 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
                 <stop offset="100%" stopColor="#020617" stopOpacity="0" />
             </radialGradient>
 
-            {/* 3D Brushed & Mirror Stainless Steel */}
             <linearGradient id="stainless3D" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#334155" />
                 <stop offset="14%" stopColor="#94a3b8" />
@@ -271,7 +278,6 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
                 <stop offset="100%" stopColor="#334155" />
             </linearGradient>
 
-            {/* 3D Pressurized Blue-Steel Bladder Tank */}
             <linearGradient id="bladderBlue3D" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#1e3a8a" />
                 <stop offset="24%" stopColor="#93c5fd" />
@@ -280,7 +286,6 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
                 <stop offset="100%" stopColor="#0f172a" />
             </linearGradient>
 
-            {/* 3D Glossy Green Fiberglass (FRP) */}
             <linearGradient id="frp3DGreen" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#052e16" />
                 <stop offset="18%" stopColor="#22c55e" />
@@ -306,7 +311,6 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
                 <stop offset="100%" stopColor="#0f172a" />
             </linearGradient>
 
-            {/* 3D Apple-Green Translucent PET Container & Sanitary Cap */}
             <linearGradient id="applePetBody" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#14532d" stopOpacity="0.92" />
                 <stop offset="16%" stopColor="#86efac" stopOpacity="0.72" />
@@ -338,7 +342,6 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
                 <stop offset="100%" stopColor="#4d7c0f" />
             </linearGradient>
 
-            {/* 3D Liquids */}
             <linearGradient id="rawAmberWater" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#92400e" stopOpacity="0.85" />
                 <stop offset="32%" stopColor="#fbbf24" stopOpacity="0.72" />
@@ -389,25 +392,34 @@ export function ShowroomArchitecture3D({ lighting, parallaxX = 0, parallaxY = 0 
     const wallShiftX = -parallaxX * 5;
     const wallShiftY = -parallaxY * 3;
 
-    const ceilingFixtures = [
-        { cx: 142, w: 68, spread: 118 },
-        { cx: 410, w: 96, spread: 165 },
-        { cx: 705, w: 96, spread: 165 },
-        { cx: 1005, w: 96, spread: 165 }
-    ];
-
     return (
         <g>
             <g transform={`translate(${wallShiftX}, ${wallShiftY})`}>
-                <rect x="12" y="12" width="244" height="374" rx="12" fill="url(#outdoorSkyWall)" stroke="rgba(56, 189, 248, 0.24)" />
-                <rect x="274" y="12" width="874" height="374" rx="12" fill="url(#indoorCleanWall)" stroke="rgba(52, 211, 153, 0.22)" />
+                <rect
+                    x="12"
+                    y="12"
+                    width="244"
+                    height="374"
+                    rx="12"
+                    fill="url(#outdoorSkyWall)"
+                    stroke="rgba(56, 189, 248, 0.24)"
+                />
+                <rect
+                    x="274"
+                    y="12"
+                    width="874"
+                    height="374"
+                    rx="12"
+                    fill="url(#indoorCleanWall)"
+                    stroke="rgba(52, 211, 153, 0.22)"
+                />
 
                 <line x1="274" y1="262" x2="1148" y2="262" stroke="rgba(148, 163, 184, 0.14)" strokeWidth="2" />
-                {[420, 565, 710, 855, 1000].map((wx) => (
+                {WALL_SEAMS.map((wx) => (
                     <line key={wx} x1={wx} y1="14" x2={wx} y2="386" stroke="rgba(148, 163, 184, 0.05)" strokeWidth="1" />
                 ))}
 
-                {ceilingFixtures.map((lamp) => (
+                {CEILING_FIXTURES.map((lamp) => (
                     <g key={lamp.cx} pointerEvents="none">
                         <polygon
                             points={`${lamp.cx - lamp.w / 2},16 ${lamp.cx + lamp.w / 2},16 ${lamp.cx + lamp.spread},386 ${lamp.cx - lamp.spread},386`}
@@ -437,7 +449,6 @@ export function ShowroomArchitecture3D({ lighting, parallaxX = 0, parallaxY = 0 
                 ))}
             </g>
 
-            {/* 3D Perspective Floor Decks */}
             <polygon points="12,386 256,386 242,464 12,464" fill="url(#outdoorPadGrad)" />
             <polygon points="266,386 1148,386 1148,464 252,464" fill="url(#indoorEpoxyFloor)" />
             <rect
@@ -453,7 +464,7 @@ export function ShowroomArchitecture3D({ lighting, parallaxX = 0, parallaxY = 0 
             <line x1="258" y1="418" x2="1148" y2="418" stroke="rgba(56, 189, 248, 0.08)" strokeWidth="1" />
             <line x1="255" y1="444" x2="1148" y2="444" stroke="rgba(56, 189, 248, 0.07)" strokeWidth="1" />
 
-            {[360, 490, 620, 750, 880, 1010].map((fx, i) => (
+            {FLOOR_TILES.map((fx, i) => (
                 <line
                     key={fx}
                     x1={fx}
@@ -465,12 +476,10 @@ export function ShowroomArchitecture3D({ lighting, parallaxX = 0, parallaxY = 0 
                 />
             ))}
 
-            {/* 3D Partition Wall Cutaway */}
             <rect x="255" y="12" width="11" height="374" fill="#334155" stroke="#64748b" strokeWidth="1" />
             <polygon points="266,12 276,20 276,392 266,386" fill="#1e293b" />
             <polygon points="255,386 266,386 252,464 241,464" fill="#1e293b" />
 
-            {/* Room Zone Headers */}
             <rect x="74" y="20" width="116" height="20" rx="10" fill="rgba(15, 23, 42, 0.85)" stroke="rgba(56, 189, 248, 0.35)" />
             <text x="132" y="33.5" textAnchor="middle" fill="#7dd3fc" fontSize="9.8" fontWeight="900" letterSpacing="1.5">
                 OUTDOORS
@@ -481,38 +490,30 @@ export function ShowroomArchitecture3D({ lighting, parallaxX = 0, parallaxY = 0 
                 INDOORS — PURIFICATION &amp; REFILLING
             </text>
 
-            {/* In-Canvas Water Flow Color Key HUD */}
             <g transform="translate(612, 20)" pointerEvents="none">
                 <rect x="0" y="0" width="520" height="20" rx="10" fill="rgba(2, 6, 23, 0.84)" stroke="rgba(148, 163, 184, 0.3)" />
                 <text x="16" y="13.5" fill="#94a3b8" fontSize="8.5" fontWeight="900" letterSpacing="0.8">
                     FLOW KEY:
                 </text>
-
                 <circle cx="84" cy="10" r="4" fill="#f59e0b" />
                 <text x="93" y="13.5" fill="#fde68a" fontSize="8.5" fontWeight="800">
                     Raw Well (1→3)
                 </text>
-
                 <text x="174" y="13.5" fill="#64748b" fontSize="9" fontWeight="900">
                     →
                 </text>
-
                 <circle cx="193" cy="10" r="4" fill="#10b981" />
                 <text x="202" y="13.5" fill="#a7f3d0" fontSize="8.5" fontWeight="800">
                     Pre-Filtered (3→5)
                 </text>
-
                 <text x="296" y="13.5" fill="#64748b" fontSize="9" fontWeight="900">
                     →
                 </text>
-
                 <circle cx="315" cy="10" r="4" fill="#38bdf8" />
                 <text x="324" y="13.5" fill="#bae6fd" fontSize="8.5" fontWeight="800">
                     Purified RO (5→8)
                 </text>
-
                 <line x1="418" y1="4" x2="418" y2="16" stroke="#334155" strokeWidth="1.2" />
-
                 <circle cx="433" cy="10" r="4" fill="#ef4444" />
                 <text x="442" y="13.5" fill="#fecaca" fontSize="8.5" fontWeight="800">
                     Reject / Drain
@@ -615,7 +616,6 @@ export function Pipe3D({
 
     return (
         <g pointerEvents="none">
-            {/* Outer Illuminated Glow Halo so Pipes Stand Out Clearly Against Dark Walls */}
             {active && (
                 <path
                     d={d}
@@ -628,7 +628,6 @@ export function Pipe3D({
                 />
             )}
 
-            {/* Wall Drop Shadow */}
             <path
                 d={d}
                 transform="translate(2, 4)"
@@ -640,7 +639,6 @@ export function Pipe3D({
                 strokeLinejoin="round"
             />
 
-            {/* 3D Metallic/Glass Conduit Outer Wall (Lighter Slate Rim so Tube Outline is Visible) */}
             <path
                 d={d}
                 fill="none"
@@ -659,7 +657,6 @@ export function Pipe3D({
                 strokeLinejoin="round"
             />
 
-            {/* Pressurized Colored Fluid Core */}
             <path
                 d={d}
                 fill="none"
@@ -670,7 +667,6 @@ export function Pipe3D({
                 strokeLinejoin="round"
             />
 
-            {/* Bright Animated Fluid Stream Dashes */}
             {active && (
                 <path
                     d={d}
@@ -690,7 +686,6 @@ export function Pipe3D({
                 />
             )}
 
-            {/* Top-Left 3D Glass Specular Reflection */}
             <path
                 d={d}
                 transform="translate(-0.8, -1.5)"
@@ -702,39 +697,20 @@ export function Pipe3D({
                 strokeLinejoin="round"
             />
 
-            {/* Gliding 3D Glowing Water Droplet Packets Along Exact Path */}
             {packetIndices.map((idx) => {
                 const beginOffset = `${-((durNum / packetCount) * idx).toFixed(2)}s`;
                 return (
                     <g key={idx}>
-                        <circle
-                            r={highlighted ? 5.2 : 4}
-                            fill={color}
-                            fillOpacity="0.55"
-                        >
-                            <animateMotion
-                                dur={packetDur}
-                                begin={beginOffset}
-                                repeatCount="indefinite"
-                                path={d}
-                            />
+                        <circle r={highlighted ? 5.2 : 4} fill={color} fillOpacity="0.55">
+                            <animateMotion dur={packetDur} begin={beginOffset} repeatCount="indefinite" path={d} />
                         </circle>
-                        <circle
-                            r={highlighted ? 2.8 : 2.2}
-                            fill={pulseColor}
-                        >
-                            <animateMotion
-                                dur={packetDur}
-                                begin={beginOffset}
-                                repeatCount="indefinite"
-                                path={d}
-                            />
+                        <circle r={highlighted ? 2.8 : 2.2} fill={pulseColor}>
+                            <animateMotion dur={packetDur} begin={beginOffset} repeatCount="indefinite" path={d} />
                         </circle>
                     </g>
                 );
             })}
 
-            {/* High-Contrast Mid-Pipe Directional Chevron Badges */}
             {chevrons.map((ch, idx) => (
                 <FlowChevron3D
                     key={`${ch.x}-${ch.y}-${idx}`}
