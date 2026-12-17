@@ -10,111 +10,32 @@ import {
   RefreshCw,
   CheckCircle2,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Sun,
+  Box,
+  ShieldCheck,
+  ArrowRight
 } from 'lucide-react';
+import {
+  STAGES,
+  LIGHTING_PRESETS,
+  Sim3DStyles,
+  Sim3DDefs,
+  ShowroomArchitecture3D,
+  FloorShadow,
+  StageSpotlight,
+  Pipe3D,
+  FlowChevron3D,
+  StepBadges3D
+} from './refillSim3DPrimitives';
 
-const STAGES = [
-  {
-    step: 1,
-    title: 'Deepwell & Pressurized Tank',
-    zone: 'Outdoors',
-    shortName: '1. Deepwell',
-    detail: 'Submersible pump draws groundwater into the pressurized bladder tank to maintain steady inlet pressure.'
-  },
-  {
-    step: 2,
-    title: 'Raw Water Storage Tank',
-    zone: 'Outdoors',
-    shortName: '2. Raw Tank',
-    detail: 'Stores pressurized well water as a buffer supply before feeding the indoor purification rack.'
-  },
-  {
-    step: 3,
-    title: '3 Green FRP Tanks (Sand • Carbon • Softener)',
-    zone: 'Indoors',
-    shortName: '3. 3x FRP Tanks',
-    detail: 'Removes suspended mud/rust (Sand), adsorbs chlorine/odor (Carbon), and removes hardness minerals (Softener). Use Backwash to flush trapped dirt.'
-  },
-  {
-    step: 4,
-    title: 'Pre-RO Fine Filtration (4 Housings)',
-    zone: 'Indoors',
-    shortName: '4. Pre-RO (4x)',
-    detail: 'Water flows sequentially through 10µm Sediment → 5µm Sediment → Carbon Block #1 → 1µm Sediment #1 to protect the RO membrane.'
-  },
-  {
-    step: 5,
-    title: 'High-Pressure Pump & RO Membrane',
-    zone: 'Indoors',
-    shortName: '5. RO System',
-    detail: 'Forces water through a 0.0001µm semi-permeable membrane, sending dissolved solids (Reject) to drain and pure permeate forward.'
-  },
-  {
-    step: 6,
-    title: 'Purified Product Water Tank',
-    zone: 'Indoors',
-    shortName: '6. Product Tank',
-    detail: 'Stores high-purity RO permeate right beside the refilling counter, ready for final polishing and dispensing.'
-  },
-  {
-    step: 7,
-    title: 'Post-RO Polishing (2 Housings) & UV Sterilizer',
-    zone: 'Indoors',
-    shortName: '7. Post-RO & UV',
-    detail: 'Booster pump pushes product water through Carbon Block #2 → 1µm polisher → germicidal UV chamber for final disinfection.'
-  },
-  {
-    step: 8,
-    title: 'Product Hose & Apple Green 5-Gallon Container',
-    zone: 'Refilling Counter',
-    shortName: '8. Apple Green Jug',
-    detail: 'Crystal-clear, 002 PPM purified water fills your sanitized apple green round 5-gallon container.'
-  }
-];
+const LIGHT_ORDER = ['balanced', 'studio', 'uv_night'];
 
-function CylinderShading({ x, y, width, height, radius = 10, highlightOpacity = 0.28 }) {
-  const hlWidth = Math.max(4, width * 0.16);
-  const hlX = x + width * 0.22;
-  const shadowWidth = Math.max(5, width * 0.22);
-  const shadowX = x + width - shadowWidth;
-
-  return (
-      <g pointerEvents="none">
-        <rect
-            x={hlX}
-            y={y + 4}
-            width={hlWidth}
-            height={Math.max(8, height - 8)}
-            rx={Math.min(radius, hlWidth / 2)}
-            fill="#ffffff"
-            fillOpacity={highlightOpacity}
-        />
-        <rect
-            x={shadowX}
-            y={y + 2}
-            width={shadowWidth}
-            height={Math.max(8, height - 4)}
-            rx={Math.min(radius, shadowWidth / 2)}
-            fill="#020617"
-            fillOpacity="0.34"
-        />
-      </g>
-  );
-}
-
-function FloorShadow({ cx, cy, rx, ry }) {
-  return (
-      <ellipse
-          cx={cx}
-          cy={cy}
-          rx={rx}
-          ry={ry}
-          fill="#020617"
-          fillOpacity="0.52"
-          pointerEvents="none"
-      />
-  );
-}
+const STAGE_DOT_CLASS = {
+  amber: 'bg-amber-400',
+  emerald: 'bg-emerald-400',
+  cyan: 'bg-sky-400'
+};
 
 export default function RefillSimulatorGame({
                                               darkMode = true,
@@ -124,73 +45,175 @@ export default function RefillSimulatorGame({
   const [activeStep, setActiveStep] = useState(1);
   const [isPlaying, setIsPlaying] = useState(true);
   const [valveMode, setValveMode] = useState('service'); // 'service' | 'backwash' | 'rinse'
-  const [jugFill, setJugFill] = useState(42);
-  // dirtLevel: 0 = 100% clean, 100 = 0% clean
-  const [dirtLevel, setDirtLevel] = useState(18);
+
+  // 3D Camera Angle & Lighting State
+  const [viewAngle, setViewAngle] = useState('angled'); // 'angled' | 'front'
+  const [lightKey, setLightKey] = useState('balanced'); // 'balanced' | 'studio' | 'uv_night'
+  const [parallax, setParallax] = useState({ x: 0, y: 0 });
+
+  // Jug Filling & Cap-and-Seal State Machine
+  const [jugFill, setJugFill] = useState(44);
+  const [jugPhase, setJugPhase] = useState('filling');
+  const [sealedCount, setSealedCount] = useState(0);
+
+  // dirtLevel: 0 = cleanest; capped at 24 in normal service so media stays in a healthy operating band
+  const [dirtLevel, setDirtLevel] = useState(14);
+
+  const lighting = LIGHTING_PRESETS[lightKey] || LIGHTING_PRESETS.balanced;
 
   useEffect(() => {
     if (!isPlaying) return undefined;
 
     const timer = setInterval(() => {
       if (valveMode === 'service') {
-        setJugFill((prev) => (prev >= 100 ? 15 : +(prev + 1.1).toFixed(1)));
-        setDirtLevel((prev) => Math.min(75, +(prev + 0.08).toFixed(2)));
+        if (jugPhase === 'filling') {
+          setJugFill((prev) => (prev + 1.25 >= 100 ? 100 : +(prev + 1.25).toFixed(1)));
+        }
+        setDirtLevel((prev) => Math.min(24, +(prev + 0.05).toFixed(2)));
       } else {
-        const flushRate = valveMode === 'backwash' ? 2.4 : 1.5;
+        const flushRate = valveMode === 'backwash' ? 2.4 : 1.6;
         setDirtLevel((prev) => Math.max(0, +(prev - flushRate).toFixed(1)));
       }
     }, 120);
 
     return () => clearInterval(timer);
-  }, [isPlaying, valveMode]);
+  }, [isPlaying, valveMode, jugPhase]);
+
+  useEffect(() => {
+    if (jugFill >= 100 && jugPhase === 'filling') {
+      setJugPhase('awaiting_cap');
+    }
+  }, [jugFill, jugPhase]);
+
+  useEffect(() => {
+    let tId;
+    if (jugPhase === 'awaiting_cap' && isPlaying) {
+      tId = setTimeout(() => {
+        setJugPhase('sealing');
+      }, 2400);
+    } else if (jugPhase === 'sealing') {
+      tId = setTimeout(() => {
+        setSealedCount((c) => c + 1);
+        setJugPhase('slide_out');
+      }, 900);
+    } else if (jugPhase === 'slide_out') {
+      tId = setTimeout(() => {
+        setJugFill(12);
+        setJugPhase('slide_in');
+      }, 360);
+    } else if (jugPhase === 'slide_in') {
+      tId = setTimeout(() => {
+        setJugPhase('filling');
+      }, 360);
+    }
+    return () => {
+      if (tId) clearTimeout(tId);
+    };
+  }, [jugPhase, isPlaying]);
 
   useEffect(() => {
     if (!isPlaying || valveMode !== 'service') return undefined;
 
     const tourTimer = setInterval(() => {
       setActiveStep((prev) => (prev >= 8 ? 1 : prev + 1));
-    }, 3600);
+    }, 3800);
 
     return () => clearInterval(tourTimer);
   }, [isPlaying, valveMode]);
+
+  const handleCapAndSeal = useCallback((e) => {
+    if (e) e.stopPropagation();
+    setActiveStep(8);
+    setJugFill(100);
+    setJugPhase((prev) =>
+        prev === 'filling' || prev === 'awaiting_cap' ? 'sealing' : prev
+    );
+  }, []);
+
+  const cycleLighting = useCallback(() => {
+    setLightKey((prev) => {
+      const idx = LIGHT_ORDER.indexOf(prev);
+      return LIGHT_ORDER[(idx + 1) % LIGHT_ORDER.length];
+    });
+  }, []);
 
   const handleReset = useCallback(() => {
     setActiveStep(1);
     setValveMode('service');
     setJugFill(20);
-    setDirtLevel(18);
+    setJugPhase('filling');
+    setSealedCount(0);
+    setDirtLevel(14);
     setIsPlaying(true);
+  }, []);
+
+  const handlePointerMove = useCallback(
+      (e) => {
+        if (viewAngle !== 'angled') return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+        const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        setParallax({
+          x: Math.max(-1, Math.min(1, nx)),
+          y: Math.max(-1, Math.min(1, ny))
+        });
+      },
+      [viewAngle]
+  );
+
+  const handlePointerLeave = useCallback(() => {
+    setParallax({ x: 0, y: 0 });
   }, []);
 
   const currentStage = STAGES[activeStep - 1] || STAGES[0];
   const isBackwashing = valveMode === 'backwash' || valveMode === 'rinse';
   const cleanlinessPct = Math.round(100 - dirtLevel);
 
-  const pipeBase = darkMode ? '#1e293b' : '#cbd5e1';
   const rawPipe = '#f59e0b';
+  const rawPulse = '#fef08a';
   const filteredPipe = '#10b981';
+  const filteredPulse = '#d1fae5';
   const purePipe = '#38bdf8';
+  const purePulse = '#ffffff';
   const drainPipe = '#ef4444';
+  const drainPulse = '#fecaca';
 
-  const getBadgeStyle = (stepNum) => {
-    const isSelected = activeStep === stepNum;
-    return {
-      fill: isSelected ? '#8DB600' : darkMode ? '#0f172a' : '#ffffff',
-      stroke: isSelected ? '#d9f99d' : '#38bdf8',
-      text: isSelected ? '#ffffff' : darkMode ? '#f8fafc' : '#0f172a'
-    };
-  };
+  // Spotlights inflow & outflow pipes connected to whichever step is active
+  const isStepLinked = (...steps) => steps.includes(activeStep);
 
-  // Fuller apple green container centered around x = 1044, sitting on deck y = 396
-  const jugCx = 1044;
-  const jugLeftX = 996;
-  const jugRightX = 1092;
+  // 3D Apple-Green 5-Gal Round Container coordinates
+  const jugCx = 1066;
+  const jugLeftX = 1018;
+  const jugRightX = 1114;
   const jugWidth = jugRightX - jugLeftX; // 96px
-  const jugBottomY = 396;
-  const jugBodyTopY = 266;
-  const jugBodyHeight = jugBottomY - jugBodyTopY; // 130px
+  const jugBottomY = 390;
+  const jugBodyTopY = 264;
+  const jugBodyHeight = jugBottomY - jugBodyTopY; // 126px
   const jugWaterHeight = (jugBodyHeight * jugFill) / 100;
   const jugWaterTopY = jugBottomY - jugWaterHeight;
+
+  const isWaterStreaming =
+      !isBackwashing && isPlaying && jugPhase === 'filling';
+  const isCapVisible = jugPhase === 'sealing' || jugPhase === 'slide_out';
+  const canManualCap =
+      !isBackwashing &&
+      (jugPhase === 'awaiting_cap' || (jugPhase === 'filling' && jugFill >= 85));
+
+  const stageTiltStyle =
+      viewAngle === 'angled'
+          ? {
+            transform: `perspective(1350px) rotateX(${(3.8 - parallax.y * 2.2).toFixed(2)}deg) rotateY(${(-2.4 + parallax.x * 3.2).toFixed(2)}deg) scale(0.988)`,
+            transformStyle: 'preserve-3d',
+            transition: 'transform 180ms ease-out'
+          }
+          : {
+            transform: 'perspective(1350px) rotateX(0deg) rotateY(0deg) scale(1)',
+            transition: 'transform 260ms ease-out'
+          };
+
+  const specAlpha = (base) =>
+      Math.min(0.65, +(base * lighting.specularScale).toFixed(2));
 
   return (
       <div
@@ -206,7 +229,7 @@ export default function RefillSimulatorGame({
             <div className="flex items-center gap-1.5 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-[#6b8e00] dark:text-[#a3d100] truncate">
               <Waves className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
-              {stationName} • {currentStage.zone}
+              {stationName} • {currentStage.zone} • STEP {currentStage.step} OF 8
             </span>
             </div>
             <h3 className="text-xs sm:text-base font-black leading-snug line-clamp-2 sm:line-clamp-1">
@@ -248,809 +271,1154 @@ export default function RefillSimulatorGame({
           </div>
         </div>
 
-        {/* Interactive 3D-Shaded SVG Station Canvas */}
-        <div className="relative flex-1 min-h-[225px] sm:min-h-[290px] my-1.5 sm:my-2 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-white/10 bg-gradient-to-b from-slate-950 via-[#071324] to-slate-950">
-          <style>{`
-          @keyframes flowDash {
-            to { stroke-dashoffset: -24; }
-          }
-          @keyframes uvPulse {
-            0%, 100% { opacity: 0.65; }
-            50% { opacity: 1; }
-          }
-          @keyframes bubbleRise {
-            0% { transform: translateY(0px); opacity: 0.85; }
-            100% { transform: translateY(-28px); opacity: 0; }
-          }
-          .flow-active {
-            stroke-dasharray: 6 6;
-            animation: flowDash 0.95s linear infinite;
-          }
-          .uv-glow {
-            animation: uvPulse 1.8s ease-in-out infinite;
-          }
-          .bubble-dot {
-            animation: bubbleRise 2.2s ease-in infinite;
-          }
-        `}</style>
+        {/* Showroom 3D Camera, Lighting & Cap-Seal Action Toolbar */}
+        <div className="flex items-center justify-between gap-1.5 pt-1.5 pb-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+                type="button"
+                onClick={() => {
+                  setViewAngle((v) => (v === 'angled' ? 'front' : 'angled'));
+                  setParallax({ x: 0, y: 0 });
+                }}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition-all cursor-pointer ${
+                    viewAngle === 'angled'
+                        ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+                title="Toggle 3D camera perspective"
+            >
+              <Box className="w-3 h-3 shrink-0" />
+              <span>View: {viewAngle === 'angled' ? '3D Perspective' : 'Front Elevation'}</span>
+            </button>
 
-          <svg viewBox="0 0 1120 460" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
-            <defs>
-              <pattern id="stationGrid" width="28" height="28" patternUnits="userSpaceOnUse">
-                <path d="M 28 0 L 0 0 0 28" fill="none" stroke="rgba(148, 163, 184, 0.06)" strokeWidth="1" />
-              </pattern>
+            <button
+                type="button"
+                onClick={cycleLighting}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                title="Cycle showroom lighting intensity"
+            >
+              <Sun className="w-3 h-3 shrink-0 text-amber-500" />
+              <span>Light: {lighting.label}</span>
+            </button>
+          </div>
 
-              <linearGradient id="floorDeckGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#1e293b" stopOpacity="0.45" />
-                <stop offset="100%" stopColor="#020617" stopOpacity="0.88" />
-              </linearGradient>
-
-              <linearGradient id="steelTank" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#334155" />
-                <stop offset="26%" stopColor="#f1f5f9" />
-                <stop offset="56%" stopColor="#cbd5e1" />
-                <stop offset="84%" stopColor="#64748b" />
-                <stop offset="100%" stopColor="#1e293b" />
-              </linearGradient>
-
-              <linearGradient id="frpGreen" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#14532d" />
-                <stop offset="28%" stopColor="#86efac" />
-                <stop offset="60%" stopColor="#22c55e" />
-                <stop offset="86%" stopColor="#15803d" />
-                <stop offset="100%" stopColor="#052e16" />
-              </linearGradient>
-
-              <linearGradient id="appleGreenJug" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#16a34a" stopOpacity="0.86" />
-                <stop offset="20%" stopColor="#86efac" stopOpacity="0.72" />
-                <stop offset="48%" stopColor="#4ade80" stopOpacity="0.48" />
-                <stop offset="80%" stopColor="#22c55e" stopOpacity="0.62" />
-                <stop offset="100%" stopColor="#15803d" stopOpacity="0.92" />
-              </linearGradient>
-
-              <linearGradient id="appleGreenRib" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#15803d" stopOpacity="0.92" />
-                <stop offset="25%" stopColor="#bbf7d0" stopOpacity="0.75" />
-                <stop offset="65%" stopColor="#22c55e" stopOpacity="0.7" />
-                <stop offset="100%" stopColor="#14532d" stopOpacity="0.95" />
-              </linearGradient>
-
-              <linearGradient id="pureWaterFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.85" />
-                <stop offset="45%" stopColor="#38bdf8" stopOpacity="0.78" />
-                <stop offset="100%" stopColor="#0284c7" stopOpacity="0.92" />
-              </linearGradient>
-
-              <radialGradient id="uvAura" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#c084fc" stopOpacity="0.48" />
-                <stop offset="100%" stopColor="#a855f7" stopOpacity="0" />
-              </radialGradient>
-
-              <clipPath id="appleJugBodyClip">
-                <path
-                    d={`M ${jugLeftX + 1} ${jugBodyTopY} L ${jugRightX - 1} ${jugBodyTopY} L ${jugRightX - 1} ${jugBottomY - 12} C ${jugRightX - 1} ${jugBottomY - 4} ${jugRightX - 13} ${jugBottomY} ${jugCx} ${jugBottomY} C ${jugLeftX + 13} ${jugBottomY} ${jugLeftX + 1} ${jugBottomY - 4} ${jugLeftX + 1} ${jugBottomY - 12} Z`}
-                />
-              </clipPath>
-
-              <marker id="arrowBlue" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
-              </marker>
-              <marker id="arrowAmber" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
-              </marker>
-              <marker id="arrowRed" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
-              </marker>
-              <marker id="arrowGreen" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
-              </marker>
-            </defs>
-
-            <rect width="1120" height="460" fill="url(#stationGrid)" />
-
-            {/* Perspective Station Floor Deck */}
-            <polygon points="14,398 1106,398 1106,446 14,446" fill="url(#floorDeckGrad)" />
-            <line x1="14" y1="398" x2="1106" y2="398" stroke="rgba(148, 163, 184, 0.22)" strokeWidth="1.5" />
-
-            {/* Zone Divider: Outdoors vs Indoors */}
-            <rect x="14" y="14" width="236" height="384" rx="16" fill="rgba(14, 165, 233, 0.05)" stroke="rgba(56, 189, 248, 0.22)" />
-            <text x="132" y="36" textAnchor="middle" fill="#7dd3fc" fontSize="11" fontWeight="800" letterSpacing="1.5">
-              OUTDOORS
-            </text>
-
-            <line x1="262" y1="18" x2="262" y2="394" stroke="#475569" strokeWidth="3" strokeDasharray="8 6" />
-
-            <rect x="274" y="14" width="832" height="384" rx="16" fill="rgba(16, 185, 129, 0.04)" stroke="rgba(52, 211, 153, 0.22)" />
-            <text x="690" y="36" textAnchor="middle" fill="#6ee7b7" fontSize="11" fontWeight="800" letterSpacing="1.5">
-              INDOORS — PURIFICATION &amp; REFILLING ROOM
-            </text>
-
-            {/* Ground Contact Shadows */}
-            <FloorShadow cx="76" cy="405" rx="32" ry="6" />
-            <FloorShadow cx="180" cy="376" rx="42" ry="7" />
-            <FloorShadow cx="380" cy="392" rx="76" ry="7" />
-            <FloorShadow cx="625" cy="400" rx="22" ry="5" />
-            <FloorShadow cx="746" cy="376" rx="42" ry="7" />
-            <FloorShadow cx="848" cy="392" rx="44" ry="7" />
-            <FloorShadow cx={jugCx} cy="400" rx="56" ry="6.5" />
-
-            {/* ==================== PIPING NETWORK ==================== */}
-            <path d="M 76 165 L 76 112 L 178 112 L 178 125" fill="none" stroke={pipeBase} strokeWidth="6" strokeLinejoin="round" />
-            <path d="M 214 335 L 295 335 L 295 95 L 330 95" fill="none" stroke={pipeBase} strokeWidth="6" strokeLinejoin="round" />
-            <path d="M 415 245 L 415 395 L 485 395" fill="none" stroke={pipeBase} strokeWidth="6" strokeLinejoin="round" />
-            <path d="M 455 110 L 485 110 L 485 275 L 325 275 L 325 292" fill="none" stroke={pipeBase} strokeWidth="6" strokeLinejoin="round" />
-            <path d="M 455 320 L 515 320 L 515 132 L 545 132" fill="none" stroke={pipeBase} strokeWidth="6" strokeLinejoin="round" />
-            <path d="M 625 146 L 625 395" fill="none" stroke={pipeBase} strokeWidth="5" strokeLinejoin="round" />
-            <path d="M 682 125 L 745 125 L 745 122" fill="none" stroke={pipeBase} strokeWidth="6" strokeLinejoin="round" />
-            <path d="M 780 335 L 810 335 L 810 320 L 815 320" fill="none" stroke={pipeBase} strokeWidth="6" strokeLinejoin="round" />
-            <path d="M 875 320 L 892 320 L 892 170" fill="none" stroke={pipeBase} strokeWidth="6" strokeLinejoin="round" />
-            <path d={`M 945 158 L 965 158 L 965 112 L ${jugCx} 112 L ${jugCx} 176`} fill="none" stroke={pipeBase} strokeWidth="6" strokeLinejoin="round" />
-
-            {/* 1 -> 2: Deepwell Pressurized Tank to Raw Tank */}
-            <path
-                d="M 76 165 L 76 112 L 178 112 L 178 125"
-                fill="none"
-                stroke={rawPipe}
-                strokeWidth="3"
-                strokeLinejoin="round"
-                markerEnd="url(#arrowAmber)"
-                className={isPlaying ? 'flow-active' : ''}
-            />
-
-            {/* 2 -> 3: Raw Tank through wall to 3 Green FRP Tanks */}
-            <path
-                d="M 214 335 L 295 335 L 295 95 L 330 95"
-                fill="none"
-                stroke={rawPipe}
-                strokeWidth="3"
-                strokeLinejoin="round"
-                markerEnd="url(#arrowAmber)"
-                className={isPlaying ? 'flow-active' : ''}
-            />
-
-            {/* Backwash Drain Branch from FRP Tanks */}
-            <path
-                d="M 415 245 L 415 395 L 485 395"
-                fill="none"
-                stroke={isBackwashing ? drainPipe : '#475569'}
-                strokeWidth="3"
-                strokeLinejoin="round"
-                markerEnd={isBackwashing ? 'url(#arrowRed)' : undefined}
-                className={isPlaying && isBackwashing ? 'flow-active' : ''}
-            />
-
-            {/* 3 -> 4: FRP Tanks to Pre-RO 4-Filter Bank */}
-            {!isBackwashing && (
-                <path
-                    d="M 455 110 L 485 110 L 485 275 L 325 275 L 325 292"
-                    fill="none"
-                    stroke={filteredPipe}
-                    strokeWidth="3"
-                    strokeLinejoin="round"
-                    markerEnd="url(#arrowGreen)"
-                    className={isPlaying ? 'flow-active' : ''}
-                />
+          <div className="flex items-center gap-1.5 shrink-0">
+            {canManualCap && (
+                <button
+                    type="button"
+                    onClick={handleCapAndSeal}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold bg-emerald-500 hover:bg-emerald-600 text-white shadow-sm animate-pulse cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Snap Cap &amp; Seal!</span>
+                </button>
             )}
 
-            {/* 4 -> 5: Pre-RO 4-Filter Bank to RO Membrane */}
-            {!isBackwashing && (
-                <path
-                    d="M 455 320 L 515 320 L 515 132 L 545 132"
-                    fill="none"
-                    stroke={filteredPipe}
-                    strokeWidth="3"
-                    strokeLinejoin="round"
-                    markerEnd="url(#arrowGreen)"
-                    className={isPlaying ? 'flow-active' : ''}
-                />
-            )}
-
-            {/* 5 -> Drain: RO Reject Concentrate */}
-            {!isBackwashing && (
-                <path
-                    d="M 625 146 L 625 395"
-                    fill="none"
-                    stroke={drainPipe}
-                    strokeWidth="2.5"
-                    markerEnd="url(#arrowRed)"
-                    className={isPlaying ? 'flow-active' : ''}
-                />
-            )}
-
-            {/* 5 -> 6: RO Permeate to Indoor Product Water Tank */}
-            {!isBackwashing && (
-                <path
-                    d="M 682 125 L 745 125 L 745 122"
-                    fill="none"
-                    stroke={purePipe}
-                    strokeWidth="3"
-                    strokeLinejoin="round"
-                    markerEnd="url(#arrowBlue)"
-                    className={isPlaying ? 'flow-active' : ''}
-                />
-            )}
-
-            {/* 6 -> 7 -> 8: Product Tank -> 2 Post-RO Housings -> UV -> Dispensing Hose */}
-            {!isBackwashing && (
-                <>
-                  <path
-                      d="M 780 335 L 810 335 L 810 320 L 815 320"
-                      fill="none"
-                      stroke={purePipe}
-                      strokeWidth="3"
-                      strokeLinejoin="round"
-                      markerEnd="url(#arrowBlue)"
-                      className={isPlaying ? 'flow-active' : ''}
-                  />
-                  <path
-                      d="M 875 320 L 892 320 L 892 170"
-                      fill="none"
-                      stroke={purePipe}
-                      strokeWidth="3"
-                      strokeLinejoin="round"
-                      markerEnd="url(#arrowBlue)"
-                      className={isPlaying ? 'flow-active' : ''}
-                  />
-                  <path
-                      d={`M 945 158 L 965 158 L 965 112 L ${jugCx} 112 L ${jugCx} 176`}
-                      fill="none"
-                      stroke={purePipe}
-                      strokeWidth="3"
-                      strokeLinejoin="round"
-                      markerEnd="url(#arrowBlue)"
-                      className={isPlaying ? 'flow-active' : ''}
-                  />
-                </>
-            )}
-
-            {/* ==================== STEP 1: DEEPWELL PRESSURIZED TANK ==================== */}
-            <g onClick={() => setActiveStep(1)} className="cursor-pointer">
-              {activeStep === 1 && (
-                  <rect x="42" y="96" width="68" height="318" rx="16" fill="rgba(141, 182, 0, 0.12)" stroke="#8DB600" strokeWidth="2" strokeDasharray="4 4" />
-              )}
-
-              <rect x="52" y="340" width="48" height="65" rx="4" fill="#0f172a" stroke="#334155" strokeWidth="1.5" />
-              <rect x="58" y="352" width="36" height="42" rx="3" fill="#1e293b" stroke="#475569" strokeWidth="1" />
-              <line x1="62" y1="365" x2="90" y2="365" stroke="#38bdf8" strokeWidth="1.5" strokeOpacity="0.7" />
-              <line x1="62" y1="375" x2="90" y2="375" stroke="#38bdf8" strokeWidth="1.5" strokeOpacity="0.7" />
-              <rect x="48" y="336" width="56" height="6" rx="2" fill="#334155" />
-              <rect x="74" y="275" width="4" height="62" fill="#d97706" />
-
-              <rect x="58" y="260" width="36" height="15" rx="3" fill="#334155" />
-              <rect
-                  x="54"
-                  y="165"
-                  width="44"
-                  height="100"
-                  rx="14"
-                  fill="url(#steelTank)"
-                  stroke={activeStep === 1 ? '#8DB600' : '#64748b'}
-                  strokeWidth={activeStep === 1 ? '2.5' : '1.5'}
-              />
-              <CylinderShading x={54} y={165} width={44} height={100} radius={10} highlightOpacity={0.28} />
-              <rect x="56" y="206" width="40" height="22" rx="4" fill="rgba(15, 23, 42, 0.72)" />
-              <text x="76" y="216" textAnchor="middle" fill="#f8fafc" fontSize="6.5" fontWeight="900" letterSpacing="0.4">
-                BLADDER
-              </text>
-              <text x="76" y="225" textAnchor="middle" fill="#94a3b8" fontSize="6" fontWeight="800">
-                PRESSURE
-              </text>
-
-              <rect x="74" y="142" width="4" height="10" fill="#64748b" />
-              <circle cx="76" cy="136" r="9" fill="#ffffff" stroke="#1e293b" strokeWidth="1.5" />
-              <line x1="76" y1="136" x2="81" y2="132" stroke="#ef4444" strokeWidth="1.5" strokeLinecap="round" />
-              <circle cx="76" cy="136" r="1.5" fill="#1e293b" />
-              <text x="76" y="153" textAnchor="middle" fill="#f59e0b" fontSize="6.5" fontWeight="800" fontFamily="monospace">
-                35 PSI
-              </text>
-
-              <text x="76" y="292" textAnchor="middle" fill="#94a3b8" fontSize="8.5" fontWeight="800">
-                Deepwell Pump
-              </text>
-              <text x="76" y="303" textAnchor="middle" fill="#64748b" fontSize="7.5" fontWeight="700">
-                &amp; Bladder Tank
-              </text>
-            </g>
-
-            {/* ==================== STEP 2: RAW WATER STORAGE TANK ==================== */}
-            <g onClick={() => setActiveStep(2)} className="cursor-pointer">
-              {activeStep === 2 && (
-                  <rect x="136" y="96" width="88" height="284" rx="16" fill="rgba(141, 182, 0, 0.12)" stroke="#8DB600" strokeWidth="2" strokeDasharray="4 4" />
-              )}
-
-              <rect x="152" y="338" width="56" height="14" rx="3" fill="#334155" />
-              <rect
-                  x="146"
-                  y="135"
-                  width="68"
-                  height="205"
-                  rx="12"
-                  fill="url(#steelTank)"
-                  stroke={activeStep === 2 ? '#8DB600' : '#64748b'}
-                  strokeWidth={activeStep === 2 ? '2.5' : '1.5'}
-              />
-              <rect x="148" y="195" width="64" height="143" rx="10" fill="#d97706" fillOpacity="0.45" />
-              <CylinderShading x={146} y={135} width={68} height={205} radius={10} highlightOpacity={0.25} />
-              <rect x="166" y="125" width="28" height="12" rx="4" fill="#475569" stroke="#64748b" strokeWidth="1" />
-
-              <rect x="204" y="160" width="6" height="150" rx="3" fill="#0f172a" stroke="#475569" strokeWidth="1" />
-              <rect x="205" y="188" width="4" height="120" rx="2" fill="#f59e0b" fillOpacity="0.8" />
-
-              <rect x="151" y="222" width="52" height="26" rx="5" fill="rgba(15, 23, 42, 0.76)" />
-              <text x="177" y="234" textAnchor="middle" fill="#f8fafc" fontSize="7.5" fontWeight="900" letterSpacing="0.6">
-                RAW WATER
-              </text>
-              <text x="177" y="244" textAnchor="middle" fill="#fcd34d" fontSize="6.5" fontWeight="800">
-                BUFFER TANK
-              </text>
-              <text x="180" y="368" textAnchor="middle" fill="#94a3b8" fontSize="8.5" fontWeight="800">
-                Raw Water Tank
-              </text>
-            </g>
-
-            {/* ==================== STEP 3: 3 GREEN FRP TANKS & BACKWASH ==================== */}
-            <g onClick={() => setActiveStep(3)} className="cursor-pointer">
-              {activeStep === 3 && (
-                  <rect x="312" y="42" width="220" height="384" rx="16" fill="rgba(141, 182, 0, 0.12)" stroke="#8DB600" strokeWidth="2" strokeDasharray="4 4" />
-              )}
-
-              <path d="M 320 83 L 450 83" stroke="#64748b" strokeWidth="4" strokeLinecap="round" />
-
-              {[
-                { x: 325, label: 'Sand', media: '#d97706' },
-                { x: 372, label: 'Carbon', media: '#1e293b' },
-                { x: 419, label: 'Softener', media: '#eab308' }
-              ].map((tank) => (
-                  <g key={tank.label}>
-                    <rect x={tank.x + 8} y="76" width="20" height="14" rx="3" fill="#1e293b" stroke="#64748b" strokeWidth="1.5" />
-                    <rect x={tank.x + 13} y="71" width="10" height="6" rx="1.5" fill={isBackwashing ? '#f59e0b' : '#10b981'} />
-                    <rect x={tank.x + 4} y="235" width="28" height="10" rx="2" fill="#1e293b" />
-                    <rect
-                        x={tank.x}
-                        y="90"
-                        width="36"
-                        height="145"
-                        rx="10"
-                        fill="url(#frpGreen)"
-                        stroke={activeStep === 3 ? '#8DB600' : '#22c55e'}
-                        strokeWidth={activeStep === 3 ? '2.5' : '1.2'}
-                    />
-                    <rect
-                        x={tank.x + 7}
-                        y="114"
-                        width="22"
-                        height="112"
-                        rx="6"
-                        fill={tank.media}
-                        fillOpacity="0.88"
-                        stroke="rgba(255,255,255,0.35)"
-                        strokeWidth="1"
-                    />
-                    <rect
-                        x={tank.x + 7}
-                        y="114"
-                        width="22"
-                        height={(112 * dirtLevel) / 100}
-                        rx="4"
-                        fill="#78350f"
-                        fillOpacity="0.55"
-                    />
-                    <CylinderShading x={tank.x} y={90} width={36} height={145} radius={8} highlightOpacity={0.22} />
-                    <text x={tank.x + 18} y="258" textAnchor="middle" fill="#94a3b8" fontSize="8.5" fontWeight="800">
-                      {tank.label}
-                    </text>
-                  </g>
-              ))}
-
-              <rect x="485" y="383" width="34" height="22" rx="5" fill="#0f172a" stroke={isBackwashing ? '#ef4444' : '#475569'} strokeWidth="2" />
-              <rect
-                  x="489"
-                  y="387"
-                  width="26"
-                  height="14"
-                  rx="3"
-                  fill={isBackwashing ? '#b45309' : '#0284c7'}
-                  fillOpacity={isBackwashing ? '0.9' : '0.35'}
-              />
-              <text x="502" y="418" textAnchor="middle" fill={isBackwashing ? '#ef4444' : '#94a3b8'} fontSize="7.5" fontWeight="800">
-                Drain Sight-Glass
-              </text>
-              <text x="395" y="48" textAnchor="middle" fill="#6ee7b7" fontSize="9.5" fontWeight="800">
-                3 Green FRP Tanks (Sand • Carbon • Softener)
-              </text>
-            </g>
-
-            {/* ==================== STEP 4: PRE-RO 4-FILTER BANK ==================== */}
-            <g onClick={() => setActiveStep(4)} className="cursor-pointer">
-              {activeStep === 4 && (
-                  <rect x="306" y="254" width="152" height="158" rx="14" fill="rgba(141, 182, 0, 0.12)" stroke="#8DB600" strokeWidth="2" strokeDasharray="4 4" />
-              )}
-
-              <rect x="310" y="286" width="140" height="8" rx="2" fill="#334155" />
-
-              {[
-                { x: 315, tag: '10µm', fill: '#f8fafc' },
-                { x: 350, tag: '5µm', fill: '#f1f5f9' },
-                { x: 385, tag: 'CB#1', fill: '#1e293b' },
-                { x: 420, tag: '1µm', fill: '#e2e8f0' }
-              ].map((f) => (
-                  <g key={f.tag + f.x}>
-                    <rect x={f.x} y="292" width="30" height="10" rx="2" fill="#1e293b" stroke="#475569" strokeWidth="1" />
-                    <rect
-                        x={f.x + 2}
-                        y="300"
-                        width="26"
-                        height="72"
-                        rx="6"
-                        fill="url(#frpGreen)"
-                        stroke={activeStep === 4 ? '#8DB600' : '#4ade80'}
-                        strokeWidth={activeStep === 4 ? '2.2' : '1.2'}
-                    />
-                    <rect x={f.x + 7} y="308" width="16" height="54" rx="3" fill={f.fill} stroke="rgba(0,0,0,0.2)" strokeWidth="0.5" />
-                    <CylinderShading x={f.x + 2} y={300} width={26} height={72} radius={5} highlightOpacity={0.22} />
-                    <text x={f.x + 15} y="384" textAnchor="middle" fill="#94a3b8" fontSize="8" fontWeight="800">
-                      {f.tag}
-                    </text>
-                  </g>
-              ))}
-
-              <text x="380" y="402" textAnchor="middle" fill="#6ee7b7" fontSize="8.5" fontWeight="800">
-                Pre-RO 4-Filter Bank
-              </text>
-            </g>
-
-            {/* ==================== STEP 5: RO MEMBRANE VESSEL ==================== */}
-            <g onClick={() => setActiveStep(5)} className="cursor-pointer">
-              {activeStep === 5 && (
-                  <rect x="515" y="86" width="180" height="104" rx="14" fill="rgba(141, 182, 0, 0.12)" stroke="#8DB600" strokeWidth="2" strokeDasharray="4 4" />
-              )}
-
-              <rect x="525" y="118" width="24" height="30" rx="3" fill="#334155" stroke="#475569" strokeWidth="1" />
-              <rect x="521" y="121" width="5" height="24" rx="1" fill="#1e293b" />
-              <rect x="549" y="122" width="22" height="22" rx="2" fill="url(#steelTank)" stroke="#64748b" strokeWidth="1" />
-              <rect x="523" y="148" width="48" height="6" rx="1" fill="#1e293b" />
-
-              <circle cx="560" cy="110" r="7" fill="#ffffff" stroke="#1e293b" strokeWidth="1.2" />
-              <line x1="560" y1="110" x2="564" y2="107" stroke="#ef4444" strokeWidth="1.2" />
-
-              <rect x="590" y="144" width="10" height="12" fill="#334155" />
-              <rect x="655" y="144" width="10" height="12" fill="#334155" />
-
-              <rect
-                  x="580"
-                  y="114"
-                  width="102"
-                  height="32"
-                  rx="10"
-                  fill="url(#frpGreen)"
-                  stroke={activeStep === 5 ? '#8DB600' : '#22c55e'}
-                  strokeWidth={activeStep === 5 ? '2.5' : '1.5'}
-              />
-              <rect x="575" y="112" width="7" height="36" rx="2" fill="#1e293b" />
-              <rect x="680" y="112" width="7" height="36" rx="2" fill="#1e293b" />
-
-              <rect x="594" y="125" width="80" height="10" rx="3" fill="rgba(15, 23, 42, 0.72)" />
-              <rect x="582" y="117" width="98" height="4" rx="2" fill="#ffffff" fillOpacity="0.24" pointerEvents="none" />
-              <text x="634" y="132.5" textAnchor="middle" fill="#e0f2fe" fontSize="6.8" fontWeight="900" letterSpacing="0.3">
-                0.0001µm RO Membrane
-              </text>
-
-              <rect x="593" y="258" width="64" height="16" rx="4" fill="rgba(15, 23, 42, 0.85)" />
-              <text x="625" y="269" textAnchor="middle" fill="#fca5a5" fontSize="7.5" fontWeight="800">
-                RO Reject Drain
-              </text>
-              <text x="610" y="98" textAnchor="middle" fill="#6ee7b7" fontSize="9" fontWeight="800">
-                HP Pump &amp; RO Membrane
-              </text>
-            </g>
-
-            {/* ==================== STEP 6: PURIFIED PRODUCT TANK ==================== */}
-            <g onClick={() => setActiveStep(6)} className="cursor-pointer">
-              {activeStep === 6 && (
-                  <rect x="702" y="96" width="88" height="284" rx="16" fill="rgba(141, 182, 0, 0.12)" stroke="#8DB600" strokeWidth="2" strokeDasharray="4 4" />
-              )}
-
-              <rect x="718" y="338" width="56" height="14" rx="3" fill="#334155" />
-              <rect
-                  x="712"
-                  y="135"
-                  width="68"
-                  height="205"
-                  rx="12"
-                  fill="url(#steelTank)"
-                  stroke={activeStep === 6 ? '#8DB600' : '#64748b'}
-                  strokeWidth={activeStep === 6 ? '2.5' : '1.5'}
-              />
-              <rect x="714" y="185" width="64" height="153" rx="10" fill="url(#pureWaterFill)" fillOpacity="0.72" />
-              <CylinderShading x={712} y={135} width={68} height={205} radius={10} highlightOpacity={0.25} />
-              <rect x="740" y="122" width="12" height="14" rx="2" fill="#94a3b8" stroke="#475569" strokeWidth="1" />
-
-              <rect x="704" y="160" width="6" height="150" rx="3" fill="#0f172a" stroke="#475569" strokeWidth="1" />
-              <rect x="705" y="175" width="4" height="133" rx="2" fill="url(#pureWaterFill)" />
-
-              <rect x="717" y="222" width="58" height="26" rx="5" fill="rgba(15, 23, 42, 0.78)" />
-              <text x="746" y="234" textAnchor="middle" fill="#f8fafc" fontSize="7.5" fontWeight="900" letterSpacing="0.6">
-                PRODUCT TANK
-              </text>
-              <text x="746" y="244" textAnchor="middle" fill="#7dd3fc" fontSize="6.5" fontWeight="800">
-                PURIFIED RO WATER
-              </text>
-              <text x="746" y="368" textAnchor="middle" fill="#94a3b8" fontSize="8.5" fontWeight="800">
-                Product Water Tank
-              </text>
-            </g>
-
-            {/* ==================== STEP 7: POST-RO 2-FILTER BANK & UV STERILIZER ==================== */}
-            <g onClick={() => setActiveStep(7)} className="cursor-pointer">
-              {activeStep === 7 && (
-                  <rect x="794" y="130" width="162" height="280" rx="16" fill="rgba(141, 182, 0, 0.12)" stroke="#8DB600" strokeWidth="2" strokeDasharray="4 4" />
-              )}
-
-              <ellipse
-                  cx="892"
-                  cy="158"
-                  rx="58"
-                  ry="20"
-                  fill="url(#uvAura)"
-                  className={!isBackwashing && isPlaying ? 'uv-glow' : ''}
-              />
-
-              <rect x="788" y="325" width="20" height="20" rx="3" fill="#334155" stroke="#475569" strokeWidth="1" />
-
-              <rect x="840" y="146" width="105" height="24" rx="6" fill="url(#steelTank)" stroke={activeStep === 7 ? '#a855f7' : '#c084fc'} strokeWidth="1.5" />
-              <rect x="834" y="148" width="6" height="20" rx="1" fill="#1e293b" />
-              <rect x="945" y="148" width="6" height="20" rx="1" fill="#1e293b" />
-              <rect
-                  x="846"
-                  y="151"
-                  width="93"
-                  height="14"
-                  rx="4"
-                  fill="#a855f7"
-                  fillOpacity={isBackwashing ? '0.2' : '0.88'}
-                  stroke="#d8b4fe"
-                  strokeWidth="1"
-                  className={!isBackwashing && isPlaying ? 'uv-glow' : ''}
-              />
-              <text x="892" y="139" textAnchor="middle" fill="#d8b4fe" fontSize="7.5" fontWeight="800">
-                UV Sterilizer (254nm)
-              </text>
-
-              <rect x="815" y="286" width="65" height="8" rx="2" fill="#334155" />
-
-              {[
-                { x: 818, tag: 'CB#2', fill: '#1e293b' },
-                { x: 854, tag: '1µm', fill: '#f8fafc' }
-              ].map((f, idx) => (
-                  <g key={`${f.tag}-${idx}`}>
-                    <rect x={f.x} y="292" width="30" height="10" rx="2" fill="#1e293b" stroke="#475569" strokeWidth="1" />
-                    <rect
-                        x={f.x + 2}
-                        y="300"
-                        width="26"
-                        height="72"
-                        rx="6"
-                        fill="url(#frpGreen)"
-                        stroke={activeStep === 7 ? '#8DB600' : '#4ade80'}
-                        strokeWidth={activeStep === 7 ? '2.2' : '1.2'}
-                    />
-                    <rect x={f.x + 7} y="308" width="16" height="54" rx="3" fill={f.fill} stroke="rgba(0,0,0,0.2)" strokeWidth="0.5" />
-                    <CylinderShading x={f.x + 2} y={300} width={26} height={72} radius={5} highlightOpacity={0.22} />
-                    <text x={f.x + 15} y="384" textAnchor="middle" fill="#94a3b8" fontSize="8" fontWeight="800">
-                      {f.tag}
-                    </text>
-                  </g>
-              ))}
-
-              <text x="848" y="402" textAnchor="middle" fill="#6ee7b7" fontSize="8.5" fontWeight="800">
-                Post-RO (2x) &amp; UV
-              </text>
-            </g>
-
-            {/* ==================== STEP 8: FULLER APPLE GREEN ROUND 5-GALLON CONTAINER ==================== */}
-            <g onClick={() => setActiveStep(8)} className="cursor-pointer">
-              {activeStep === 8 && (
-                  <rect x="976" y="138" width="134" height="284" rx="16" fill="rgba(141, 182, 0, 0.12)" stroke="#8DB600" strokeWidth="2" strokeDasharray="4 4" />
-              )}
-
-              <rect x={jugCx - 4} y="176" width="8" height="10" rx="2" fill="#e2e8f0" stroke="#475569" strokeWidth="1" />
-              {!isBackwashing && isPlaying && (
-                  <>
-                    <rect
-                        x={jugCx - 2}
-                        y="186"
-                        width="4"
-                        height={Math.max(0, jugWaterTopY - 186)}
-                        fill="url(#pureWaterFill)"
-                        fillOpacity="0.92"
-                    />
-                    <ellipse
-                        cx={jugCx}
-                        cy={jugWaterTopY}
-                        rx="15"
-                        ry="3"
-                        fill="#e0f2fe"
-                        fillOpacity="0.88"
-                    />
-                  </>
-              )}
-
-              <rect x={jugCx - 11} y="192" width="22" height="34" rx="3" fill="url(#appleGreenJug)" stroke="#4ade80" strokeWidth="1.2" />
-              <rect x={jugCx - 13} y="190" width="26" height="5" rx="2" fill="url(#appleGreenRib)" stroke="#86efac" strokeWidth="0.9" />
-              <line x1={jugCx - 11} y1="201" x2={jugCx + 11} y2="201" stroke="#14532d" strokeWidth="1.4" />
-              <line x1={jugCx - 10} y1="206" x2={jugCx + 10} y2="206" stroke="#bbf7d0" strokeWidth="0.8" strokeOpacity="0.7" />
-
-              <path
-                  d={`M ${jugCx - 11} 226 C ${jugCx - 20} 238, ${jugLeftX + 10} 242, ${jugLeftX} 251 C ${jugCx - 22} 245, ${jugCx + 22} 245, ${jugRightX} 251 C ${jugRightX - 10} 242, ${jugCx + 20} 238, ${jugCx + 11} 226 Z`}
-                  fill="url(#appleGreenJug)"
-                  stroke="#4ade80"
-                  strokeWidth="1.2"
-              />
-              <rect
-                  x={jugLeftX - 9}
-                  y="250"
-                  width={jugWidth + 18}
-                  height="17"
-                  rx="8.5"
-                  fill="url(#appleGreenRib)"
-                  stroke={activeStep === 8 ? '#8DB600' : '#4ade80'}
-                  strokeWidth={activeStep === 8 ? '2.2' : '1.3'}
-              />
-
-              <path
-                  d={`M ${jugLeftX} ${jugBodyTopY} L ${jugRightX} ${jugBodyTopY} L ${jugRightX} ${jugBottomY - 12} C ${jugRightX} ${jugBottomY - 4} ${jugRightX - 12} ${jugBottomY} ${jugCx} ${jugBottomY} C ${jugLeftX + 12} ${jugBottomY} ${jugLeftX} ${jugBottomY - 4} ${jugLeftX} ${jugBottomY - 12} Z`}
-                  fill="url(#appleGreenJug)"
-                  stroke={activeStep === 8 ? '#8DB600' : '#22c55e'}
-                  strokeWidth={activeStep === 8 ? '2.5' : '1.5'}
-              />
-
-              <g clipPath="url(#appleJugBodyClip)">
-                <rect
-                    x={jugLeftX}
-                    y={jugWaterTopY}
-                    width={jugWidth}
-                    height={jugWaterHeight}
-                    fill="url(#pureWaterFill)"
-                    fillOpacity="0.72"
-                />
-                {!isBackwashing && isPlaying && jugFill > 10 && (
-                    <g>
-                      <circle cx={jugCx - 22} cy="378" r="2.2" fill="#ffffff" className="bubble-dot" />
-                      <circle cx={jugCx} cy="384" r="2.5" fill="#e0f2fe" className="bubble-dot" style={{ animationDelay: '0.7s' }} />
-                      <circle cx={jugCx + 22} cy="376" r="2" fill="#ffffff" className="bubble-dot" style={{ animationDelay: '1.4s' }} />
-                    </g>
-                )}
-              </g>
-
-              <rect
-                  x={jugLeftX - 5}
-                  y="315"
-                  width={jugWidth + 10}
-                  height="14"
-                  rx="7"
-                  fill="url(#appleGreenRib)"
-                  stroke="#4ade80"
-                  strokeWidth="1.2"
-              />
-
-              <path
-                  d={`M ${jugLeftX - 5} 379 C ${jugLeftX - 5} 393, ${jugLeftX + 10} 399, ${jugCx} 399 C ${jugRightX - 10} 399, ${jugRightX + 5} 393, ${jugRightX + 5} 379 L ${jugRightX} 375 C ${jugRightX - 6} 385, ${jugRightX - 22} 389, ${jugCx} 389 C ${jugLeftX + 22} 389, ${jugLeftX + 6} 385, ${jugLeftX} 375 Z`}
-                  fill="url(#appleGreenRib)"
-                  stroke="#4ade80"
-                  strokeWidth="1.2"
-              />
-
-              <path
-                  d={`M ${jugLeftX + 12} 270 L ${jugLeftX + 12} 383`}
-                  stroke="#ffffff"
-                  strokeWidth="4.5"
-                  strokeLinecap="round"
-                  strokeOpacity="0.26"
-                  pointerEvents="none"
-              />
-              <path
-                  d={`M ${jugCx - 6} 194 L ${jugCx - 6} 224`}
-                  stroke="#ffffff"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeOpacity="0.32"
-                  pointerEvents="none"
-              />
-
-              <rect x={jugCx - 21} y="284" width="42" height="20" rx="6" fill="rgba(15, 23, 42, 0.72)" />
-              <text x={jugCx} y="298" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="900" fontFamily="monospace">
-                {Math.round(jugFill)}%
-              </text>
-
-              <text x={jugCx} y="414" textAnchor="middle" fill="#86efac" fontSize="8.5" fontWeight="800">
-                Apple Green 5-Gal Jug
-              </text>
-            </g>
-
-            {/* ==================== CLICKABLE NUMBERED STEP BADGES (1 -> 8) ==================== */}
-            {[
-              { num: 1, cx: 76, cy: 108 },
-              { num: 2, cx: 178, cy: 108 },
-              { num: 3, cx: 395, cy: 64 },
-              { num: 4, cx: 382, cy: 266 },
-              { num: 5, cx: 582, cy: 102 },
-              { num: 6, cx: 745, cy: 108 },
-              { num: 7, cx: 848, cy: 272 },
-              { num: 8, cx: jugCx, cy: 146 }
-            ].map((b) => {
-              const st = getBadgeStyle(b.num);
-              const isSelected = activeStep === b.num;
-              return (
-                  <g
-                      key={b.num}
-                      onClick={() => setActiveStep(b.num)}
-                      className="cursor-pointer"
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Jump to Step ${b.num}: ${STAGES[b.num - 1].title}`}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setActiveStep(b.num);
-                        }
-                      }}
-                  >
-                    {isSelected && (
-                        <circle
-                            cx={b.cx}
-                            cy={b.cy}
-                            r="17"
-                            fill="none"
-                            stroke="#8DB600"
-                            strokeWidth="2"
-                            strokeOpacity="0.65"
-                        />
-                    )}
-                    <circle
-                        cx={b.cx}
-                        cy={b.cy}
-                        r="13.5"
-                        fill={st.fill}
-                        stroke={st.stroke}
-                        strokeWidth="2"
-                        className="transition-transform duration-200"
-                    />
-                    <text
-                        x={b.cx}
-                        y={b.cy + 4}
-                        textAnchor="middle"
-                        fill={st.text}
-                        fontSize="11.5"
-                        fontWeight="900"
-                        fontFamily="monospace"
-                        pointerEvents="none"
-                    >
-                      {b.num}
-                    </text>
-                  </g>
-              );
-            })}
-          </svg>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-[10.5px] font-mono font-bold">
+            <ShieldCheck className="w-3 h-3 shrink-0" />
+            <span>Sealed: {sealedCount}</span>
+          </span>
+          </div>
         </div>
 
-        {/* Stage Quick-Selector Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {STAGES.map((st) => {
-            const isSelected = activeStep === st.step;
-            return (
-                <button
-                    key={st.step}
-                    type="button"
-                    onClick={() => setActiveStep(st.step)}
-                    className={`px-3 py-1.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap transition-all cursor-pointer ${
-                        isSelected
-                            ? 'bg-[#8DB600] text-white shadow-sm'
-                            : 'bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                    }`}
+        {/* Interactive 3D Cutaway Station Showroom */}
+        <div
+            onMouseMove={handlePointerMove}
+            onMouseLeave={handlePointerLeave}
+            className="relative flex-1 min-h-[230px] sm:min-h-[300px] my-1.5 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-white/10 bg-[#020710] p-0.5 sm:p-1 shadow-inner"
+        >
+          <Sim3DStyles />
+
+          <div style={stageTiltStyle} className="w-full h-full rounded-xl overflow-hidden">
+            <svg viewBox="0 0 1160 475" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+              <Sim3DDefs
+                  jugLeftX={jugLeftX}
+                  jugRightX={jugRightX}
+                  jugCx={jugCx}
+                  jugBodyTopY={jugBodyTopY}
+                  jugBottomY={jugBottomY}
+              />
+
+              <ShowroomArchitecture3D
+                  lighting={lighting}
+                  parallaxX={viewAngle === 'angled' ? parallax.x : 0}
+                  parallaxY={viewAngle === 'angled' ? parallax.y : 0}
+              />
+
+              {/* Foreground Equipment Plane */}
+              <g
+                  transform={
+                    viewAngle === 'angled'
+                        ? `translate(${(parallax.x * 3).toFixed(2)}, ${(parallax.y * 1.6).toFixed(2)})`
+                        : undefined
+                  }
+              >
+                {/* ==================== ACTIVE STAGE 3D SPOTLIGHTS ==================== */}
+                <StageSpotlight active={activeStep === 1} cx={76} cy={296} rx={44} ry={10} wallY={235} wallR={80} />
+                <StageSpotlight active={activeStep === 2} cx={186} cy={376} rx={52} ry={11} wallY={240} wallR={95} />
+                <StageSpotlight active={activeStep === 3} cx={400} cy={246} rx={92} ry={14} wallY={175} wallR={115} />
+                <StageSpotlight active={activeStep === 4} cx={396} cy={395} rx={88} ry={12} wallY={345} wallR={92} />
+                <StageSpotlight active={activeStep === 5} cx={632} cy={162} rx={96} ry={14} wallY={140} wallR={105} />
+                <StageSpotlight active={activeStep === 6} cx={784} cy={376} rx={54} ry={11} wallY={240} wallR={95} />
+                <StageSpotlight active={activeStep === 7} cx={912} cy={395} rx={68} ry={12} wallY={260} wallR={110} />
+                <StageSpotlight active={activeStep === 8} cx={jugCx} cy={406} rx={68} ry={13} wallY={285} wallR={105} />
+
+                {/* ==================== GROUND CONTACT SHADOWS ==================== */}
+                <FloorShadow cx={76} cy={295} rx={28} ry={6} />
+                <FloorShadow cx={186} cy={376} rx={44} ry={8} />
+                <FloorShadow cx={396} cy={394} rx={82} ry={8} />
+                <FloorShadow cx={656} cy={400} rx={22} ry={5} />
+                <FloorShadow cx={784} cy={376} rx={44} ry={8} />
+                <FloorShadow cx={911} cy={394} rx={50} ry={7} />
+                <FloorShadow cx={jugCx} cy={408} rx={66} ry={8} opacity={0.68} />
+
+                {/* ==================== ZERO-CROSSING 3D ILLUMINATED PIPING NETWORK ==================== */}
+                {/* 1A: Borehole Wellhead UP into Bladder Tank */}
+                <Pipe3D
+                    d="M 76 344 L 76 288"
+                    color={rawPipe}
+                    pulseColor={rawPulse}
+                    active
+                    highlighted={isStepLinked(1)}
+                    isPlaying={isPlaying}
+                    thickness={8}
+                    packetDur="1.1s"
+                    packetCount={1}
+                    chevrons={[{ x: 76, y: 316, angle: -90 }]}
+                />
+
+                {/* 1B: Bladder Side-Tee -> Overhead into Raw Water Tank (Clears Pressure Gauge) */}
+                <Pipe3D
+                    d="M 102 184 L 124 184 L 124 118 L 170 118 L 170 138"
+                    color={rawPipe}
+                    pulseColor={rawPulse}
+                    active
+                    highlighted={isStepLinked(1, 2)}
+                    isPlaying={isPlaying}
+                    thickness={9}
+                    packetDur="1.8s"
+                    packetCount={2}
+                    chevrons={[
+                      { x: 124, y: 150, angle: -90 },
+                      { x: 147, y: 118, angle: 0 }
+                    ]}
+                />
+
+                {/* 2 -> 3: Raw Water Tank -> Wall Bulkhead -> Up Indoor Wall -> Sand FRP Tank */}
+                <Pipe3D
+                    d="M 224 332 L 290 332 L 290 92 L 335 92"
+                    color={rawPipe}
+                    pulseColor={rawPulse}
+                    active
+                    highlighted={isStepLinked(2, 3)}
+                    isPlaying={isPlaying}
+                    thickness={9.5}
+                    packetDur="2.5s"
+                    packetCount={3}
+                    chevrons={[
+                      { x: 242, y: 332, angle: 0 },
+                      { x: 290, y: 212, angle: -90 },
+                      { x: 314, y: 92, angle: 0 }
+                    ]}
+                />
+                {/* 3D Bolted Wall Bulkhead Flange */}
+                <rect x="252" y="324" width="25" height="16" rx="3" fill="url(#stainless3D)" stroke="#0f172a" strokeWidth="1.2" />
+
+                {/* 3 Internal Valve Manifold Jumpers (Sand -> Carbon -> Softener) */}
+                <Pipe3D
+                    d="M 357 92 L 389 92"
+                    color={isBackwashing ? drainPipe : rawPipe}
+                    pulseColor={isBackwashing ? drainPulse : rawPulse}
+                    active
+                    highlighted={isStepLinked(3)}
+                    isPlaying={isPlaying}
+                    thickness={8}
+                    packetDur="0.9s"
+                    packetCount={1}
+                />
+                <Pipe3D
+                    d="M 411 92 L 443 92"
+                    color={isBackwashing ? drainPipe : filteredPipe}
+                    pulseColor={isBackwashing ? drainPulse : filteredPulse}
+                    active
+                    highlighted={isStepLinked(3)}
+                    isPlaying={isPlaying}
+                    thickness={8}
+                    packetDur="0.9s"
+                    packetCount={1}
+                />
+
+                {/* 3 -> Backwash Sight-Glass Drain Line (Routed Left & Floor-Front — Zero Crossing with Pre-RO) */}
+                <Pipe3D
+                    d="M 335 102 L 304 102 L 304 432 L 494 432"
+                    color={drainPipe}
+                    pulseColor={drainPulse}
+                    active={isBackwashing}
+                    highlighted={isBackwashing}
+                    isPlaying={isPlaying && isBackwashing}
+                    thickness={8.5}
+                    packetDur="2.2s"
+                    packetCount={3}
+                    chevrons={[
+                      { x: 304, y: 256, angle: 90 },
+                      { x: 400, y: 432, angle: 0 }
+                    ]}
+                />
+
+                {/* 3 -> 4: Softener Outlet -> Down & Across into Pre-RO Housing #1 (10µm) */}
+                <Pipe3D
+                    d="M 465 96 L 492 96 L 492 264 L 336 264 L 336 302"
+                    color={filteredPipe}
+                    pulseColor={filteredPulse}
+                    active={!isBackwashing}
+                    highlighted={isStepLinked(3, 4)}
+                    isPlaying={isPlaying}
+                    thickness={9}
+                    packetDur="2.4s"
+                    packetCount={3}
+                    chevrons={[
+                      { x: 492, y: 180, angle: 90 },
+                      { x: 416, y: 264, angle: 180 }
+                    ]}
+                />
+
+                {/* 4 -> 5: Pre-RO Housing #4 (1µm) -> Up into High-Pressure Pump & RO Membrane */}
+                <Pipe3D
+                    d="M 473 308 L 518 308 L 518 136 L 544 136"
+                    color={filteredPipe}
+                    pulseColor={filteredPulse}
+                    active={!isBackwashing}
+                    highlighted={isStepLinked(4, 5)}
+                    isPlaying={isPlaying}
+                    thickness={9}
+                    packetDur="2.1s"
+                    packetCount={2}
+                    chevrons={[
+                      { x: 498, y: 308, angle: 0 },
+                      { x: 518, y: 222, angle: -90 }
+                    ]}
+                />
+                {/* HP Pump to RO Vessel High-Pressure Feed Jumper */}
+                <Pipe3D
+                    d="M 594 132 L 606 132"
+                    color={filteredPipe}
+                    pulseColor={filteredPulse}
+                    active={!isBackwashing}
+                    highlighted={isStepLinked(5)}
+                    isPlaying={isPlaying}
+                    thickness={8}
+                    packetDur="0.7s"
+                    packetCount={1}
+                />
+
+                {/* 5 -> Floor Drain: RO Reject Concentrate */}
+                <Pipe3D
+                    d="M 656 150 L 656 396"
+                    color={drainPipe}
+                    pulseColor={drainPulse}
+                    active={!isBackwashing}
+                    highlighted={isStepLinked(5)}
+                    isPlaying={isPlaying}
+                    thickness={7.5}
+                    packetDur="1.9s"
+                    packetCount={2}
+                    chevrons={[
+                      { x: 656, y: 192, angle: 90 },
+                      { x: 656, y: 332, angle: 90 }
+                    ]}
+                />
+
+                {/* 5 -> 6: Pure RO Permeate -> Product Water Tank Sanitary Top Inlet */}
+                <Pipe3D
+                    d="M 720 132 L 760 132 L 760 144"
+                    color={purePipe}
+                    pulseColor={purePulse}
+                    active={!isBackwashing}
+                    highlighted={isStepLinked(5, 6)}
+                    isPlaying={isPlaying}
+                    thickness={9}
+                    packetDur="1.2s"
+                    packetCount={1}
+                    chevrons={[{ x: 740, y: 132, angle: 0 }]}
+                />
+
+                {/* 6 -> 7A: Product Tank -> Booster Pump -> Post-RO Housing #1 (CB#2) */}
+                <Pipe3D
+                    d="M 822 335 L 864 335 L 864 308 L 876 308"
+                    color={purePipe}
+                    pulseColor={purePulse}
+                    active={!isBackwashing}
+                    highlighted={isStepLinked(6, 7)}
+                    isPlaying={isPlaying}
+                    thickness={9}
+                    packetDur="1.4s"
+                    packetCount={2}
+                />
+
+                {/* 7B: Post-RO Housing #2 (1µm) -> Up into LEFT Inlet of UV Sterilizer (Zero Crossing!) */}
+                <Pipe3D
+                    d="M 949 308 L 968 308 L 968 232 L 882 232 L 882 174"
+                    color={purePipe}
+                    pulseColor={purePulse}
+                    active={!isBackwashing}
+                    highlighted={isStepLinked(7)}
+                    isPlaying={isPlaying}
+                    thickness={9}
+                    packetDur="2.0s"
+                    packetCount={2}
+                    chevrons={[
+                      { x: 968, y: 270, angle: -90 },
+                      { x: 925, y: 232, angle: 180 },
+                      { x: 882, y: 204, angle: -90 }
+                    ]}
+                />
+
+                {/* 7C -> 8: UV Sterilizer RIGHT Outlet -> Overhead Line -> Dispensing Nozzle (Zero Crossing!) */}
+                <Pipe3D
+                    d={`M 956 148 L 956 112 L ${jugCx} 112 L ${jugCx} 160`}
+                    color={purePipe}
+                    pulseColor={purePulse}
+                    active={!isBackwashing}
+                    highlighted={isStepLinked(7, 8)}
+                    isPlaying={isPlaying && jugPhase === 'filling'}
+                    thickness={9.5}
+                    packetDur="1.8s"
+                    packetCount={2}
+                    chevrons={[
+                      { x: 1012, y: 112, angle: 0 },
+                      { x: jugCx, y: 136, angle: 90 }
+                    ]}
+                />
+
+                {/* ==================== STEP 1: DEEPWELL & 3D PRESSURIZED BLADDER TANK ==================== */}
+                <g onClick={() => setActiveStep(1)} className="cursor-pointer">
+                  <rect x="30" y="352" width="92" height="98" rx="8" fill="url(#earthStrata)" stroke="#334155" strokeWidth="1.5" />
+                  <path d="M 32 396 Q 54 391, 76 396 T 120 396 L 120 448 L 32 448 Z" fill="url(#pureWater3D)" fillOpacity="0.65" />
+                  <ellipse cx="76" cy="396" rx="43" ry="4" fill="#7dd3fc" fillOpacity="0.45" />
+
+                  <rect x="67" y="346" width="18" height="82" rx="3" fill="#0f172a" stroke="#475569" strokeWidth="1.2" />
+                  <rect x="70" y="392" width="12" height="30" rx="4" fill="url(#stainless3D)" />
+                  <line x1="72" y1="402" x2="80" y2="402" stroke="#0f172a" strokeWidth="1.2" />
+                  <line x1="72" y1="407" x2="80" y2="407" stroke="#0f172a" strokeWidth="1.2" />
+                  <rect x="54" y="344" width="44" height="8" rx="3" fill="url(#stainless3D)" stroke="#1e293b" />
+
+                  <rect x="35" y="428" width="82" height="16" rx="4" fill="rgba(2, 6, 23, 0.86)" />
+                  <text x="76" y="439" textAnchor="middle" fill="#cbd5e1" fontSize="7.6" fontWeight="800">
+                    Deepwell Pump
+                  </text>
+
+                  <path d="M 56 276 L 96 276 L 99 292 C 99 296, 53 296, 53 292 Z" fill="#1e293b" stroke="#475569" strokeWidth="1" />
+
+                  <path
+                      d="M 48 190 C 48 168, 104 168, 104 190 L 104 266 C 104 285, 48 285, 48 266 Z"
+                      fill="url(#bladderBlue3D)"
+                      stroke={activeStep === 1 ? '#a3e635' : '#60a5fa'}
+                      strokeWidth={activeStep === 1 ? '2.4' : '1.2'}
+                  />
+                  {/* Brass Side Outlet Tee Fitting */}
+                  <rect x="101" y="179" width="8" height="10" rx="2" fill="#d97706" stroke="#78350f" strokeWidth="0.9" />
+
+                  <path d="M 48 228 A 28 7 0 0 0 104 228" fill="none" stroke="#1e3a8a" strokeWidth="2.2" />
+                  <path d="M 48 229.5 A 28 7 0 0 0 104 229.5" fill="none" stroke="#bfdbfe" strokeOpacity="0.45" strokeWidth="1" />
+                  <rect x="57" y="182" width="7" height="88" rx="3.5" fill="#ffffff" fillOpacity={specAlpha(0.28)} />
+
+                  <rect x="54" y="204" width="44" height="21" rx="4" fill="rgba(15, 23, 42, 0.8)" stroke="rgba(147, 197, 253, 0.35)" />
+                  <text x="76" y="214" textAnchor="middle" fill="#f8fafc" fontSize="6.3" fontWeight="900">
+                    BLADDER
+                  </text>
+                  <text x="76" y="222" textAnchor="middle" fill="#93c5fd" fontSize="5.8" fontWeight="800">
+                    42 PSI
+                  </text>
+
+                  {/* Unobstructed Top Analog Pressure Gauge */}
+                  <rect x="73" y="156" width="6" height="14" rx="1" fill="#d97706" />
+                  <circle cx="76" cy="146" r="10.5" fill="#1e293b" stroke="#94a3b8" strokeWidth="1.5" />
+                  <circle cx="76" cy="146" r="8" fill="#f8fafc" />
+                  <line x1="76" y1="146" x2="81" y2="141" stroke="#ef4444" strokeWidth="1.6" strokeLinecap="round" />
+                  <circle cx="76" cy="146" r="1.6" fill="#0f172a" />
+                </g>
+
+                {/* ==================== STEP 2: 3D STAINLESS RAW WATER STORAGE TANK ==================== */}
+                <g onClick={() => setActiveStep(2)} className="cursor-pointer">
+                  <path d="M 156 342 L 150 373 M 186 346 L 186 376 M 216 342 L 222 373" stroke="#64748b" strokeWidth="4" strokeLinecap="round" />
+                  <ellipse cx="150" cy="374" rx="6" ry="2.2" fill="#334155" />
+                  <ellipse cx="186" cy="377" rx="6" ry="2.2" fill="#334155" />
+                  <ellipse cx="222" cy="374" rx="6" ry="2.2" fill="#334155" />
+
+                  <path
+                      d="M 146 148 C 146 132, 226 132, 226 148 L 226 338 C 226 352, 146 352, 146 338 Z"
+                      fill="url(#stainless3D)"
+                      stroke={activeStep === 2 ? '#a3e635' : '#94a3b8'}
+                      strokeWidth={activeStep === 2 ? '2.4' : '1.2'}
+                  />
+                  <ellipse cx="186" cy="146" rx="39" ry="9" fill="url(#stainlessDomeTop)" stroke="#cbd5e1" strokeWidth="0.8" />
+                  <ellipse cx="188" cy="136" rx="13" ry="4.2" fill="#475569" stroke="#cbd5e1" strokeWidth="1" />
+
+                  <path d="M 146 196 A 40 8 0 0 0 226 196" fill="none" stroke="#475569" strokeWidth="1.3" />
+                  <path d="M 146 250 A 40 8 0 0 0 226 250" fill="none" stroke="#475569" strokeWidth="1.3" />
+                  <path d="M 146 304 A 40 8 0 0 0 226 304" fill="none" stroke="#475569" strokeWidth="1.3" />
+
+                  <rect x="160" y="170" width="52" height="156" rx="12" fill="#091524" stroke="#475569" strokeWidth="1.5" />
+                  <path
+                      d="M 161 198 L 211 198 L 211 316 C 211 322, 204 325, 186 325 C 168 325, 161 322, 161 316 Z"
+                      fill="url(#rawAmberWater)"
+                  />
+                  <ellipse cx="186" cy="198" rx="25" ry="5.5" fill="#fcd34d" fillOpacity="0.88" stroke="#fef3c7" strokeWidth="0.8" />
+                  <rect x="165" y="176" width="6" height="142" rx="3" fill="#ffffff" fillOpacity={specAlpha(0.24)} />
+
+                  <rect x="229" y="164" width="5" height="158" rx="2.5" fill="#0f172a" stroke="#64748b" strokeWidth="1" />
+                  <rect x="230" y="198" width="3" height="122" rx="1.5" fill="#f59e0b" />
+
+                  <rect x="155" y="232" width="62" height="26" rx="5" fill="rgba(15, 23, 42, 0.86)" stroke="rgba(251, 191, 36, 0.4)" />
+                  <text x="186" y="244" textAnchor="middle" fill="#f8fafc" fontSize="7.2" fontWeight="900" letterSpacing="0.5">
+                    RAW WATER
+                  </text>
+                  <text x="186" y="253" textAnchor="middle" fill="#fcd34d" fontSize="6.2" fontWeight="800">
+                    BUFFER TANK
+                  </text>
+
+                  <text x="186" y="397" textAnchor="middle" fill="#cbd5e1" fontSize="8.5" fontWeight="800">
+                    Raw Water Tank
+                  </text>
+                </g>
+
+                {/* ==================== STEP 3: 3 GREEN 3D FRP MEDIA TANKS & BACKWASH ==================== */}
+                <g onClick={() => setActiveStep(3)} className="cursor-pointer">
+                  <polygon points="322,238 478,238 484,246 316,246" fill="#334155" stroke="#64748b" strokeWidth="1" />
+                  <rect x="316" y="246" width="168" height="7" rx="1.5" fill="#0f172a" />
+
+                  {[
+                    { cx: 346, label: 'Sand', mediaTop: '#fbbf24', mediaBody: '#d97706' },
+                    { cx: 400, label: 'Carbon', mediaTop: '#475569', mediaBody: '#0f172a' },
+                    { cx: 454, label: 'Softener', mediaTop: '#fde047', mediaBody: '#ca8a04' }
+                  ].map((tank) => {
+                    const tx = tank.cx - 20;
+                    const dirtH = (86 * dirtLevel) / 100;
+                    return (
+                        <g key={tank.label}>
+                          <path
+                              d={`M ${tx + 2} 228 L ${tx + 38} 228 L ${tx + 40} 240 C ${tx + 40} 245, ${tx} 245, ${tx} 240 Z`}
+                              fill="#0f172a"
+                              stroke="#334155"
+                              strokeWidth="1"
+                          />
+
+                          <path
+                              d={`M ${tx} 122 C ${tx} 103, ${tx + 40} 103, ${tx + 40} 122 L ${tx + 40} 230 C ${tx + 40} 239, ${tx} 239, ${tx} 230 Z`}
+                              fill="url(#frp3DGreen)"
+                              stroke={activeStep === 3 ? '#a3e635' : '#4ade80'}
+                              strokeWidth={activeStep === 3 ? '2.4' : '1.1'}
+                          />
+
+                          <rect x={tx + 8} y="126" width="24" height="92" rx="8" fill="#04130e" stroke="rgba(255,255,255,0.32)" strokeWidth="1" />
+                          <rect x={tx + 9} y="206" width="22" height="11" rx="3" fill="#64748b" />
+                          <rect x={tx + 9} y="142" width="22" height="66" fill={tank.mediaBody} fillOpacity="0.92" />
+                          <ellipse cx={tank.cx} cy="142" rx="11" ry="3.5" fill={tank.mediaTop} />
+
+                          {dirtH > 1 && (
+                              <rect
+                                  x={tx + 9}
+                                  y="142"
+                                  width="22"
+                                  height={Math.min(64, dirtH)}
+                                  fill="#78350f"
+                                  fillOpacity="0.62"
+                              />
+                          )}
+
+                          {/* Internal Filter Direction Arrow (Down in Service, Up in Backwash) */}
+                          <path
+                              d={
+                                isBackwashing
+                                    ? `M ${tank.cx - 4} 182 L ${tank.cx} 175 L ${tank.cx + 4} 182 M ${tank.cx} 176 L ${tank.cx} 194`
+                                    : `M ${tank.cx - 4} 187 L ${tank.cx} 194 L ${tank.cx + 4} 187 M ${tank.cx} 175 L ${tank.cx} 193`
+                              }
+                              fill="none"
+                              stroke={isBackwashing ? '#fecaca' : '#ecfccb'}
+                              strokeOpacity="0.88"
+                              strokeWidth="1.7"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                          />
+
+                          <rect x={tx + 4} y="116" width="4.5" height="108" rx="2.2" fill="#ffffff" fillOpacity={specAlpha(0.26)} />
+
+                          <rect x={tank.cx - 11} y="84" width="22" height="18" rx="4" fill="#1e293b" stroke="#64748b" strokeWidth="1.3" />
+                          <ellipse cx={tank.cx} cy="84" rx="11" ry="3.5" fill="#334155" stroke="#94a3b8" strokeWidth="0.8" />
+                          <rect
+                              x={tank.cx - 6}
+                              y="77"
+                              width="12"
+                              height="6"
+                              rx="2"
+                              fill={isBackwashing ? '#f59e0b' : '#10b981'}
+                          />
+                          <line
+                              x1={tank.cx}
+                              y1="79"
+                              x2={isBackwashing ? tank.cx + 11 : tank.cx - 10}
+                              y2="74"
+                              stroke="#e2e8f0"
+                              strokeWidth="2.2"
+                              strokeLinecap="round"
+                          />
+
+                          {/* Tank Name Pill Mounted Directly on Skirt Base (Frees Pipe Clearance Below!) */}
+                          <rect x={tank.cx - 19} y="226" width="38" height="13" rx="4" fill="rgba(2, 6, 23, 0.88)" stroke="rgba(148, 163, 184, 0.35)" strokeWidth="0.8" />
+                          <text x={tank.cx} y="235" textAnchor="middle" fill="#e2e8f0" fontSize="7.4" fontWeight="800">
+                            {tank.label}
+                          </text>
+                        </g>
+                    );
+                  })}
+
+                  {/* Sequential Valve Manifold Chevrons (Sand -> Carbon -> Softener) */}
+                  <FlowChevron3D
+                      x={373}
+                      y={92}
+                      angle={isBackwashing ? 180 : 0}
+                      color={isBackwashing ? drainPipe : rawPipe}
+                      highlighted={activeStep === 3}
+                  />
+                  <FlowChevron3D
+                      x={427}
+                      y={92}
+                      angle={isBackwashing ? 180 : 0}
+                      color={isBackwashing ? drainPipe : filteredPipe}
+                      highlighted={activeStep === 3}
+                  />
+
+                  {/* 3D Bolted Acrylic Backwash Drain Sight-Glass */}
+                  <rect x="494" y="420" width="6" height="24" rx="2" fill="#334155" stroke="#64748b" />
+                  <rect
+                      x="500"
+                      y="423"
+                      width="36"
+                      height="18"
+                      rx="4"
+                      fill="#091524"
+                      stroke={isBackwashing ? '#ef4444' : '#64748b'}
+                      strokeWidth="1.6"
+                  />
+                  <rect
+                      x="502"
+                      y="426"
+                      width="32"
+                      height="12"
+                      rx="2.5"
+                      fill={isBackwashing ? '#b45309' : '#0284c7'}
+                      fillOpacity={isBackwashing ? '0.92' : '0.38'}
+                  />
+                  <line x1="504" y1="428" x2="532" y2="428" stroke="#ffffff" strokeOpacity="0.4" strokeWidth="1.5" strokeLinecap="round" />
+                  <rect x="536" y="420" width="6" height="24" rx="2" fill="#334155" stroke="#64748b" />
+                  <text x="518" y="455" textAnchor="middle" fill={isBackwashing ? '#fca5a5' : '#94a3b8'} fontSize="7.5" fontWeight="800">
+                    Backwash Sight-Glass
+                  </text>
+
+                  <text x="400" y="50" textAnchor="middle" fill="#6ee7b7" fontSize="9.2" fontWeight="800">
+                    3 Green FRP Tanks (Sand → Carbon → Softener)
+                  </text>
+                </g>
+
+                {/* ==================== STEP 4: 3D PRE-RO 4-FILTER BANK ==================== */}
+                <g onClick={() => setActiveStep(4)} className="cursor-pointer">
+                  <polygon points="314,294 478,294 484,301 308,301" fill="#475569" />
+                  <rect x="308" y="301" width="176" height="7" rx="2" fill="#1e293b" stroke="#334155" />
+
+                  {[
+                    { x: 320, tag: '10µm', core: '#f8fafc', groove: '#cbd5e1' },
+                    { x: 360, tag: '5µm', core: '#e2e8f0', groove: '#94a3b8' },
+                    { x: 400, tag: 'CB#1', core: '#1e293b', groove: '#475569' },
+                    { x: 440, tag: '1µm', core: '#f1f5f9', groove: '#cbd5e1' }
+                  ].map((f) => (
+                      <g key={f.tag + f.x}>
+                        <rect x={f.x + 14} y="297" width="4" height="4" rx="1" fill="#ef4444" />
+                        <rect x={f.x - 1} y="302" width="34" height="12" rx="3" fill="#0f172a" stroke="#475569" strokeWidth="1" />
+                        <ellipse cx={f.x + 16} cy="303" rx="16" ry="2.5" fill="#334155" />
+
+                        <path
+                            d={`M ${f.x + 2} 314 L ${f.x + 30} 314 L ${f.x + 29} 378 C ${f.x + 29} 387, ${f.x + 3} 387, ${f.x + 3} 378 Z`}
+                            fill="url(#frp3DGreen)"
+                            stroke={activeStep === 4 ? '#a3e635' : '#4ade80'}
+                            strokeWidth={activeStep === 4 ? '2.4' : '1.1'}
+                        />
+                        <rect x={f.x + 8} y="321" width="16" height="54" rx="4" fill={f.core} stroke={f.groove} strokeWidth="1" />
+                        <line x1={f.x + 11} y1="334" x2={f.x + 21} y2="334" stroke={f.groove} strokeWidth="1" />
+                        <line x1={f.x + 11} y1="348" x2={f.x + 21} y2="348" stroke={f.groove} strokeWidth="1" />
+                        <line x1={f.x + 11} y1="362" x2={f.x + 21} y2="362" stroke={f.groove} strokeWidth="1" />
+                        <rect x={f.x + 5} y="317" width="3.5" height="62" rx="1.7" fill="#ffffff" fillOpacity={specAlpha(0.28)} />
+
+                        <text x={f.x + 16} y="399" textAnchor="middle" fill="#cbd5e1" fontSize="8" fontWeight="800">
+                          {f.tag}
+                        </text>
+                      </g>
+                  ))}
+
+                  {/* Sequential Cartridge Flow Arrows Across Pre-RO Manifold Caps */}
+                  {!isBackwashing &&
+                      [356, 396, 436].map((ax) => (
+                          <path
+                              key={ax}
+                              d={`M ${ax - 2.5} 305.5 L ${ax + 2.5} 308 L ${ax - 2.5} 310.5`}
+                              fill="none"
+                              stroke="#6ee7b7"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                          />
+                      ))}
+
+                  <text x="396" y="414" textAnchor="middle" fill="#6ee7b7" fontSize="8.5" fontWeight="800">
+                    Pre-RO Bank (10µm → 5µm → CB#1 → 1µm)
+                  </text>
+                </g>
+
+                {/* ==================== STEP 5: 3D HIGH-PRESSURE PUMP & RO MEMBRANE SKID ==================== */}
+                <g onClick={() => setActiveStep(5)} className="cursor-pointer">
+                  <polygon points="538,154 726,154 732,161 532,161" fill="url(#stainless3D)" stroke="#475569" strokeWidth="1" />
+                  <rect x="532" y="161" width="200" height="5" rx="1.5" fill="#1e293b" />
+                  <line x1="550" y1="166" x2="538" y2="184" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
+                  <line x1="714" y1="166" x2="726" y2="184" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
+
+                  <rect x="544" y="120" width="28" height="32" rx="5" fill="#1e293b" stroke="#64748b" strokeWidth="1.2" />
+                  {[126, 131, 136, 141, 146].map((fy) => (
+                      <line key={fy} x1="547" y1={fy} x2="569" y2={fy} stroke="#475569" strokeWidth="1.3" />
+                  ))}
+                  <rect x="551" y="114" width="14" height="6" rx="1.5" fill="#334155" />
+                  <rect x="572" y="123" width="22" height="26" rx="4" fill="url(#stainless3D)" stroke="#64748b" strokeWidth="1.2" />
+                  <circle cx="583" cy="136" r="6" fill="#0f172a" />
+                  <g className={isPlaying && !isBackwashing ? 'pump-rotor' : ''}>
+                    <line x1="578" y1="136" x2="588" y2="136" stroke="#38bdf8" strokeWidth="1.6" />
+                    <line x1="583" y1="131" x2="583" y2="141" stroke="#38bdf8" strokeWidth="1.6" />
+                  </g>
+
+                  <circle cx="583" cy="108" r="8.5" fill="#1e293b" stroke="#cbd5e1" strokeWidth="1.3" />
+                  <circle cx="583" cy="108" r="6.5" fill="#fef9c3" />
+                  <line x1="583" y1="108" x2="587" y2="104" stroke="#dc2626" strokeWidth="1.4" />
+
+                  <rect x="622" y="146" width="10" height="9" rx="1.5" fill="#0f172a" />
+                  <rect x="690" y="146" width="10" height="9" rx="1.5" fill="#0f172a" />
+
+                  <rect
+                      x="606"
+                      y="116"
+                      width="110"
+                      height="32"
+                      rx="11"
+                      fill="url(#frpHorizontal3D)"
+                      stroke={activeStep === 5 ? '#a3e635' : '#4ade80'}
+                      strokeWidth={activeStep === 5 ? '2.4' : '1.3'}
+                  />
+                  <rect x="601" y="114" width="8" height="36" rx="3" fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+                  <rect x="713" y="114" width="8" height="36" rx="3" fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+                  <rect x="616" y="124" width="90" height="16" rx="5" fill="rgba(7, 19, 36, 0.85)" stroke="rgba(125, 211, 252, 0.45)" />
+                  <line x1="618" y1="132" x2="704" y2="132" stroke="#38bdf8" strokeWidth="3" strokeOpacity="0.6" />
+                  <text x="661" y="134.5" textAnchor="middle" fill="#f0f9ff" fontSize="6.8" fontWeight="900" letterSpacing="0.3">
+                    0.0001µm RO Membrane
+                  </text>
+                  <rect x="612" y="119" width="98" height="3.5" rx="1.7" fill="#ffffff" fillOpacity={specAlpha(0.32)} />
+
+                  <circle cx="656" cy="236" r="6" fill="#7f1d1d" stroke="#ef4444" strokeWidth="1.5" />
+                  <line x1="652" y1="236" x2="660" y2="236" stroke="#fca5a5" strokeWidth="1.5" />
+                  <ellipse cx="656" cy="398" rx="18" ry="5" fill="#1e293b" stroke="#64748b" strokeWidth="1.2" />
+                  <line x1="644" y1="398" x2="668" y2="398" stroke="#020617" strokeWidth="1.5" />
+
+                  <rect x="618" y="264" width="76" height="17" rx="4.5" fill="rgba(15, 23, 42, 0.9)" stroke="rgba(239, 68, 68, 0.45)" />
+                  <text x="656" y="275.5" textAnchor="middle" fill="#fecaca" fontSize="7.4" fontWeight="800">
+                    Reject → Drain
+                  </text>
+
+                  <text x="636" y="96" textAnchor="middle" fill="#6ee7b7" fontSize="9" fontWeight="800">
+                    HP Pump &amp; RO Membrane
+                  </text>
+                </g>
+
+                {/* ==================== STEP 6: 3D SANITARY STAINLESS PRODUCT WATER TANK ==================== */}
+                <g onClick={() => setActiveStep(6)} className="cursor-pointer">
+                  <path d="M 754 342 L 748 373 M 784 346 L 784 376 M 814 342 L 820 373" stroke="#94a3b8" strokeWidth="4" strokeLinecap="round" />
+                  <ellipse cx="748" cy="374" rx="6" ry="2.2" fill="#475569" />
+                  <ellipse cx="784" cy="377" rx="6" ry="2.2" fill="#475569" />
+                  <ellipse cx="820" cy="374" rx="6" ry="2.2" fill="#475569" />
+
+                  {/* Unobstructed Sanitary Breather Air Filter */}
+                  <rect x="782" y="118" width="12" height="15" rx="3" fill="url(#stainless3D)" stroke="#cbd5e1" strokeWidth="1" />
+
+                  <path
+                      d="M 744 148 C 744 132, 824 132, 824 148 L 824 338 C 824 352, 744 352, 744 338 Z"
+                      fill="url(#stainless3D)"
+                      stroke={activeStep === 6 ? '#a3e635' : '#7dd3fc'}
+                      strokeWidth={activeStep === 6 ? '2.4' : '1.2'}
+                  />
+                  <ellipse cx="784" cy="146" rx="39" ry="9" fill="url(#stainlessDomeTop)" stroke="#e2e8f0" strokeWidth="0.8" />
+
+                  <path d="M 744 196 A 40 8 0 0 0 824 196" fill="none" stroke="#64748b" strokeWidth="1.2" />
+                  <path d="M 744 250 A 40 8 0 0 0 824 250" fill="none" stroke="#64748b" strokeWidth="1.2" />
+                  <path d="M 744 304 A 40 8 0 0 0 824 304" fill="none" stroke="#64748b" strokeWidth="1.2" />
+
+                  <rect x="756" y="170" width="56" height="156" rx="12" fill="#061526" stroke="#64748b" strokeWidth="1.5" />
+                  <path
+                      d="M 757 188 L 811 188 L 811 316 C 811 322, 804 325, 784 325 C 764 325, 757 322, 757 316 Z"
+                      fill="url(#pureWater3D)"
+                  />
+                  <ellipse cx="784" cy="188" rx="27" ry="5.5" fill="url(#meniscusTop)" stroke="#e0f2fe" strokeWidth="0.9" />
+                  <rect x="761" y="176" width="6" height="142" rx="3" fill="#ffffff" fillOpacity={specAlpha(0.25)} />
+
+                  <rect x="736" y="164" width="5" height="158" rx="2.5" fill="#0f172a" stroke="#64748b" strokeWidth="1" />
+                  <rect x="737" y="188" width="3" height="132" rx="1.5" fill="#38bdf8" />
+
+                  <rect x="752" y="232" width="64" height="26" rx="5" fill="rgba(15, 23, 42, 0.86)" stroke="rgba(56, 189, 248, 0.45)" />
+                  <text x="784" y="244" textAnchor="middle" fill="#f8fafc" fontSize="7.2" fontWeight="900" letterSpacing="0.5">
+                    PRODUCT TANK
+                  </text>
+                  <text x="784" y="253" textAnchor="middle" fill="#7dd3fc" fontSize="6.2" fontWeight="800">
+                    PURIFIED RO
+                  </text>
+
+                  <text x="784" y="397" textAnchor="middle" fill="#cbd5e1" fontSize="8.5" fontWeight="800">
+                    Product Water Tank
+                  </text>
+                </g>
+
+                {/* ==================== STEP 7: POST-RO (2 HOUSINGS) & LEFT-TO-RIGHT UV BARREL ==================== */}
+                <g onClick={() => setActiveStep(7)} className="cursor-pointer">
+                  {/* 3D Booster Pump */}
+                  <rect x="832" y="324" width="26" height="22" rx="4" fill="url(#stainless3D)" stroke="#475569" strokeWidth="1.2" />
+                  <circle cx="845" cy="335" r="5.5" fill="#0f172a" />
+                  <g className={isPlaying && !isBackwashing ? 'pump-rotor' : ''}>
+                    <line x1="841" y1="335" x2="849" y2="335" stroke="#38bdf8" strokeWidth="1.5" />
+                    <line x1="845" y1="331" x2="845" y2="339" stroke="#38bdf8" strokeWidth="1.5" />
+                  </g>
+
+                  <ellipse
+                      cx="919"
+                      cy="162"
+                      rx={64 * lighting.uvScale}
+                      ry={24 * lighting.uvScale}
+                      fill="url(#uvAura)"
+                      className={!isBackwashing && isPlaying ? 'uv-glow' : ''}
+                  />
+
+                  {/* 3D Chrome Stainless UV Sterilizer Barrel (Left Bottom Inlet -> Right Top Outlet) */}
+                  <rect x="878" y="172" width="8" height="8" rx="1.5" fill="#64748b" />
+                  <rect x="952" y="142" width="8" height="8" rx="1.5" fill="#64748b" />
+                  <rect
+                      x="864"
+                      y="148"
+                      width="110"
+                      height="26"
+                      rx="8"
+                      fill="url(#chromeUVBarrel)"
+                      stroke={activeStep === 7 ? '#c084fc' : '#94a3b8'}
+                      strokeWidth={activeStep === 7 ? '2.4' : '1.3'}
+                  />
+                  <rect x="858" y="151" width="7" height="20" rx="2" fill="#1e293b" stroke="#cbd5e1" strokeWidth="0.9" />
+                  <rect x="973" y="151" width="7" height="20" rx="2" fill="#1e293b" stroke="#cbd5e1" strokeWidth="0.9" />
+                  <rect
+                      x="874"
+                      y="155"
+                      width="90"
+                      height="12"
+                      rx="5"
+                      fill={isBackwashing ? '#334155' : '#a855f7'}
+                      stroke="#e9d5ff"
+                      strokeWidth="1"
+                      className={!isBackwashing && isPlaying ? 'uv-glow' : ''}
+                  />
+                  <line x1="878" y1="158" x2="960" y2="158" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="1.6" strokeLinecap="round" />
+                  {/* Internal Left-to-Right UV Flow Indicator */}
+                  {!isBackwashing && (
+                      <path
+                          d="M 914 158.5 L 920 161 L 914 163.5 M 926 158.5 L 932 161 L 926 163.5"
+                          fill="none"
+                          stroke="#ffffff"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                      />
+                  )}
+                  <text x="908" y="138" textAnchor="middle" fill="#e9d5ff" fontSize="7.6" fontWeight="800">
+                    UV Sterilizer (254nm)
+                  </text>
+
+                  <polygon points="872,294 954,294 959,301 867,301" fill="#475569" />
+                  <rect x="867" y="301" width="92" height="7" rx="2" fill="#1e293b" stroke="#334155" />
+
+                  {[
+                    { x: 876, tag: 'CB#2', core: '#1e293b', groove: '#475569' },
+                    { x: 918, tag: '1µm', core: '#f8fafc', groove: '#cbd5e1' }
+                  ].map((f) => (
+                      <g key={f.tag}>
+                        <rect x={f.x + 14} y="297" width="4" height="4" rx="1" fill="#ef4444" />
+                        <rect x={f.x - 1} y="302" width="34" height="12" rx="3" fill="#0f172a" stroke="#475569" strokeWidth="1" />
+                        <ellipse cx={f.x + 16} cy="303" rx="16" ry="2.5" fill="#334155" />
+                        <path
+                            d={`M ${f.x + 2} 314 L ${f.x + 30} 314 L ${f.x + 29} 378 C ${f.x + 29} 387, ${f.x + 3} 387, ${f.x + 3} 378 Z`}
+                            fill="url(#frp3DGreen)"
+                            stroke={activeStep === 7 ? '#a3e635' : '#4ade80'}
+                            strokeWidth={activeStep === 7 ? '2.4' : '1.1'}
+                        />
+                        <rect x={f.x + 8} y="321" width="16" height="54" rx="4" fill={f.core} stroke={f.groove} strokeWidth="1" />
+                        <rect x={f.x + 5} y="317" width="3.5" height="62" rx="1.7" fill="#ffffff" fillOpacity={specAlpha(0.28)} />
+                        <text x={f.x + 16} y="399" textAnchor="middle" fill="#cbd5e1" fontSize="8" fontWeight="800">
+                          {f.tag}
+                        </text>
+                      </g>
+                  ))}
+
+                  {/* Sequential Arrow CB#2 -> 1µm */}
+                  {!isBackwashing && (
+                      <path
+                          d="M 911 305.5 L 916 308 L 911 310.5"
+                          fill="none"
+                          stroke="#7dd3fc"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                      />
+                  )}
+
+                  <text x="913" y="414" textAnchor="middle" fill="#6ee7b7" fontSize="8.5" fontWeight="800">
+                    Post-RO (CB#2 → 1µm) &amp; UV
+                  </text>
+                </g>
+
+                {/* ==================== STEP 8: DISPENSING GRATE, APPLE-GREEN JUG & CAP-AND-SEAL ==================== */}
+                <g
+                    onClick={(e) => {
+                      if (jugPhase === 'awaiting_cap') {
+                        handleCapAndSeal(e);
+                      } else {
+                        setActiveStep(8);
+                      }
+                    }}
+                    className="cursor-pointer"
                 >
-                  {st.shortName}
-                </button>
+                  <polygon
+                      points={`${jugLeftX - 10},388 ${jugRightX + 10},388 ${jugRightX + 18},398 ${jugLeftX - 18},398`}
+                      fill="url(#stainless3D)"
+                      stroke="#94a3b8"
+                      strokeWidth="1"
+                  />
+                  {[-34, -18, -2, 14, 30].map((offset) => (
+                      <line
+                          key={offset}
+                          x1={jugCx + offset}
+                          y1="391"
+                          x2={jugCx + offset * 1.08}
+                          y2="396"
+                          stroke="#0f172a"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                      />
+                  ))}
+                  <rect x={jugLeftX - 18} y="398" width={jugWidth + 36} height="9" rx="2" fill="#334155" stroke="#64748b" strokeWidth="1" />
+
+                  <rect x={jugCx - 7} y="160" width="14" height="10" rx="2.5" fill="url(#stainless3D)" stroke="#475569" />
+                  <circle
+                      cx={jugCx}
+                      cy="165"
+                      r="2.2"
+                      fill={isWaterStreaming ? '#22c55e' : '#f59e0b'}
+                  />
+                  <path
+                      d={`M ${jugCx - 4} 170 L ${jugCx + 4} 170 L ${jugCx + 2.5} 180 L ${jugCx - 2.5} 180 Z`}
+                      fill="#e2e8f0"
+                      stroke="#64748b"
+                  />
+
+                  {isWaterStreaming && (
+                      <rect
+                          x={jugCx - 2.4}
+                          y="180"
+                          width="4.8"
+                          height={Math.max(0, jugWaterTopY - 180)}
+                          rx="2"
+                          fill="#e0f2fe"
+                          fillOpacity="0.95"
+                      />
+                  )}
+
+                  <g
+                      className={
+                        jugPhase === 'slide_out'
+                            ? 'jug-slide-out'
+                            : jugPhase === 'slide_in'
+                                ? 'jug-slide-in'
+                                : ''
+                      }
+                  >
+                    <ellipse
+                        cx={jugCx}
+                        cy={jugBottomY - 8}
+                        rx="42"
+                        ry="7.5"
+                        fill="#052e16"
+                        fillOpacity="0.6"
+                        stroke="#22c55e"
+                        strokeOpacity="0.35"
+                    />
+
+                    <path
+                        d={`M ${jugLeftX} ${jugBodyTopY} L ${jugRightX} ${jugBodyTopY} L ${jugRightX} ${jugBottomY - 12} C ${jugRightX} ${jugBottomY - 3}, ${jugRightX - 14} ${jugBottomY}, ${jugCx} ${jugBottomY} C ${jugLeftX + 14} ${jugBottomY}, ${jugLeftX} ${jugBottomY - 3}, ${jugLeftX} ${jugBottomY - 12} Z`}
+                        fill="url(#applePetBody)"
+                        stroke={activeStep === 8 ? '#a3e635' : '#4ade80'}
+                        strokeWidth={activeStep === 8 ? '2.4' : '1.3'}
+                    />
+
+                    <g clipPath="url(#appleJugInteriorClip)">
+                      <rect
+                          x={jugLeftX}
+                          y={jugWaterTopY}
+                          width={jugWidth}
+                          height={jugWaterHeight + 10}
+                          fill="url(#pureWater3D)"
+                          fillOpacity="0.76"
+                      />
+                      <ellipse
+                          cx={jugCx}
+                          cy={jugWaterTopY}
+                          rx={jugWidth / 2 - 1}
+                          ry="7.5"
+                          fill="url(#meniscusTop)"
+                          stroke="#e0f2fe"
+                          strokeWidth="0.9"
+                      />
+                      {isWaterStreaming && (
+                          <ellipse
+                              cx={jugCx}
+                              cy={jugWaterTopY}
+                              rx="15"
+                              ry="3.2"
+                              fill="none"
+                              stroke="#ffffff"
+                              strokeWidth="1.3"
+                              className="splash-ripple"
+                          />
+                      )}
+                      {isWaterStreaming && jugFill > 12 && (
+                          <g>
+                            <circle cx={jugCx - 22} cy={jugBottomY - 14} r="2.2" fill="#ffffff" className="bubble-dot" />
+                            <circle cx={jugCx + 3} cy={jugBottomY - 8} r="2.5" fill="#e0f2fe" className="bubble-dot" style={{ animationDelay: '0.7s' }} />
+                            <circle cx={jugCx + 24} cy={jugBottomY - 16} r="2" fill="#ffffff" className="bubble-dot" style={{ animationDelay: '1.3s' }} />
+                          </g>
+                      )}
+                    </g>
+
+                    <path
+                        d={`M ${jugCx - 12} 227 C ${jugCx - 18} 238, ${jugLeftX + 10} 242, ${jugLeftX} 253 A 50 8 0 0 0 ${jugRightX} 253 C ${jugRightX - 10} 242, ${jugCx + 18} 238, ${jugCx + 12} 227 Z`}
+                        fill="url(#applePetBody)"
+                        stroke="#4ade80"
+                        strokeWidth="1.2"
+                    />
+                    <ellipse cx={jugCx} cy="241" rx="34" ry="5" fill="none" stroke="#bbf7d0" strokeOpacity="0.45" strokeWidth="1" />
+
+                    <path
+                        d={`M ${jugCx - 11.5} 196 L ${jugCx + 11.5} 196 L ${jugCx + 12} 227 C ${jugCx + 12} 230, ${jugCx - 12} 230, ${jugCx - 12} 227 Z`}
+                        fill="url(#applePetBody)"
+                        stroke="#4ade80"
+                        strokeWidth="1.2"
+                    />
+                    <path
+                        d={`M ${jugCx - 13} 205 A 13 3.2 0 0 0 ${jugCx + 13} 205`}
+                        fill="none"
+                        stroke="#bbf7d0"
+                        strokeWidth="2"
+                    />
+                    <ellipse cx={jugCx} cy="196" rx="12.5" ry="3.4" fill="url(#applePetRib)" stroke="#bbf7d0" strokeWidth="1" />
+                    <ellipse cx={jugCx} cy="196" rx="8.5" ry="2" fill="#052e16" fillOpacity="0.75" />
+
+                    <path
+                        d={`M ${jugLeftX - 6} 251 A 54 8.5 0 0 0 ${jugRightX + 6} 251 L ${jugRightX + 6} 263 A 54 8.5 0 0 1 ${jugLeftX - 6} 263 Z`}
+                        fill="url(#applePetRib)"
+                        stroke={activeStep === 8 ? '#a3e635' : '#4ade80'}
+                        strokeWidth="1.2"
+                    />
+                    <path d={`M ${jugLeftX - 4} 253 A 52 8 0 0 0 ${jugRightX + 4} 253`} fill="none" stroke="#ffffff" strokeOpacity="0.35" strokeWidth="1.3" />
+
+                    <path
+                        d={`M ${jugLeftX - 5} 315 A 53 8.5 0 0 0 ${jugRightX + 5} 315 L ${jugRightX + 5} 327 A 53 8.5 0 0 1 ${jugLeftX - 5} 327 Z`}
+                        fill="url(#applePetRib)"
+                        stroke="#4ade80"
+                        strokeWidth="1.1"
+                    />
+                    <path d={`M ${jugLeftX - 3} 317 A 51 8 0 0 0 ${jugRightX + 3} 317`} fill="none" stroke="#ffffff" strokeOpacity="0.3" strokeWidth="1.2" />
+
+                    <path
+                        d={`M ${jugLeftX - 4} 374 A 52 9 0 0 0 ${jugRightX + 4} 374 L ${jugRightX + 2} 385 C ${jugRightX - 4} 393, ${jugLeftX + 4} 393, ${jugLeftX - 2} 385 Z`}
+                        fill="url(#applePetRib)"
+                        stroke="#4ade80"
+                        strokeWidth="1.1"
+                    />
+
+                    <path
+                        d={`M ${jugCx - 6} 199 L ${jugCx - 6} 225 C ${jugCx - 12} 235, ${jugLeftX + 15} 241, ${jugLeftX + 12} 251`}
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeOpacity={specAlpha(0.38)}
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                    />
+                    <path
+                        d={`M ${jugLeftX + 12} 268 L ${jugLeftX + 12} 312 M ${jugLeftX + 12} 331 L ${jugLeftX + 12} 373`}
+                        stroke="#ffffff"
+                        strokeWidth="4.5"
+                        strokeLinecap="round"
+                        strokeOpacity={specAlpha(0.28)}
+                        pointerEvents="none"
+                    />
+                    <path
+                        d={`M ${jugRightX - 8} 269 L ${jugRightX - 8} 372`}
+                        stroke="#bbf7d0"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeOpacity={specAlpha(0.22)}
+                        pointerEvents="none"
+                    />
+
+                    {isCapVisible && (
+                        <g>
+                          <path
+                              d={`M ${jugCx - 13.5} 199 L ${jugCx + 13.5} 199 L ${jugCx + 13} 210 C ${jugCx + 13} 213, ${jugCx - 13} 213, ${jugCx - 13} 210 Z`}
+                              fill="url(#heatSealFilm)"
+                              stroke="#ecfccb"
+                              strokeWidth="0.9"
+                              className="seal-flash-anim"
+                          />
+                          <g className="cap-drop-anim">
+                            <path
+                                d={`M ${jugCx - 14.5} 190 L ${jugCx + 14.5} 190 L ${jugCx + 14.5} 201 C ${jugCx + 14.5} 204.5, ${jugCx - 14.5} 204.5, ${jugCx - 14.5} 201 Z`}
+                                fill="url(#sanitaryCap3D)"
+                                stroke="#bae6fd"
+                                strokeWidth="1"
+                            />
+                            {[-9, -4.5, 0, 4.5, 9].map((rxOff) => (
+                                <line
+                                    key={rxOff}
+                                    x1={jugCx + rxOff}
+                                    y1="192"
+                                    x2={jugCx + rxOff}
+                                    y2="201"
+                                    stroke="#0c4a6e"
+                                    strokeOpacity="0.55"
+                                    strokeWidth="1"
+                                />
+                            ))}
+                            <ellipse
+                                cx={jugCx}
+                                cy="190"
+                                rx="14.5"
+                                ry="3.6"
+                                fill="#38bdf8"
+                                stroke="#e0f2fe"
+                                strokeWidth="0.9"
+                            />
+                            <ellipse cx={jugCx} cy="190" rx="6" ry="1.6" fill="#ecfccb" />
+                          </g>
+                        </g>
+                    )}
+
+                    <rect
+                        x={jugCx - 28}
+                        y="282"
+                        width="56"
+                        height="21"
+                        rx="6"
+                        fill={isCapVisible ? 'rgba(6, 78, 59, 0.9)' : 'rgba(2, 6, 23, 0.78)'}
+                        stroke={isCapVisible ? '#a3e635' : 'rgba(134, 239, 172, 0.45)'}
+                        strokeWidth="1.1"
+                    />
+                    <text
+                        x={jugCx}
+                        y="296"
+                        textAnchor="middle"
+                        fill={isCapVisible ? '#ecfccb' : '#ffffff'}
+                        fontSize={isCapVisible ? '8.2' : '9.5'}
+                        fontWeight="900"
+                        fontFamily="monospace"
+                    >
+                      {isCapVisible ? 'SEALED ✓' : `${Math.round(jugFill)}%`}
+                    </text>
+                  </g>
+
+                  {jugPhase === 'awaiting_cap' && (
+                      <g onClick={handleCapAndSeal} className="cursor-pointer cap-prompt-bob">
+                        <rect
+                            x={jugCx - 46}
+                            y="214"
+                            width="92"
+                            height="22"
+                            rx="11"
+                            fill="#10b981"
+                            stroke="#ecfccb"
+                            strokeWidth="1.5"
+                        />
+                        <text
+                            x={jugCx}
+                            y="228"
+                            textAnchor="middle"
+                            fill="#022c22"
+                            fontSize="8.2"
+                            fontWeight="900"
+                            letterSpacing="0.4"
+                        >
+                          TAP TO CAP &amp; SEAL
+                        </text>
+                      </g>
+                  )}
+
+                  <text x={jugCx} y="424" textAnchor="middle" fill="#86efac" fontSize="8.5" fontWeight="800">
+                    Apple Green 5-Gal Jug
+                  </text>
+                </g>
+
+                {/* ==================== 3D SPHERICAL CLICKABLE STEP BADGES (1 -> 8) ==================== */}
+                <StepBadges3D
+                    activeStep={activeStep}
+                    setActiveStep={setActiveStep}
+                    jugCx={jugCx}
+                />
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        {/* Connected 1 -> 8 Sequential Flow Chain Bar */}
+        <div className="flex items-center gap-1 overflow-x-auto pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {STAGES.map((st, idx) => {
+            const isSelected = activeStep === st.step;
+            const isCompleted = st.step < activeStep;
+            const dotColor = STAGE_DOT_CLASS[st.stageColor] || 'bg-sky-400';
+            return (
+                <React.Fragment key={st.step}>
+                  <button
+                      type="button"
+                      onClick={() => setActiveStep(st.step)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap transition-all cursor-pointer border ${
+                          isSelected
+                              ? 'bg-[#8DB600] text-white border-[#a3e635] shadow-sm'
+                              : isCompleted
+                                  ? 'bg-emerald-500/12 dark:bg-emerald-500/15 text-slate-800 dark:text-emerald-200 border-emerald-500/30 hover:bg-emerald-500/20'
+                                  : 'bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-transparent hover:bg-slate-200 dark:hover:bg-slate-700'
+                      }`}
+                  >
+                <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                        isSelected ? 'bg-white' : dotColor
+                    }`}
+                />
+                    <span>{st.shortName}</span>
+                  </button>
+
+                  {idx < STAGES.length - 1 && (
+                      <ArrowRight
+                          className={`w-3 h-3 shrink-0 ${
+                              st.step < activeStep
+                                  ? 'text-[#8DB600] dark:text-[#a3e635]'
+                                  : 'text-slate-400 dark:text-slate-600'
+                          }`}
+                      />
+                  )}
+                </React.Fragment>
             );
           })}
         </div>
@@ -1091,15 +1459,17 @@ export default function RefillSimulatorGame({
             </div>
 
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[10.5px] font-semibold text-slate-700 dark:text-slate-200">
-              {cleanlinessPct >= 85 ? (
+              {cleanlinessPct >= 80 && !isBackwashing ? (
                   <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Clean ({cleanlinessPct}%)</span>
+                <span>Media Clean ({cleanlinessPct}%)</span>
               </span>
               ) : (
                   <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-bold">
                 <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isBackwashing ? 'animate-spin' : ''}`} />
-                <span>Cleanliness: {cleanlinessPct}%</span>
+                <span>
+                  {isBackwashing ? `Flushing (${cleanlinessPct}%)` : `Cleanliness: ${cleanlinessPct}%`}
+                </span>
               </span>
               )}
             </div>

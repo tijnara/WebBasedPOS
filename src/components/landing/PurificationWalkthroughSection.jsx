@@ -17,8 +17,8 @@ const PROCESS_HIGHLIGHTS = [
     },
     {
         code: '07–08',
-        title: 'Post-RO Polishing, UV & 5-Gal Dispenser Jug',
-        desc: 'Purified water is polished through Carbon Block #2 and a 1µm filter, sanitized via germicidal UV, and filled into the apple green 5-gallon round container.'
+        title: 'Post-RO Polishing, UV & Sanitary Cap-Seal',
+        desc: 'Purified water is polished through Carbon Block #2 and a 1µm filter, sanitized via 254nm UV, filled into the apple-green 5-gallon container, and finished with a non-spill cap and tamper-evident seal.'
     }
 ];
 
@@ -38,7 +38,7 @@ export default function PurificationWalkthroughSection({ settings }) {
                     <div className="space-y-2 max-w-2xl">
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-lime-100/90 dark:bg-lime-950/70 border border-lime-300/70 dark:border-lime-700/50 text-[#5f7d00] dark:text-[#a3d100] text-[11px] font-black uppercase tracking-wider">
                             <Waves className="w-3.5 h-3.5" />
-                            <span>Interactive Station Purification Walkthrough</span>
+                            <span>Interactive 3D Station Purification Walkthrough</span>
                         </div>
                         <h2
                             id="purification-walkthrough-heading"
@@ -50,7 +50,7 @@ export default function PurificationWalkthroughSection({ settings }) {
               </span>
                         </h2>
                         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 font-medium">
-                            Follow groundwater from the deepwell and raw tank through the 3 green FRP media tanks, Pre-RO 4-filter bank, high-pressure RO membrane, product storage tank, post-RO polishers, UV sterilizer, and apple green 5-gallon container.
+                            Explore the 3D cutaway showroom—from deepwell extraction and FRP media filtration to reverse osmosis, UV sterilization, and sanitary 5-gallon cap-and-seal finishing.
                         </p>
                     </div>
 
@@ -66,7 +66,7 @@ export default function PurificationWalkthroughSection({ settings }) {
                     </div>
                 </div>
 
-                <div className="w-full min-h-[530px] sm:h-[560px] lg:h-[640px]">
+                <div className="w-full min-h-[560px] sm:h-[600px] lg:h-[680px]">
                     <RefillSimulatorGame
                         darkMode={darkMode}
                         stationName={stationName}
