@@ -7,18 +7,18 @@ import RefillSimulatorGame from './RefillSimulatorGame';
 const PROCESS_HIGHLIGHTS = [
     {
         code: '01–03',
-        title: 'Deepwell, Raw Tank & 3 FRP Media Tanks',
-        desc: 'Submersible pump charges the bladder and raw tanks outdoors, feeding indoors through Multimedia Sand, Carbon, and Water Softener FRP vessels with backwash control.'
+        title: 'Deepwell Source, Buffer Tanks & Media Conditioning',
+        desc: 'Groundwater from the deepwell is held in outdoor pressure and raw buffer tanks, then conditioned indoors through Multimedia Sand, Activated Carbon, and Softener FRP vessels with backwash flushing to trap silt, hardness, and organics.'
     },
     {
         code: '04–06',
-        title: 'Pre-RO 4-Filter Bank, HP Pump & RO Membrane',
-        desc: 'Water passes through 10µm → 5µm → Carbon Block #1 → 1µm micro-sediment filters before the high-pressure pump forces it through the 0.0001µm RO membrane into the Product Tank.'
+        title: 'Pre-RO Guard Filters, RO Membrane & Product Tank',
+        desc: 'Pre-filters protect the 0.0001µm reverse osmosis membrane as it removes dissolved minerals into low-TDS permeate (target ≤10 mg/L under PNSDW) stored in the product tank, while reject water goes to drain.'
     },
     {
         code: '07–08',
-        title: 'Post-RO Polishing, UV & Sanitary Cap-Seal',
-        desc: 'Purified water is polished through Carbon Block #2 and a 1µm filter, sanitized via 254nm UV, filled into the apple-green 5-gallon container, and finished with a non-spill cap and tamper-evident seal.'
+        title: 'Post-RO Polishing, 254nm UV & Sealed 5-Gal Refill',
+        desc: 'Purified water passes through post-RO polishing and UV disinfection before filling sanitized reusable apple-green 5-gallon containers with a non-spill cap and tamper-evident seal to protect hygiene up to delivery.'
     }
 ];
 
@@ -38,19 +38,19 @@ export default function PurificationWalkthroughSection({ settings }) {
                     <div className="space-y-2 max-w-2xl">
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-lime-100/90 dark:bg-lime-950/70 border border-lime-300/70 dark:border-lime-700/50 text-[#5f7d00] dark:text-[#a3d100] text-[11px] font-black uppercase tracking-wider">
                             <Waves className="w-3.5 h-3.5" />
-                            <span>Interactive 3D Station Purification Walkthrough</span>
+                            <span>Deepwell-to-Jug Purification Guide</span>
                         </div>
                         <h2
                             id="purification-walkthrough-heading"
                             className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight leading-tight"
                         >
-                            How Your Purified Water is Made{' '}
+                            From Deepwell to Your Jug:{' '}
                             <span className="bg-gradient-to-r from-[#659000] via-emerald-500 to-cyan-500 dark:from-[#a3d100] dark:to-cyan-400 bg-clip-text text-transparent">
-                Step by Step
+                Purified Step by Step
               </span>
                         </h2>
                         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 font-medium">
-                            Explore the 3D cutaway showroom—from deepwell extraction and FRP media filtration to reverse osmosis, UV sterilization, and sanitary 5-gallon cap-and-seal finishing.
+                            See how {stationName} turns local deepwell water into crisp, low-TDS drinking water—from outdoor storage and FRP media conditioning to reverse osmosis, UV disinfection, and sealed 5-gallon refills.
                         </p>
                     </div>
 
