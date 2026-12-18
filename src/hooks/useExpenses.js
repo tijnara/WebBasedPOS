@@ -17,6 +17,9 @@ const DEMO_EXPENSE_CATEGORIES = [
     { id: 'demo-cat-5', name: 'Water & Filtration', default_amount: 1250, default_description: 'Filter Cartridges & Lab Testing', is_recurring: false, is_recurring_daily: false, recurring_day: 1 }
 ];
 
+const cleanText = (val) => String(val ?? '').trim();
+const normalizeCategoryKey = (val) => cleanText(val).toLowerCase();
+
 function buildDemoExpensesList() {
     const now = new Date();
     const todayStr = format(now, 'yyyy-MM-dd');
@@ -196,14 +199,16 @@ export function useExpenses({
                                 employeeName = 'all',
                             } = {}) {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const cleanCategory = cleanText(category);
 
     return useQuery({
-        queryKey: [...EXPENSES_KEY, isDemo, startDate, endDate, page, pageSize, searchTerm, category, employeeName],
+        queryKey: [...EXPENSES_KEY, isDemo, startDate, endDate, page, pageSize, searchTerm, cleanCategory, employeeName],
         queryFn: async () => {
             if (isDemo) {
                 let list = buildDemoExpensesList();
-                if (category && category !== 'All') {
-                    list = list.filter((e) => e.category === category);
+                if (cleanCategory && cleanCategory !== 'All') {
+                    const targetKey = normalizeCategoryKey(cleanCategory);
+                    list = list.filter((e) => normalizeCategoryKey(e.category) === targetKey);
                 }
                 if (employeeName && employeeName !== 'all') {
                     list = list.filter((e) => e.employee_name === employeeName);
@@ -238,8 +243,8 @@ export function useExpenses({
                 if (startDate) query = query.gte('expense_date', getManilaStartOfDay(startDate));
                 if (endDate) query = query.lte('expense_date', getManilaEndOfDay(endDate));
 
-                if (category && category !== 'All') {
-                    query = query.eq('category', category);
+                if (cleanCategory && cleanCategory !== 'All') {
+                    query = query.ilike('category', cleanCategory);
                 }
 
                 if (employeeName && employeeName !== 'all') {
@@ -284,6 +289,7 @@ export function useExpenses({
 
             const expenses = (mainRes.data || []).map((e) => ({
                 ...e,
+                category: cleanText(e.category),
                 count_to_expenses: resolveCountFlag(e),
                 staffName: e.users?.name || 'Unknown',
                 userColor: e.users?.color || '#374151',
@@ -316,10 +322,12 @@ export function useCreateExpense() {
                 : new Date(rawDate).toISOString();
 
             const countFlag = resolveCountFlag(expenseData);
+            const cleanCategory = cleanText(expenseData.category);
+            const cleanDescription = cleanText(expenseData.description);
             const payload = {
                 amount: parseFloat(expenseData.amount),
-                category: expenseData.category,
-                description: expenseData.description,
+                category: cleanCategory,
+                description: cleanDescription,
                 expense_date: normalizedIso,
                 created_by: expenseData.created_by ?? user?.id ?? null,
                 employee_name: expenseData.employee_name || null,
@@ -414,9 +422,9 @@ export function useExpenseCategories() {
             if (isDemo) return DEMO_EXPENSE_CATEGORIES;
             const { data, error } = await supabase.from('expense_categories').select('*').order('name');
             if (error) throw error;
-            return (data || []).filter(
-                (cat) => String(cat?.name || '').trim().toLowerCase() !== 'maintenance'
-            );
+            return (data || [])
+                .filter((cat) => normalizeCategoryKey(cat?.name) !== 'maintenance')
+                .map((cat) => ({ ...cat, name: cleanText(cat?.name) }));
         },
     });
 }
@@ -432,11 +440,12 @@ export function useCreateExpenseCategory() {
                 throw new Error('Demo Mode is read-only. Creating expense categories is disabled.');
             }
 
+            const cleanName = cleanText(name);
             const { error } = await supabase.from('expense_categories').insert([
                 {
-                    name,
+                    name: cleanName,
                     default_amount: default_amount ? parseFloat(default_amount) : null,
-                    default_description: default_description || null,
+                    default_description: cleanText(default_description) || null,
                     is_recurring: Boolean(is_recurring),
                     is_recurring_daily: Boolean(is_recurring_daily),
                     recurring_day: parseRecurringDay(recurring_day),
@@ -450,7 +459,7 @@ export function useCreateExpenseCategory() {
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'CATEGORY',
-                description: `Created new expense category: ${name}`,
+                description: `Created new expense category: ${cleanName}`,
             });
         },
         onSuccess: () => {
@@ -472,12 +481,13 @@ export function useUpdateExpenseCategory() {
                 throw new Error('Demo Mode is read-only. Updating expense categories is disabled.');
             }
 
+            const cleanName = cleanText(name);
             const { error } = await supabase
                 .from('expense_categories')
                 .update({
-                    name,
+                    name: cleanName,
                     default_amount: default_amount ? parseFloat(default_amount) : null,
-                    default_description: default_description || null,
+                    default_description: cleanText(default_description) || null,
                     is_recurring: Boolean(is_recurring),
                     is_recurring_daily: Boolean(is_recurring_daily),
                     recurring_day: parseRecurringDay(recurring_day),
@@ -490,7 +500,7 @@ export function useUpdateExpenseCategory() {
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'CATEGORY',
-                description: `Updated expense category: ${name}`,
+                description: `Updated expense category: ${cleanName}`,
             });
         },
         onSuccess: () => {
@@ -518,10 +528,11 @@ export function useUpdateExpense() {
                 : new Date(rawDate).toISOString();
 
             const countFlag = resolveCountFlag(expenseData);
+            const cleanCategory = cleanText(expenseData.category);
             const updatePayload = {
                 amount: parseFloat(expenseData.amount),
-                category: expenseData.category,
-                description: expenseData.description,
+                category: cleanCategory,
+                description: cleanText(expenseData.description),
                 expense_date: normalizedIso,
                 employee_name: expenseData.employee_name || null,
                 count_to_expenses: countFlag,
@@ -546,7 +557,7 @@ export function useUpdateExpense() {
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'EXPENSE',
-                description: `Updated expense details for ${expenseData.category} (₱${expenseData.amount})${
+                description: `Updated expense details for ${cleanCategory} (₱${expenseData.amount})${
                     countFlag ? '' : ' [Not counted in expenses]'
                 }`,
             });
@@ -586,7 +597,7 @@ export function useDeleteExpense() {
                     user: currentUser,
                     action: 'DELETE',
                     entity_type: 'EXPENSE',
-                    description: `Deleted expense: ${expenseToDelete.category} (₱${expenseToDelete.amount})`,
+                    description: `Deleted expense: ${cleanText(expenseToDelete.category)} (₱${expenseToDelete.amount})`,
                 });
             }
         },

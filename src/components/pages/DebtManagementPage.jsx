@@ -2,11 +2,13 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Head from 'next/head';
 import currency from 'currency.js';
+import { useQuery } from '@tanstack/react-query';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import {
     Landmark, Users, Receipt, Calendar, Clock, Repeat,
-    Wallet, CheckCircle2, AlertCircle, Hash, FileText, History, Pencil
+    Wallet, CheckCircle2, Hash, FileText, History, Pencil
 } from 'lucide-react';
+import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import { useDebtLedger, getManilaDateStr } from '../../hooks/useDebtLedger';
 import { useDebtMutations } from '../../hooks/useDebtMutations';
@@ -31,8 +33,90 @@ import DebtHistoryLedgerModal from '../debts/DebtHistoryLedgerModal';
 
 const TIME_ZONE = 'Asia/Manila';
 
+const WEEKDAY_INDEX = {
+    sunday: 0,
+    monday: 1,
+    tuesday: 2,
+    wednesday: 3,
+    thursday: 4,
+    friday: 5,
+    saturday: 6,
+};
+
+const WEEKDAY_NAMES = [
+    'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+];
+
+const STOP_WORDS = new Set([
+    'the', 'for', 'and', 'with', 'debt', 'payment', 'repayment', 'account',
+    'weekly', 'monthly', 'daily', 'every', 'days', 'deduction', 'salary',
+]);
+
 const formatPeso = (val) =>
     currency(Number(val) || 0, { symbol: '₱', precision: 2 }).format();
+
+const normalizeMatchText = (val) =>
+    String(val || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9#]+/g, ' ')
+        .trim();
+
+const tokenizeMeaningful = (text) =>
+    normalizeMatchText(text)
+        .split(/\s+/)
+        .filter((tok) => tok.length >= 3 && !STOP_WORDS.has(tok));
+
+const parseManilaYmd = (rawVal) => {
+    if (!rawVal) return null;
+    const match = String(rawVal).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return null;
+    return {
+        year: Number(match[1]),
+        month: Number(match[2]),
+        day: Number(match[3]),
+    };
+};
+
+const ymdToManilaDate = ({ year, month, day }) =>
+    new Date(
+        `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T12:00:00+08:00`
+    );
+
+const toManilaYmdKey = (rawVal) => {
+    const parsed = parseManilaYmd(rawVal);
+    if (!parsed) return null;
+    return formatInTimeZone(ymdToManilaDate(parsed), TIME_ZONE, 'yyyy-MM-dd');
+};
+
+const addDaysManila = (dateObj, days) => {
+    const next = new Date(dateObj.getTime() + days * 86400000);
+    const ymd = formatInTimeZone(next, TIME_ZONE, 'yyyy-MM-dd');
+    const [y, m, d] = ymd.split('-').map(Number);
+    return ymdToManilaDate({ year: y, month: m, day: d });
+};
+
+const getLastDayOfManilaMonth = (year, month) => {
+    const last = new Date(Date.UTC(year, month, 0, 12, 0, 0));
+    return last.getUTCDate();
+};
+
+const resolveMonthlyDay = (deductionDay, fallbackDay) => {
+    const raw = String(deductionDay || '').trim().toLowerCase();
+    if (!raw) return fallbackDay || 1;
+    if (raw.includes('last') || raw === 'eom' || raw === 'end of month') return 'EOM';
+    const numMatch = raw.match(/(\d{1,2})/);
+    if (numMatch) {
+        const n = Number(numMatch[1]);
+        if (n >= 1 && n <= 31) return n;
+    }
+    return fallbackDay || 1;
+};
 
 const formatManilaDate = (rawVal, pattern = 'EEE, MMM dd, yyyy') => {
     if (!rawVal) return '—';
@@ -61,8 +145,239 @@ const getDebtCadenceSummary = (debt) => {
     return `${formatPeso(debt.weekly_payment_amount || 0)} ${suffix} (${freq}${dayPart})`;
 };
 
+const getLatestPaymentInfo = (debt) => {
+    const payments = Array.isArray(debt?.sortedPayments)
+        ? debt.sortedPayments
+        : Array.isArray(debt?.debt_payments)
+            ? debt.debt_payments
+            : [];
+    if (!payments.length) return null;
+
+    const sorted = [...payments].sort((a, b) => {
+        const da = toManilaYmdKey(a?.payment_date || a?.paid_at || a?.created_at) || '';
+        const db = toManilaYmdKey(b?.payment_date || b?.paid_at || b?.created_at) || '';
+        return db.localeCompare(da);
+    });
+
+    const latest = sorted[0];
+    const rawDate = latest?.payment_date || latest?.paid_at || latest?.created_at;
+    if (!rawDate) return null;
+
+    return {
+        dateLabel: formatManilaDate(rawDate, 'MMM dd, yyyy'),
+        amount: Number(latest?.amount ?? latest?.payment_amount ?? 0),
+    };
+};
+
+const getUpcomingExpensePostingDates = (debt, maxItems = 6, postedDates = []) => {
+    if (!debt) {
+        return {
+            dates: [],
+            note: '',
+            hasPostedToday: false,
+            hasPaidToday: false,
+            totalInstallmentsLeft: 0,
+            estimatedPayoffYmd: null,
+        };
+    }
+
+    const totalPrincipal = Number(debt.total_debt_amount || 0);
+    const totalPaid = Number(debt.totalPaid || 0);
+    const remainingDebt = Number(
+        debt.remainingDebt ?? Math.max(0, totalPrincipal - totalPaid)
+    );
+    if (remainingDebt <= 0) {
+        return {
+            dates: [],
+            note: 'Cleared — no further expense postings scheduled.',
+            hasPostedToday: false,
+            hasPaidToday: false,
+            totalInstallmentsLeft: 0,
+            estimatedPayoffYmd: null,
+        };
+    }
+
+    const installment = Number(debt.weekly_payment_amount || 0);
+    const isEmployee = String(debt.type || '').toLowerCase() === 'employee';
+    const freq =
+        isEmployee || debt.frequencyLabel === '/ 15d'
+            ? 'Every 15 Days'
+            : debt.frequency || 'Weekly';
+
+    const todayStr = getManilaDateStr();
+    const todayYmd = parseManilaYmd(todayStr);
+    const todayDate = ymdToManilaDate(todayYmd);
+
+    const initYmd = parseManilaYmd(debt.debt_date) || todayYmd;
+    const payments = Array.isArray(debt.sortedPayments)
+        ? debt.sortedPayments
+        : Array.isArray(debt.debt_payments)
+            ? debt.debt_payments
+            : [];
+
+    const postedYmdSet = new Set();
+    (postedDates || []).forEach((raw) => {
+        const key = toManilaYmdKey(raw);
+        if (key) postedYmdSet.add(key);
+    });
+
+    const paidYmdSet = new Set();
+    payments.forEach((p) => {
+        const key = toManilaYmdKey(p?.payment_date || p?.paid_at || p?.created_at);
+        if (key) paidYmdSet.add(key);
+    });
+
+    const hasPostedToday = postedYmdSet.has(todayStr);
+    const hasPaidToday = paidYmdSet.has(todayStr);
+
+    const latestPaymentDate = payments
+        .map((p) => p?.payment_date || p?.paid_at || p?.created_at)
+        .filter(Boolean)
+        .sort()
+        .at(-1);
+    const lastPayYmd = parseManilaYmd(latestPaymentDate);
+
+    const entries = [];
+    let projectedRemaining = remainingDebt;
+    let totalInstallmentsLeft = 0;
+    let estimatedPayoffYmd = null;
+
+    const recordProjection = (dateObj) => {
+        if (projectedRemaining <= 0) return;
+        const amount =
+            installment > 0
+                ? Math.min(installment, projectedRemaining)
+                : projectedRemaining;
+        const ymd = formatInTimeZone(dateObj, TIME_ZONE, 'yyyy-MM-dd');
+        const isFinal = projectedRemaining - amount <= 0.009;
+        const isToday = ymd === todayStr;
+
+        totalInstallmentsLeft += 1;
+        if (isFinal) {
+            estimatedPayoffYmd = ymd;
+        }
+
+        if (entries.length < maxItems) {
+            entries.push({
+                ymd,
+                formatted: formatManilaDate(ymd),
+                amount,
+                isToday,
+                isPosted: postedYmdSet.has(ymd),
+                isPaidToday: isToday && hasPaidToday,
+                isFinal,
+            });
+        }
+
+        projectedRemaining = Math.max(0, +(projectedRemaining - amount).toFixed(2));
+    };
+
+    const maxHorizon = 240;
+
+    if (freq === 'Every 15 Days') {
+        let cursor = ymdToManilaDate(lastPayYmd || initYmd);
+        if (lastPayYmd) {
+            cursor = addDaysManila(cursor, 15);
+        }
+        while (cursor < todayDate) {
+            cursor = addDaysManila(cursor, 15);
+        }
+        let guards = 0;
+        while (projectedRemaining > 0 && guards < maxHorizon) {
+            guards += 1;
+            recordProjection(cursor);
+            cursor = addDaysManila(cursor, 15);
+        }
+        return {
+            dates: entries,
+            note: 'Every 15 days (Asia/Manila) • Posts to Expenses / payroll cutoff',
+            hasPostedToday,
+            hasPaidToday,
+            totalInstallmentsLeft,
+            estimatedPayoffYmd,
+        };
+    }
+
+    if (freq === 'Daily') {
+        let cursor = todayDate;
+        let guards = 0;
+        while (projectedRemaining > 0 && guards < maxHorizon) {
+            guards += 1;
+            recordProjection(cursor);
+            cursor = addDaysManila(cursor, 1);
+        }
+        return {
+            dates: entries,
+            note: 'Daily schedule (Asia/Manila) • Auto-posts on due day',
+            hasPostedToday,
+            hasPaidToday,
+            totalInstallmentsLeft,
+            estimatedPayoffYmd,
+        };
+    }
+
+    if (freq === 'Monthly') {
+        const targetDay = resolveMonthlyDay(debt.deduction_day, initYmd.day);
+        let year = todayYmd.year;
+        let month = todayYmd.month;
+        let guards = 0;
+
+        while (projectedRemaining > 0 && guards < maxHorizon) {
+            guards += 1;
+            const lastDay = getLastDayOfManilaMonth(year, month);
+            const day = targetDay === 'EOM' ? lastDay : Math.min(targetDay, lastDay);
+            const candidate = ymdToManilaDate({ year, month, day });
+
+            if (candidate >= todayDate) {
+                recordProjection(candidate);
+            }
+
+            month += 1;
+            if (month > 12) {
+                month = 1;
+                year += 1;
+            }
+        }
+        return {
+            dates: entries,
+            note: `Monthly on ${targetDay === 'EOM' ? 'last day' : `day ${targetDay}`} (Asia/Manila)`,
+            hasPostedToday,
+            hasPaidToday,
+            totalInstallmentsLeft,
+            estimatedPayoffYmd,
+        };
+    }
+
+    const dayKey = String(debt.deduction_day || '').trim().toLowerCase();
+    const initDate = ymdToManilaDate(initYmd);
+    const fallbackDow = Number(formatInTimeZone(initDate, TIME_ZONE, 'i')) % 7;
+    const targetDow = dayKey in WEEKDAY_INDEX ? WEEKDAY_INDEX[dayKey] : fallbackDow;
+
+    let cursor = todayDate;
+    let guards = 0;
+    while (projectedRemaining > 0 && guards < maxHorizon) {
+        guards += 1;
+        const currentDow = Number(formatInTimeZone(cursor, TIME_ZONE, 'i')) % 7;
+        if (currentDow === targetDow) {
+            recordProjection(cursor);
+        }
+        cursor = addDaysManila(cursor, 1);
+    }
+
+    const weekdayLabel = debt.deduction_day || WEEKDAY_NAMES[targetDow];
+    return {
+        dates: entries,
+        note: `Weekly every ${weekdayLabel} (Asia/Manila)`,
+        hasPostedToday,
+        hasPaidToday,
+        totalInstallmentsLeft,
+        estimatedPayoffYmd,
+    };
+};
+
 function DebtItemDetailsModal({
                                   debt,
+                                  postedExpenseDates = [],
                                   onClose,
                                   onOpenLedger,
                                   onPay,
@@ -84,6 +399,9 @@ function DebtItemDetailsModal({
         : Array.isArray(debt.debt_payments)
             ? debt.debt_payments.length
             : 0;
+
+    const latestPayment = getLatestPaymentInfo(debt);
+    const schedule = getUpcomingExpensePostingDates(debt, 6, postedExpenseDates);
 
     return (
         <Dialog
@@ -118,7 +436,6 @@ function DebtItemDetailsModal({
                 </DialogHeader>
 
                 <div className="p-5 space-y-4 text-xs sm:text-sm max-h-[75vh] overflow-y-auto">
-                    {/* Balance Summary Strip */}
                     <div className="grid grid-cols-3 gap-2.5">
                         <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
@@ -148,7 +465,6 @@ function DebtItemDetailsModal({
                         </div>
                     </div>
 
-                    {/* Full Account / Advance Description */}
                     <div className="space-y-1">
                         <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                             <FileText className="w-3.5 h-3.5" />
@@ -159,7 +475,6 @@ function DebtItemDetailsModal({
                         </p>
                     </div>
 
-                    {/* Metadata Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
                             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">
@@ -190,6 +505,12 @@ function DebtItemDetailsModal({
                                 {paymentsCount} {paymentsCount === 1 ? 'payment' : 'payments'}
                                 {debt.payoff_weeks ? ` • ${debt.payoff_weeks}w term` : ''}
                             </div>
+                            {latestPayment && (
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
+                                    Last: {latestPayment.dateLabel}
+                                    {latestPayment.amount > 0 ? ` (${formatPeso(latestPayment.amount)})` : ''}
+                                </div>
+                            )}
                         </div>
 
                         <div className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
@@ -201,6 +522,99 @@ function DebtItemDetailsModal({
                                 #{debt.id} • {isEmployee ? 'Employee' : 'Company'}
                             </div>
                         </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                                    <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                                    <span>Upcoming Expenses Posting Dates</span>
+                                </div>
+                                <span
+                                    className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full ${
+                                        debt.auto_post_expense
+                                            ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
+                                            : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                    }`}
+                                >
+                                    Auto-Post: {debt.auto_post_expense ? 'ON' : 'OFF'}
+                                </span>
+                            </div>
+                            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                                {schedule.note}
+                            </span>
+                        </div>
+
+                        {schedule.dates.length === 0 ? (
+                            <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                <span>{schedule.note}</span>
+                            </div>
+                        ) : (
+                            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-950/40 overflow-hidden">
+                                {schedule.dates.map((item, idx) => (
+                                    <div
+                                        key={item.ymd}
+                                        className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                                    >
+                                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                                #{idx + 1}
+                                            </span>
+                                            <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                                {item.formatted}
+                                            </span>
+                                            {item.isToday && item.isPosted ? (
+                                                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300">
+                                                    Today • Posted
+                                                </span>
+                                            ) : item.isToday ? (
+                                                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300">
+                                                    Today • Due
+                                                </span>
+                                            ) : idx === 0 ? (
+                                                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300">
+                                                    Next
+                                                </span>
+                                            ) : null}
+                                            {item.isPaidToday && (
+                                                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300">
+                                                    Paid today
+                                                </span>
+                                            )}
+                                            {item.isFinal && (
+                                                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300">
+                                                    Final
+                                                </span>
+                                            )}
+                                        </div>
+                                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100 shrink-0">
+                                            {formatPeso(item.amount)}
+                                        </span>
+                                    </div>
+                                ))}
+
+                                {schedule.totalInstallmentsLeft > 0 && (
+                                    <div className="px-3 py-2 bg-slate-50/90 dark:bg-slate-900/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                                        <span>
+                                            Est. remaining postings:{' '}
+                                            <strong className="font-mono text-slate-900 dark:text-slate-100">
+                                                {schedule.totalInstallmentsLeft}
+                                            </strong>
+                                        </span>
+                                        {schedule.estimatedPayoffYmd && (
+                                            <span>
+                                                Est. payoff:{' '}
+                                                <strong className="text-slate-900 dark:text-slate-100">
+                                                    {formatManilaDate(schedule.estimatedPayoffYmd, 'MMM dd, yyyy')}
+                                                </strong>
+                                            </span>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {debt.notes && (
@@ -287,8 +701,8 @@ export default function DebtManagementPage({ isDemo: propIsDemo }) {
         );
     }, [user]);
 
-    const [activeTab, setActiveTab] = useState('company'); // 'company' | 'employee'
-    const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'cleared' | 'all'
+    const [activeTab, setActiveTab] = useState('company');
+    const [statusFilter, setStatusFilter] = useState('active');
 
     const {
         employees,
@@ -372,7 +786,94 @@ export default function DebtManagementPage({ isDemo: propIsDemo }) {
     const [editingDebt, setEditingDebt] = useState(null);
     const [historyModalDebtId, setHistoryModalDebtId] = useState(null);
 
-    const [ledgerAddMode, setLedgerAddMode] = useState(null); // 'DEBT_ADDED' | 'PAYMENT' | null
+    const { data: recentExpenseRows = [] } = useQuery({
+        queryKey: ['debt-posted-expenses', Boolean(detailModalDebt), isDemo],
+        enabled: Boolean(detailModalDebt) && !isDemo,
+        staleTime: 60 * 1000,
+        queryFn: async () => {
+            const { data, error } = await supabase
+                .from('expenses')
+                .select('id, expense_date, category, description, amount')
+                .order('expense_date', { ascending: false })
+                .limit(500);
+            if (error) throw error;
+            return data || [];
+        },
+    });
+
+    const postedExpenseDatesForDetailDebt = useMemo(() => {
+        if (!detailModalDebt) return [];
+
+        const debtId = String(detailModalDebt.id ?? '').trim();
+        const isEmployee = String(detailModalDebt.type || '').toLowerCase() === 'employee';
+        const rawDesc = String(detailModalDebt.description || '').trim();
+        const normDesc = normalizeMatchText(rawDesc);
+        const tokens = tokenizeMeaningful(rawDesc);
+        const installment = Number(detailModalDebt.weekly_payment_amount || 0);
+
+        const matchesDebtExpense = (row) => {
+            if (!row) return false;
+
+            const expDescRaw = String(row.description || '');
+            const expDescNorm = normalizeMatchText(expDescRaw);
+            const expCatNorm = normalizeMatchText(row.category || '');
+            const rowAmt = Number(row.amount);
+
+            if (normDesc && expDescNorm.includes('debt') && expDescNorm.includes(normDesc)) {
+                return true;
+            }
+
+            if (debtId) {
+                const idRegex = new RegExp(`(?:^|[^0-9])#?${debtId}(?:$|[^0-9])`);
+                if (
+                    (expDescNorm.includes('debt') || expCatNorm.includes('debt') || expDescRaw.includes('#')) &&
+                    idRegex.test(expDescNorm)
+                ) {
+                    return true;
+                }
+            }
+
+            if (normDesc && expDescNorm.includes(normDesc)) {
+                return true;
+            }
+
+            if (tokens.length > 0) {
+                const matchedTokens = tokens.filter((t) => expDescNorm.includes(t));
+                const needed = tokens.length === 1 ? 1 : Math.min(2, tokens.length);
+                if (matchedTokens.length >= needed) {
+                    const looksLikeDebtOrPayroll =
+                        expCatNorm.includes('debt') ||
+                        expCatNorm.includes('loan') ||
+                        expCatNorm.includes('liability') ||
+                        expDescNorm.includes('debt') ||
+                        expDescNorm.includes('installment') ||
+                        expDescNorm.includes('amortization') ||
+                        (isEmployee && (expCatNorm.includes('salary') || expCatNorm.includes('payroll')));
+                    if (looksLikeDebtOrPayroll || matchedTokens.length === tokens.length) {
+                        return true;
+                    }
+                }
+            }
+
+            if (
+                installment > 0 &&
+                Number.isFinite(rowAmt) &&
+                Math.abs(rowAmt - installment) < 0.01 &&
+                (expCatNorm.includes('debt') || expCatNorm.includes('loan') || expDescNorm.includes('debt'))
+            ) {
+                return true;
+            }
+
+            return false;
+        };
+
+        return (recentExpenseRows || [])
+            .filter(matchesDebtExpense)
+            .map((row) => row.expense_date)
+            .filter(Boolean);
+    }, [detailModalDebt, recentExpenseRows]);
+
+    const [ledgerAddMode, setLedgerAddMode] = useState(null);
     const [ledgerNewDate, setLedgerNewDate] = useState(getManilaDateStr);
     const [ledgerNewAmount, setLedgerNewAmount] = useState('');
     const [ledgerNewReason, setLedgerNewReason] = useState('');
@@ -598,6 +1099,7 @@ export default function DebtManagementPage({ isDemo: propIsDemo }) {
 
             <DebtItemDetailsModal
                 debt={detailModalDebt}
+                postedExpenseDates={postedExpenseDatesForDetailDebt}
                 onClose={() => setDetailModalDebt(null)}
                 onOpenLedger={(target) => {
                     setDetailModalDebt(null);

@@ -22,7 +22,7 @@ export default function ExpenseFilters({
         <div className="bg-surface rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-100 dark:border-slate-800 mb-6">
             <div className="flex justify-between items-center mb-3 sm:mb-4">
                 <div className="flex items-center gap-2 text-text-muted font-bold text-xs sm:text-sm">
-                    <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-primary" /> Filter & Search
+                    <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-primary" /> Filter &amp; Search
                 </div>
                 <button
                     type="button"
@@ -59,7 +59,14 @@ export default function ExpenseFilters({
                         className="input text-xs sm:text-sm h-10 w-full cursor-pointer"
                     >
                         <option value="All">All Categories</option>
-                        {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                        {categories.map((c) => {
+                            const cleanName = String(c.name || '').trim();
+                            return (
+                                <option key={c.id} value={cleanName}>
+                                    {cleanName}
+                                </option>
+                            );
+                        })}
                     </select>
                 </div>
 
@@ -73,7 +80,7 @@ export default function ExpenseFilters({
                             className="input text-xs sm:text-sm h-10 w-full cursor-pointer"
                         >
                             <option value="all">All Employees</option>
-                            {employees?.map(emp => (
+                            {employees?.map((emp) => (
                                 <option key={emp.id} value={emp.name}>{emp.name}</option>
                             ))}
                         </select>
