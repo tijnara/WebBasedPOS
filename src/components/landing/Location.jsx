@@ -1,50 +1,71 @@
 // src/components/landing/Location.jsx
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useStore } from '../../store/useStore';
 import AnimatedLandingIcon from './AnimatedLandingIcon';
 
 const DEFAULT_EMBED_URL =
-    'https://maps.google.com/maps?q=16.0432862,120.1322205+(SEASIDE+Water+Refilling+Station)&z=16&output=embed';
+    'https://www.google.com/maps?q=16.0432862,120.1322205+(SEASIDE+Water+Refilling+Station)&z=16&output=embed';
+
+function isAllowedGoogleMapsHost(hostname) {
+    const host = String(hostname || '').toLowerCase();
+    return (
+        host === 'www.google.com' ||
+        host === 'google.com' ||
+        host === 'maps.google.com' ||
+        host.endsWith('.google.com')
+    );
+}
 
 function resolveSafeMapEmbedUrl(rawValue, fallbackAddress) {
+    const fallbackQueryUrl = `https://www.google.com/maps?q=${encodeURIComponent(
+        `SEASIDE Water Refilling Station, ${fallbackAddress || 'Laois, Labrador, Pangasinan'}`
+    )}&z=16&output=embed`;
+
     if (!rawValue || typeof rawValue !== 'string') {
         return DEFAULT_EMBED_URL;
     }
 
     let candidate = rawValue.trim();
 
-    // 1. If full <iframe src="..."> HTML was pasted in Page Settings, extract the src URL
     const iframeMatch = candidate.match(/src=["']([^"']+)["']/i);
     if (iframeMatch?.[1]) {
         candidate = iframeMatch[1].trim();
     }
 
-    // 2. Allow clean embed URLs directly
-    if (
-        candidate.startsWith('https://www.google.com/maps/embed?') ||
-        candidate.includes('output=embed')
-    ) {
-        return candidate;
+    if (candidate.startsWith('//')) {
+        candidate = `https:${candidate}`;
     }
 
-    // 3. Extract coordinates if a Google Maps place/share URL with @lat,lng was saved
     const coordMatch = candidate.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
     if (coordMatch) {
         const [, lat, lng] = coordMatch;
-        return `https://maps.google.com/maps?q=${lat},${lng}+(SEASIDE+Water+Refilling+Station)&z=16&output=embed`;
+        return `https://www.google.com/maps?q=${lat},${lng}+(SEASIDE+Water+Refilling+Station)&z=16&output=embed`;
     }
 
-    const query = encodeURIComponent(
-        `SEASIDE Water Refilling Station, ${fallbackAddress || 'Laois, Labrador, Pangasinan'}`
-    );
-    return `https://maps.google.com/maps?q=${query}&z=16&output=embed`;
+    try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol !== 'https:' || !isAllowedGoogleMapsHost(parsed.hostname)) {
+            return fallbackQueryUrl;
+        }
+
+        const isEmbedPath = parsed.pathname.startsWith('/maps/embed');
+        const isOutputEmbed = parsed.searchParams.get('output') === 'embed';
+        if (isEmbedPath || isOutputEmbed) {
+            return parsed.toString();
+        }
+    } catch {
+        return fallbackQueryUrl;
+    }
+
+    return fallbackQueryUrl;
 }
 
 export default function Location({ settings }) {
     const darkMode = useStore((s) => s.darkMode);
     const [hoverRow, setHoverRow] = useState(-1);
     const [rowTick, setRowTick] = useState(0);
+    const [iframeFailed, setIframeFailed] = useState(false);
 
     const physicalAddress = settings?.physical_address || 'Barangay Laois, Labrador, 2402 Pangasinan';
     const businessHours = settings?.business_hours || 'Mon - Sat: 8:00 AM - 5:00 PM';
@@ -56,11 +77,15 @@ export default function Location({ settings }) {
         [settings?.location_embed, physicalAddress]
     );
 
+    useEffect(() => {
+        setIframeFailed(false);
+    }, [googleMapsEmbedUrl]);
+
     const directionsUrl = useMemo(() => {
         const q = encodeURIComponent(
             `${settings?.business_name || 'SEASIDE'} Water Refilling Station, ${physicalAddress}`
         );
-        return `https://maps.google.com/?q=${q}`;
+        return `https://www.google.com/maps/search/?api=1&query=${q}`;
     }, [settings?.business_name, physicalAddress]);
 
     const iconStroke = darkMode ? '#a3d100' : '#659000';
@@ -72,7 +97,7 @@ export default function Location({ settings }) {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-50px' }}
             transition={{ duration: 0.6 }}
-            className="scroll-mt-24 py-12 lg:py-16 relative"
+            className="scroll-mt-24 py-12 lg:py-16 relative overflow-hidden"
         >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
@@ -92,7 +117,7 @@ export default function Location({ settings }) {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-                    <div className="lg:col-span-5 flex flex-col justify-between p-6 sm:p-8 bg-white/85 dark:bg-slate-900/75 backdrop-blur-xl rounded-3xl border border-slate-200/90 dark:border-white/10 shadow-sm space-y-6">
+                    <div className="lg:col-span-5 min-w-0 flex flex-col justify-between p-6 sm:p-8 bg-white/85 dark:bg-slate-900/75 backdrop-blur-xl rounded-3xl border border-slate-200/90 dark:border-white/10 shadow-sm space-y-6">
                         <div className="space-y-6">
                             <div>
                                 <h3 className="text-lg font-black text-slate-900 dark:text-white">
@@ -120,9 +145,9 @@ export default function Location({ settings }) {
                                             triggerKey={hoverRow === 0 ? rowTick : 0}
                                         />
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                         <span className="font-bold text-slate-900 dark:text-white block">Address</span>
-                                        <span className="text-slate-600 dark:text-slate-300">{physicalAddress}</span>
+                                        <span className="text-slate-600 dark:text-slate-300 break-words">{physicalAddress}</span>
                                     </div>
                                 </div>
 
@@ -142,9 +167,9 @@ export default function Location({ settings }) {
                                             triggerKey={hoverRow === 1 ? rowTick : 0}
                                         />
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                         <span className="font-bold text-slate-900 dark:text-white block">Operating Hours</span>
-                                        <span className="text-slate-600 dark:text-slate-300">{businessHours}</span>
+                                        <span className="text-slate-600 dark:text-slate-300 break-words">{businessHours}</span>
                                     </div>
                                 </div>
 
@@ -164,7 +189,7 @@ export default function Location({ settings }) {
                                             triggerKey={hoverRow === 2 ? rowTick : 0}
                                         />
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                         <span className="font-bold text-slate-900 dark:text-white block">
                                             Phone &amp; Delivery Line
                                         </span>
@@ -211,17 +236,35 @@ export default function Location({ settings }) {
                         </a>
                     </div>
 
-                    <div className="lg:col-span-7 rounded-3xl overflow-hidden border border-slate-200/90 dark:border-white/10 shadow-md bg-white dark:bg-slate-900 min-h-[380px] lg:min-h-full">
-                        <iframe
-                            src={googleMapsEmbedUrl}
-                            width="100%"
-                            height="100%"
-                            className="w-full h-full min-h-[380px] border-0"
-                            allowFullScreen
-                            loading="lazy"
-                            referrerPolicy="no-referrer-when-downgrade"
-                            title="Station Location"
-                        />
+                    <div className="lg:col-span-7 min-w-0 rounded-3xl overflow-hidden border border-slate-200/90 dark:border-white/10 shadow-md bg-white dark:bg-slate-900 h-[340px] sm:h-[420px] lg:h-full lg:min-h-[460px] relative">
+                        {iframeFailed ? (
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
+                                <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                                    Map preview unavailable in this browser frame.
+                                </p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
+                                    {physicalAddress}
+                                </p>
+                                <a
+                                    href={directionsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold"
+                                >
+                                    Open in Google Maps
+                                </a>
+                            </div>
+                        ) : (
+                            <iframe
+                                src={googleMapsEmbedUrl}
+                                className="w-full h-full block border-0"
+                                allowFullScreen
+                                loading="eager"
+                                referrerPolicy="no-referrer-when-downgrade"
+                                title="Station Location"
+                                onError={() => setIframeFailed(true)}
+                            />
+                        )}
                     </div>
                 </div>
             </div>

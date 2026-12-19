@@ -113,7 +113,6 @@ export default function SeasideWaterLanding() {
             <Meta />
             <ViewCounter />
 
-            {/* Navigation Header */}
             <header
                 className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
                     scrolled
@@ -201,7 +200,6 @@ export default function SeasideWaterLanding() {
                 </div>
             </header>
 
-            {/* Main Content */}
             <main
                 id="main-content"
                 className="relative z-10 pt-20 md:pt-24 pb-20 md:pb-0 flex flex-col flex-grow"
@@ -230,7 +228,9 @@ export default function SeasideWaterLanding() {
                     </RevealSection>
 
                     <RevealSection>
-                        <Location settings={settings} />
+                        <div className="w-full min-w-0">
+                            <Location settings={settings} />
+                        </div>
                     </RevealSection>
 
                     <RevealSection>
@@ -242,7 +242,6 @@ export default function SeasideWaterLanding() {
 
             <ScrollToTop />
 
-            {/* Mobile Action Bar */}
             <div className="fixed bottom-0 left-0 right-0 p-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-lg dark:shadow-black/60 flex gap-3 z-50 md:hidden transition-colors">
                 <Button
                     className="flex-1 bg-[#8DB600] hover:bg-[#7ca000] text-white font-bold h-11 rounded-xl shadow-sm flex items-center justify-center gap-2 text-xs active:scale-95 transition-all"
@@ -264,8 +263,14 @@ export default function SeasideWaterLanding() {
 
             <LandingGlobalStyles />
 
-            {/* Universal Contrast Cascade */}
             <style jsx global>{`
+                .landing-about-root #location iframe {
+                    width: 100% !important;
+                    height: 100% !important;
+                    min-height: 340px;
+                    display: block;
+                }
+
                 .landing-about-root input[type='text'],
                 .landing-about-root input[type='email'],
                 .landing-about-root textarea {

@@ -20,9 +20,7 @@ export default function Footer({ settings }) {
     return (
         <footer className="bg-slate-100/90 dark:bg-slate-950 text-slate-600 dark:text-slate-400 pt-14 pb-8 border-t border-slate-200/90 dark:border-slate-800/80 relative z-20 transition-colors duration-300">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                {/* 4-Column Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-slate-200 dark:border-slate-800">
-                    {/* Brand Profile */}
                     <div className="lg:col-span-4 space-y-4">
                         <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 p-1 flex items-center justify-center shadow-xs border border-lime-400/40 dark:border-slate-700 shrink-0">
@@ -55,7 +53,6 @@ export default function Footer({ settings }) {
                         </div>
                     </div>
 
-                    {/* Navigation */}
                     <div className="lg:col-span-2 space-y-3">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                             Navigation
@@ -89,7 +86,6 @@ export default function Footer({ settings }) {
                         </ul>
                     </div>
 
-                    {/* Resources */}
                     <div className="lg:col-span-3 space-y-3">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                             Health &amp; Hydration
@@ -141,7 +137,6 @@ export default function Footer({ settings }) {
                         </ul>
                     </div>
 
-                    {/* Station Direct Contacts */}
                     <div className="lg:col-span-3 space-y-3">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                             Labrador Station
@@ -168,7 +163,6 @@ export default function Footer({ settings }) {
                     </div>
                 </div>
 
-                {/* Subfooter */}
                 <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
                     <p>© {new Date().getFullYear()} {businessName}. All rights reserved.</p>
 
