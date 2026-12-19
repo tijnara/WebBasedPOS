@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import api from '../lib/api';
 import currency from 'currency.js';
 import { supabase } from '../lib/supabaseClient';
+import { clearDemoSessionState } from '../utils/demoSessionStore';
+import { clearDemoSessionSales } from '../utils/demoSessionBuffer';
 
 const clearAuthAndShiftStorage = () => {
     if (typeof window === 'undefined') return;
@@ -34,7 +35,6 @@ export const useStore = create(
             toasts: [],
             darkMode: false,
 
-            // Internal action to be called once hydration is complete
             _setSessionLoaded: () => set({ sessionLoaded: true }),
 
             setCurrentCustomer: (cust) => set({ currentCustomer: cust }),
@@ -104,14 +104,14 @@ export const useStore = create(
                             }
                         }
                     };
-                } else {
-                    return {
-                        currentSale: {
-                            ...state.currentSale,
-                            [oldKey]: { ...item, ...updates, quantity: newQty }
-                        }
-                    };
                 }
+
+                return {
+                    currentSale: {
+                        ...state.currentSale,
+                        [oldKey]: { ...item, ...updates, quantity: newQty }
+                    }
+                };
             }),
 
             removeItemFromSale: (key) => set((state) => {
@@ -138,7 +138,7 @@ export const useStore = create(
                 }, 2000);
             },
 
-            dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter(x => x.id !== id) })),
+            dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
 
             setAuth: (user) => {
                 if (typeof window !== 'undefined') {
@@ -162,6 +162,8 @@ export const useStore = create(
                 } catch (error) {
                     get().addToast({ title: 'Logout Error', description: error.message, variant: 'destructive' });
                 } finally {
+                    clearDemoSessionState();
+                    clearDemoSessionSales();
                     clearAuthAndShiftStorage();
                     set({ user: null, sessionLoaded: true, currentSale: {}, currentCustomer: null });
                 }
@@ -192,7 +194,6 @@ export const useStore = create(
     )
 );
 
-// Ensure sessionLoaded is marked true on client even if rehydration callback fires before mount
 if (typeof window !== 'undefined') {
     const markHydrated = () => {
         if (!useStore.getState().sessionLoaded) {
