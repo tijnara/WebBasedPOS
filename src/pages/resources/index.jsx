@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Search, X, Sparkles, BookOpen, Sun, Moon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Search, X, Droplets, BookOpen, Sun, Moon } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { motion } from 'framer-motion';
 import Footer from '../../components/landing/Footer';
@@ -389,7 +389,7 @@ export default function ResourcesPage({ articles = [], isLoading = false, isDemo
                     <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
                         <div className="md:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-center space-y-4">
                             <div className="inline-flex items-center gap-1.5 w-max px-3 py-1 rounded-full bg-lime-50 dark:bg-lime-950/60 border border-lime-200 dark:border-lime-700/50 text-[#5f7d00] dark:text-lime-300 text-[11px] font-extrabold uppercase tracking-wider">
-                                <Sparkles className="w-3.5 h-3.5" />
+                                <Droplets className="w-3.5 h-3.5" />
                                 <span>Pure Water Education</span>
                             </div>
 
