@@ -1,10 +1,20 @@
-// pages/resources/[slug].jsx
+// src/pages/resources/[slug].jsx
 import React, { useMemo } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import Footer from '../../components/landing/Footer';
+
+const SITE_URL = 'https://seasidepos.vercel.app';
+
+function sanitizeArticleHtml(rawHtml = '') {
+    return String(rawHtml || '')
+        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+        .replace(/<(iframe|object|embed|form|link|meta)\b[^>]*>/gi, '')
+        .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/(href|src)\s*=\s*["']?\s*javascript:[^"'>\s]*/gi, '$1="#');
+}
 
 export default function DynamicArticle({ article }) {
     const formattedDate = useMemo(() => {
@@ -21,24 +31,32 @@ export default function DynamicArticle({ article }) {
         }
     }, [article?.created_at]);
 
+    const safeContent = useMemo(
+        () => sanitizeArticleHtml(article?.content || ''),
+        [article?.content]
+    );
+
     if (!article) return <div className="p-20 text-center">Article not found.</div>;
+
+    const canonicalUrl = `${SITE_URL}/resources/${encodeURIComponent(article.slug)}`;
+    const ogImage = article.image_url || `${SITE_URL}/seasideHD_.png`;
 
     return (
         <div className="min-h-screen text-slate-800 font-sans selection:bg-lime-200 responsive-page bg-slate-50 flex flex-col justify-between">
             <Head>
                 <title>{`${article.title} | Seaside`}</title>
                 <meta name="description" content={article.description || ''} />
+                <link rel="canonical" href={canonicalUrl} />
+                <meta property="og:type" content="article" />
+                <meta property="og:url" content={canonicalUrl} />
                 <meta property="og:title" content={`${article.title} | Seaside`} />
                 <meta property="og:description" content={article.description || ''} />
+                <meta property="og:image" content={ogImage} />
                 {article.image_url && (
-                    <>
-                        <meta property="og:image" content={article.image_url} />
-                        <link rel="preload" as="image" href={article.image_url} />
-                    </>
+                    <link rel="preload" as="image" href={article.image_url} />
                 )}
             </Head>
 
-            {/* MAIN ARTICLE CONTENT */}
             <main className="flex-grow max-w-4xl mx-auto w-full px-4 sm:px-6 py-10 md:py-16">
                 <Link
                     href="/resources"
@@ -63,7 +81,6 @@ export default function DynamicArticle({ article }) {
                         </div>
                     </header>
 
-                    {/* Featured Image with reserved aspect ratio & high LCP priority */}
                     {article.image_url && (
                         <img
                             src={article.image_url}
@@ -77,17 +94,15 @@ export default function DynamicArticle({ article }) {
                         />
                     )}
 
-                    {/* Render the HTML content safely */}
                     <div
                         className="article-content text-slate-700 leading-relaxed text-lg"
-                        dangerouslySetInnerHTML={{ __html: article.content || '' }}
+                        dangerouslySetInnerHTML={{ __html: safeContent }}
                     />
 
                     <div className="clear-both"></div>
                 </article>
             </main>
 
-            {/* Footer */}
             <div className="w-full bg-white relative z-20 border-t border-slate-100">
                 <Footer />
             </div>
@@ -96,23 +111,30 @@ export default function DynamicArticle({ article }) {
 }
 
 export async function getStaticPaths() {
-    const { data: articles } = await supabase
-        .from('articles')
-        .select('slug')
-        .eq('is_published', true)
-        .order('created_at', { ascending: false })
-        .limit(25);
+    try {
+        const { data: articles } = await supabase
+            .from('articles')
+            .select('slug')
+            .eq('is_published', true)
+            .order('created_at', { ascending: false })
+            .limit(25);
 
-    const paths = (articles || [])
-        .filter((item) => Boolean(item?.slug))
-        .map((item) => ({
-            params: { slug: String(item.slug) }
-        }));
+        const paths = (articles || [])
+            .filter((item) => Boolean(item?.slug))
+            .map((item) => ({
+                params: { slug: String(item.slug) }
+            }));
 
-    return {
-        paths,
-        fallback: 'blocking'
-    };
+        return {
+            paths,
+            fallback: 'blocking'
+        };
+    } catch {
+        return {
+            paths: [],
+            fallback: 'blocking'
+        };
+    }
 }
 
 export async function getStaticProps({ params }) {

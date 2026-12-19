@@ -6,6 +6,12 @@ import { ShieldCheck, ArrowLeft } from 'lucide-react';
 import InlineWaterLoader from '../components/ui/InlineWaterLoader';
 import { useStore } from '../store/useStore';
 
+const SITE_URL = 'https://seasidepos.vercel.app';
+const CANONICAL_URL = `${SITE_URL}/privacy`;
+const OG_IMAGE = `${SITE_URL}/seasideHD_.png`;
+const META_DESCRIPTION =
+    'Privacy Policy for Seaside Purified Water Refilling Station. Learn how we handle and protect your data.';
+
 export default function PrivacyPolicy({ isLoading = false, isDemo: propIsDemo }) {
     const storeIsDemo = useStore((s) => Boolean(s.user?.isDemo));
     const isDemo = Boolean(propIsDemo ?? storeIsDemo);
@@ -22,10 +28,13 @@ export default function PrivacyPolicy({ isLoading = false, isDemo: propIsDemo })
         <div className="min-h-screen bg-gray-50 dark:bg-[#0b111e] text-slate-800 dark:text-slate-200 font-sans selection:bg-lime-200 dark:selection:bg-lime-900 responsive-page transition-colors">
             <Head>
                 <title>Privacy Policy | Seaside Water Refilling Station</title>
-                <meta
-                    name="description"
-                    content="Privacy Policy for Seaside Purified Water Refilling Station. Learn how we handle and protect your data."
-                />
+                <meta name="description" content={META_DESCRIPTION} />
+                <link rel="canonical" href={CANONICAL_URL} />
+                <meta property="og:type" content="website" />
+                <meta property="og:url" content={CANONICAL_URL} />
+                <meta property="og:title" content="Privacy Policy | Seaside Water Refilling Station" />
+                <meta property="og:description" content={META_DESCRIPTION} />
+                <meta property="og:image" content={OG_IMAGE} />
             </Head>
 
             <main className="max-w-4xl mx-auto px-6 py-12 md:py-20">
@@ -170,10 +179,10 @@ export default function PrivacyPolicy({ isLoading = false, isDemo: propIsDemo })
 
                                 <section>
                                     <h2 className="text-xl font-bold text-green-950 dark:text-lime-400 mb-3">
-                                        5. Security of Your Data
+                                        5. Demo Mode &amp; Security of Your Data
                                     </h2>
                                     <p>
-                                        Our customer database and POS backend are strictly restricted to authorized Seaside personnel requiring login credentials. We do not sell, trade, or rent your personal identification information to others.
+                                        Demo Mode previews are strictly read-only and display sample data for evaluation; creating, editing, or deleting live station records is disabled. Our live customer database and POS backend are restricted to authorized Seaside personnel requiring login credentials, and we do not sell, trade, or rent personal identification information.
                                     </p>
                                 </section>
 
@@ -191,7 +200,11 @@ export default function PrivacyPolicy({ isLoading = false, isDemo: propIsDemo })
                                         7. Contact Us
                                     </h2>
                                     <p>
-                                        If you have additional questions or require more information about our Privacy Policy, do not hesitate to contact us at our physical station in Laois, Labrador, Pangasinan, or via our official Facebook page.
+                                        If you have additional questions or require more information about our Privacy Policy, do not hesitate to contact us at our physical station in Laois, Labrador, Pangasinan, via our{' '}
+                                        <Link href="/contact" className="text-green-700 dark:text-lime-400 hover:underline">
+                                            Contact page
+                                        </Link>
+                                        , or through our official Facebook page.
                                     </p>
                                 </section>
                             </div>

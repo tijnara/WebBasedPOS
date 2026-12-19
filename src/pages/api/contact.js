@@ -12,6 +12,9 @@ const supabase =
         : null;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX = 8;
+const recentSubmissions = new Map();
 
 function isDemoRequest(req) {
   const body = req?.body || {};
@@ -19,9 +22,27 @@ function isDemoRequest(req) {
   return Boolean(body.isDemo || body.demoMode || headerDemo);
 }
 
+function isRateLimited(ipKey) {
+  const now = Date.now();
+  const list = (recentSubmissions.get(ipKey) || []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+  if (list.length >= RATE_LIMIT_MAX) {
+    recentSubmissions.set(ipKey, list);
+    return true;
+  }
+  list.push(now);
+  recentSubmissions.set(ipKey, list);
+  return false;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ message: 'Method Not Allowed' });
+  }
+
+  const forwardedFor = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const clientKey = forwardedFor || req.socket?.remoteAddress || 'unknown';
+  if (isRateLimited(clientKey)) {
+    return res.status(429).json({ message: 'Too many requests. Please try again shortly.' });
   }
 
   const { email, message, honeypot } = req.body || {};

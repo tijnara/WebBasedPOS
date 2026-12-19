@@ -4,6 +4,18 @@ Disallow: /dashboard
 Disallow: /pos
 Disallow: /inventory
 Disallow: /customer-management
+Disallow: /user-management
+Disallow: /product-management
+Disallow: /gallery-management
+Disallow: /article-management
 Disallow: /settings
+Disallow: /history
+Disallow: /scanned-logs
+Disallow: /expenses
+Disallow: /salary-monitoring
+Disallow: /debt-management
+Disallow: /incentives
+Disallow: /maintenance
+Disallow: /activity-logs
 
 Sitemap: https://seasidepos.vercel.app/sitemap.xml

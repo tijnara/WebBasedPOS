@@ -172,9 +172,26 @@ export default function Footer({ settings }) {
                 <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
                     <p>© {new Date().getFullYear()} {businessName}. All rights reserved.</p>
 
-                    <div className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 px-3 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs select-none">
-                        <span>tijnara</span>
-                        <span className="text-sm">🫰</span>
+                    <div className="flex flex-wrap items-center justify-center gap-4">
+                        <nav aria-label="Legal" className="flex items-center gap-4 font-semibold text-slate-600 dark:text-slate-400">
+                            <Link
+                                href="/terms"
+                                className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors"
+                            >
+                                Terms of Service
+                            </Link>
+                            <Link
+                                href="/privacy"
+                                className="hover:text-[#8DB600] dark:hover:text-lime-400 transition-colors"
+                            >
+                                Privacy Policy
+                            </Link>
+                        </nav>
+
+                        <div className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 px-3 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs select-none">
+                            <span>tijnara</span>
+                            <span className="text-sm">🫰</span>
+                        </div>
                     </div>
                 </div>
             </div>

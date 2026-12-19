@@ -9,6 +9,12 @@ import Footer from '../../components/landing/Footer';
 import InlineWaterLoader from '../../components/ui/InlineWaterLoader';
 import { useStore } from '../../store/useStore';
 
+const SITE_URL = 'https://seasidepos.vercel.app';
+const RESOURCES_CANONICAL_URL = `${SITE_URL}/resources`;
+const RESOURCES_OG_IMAGE = `${SITE_URL}/seasideHD_.png`;
+const RESOURCES_DESCRIPTION =
+    "Educational guides on 21-stage water purification, laboratory testing, dispenser maintenance, and hydration from Seaside Purified Water.";
+
 const SvgGradDefs = ({ gradId }) => (
     <defs>
         <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -322,10 +328,13 @@ export default function ResourcesPage({ articles = [], isLoading = false, isDemo
         <div className="min-h-screen font-sans bg-slate-50 dark:bg-[#051320] text-slate-900 dark:text-slate-100 selection:bg-lime-200 dark:selection:bg-lime-900 flex flex-col justify-between transition-colors duration-300">
             <Head>
                 <title>Knowledge Hub | Seaside Purified Water</title>
-                <meta
-                    name="description"
-                    content="Educational guides on 21-stage water purification, laboratory testing, dispenser maintenance, and hydration from Seaside Purified Water."
-                />
+                <meta name="description" content={RESOURCES_DESCRIPTION} />
+                <link rel="canonical" href={RESOURCES_CANONICAL_URL} />
+                <meta property="og:type" content="website" />
+                <meta property="og:url" content={RESOURCES_CANONICAL_URL} />
+                <meta property="og:title" content="Knowledge Hub | Seaside Purified Water" />
+                <meta property="og:description" content={RESOURCES_DESCRIPTION} />
+                <meta property="og:image" content={RESOURCES_OG_IMAGE} />
             </Head>
 
             <header className="sticky top-0 z-40 bg-white/90 dark:bg-[#061827]/85 backdrop-blur-md border-b border-slate-200/80 dark:border-sky-300/15 transition-colors">
