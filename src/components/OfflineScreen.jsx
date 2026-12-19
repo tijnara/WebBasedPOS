@@ -5,7 +5,7 @@ import { Wifi, WifiOff, RefreshCw, Droplets, CheckCircle2 } from 'lucide-react';
 export default function OfflineScreen({
                                           onRetry,
                                           isChecking = false,
-                                          isReconnected = false
+                                          isReconnected = false,
                                       }) {
     const stageRef = useRef(null);
     const dropletRef = useRef(null);
@@ -16,11 +16,10 @@ export default function OfflineScreen({
         'Check your Wi-Fi or mobile data. Seaside WRS will reconnect and sync automatically.'
     );
 
-    // Trigger smooth exit fade right before the overlay unmounts
     useEffect(() => {
         if (!isReconnected) {
             setIsFadingOut(false);
-            return;
+            return undefined;
         }
         const fadeTimer = setTimeout(() => {
             setIsFadingOut(true);
@@ -28,8 +27,15 @@ export default function OfflineScreen({
         return () => clearTimeout(fadeTimer);
     }, [isReconnected]);
 
-    // Interactive cursor & touch tracking for the Seaside water droplet character
     useEffect(() => {
+        const prefersReducedMotion =
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+        if (prefersReducedMotion) {
+            return undefined;
+        }
+
         let rafId = null;
         const target = { x: 0, y: 0, px: 0, py: 0 };
         const current = { x: 0, y: 0, px: 0, py: 0 };
@@ -184,6 +190,20 @@ export default function OfflineScreen({
                 .seaside-badge-pop {
                     animation: seasideBadgePop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
                 }
+                @media (prefers-reduced-motion: reduce) {
+                    .seaside-float,
+                    .seaside-celebrate-jump,
+                    .seaside-wave-track,
+                    .seaside-wave-track-fast,
+                    .seaside-ripple,
+                    .seaside-sonar-1,
+                    .seaside-sonar-2,
+                    .seaside-sonar-3,
+                    .seaside-bubble,
+                    .seaside-badge-pop {
+                        animation: none !important;
+                    }
+                }
             `}</style>
 
             <div
@@ -193,7 +213,6 @@ export default function OfflineScreen({
                         : 'border-slate-200/90 dark:border-slate-800'
                 } ${isFadingOut ? 'scale-95 translate-y-2' : 'scale-100 translate-y-0'}`}
             >
-                {/* Top Brand & Connection Status Pill */}
                 <div className="flex items-center justify-between">
                     <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80">
                         <img src="/seaside.png" alt="Seaside WRS" className="w-4 h-4 object-contain" />
@@ -221,7 +240,6 @@ export default function OfflineScreen({
                     )}
                 </div>
 
-                {/* Interactive Cursor / Touch-Following Water Stage */}
                 <div
                     ref={stageRef}
                     onClick={() => !isReconnected && setRippleKey((k) => k + 1)}
@@ -231,37 +249,21 @@ export default function OfflineScreen({
                             : 'bg-gradient-to-b from-sky-100/80 via-cyan-50/70 to-lime-50/60 dark:from-slate-800/90 dark:via-sky-950/40 dark:to-slate-900 border-sky-200/70 dark:border-slate-800 cursor-pointer'
                     }`}
                 >
-                    {/* Ambient Background Rings */}
                     <div className="absolute w-36 h-36 rounded-full border border-sky-300/40 dark:border-sky-500/20 pointer-events-none" />
                     <div className="absolute w-52 h-52 rounded-full border border-lime-400/30 dark:border-lime-500/15 pointer-events-none" />
 
-                    {/* Reconnected Sonar Shockwave Rings & Rising Bubbles */}
                     {isReconnected && (
                         <>
                             <span className="seaside-sonar-1 absolute w-24 h-24 rounded-full border-2 border-[#8DB600] dark:border-lime-400 pointer-events-none" />
                             <span className="seaside-sonar-2 absolute w-24 h-24 rounded-full border-2 border-sky-400 pointer-events-none" />
                             <span className="seaside-sonar-3 absolute w-24 h-24 rounded-full border-2 border-emerald-400 pointer-events-none" />
-
-                            <span
-                                className="seaside-bubble absolute bottom-5 left-[24%] w-2.5 h-2.5 rounded-full bg-[#8DB600]/70 dark:bg-lime-400/80 pointer-events-none"
-                                style={{ animationDelay: '0.05s' }}
-                            />
-                            <span
-                                className="seaside-bubble absolute bottom-4 left-[36%] w-2 h-2 rounded-full bg-sky-400/80 pointer-events-none"
-                                style={{ animationDelay: '0.16s' }}
-                            />
-                            <span
-                                className="seaside-bubble absolute bottom-6 right-[34%] w-3 h-3 rounded-full bg-emerald-400/75 pointer-events-none"
-                                style={{ animationDelay: '0.1s' }}
-                            />
-                            <span
-                                className="seaside-bubble absolute bottom-4 right-[22%] w-2 h-2 rounded-full bg-[#8DB600]/80 dark:bg-lime-300/80 pointer-events-none"
-                                style={{ animationDelay: '0.24s' }}
-                            />
+                            <span className="seaside-bubble absolute bottom-5 left-[24%] w-2.5 h-2.5 rounded-full bg-[#8DB600]/70 dark:bg-lime-400/80 pointer-events-none" style={{ animationDelay: '0.05s' }} />
+                            <span className="seaside-bubble absolute bottom-4 left-[36%] w-2 h-2 rounded-full bg-sky-400/80 pointer-events-none" style={{ animationDelay: '0.16s' }} />
+                            <span className="seaside-bubble absolute bottom-6 right-[34%] w-3 h-3 rounded-full bg-emerald-400/75 pointer-events-none" style={{ animationDelay: '0.1s' }} />
+                            <span className="seaside-bubble absolute bottom-4 right-[22%] w-2 h-2 rounded-full bg-[#8DB600]/80 dark:bg-lime-300/80 pointer-events-none" style={{ animationDelay: '0.24s' }} />
                         </>
                     )}
 
-                    {/* Tap / Click Water Ripple while Offline */}
                     {!isReconnected && rippleKey > 0 && (
                         <span
                             key={rippleKey}
@@ -269,17 +271,9 @@ export default function OfflineScreen({
                         />
                     )}
 
-                    {/* Floating / Celebrating Water Droplet Mascot */}
                     <div className={`${isReconnected ? 'seaside-celebrate-jump' : 'seaside-float'} relative z-10`}>
-                        <div
-                            ref={dropletRef}
-                            className="will-change-transform flex flex-col items-center"
-                        >
-                            <svg
-                                className="w-28 h-28 sm:w-32 sm:h-32 drop-shadow-[0_10px_18px_rgba(14,165,233,0.28)]"
-                                viewBox="0 0 120 120"
-                                fill="none"
-                            >
+                        <div ref={dropletRef} className="will-change-transform flex flex-col items-center">
+                            <svg className="w-28 h-28 sm:w-32 sm:h-32 drop-shadow-[0_10px_18px_rgba(14,165,233,0.28)]" viewBox="0 0 120 120" fill="none">
                                 <defs>
                                     <linearGradient id="seasideDropGrad" x1="25" y1="15" x2="95" y2="108" gradientUnits="userSpaceOnUse">
                                         <stop offset="0%" stopColor={isReconnected ? '#a7f3d0' : '#7dd3fc'} />
@@ -291,108 +285,39 @@ export default function OfflineScreen({
                                         <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
                                     </radialGradient>
                                 </defs>
-
-                                {/* Droplet Body */}
-                                <path
-                                    d="M60 12C60 12 24 53 24 77C24 96.8823 40.1177 113 60 113C79.8823 113 96 96.8823 96 77C96 53 60 12 60 12Z"
-                                    fill="url(#seasideDropGrad)"
-                                />
-                                <path
-                                    d="M60 12C60 12 24 53 24 77C24 96.8823 40.1177 113 60 113C79.8823 113 96 96.8823 96 77C96 53 60 12 60 12Z"
-                                    fill="url(#seasideDropGlow)"
-                                />
-
-                                {/* Glossy Highlight */}
-                                <ellipse
-                                    cx="42"
-                                    cy="56"
-                                    rx="5.5"
-                                    ry="12"
-                                    transform="rotate(-22 42 56)"
-                                    fill="white"
-                                    fillOpacity="0.55"
-                                />
-
+                                <path d="M60 12C60 12 24 53 24 77C24 96.8823 40.1177 113 60 113C79.8823 113 96 96.8823 96 77C96 53 60 12 60 12Z" fill="url(#seasideDropGrad)" />
+                                <path d="M60 12C60 12 24 53 24 77C24 96.8823 40.1177 113 60 113C79.8823 113 96 96.8823 96 77C96 53 60 12 60 12Z" fill="url(#seasideDropGlow)" />
+                                <ellipse cx="42" cy="56" rx="5.5" ry="12" transform="rotate(-22 42 56)" fill="white" fillOpacity="0.55" />
                                 {isReconnected ? (
                                     <>
-                                        {/* Happy Curved Eyes (^ ^) */}
-                                        <path
-                                            d="M41 75C43 69 51 69 53 75"
-                                            stroke="#ffffff"
-                                            strokeWidth="3.6"
-                                            strokeLinecap="round"
-                                        />
-                                        <path
-                                            d="M67 75C69 69 77 69 79 75"
-                                            stroke="#ffffff"
-                                            strokeWidth="3.6"
-                                            strokeLinecap="round"
-                                        />
-
-                                        {/* Rosy Happy Cheeks */}
+                                        <path d="M41 75C43 69 51 69 53 75" stroke="#ffffff" strokeWidth="3.6" strokeLinecap="round" />
+                                        <path d="M67 75C69 69 77 69 79 75" stroke="#ffffff" strokeWidth="3.6" strokeLinecap="round" />
                                         <circle cx="40" cy="82" r="4.2" fill="#fda4af" fillOpacity="0.75" />
                                         <circle cx="80" cy="82" r="4.2" fill="#fda4af" fillOpacity="0.75" />
-
-                                        {/* Cheerful Big Smile */}
-                                        <path
-                                            d="M50 85C53 93 67 93 70 85"
-                                            stroke="#ffffff"
-                                            strokeWidth="3.5"
-                                            strokeLinecap="round"
-                                        />
+                                        <path d="M50 85C53 93 67 93 70 85" stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" />
                                     </>
                                 ) : (
                                     <>
-                                        {/* Eye Whites */}
                                         <circle cx="48" cy="74" r="8.5" fill="white" />
                                         <circle cx="72" cy="74" r="8.5" fill="white" />
-
-                                        {/* Cursor-Following Pupils */}
                                         <g ref={pupilsRef}>
                                             <circle cx="48" cy="74" r="4.2" fill="#0f172a" />
                                             <circle cx="46.5" cy="72.5" r="1.4" fill="white" />
                                             <circle cx="72" cy="74" r="4.2" fill="#0f172a" />
                                             <circle cx="70.5" cy="72.5" r="1.4" fill="white" />
                                         </g>
-
-                                        {/* Gentle Curious Mouth */}
-                                        <path
-                                            d="M54 89C56.5 86.8 63.5 86.8 66 89"
-                                            stroke="#e0f2fe"
-                                            strokeWidth="3"
-                                            strokeLinecap="round"
-                                        />
+                                        <path d="M54 89C56.5 86.8 63.5 86.8 66 89" stroke="#e0f2fe" strokeWidth="3" strokeLinecap="round" />
                                     </>
                                 )}
-
-                                {/* Small Seaside Leaf Sprout on Top */}
-                                <path
-                                    d="M60 13C64 6 72 5 76 9C71 13 65 14 60 13Z"
-                                    fill={isReconnected ? '#a3e635' : '#8DB600'}
-                                />
+                                <path d="M60 13C64 6 72 5 76 9C71 13 65 14 60 13Z" fill={isReconnected ? '#a3e635' : '#8DB600'} />
                             </svg>
                         </div>
                     </div>
 
-                    {/* Animated Bottom Water Wave */}
-                    <div
-                        className={`absolute bottom-0 left-0 right-0 overflow-hidden pointer-events-none transition-all duration-500 ${
-                            isReconnected ? 'h-12 opacity-95' : 'h-9 opacity-80'
-                        }`}
-                    >
-                        <svg
-                            className={`${isReconnected ? 'seaside-wave-track-fast' : 'seaside-wave-track'} w-[200%] h-full`}
-                            viewBox="0 0 800 40"
-                            preserveAspectRatio="none"
-                        >
-                            <path
-                                d="M0 18 Q 100 4, 200 18 T 400 18 T 600 18 T 800 18 L 800 40 L 0 40 Z"
-                                className={isReconnected ? 'fill-emerald-400/35 dark:fill-emerald-500/30' : 'fill-sky-400/30 dark:fill-sky-500/25'}
-                            />
-                            <path
-                                d="M0 24 Q 100 36, 200 24 T 400 24 T 600 24 T 800 24 L 800 40 L 0 40 Z"
-                                className={isReconnected ? 'fill-[#8DB600]/40 dark:fill-lime-400/30' : 'fill-[#8DB600]/25 dark:fill-lime-500/20'}
-                            />
+                    <div className={`absolute bottom-0 left-0 right-0 overflow-hidden pointer-events-none transition-all duration-500 ${isReconnected ? 'h-12 opacity-95' : 'h-9 opacity-80'}`}>
+                        <svg className={`${isReconnected ? 'seaside-wave-track-fast' : 'seaside-wave-track'} w-[200%] h-full`} viewBox="0 0 800 40" preserveAspectRatio="none">
+                            <path d="M0 18 Q 100 4, 200 18 T 400 18 T 600 18 T 800 18 L 800 40 L 0 40 Z" className={isReconnected ? 'fill-emerald-400/35 dark:fill-emerald-500/30' : 'fill-sky-400/30 dark:fill-sky-500/25'} />
+                            <path d="M0 24 Q 100 36, 200 24 T 400 24 T 600 24 T 800 24 L 800 40 L 0 40 Z" className={isReconnected ? 'fill-[#8DB600]/40 dark:fill-lime-400/30' : 'fill-[#8DB600]/25 dark:fill-lime-500/20'} />
                         </svg>
                     </div>
 
@@ -403,7 +328,6 @@ export default function OfflineScreen({
                     )}
                 </div>
 
-                {/* Message & Station Context */}
                 <div className="space-y-1.5">
                     <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
                         {isReconnected ? 'Back Online!' : 'No Internet Connection'}
@@ -415,7 +339,6 @@ export default function OfflineScreen({
                     </p>
                 </div>
 
-                {/* Retry / Connected Action */}
                 <div className="pt-1 space-y-2.5">
                     {isReconnected ? (
                         <div className="w-full h-11 px-5 rounded-xl bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-md inline-flex items-center justify-center gap-2 transition-all">

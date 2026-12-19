@@ -118,13 +118,15 @@
     }
 }
 
-@media (max-width: 767px) {
-    .app .main {
-        padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px)) !important;
-    }
+@layer components {
+    @media (max-width: 767px) {
+        .app .main {
+            padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+        }
 
-    .app .container {
-        padding-bottom: 1.5rem !important;
+        .app .container {
+            padding-bottom: 1.5rem;
+        }
     }
 }
 
@@ -264,15 +266,17 @@
 .btn--outline { background-color: transparent; color: var(--text); border-color: var(--border); }
 .btn--outline:hover { background-color: var(--violet); color: #fff; }
 
-.btn-apple-green,
-.btn-add-employee {
-    background-color: #8DB600 !important;
-    color: #fff !important;
-}
+@layer components {
+    .btn-apple-green,
+    .btn-add-employee {
+        background-color: #8DB600;
+        color: #fff;
+    }
 
-.btn-apple-green:hover,
-.btn-add-employee:hover {
-    background-color: var(--violet) !important;
+    .btn-apple-green:hover,
+    .btn-add-employee:hover {
+        background-color: var(--violet);
+    }
 }
 
 /* --- Inputs & Selects --- */
@@ -288,9 +292,11 @@ select.input {
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.input[class*="pl-9"],
-.input[class*="pl-10"] {
-    padding-left: 2.5rem !important;
+@layer components {
+    .input[class*="pl-9"],
+    .input[class*="pl-10"] {
+        padding-left: 2.5rem;
+    }
 }
 
 .input:focus,
@@ -327,8 +333,8 @@ select.input {
     align-items: center;
     padding: 0 1rem;
     border: 1px solid var(--border);
-    border-bottom: none !important;
-    box-shadow: none !important;
+    border-bottom: none;
+    box-shadow: none;
     flex-shrink: 0;
     position: fixed;
     top: 0;
@@ -337,16 +343,7 @@ select.input {
     z-index: 30;
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    transition: background-color 0.2s ease !important;
-}
-
-header,
-nav,
-aside,
-.sidebar {
-    border-bottom: none !important;
-    border-right: none !important;
-    box-shadow: none !important;
+    transition: background-color 0.2s ease;
 }
 
 .navbar .brand {
@@ -357,26 +354,16 @@ aside,
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    width: 32px !important;
-    height: 32px !important;
-    min-width: 32px !important;
-    min-height: 32px !important;
-    max-width: 32px !important;
-    max-height: 32px !important;
-    overflow: hidden !important;
+    width: 32px;
+    height: 32px;
+    overflow: hidden;
 }
 
 .navbar .brand img,
 .navbar .brand svg {
-    width: 32px !important;
-    height: 32px !important;
-    min-width: 32px !important;
-    min-height: 32px !important;
-    max-width: 32px !important;
-    max-height: 32px !important;
-    object-fit: contain !important;
-    transform: none !important;
-    transition: none !important;
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
 }
 
 .navbar .meta-container {
@@ -820,69 +807,26 @@ aside,
 }
 
 .dark .menu-scrollbar::-webkit-scrollbar-thumb {
-    background: #4ade80 !important;
+    background: #4ade80;
     border-radius: 10px;
 }
 
-.dark [role="dialog"],
-.dark .dialog-content {
-    background-color: #0f172a !important;
-    color: #f8fafc !important;
-    border-color: #1e293b !important;
-}
+@layer components {
+    .dark [role="dialog"],
+    .dark .dialog-content {
+        background-color: #0f172a;
+        color: #f8fafc;
+        border-color: #1e293b;
+    }
 
-.dark [role="dialog"] > div,
-.dark [role="dialog"] form {
-    background-color: #0f172a !important;
-    color: #f8fafc !important;
-    border-color: #1e293b !important;
-}
-
-.dark [role="dialog"] .dialog-header,
-.dark [role="dialog"] .dialog-footer,
-.dark .dialog-content .dialog-header,
-.dark .dialog-content .dialog-footer {
-    background-color: #111827 !important;
-    color: #f8fafc !important;
-    border-color: #1e293b !important;
-}
-
-.dark [role="dialog"] h2,
-.dark [role="dialog"] h3,
-.dark [role="dialog"] .dialog-title,
-.dark .dialog-content .dialog-title {
-    color: #f8fafc !important;
-}
-
-.dark [role="dialog"] .bg-white,
-.dark .dialog-content .bg-white,
-.dark [role="dialog"] .bg-slate-50,
-.dark .dialog-content .bg-slate-50,
-.dark [role="dialog"] .bg-gray-50,
-.dark .dialog-content .bg-gray-50,
-.dark [role="dialog"] .bg-slate-100 {
-    background-color: #1e293b !important;
-    color: #f8fafc !important;
-    border-color: #334155 !important;
-}
-
-.dark [role="dialog"] .btn--outline,
-.dark [role="dialog"] button.bg-white,
-.dark [role="dialog"] button[data-variant="outline"],
-.dark .dialog-content .btn--outline,
-.dark .dialog-content button.bg-white {
-    background-color: #1e293b !important;
-    color: #f1f5f9 !important;
-    border-color: #334155 !important;
-}
-
-.dark [role="dialog"] .btn--outline:hover,
-.dark [role="dialog"] button.bg-white:hover,
-.dark [role="dialog"] button[data-variant="outline"]:hover,
-.dark .dialog-content .btn--outline:hover,
-.dark .dialog-content button.bg-white:hover {
-    background-color: #334155 !important;
-    color: #ffffff !important;
+    .dark [role="dialog"] .dialog-header,
+    .dark [role="dialog"] .dialog-footer,
+    .dark .dialog-content .dialog-header,
+    .dark .dialog-content .dialog-footer {
+        background-color: #111827;
+        color: #f8fafc;
+        border-color: #1e293b;
+    }
 }
 
 /* --- Products, Badges & Tables --- */
@@ -1023,66 +967,40 @@ aside,
 }
 
 /* --- Reports Dark Mode --- */
-.dark .report-page table thead tr,
-.dark .report-page thead th {
-    background-color: #1e293b !important;
-    color: #cbd5e1 !important;
-    border-color: #334155 !important;
-}
+@layer components {
+    .dark .report-page table thead tr,
+    .dark .report-page thead th {
+        background-color: #1e293b;
+        color: #cbd5e1;
+        border-color: #334155;
+    }
 
-.dark .report-page table tbody tr {
-    border-color: #1e293b !important;
-}
+    .dark .report-page table tbody tr {
+        border-color: #1e293b;
+    }
 
-.dark .report-page table tbody tr:hover {
-    background-color: rgba(30, 41, 59, 0.5) !important;
-}
+    .dark .report-page table tbody tr:hover {
+        background-color: rgba(30, 41, 59, 0.5);
+    }
 
-.dark .report-page table tbody td,
-.dark .report-page table tbody td span,
-.dark .report-page table tbody td div {
-    color: #e2e8f0;
-}
+    .dark .report-page table tbody td,
+    .dark .report-page table tbody td span,
+    .dark .report-page table tbody td div {
+        color: #e2e8f0;
+    }
 
-.dark .report-page table tbody td:nth-child(2) div,
-.dark .report-page table tbody td:nth-child(7) {
-    color: #ffffff !important;
-    font-weight: 700;
-}
+    .dark .report-page table tbody td:nth-child(2) div,
+    .dark .report-page table tbody td:nth-child(7) {
+        color: #ffffff;
+        font-weight: 700;
+    }
 
-.dark .report-page [class*="bg-white"],
-.dark .report-page [class*="bg-slate-50"] {
-    background-color: #0f172a !important;
-    border-color: #1e293b !important;
-    color: #f8fafc !important;
-}
-
-.dark .report-page table td:nth-child(8) span,
-.dark .report-page table td:has(> span:first-child:last-child) span:not([class*="text-emerald"]):not([class*="text-rose"]) {
-    background-color: #1e293b !important;
-    color: #f1f5f9 !important;
-    border: 1px solid #334155 !important;
-}
-
-.dark .report-page table td:nth-child(9) span,
-.dark .report-page table td [class*="bg-lime"],
-.dark .report-page table td [class*="bg-emerald"] {
-    background-color: rgba(6, 78, 59, 0.4) !important;
-    color: #4ade80 !important;
-    border: 1px solid rgba(5, 150, 105, 0.5) !important;
-}
-
-.dark .report-page table td [class*="bg-rose"],
-.dark .report-page table td [class*="bg-red"] {
-    background-color: rgba(136, 19, 55, 0.4) !important;
-    color: #fb7185 !important;
-    border: 1px solid rgba(225, 29, 72, 0.5) !important;
-}
-
-.dark .report-page [class*="rounded"] h3,
-.dark .report-page [class*="rounded"] h2,
-.dark .report-page div[class*="Daily Total"] ~ * {
-    color: #f8fafc !important;
+    .dark .report-page [class*="bg-white"],
+    .dark .report-page [class*="bg-slate-50"] {
+        background-color: #0f172a;
+        border-color: #1e293b;
+        color: #f8fafc;
+    }
 }
 
 /* --- CMS Articles --- */
@@ -1104,3 +1022,11 @@ aside,
 
 .animate-spin { animation: spin 1s linear infinite; }
 .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-spin,
+    .animate-pulse,
+    .mobile-modal {
+        animation: none;
+    }
+}
