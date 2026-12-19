@@ -55,20 +55,14 @@ export async function fetchAllUserPasswordRows() {
     let from = 0;
     let hasMore = true;
     const rows = [];
-    let supportsPlainColumn = true;
 
     while (hasMore) {
-        const selectCols = supportsPlainColumn ? 'id, password_plain, password' : 'id, password';
         const { data, error } = await supabase
             .from('users')
-            .select(selectCols)
+            .select('id')
             .range(from, from + PAGE_SIZE - 1);
 
         if (error) {
-            if (supportsPlainColumn && from === 0) {
-                supportsPlainColumn = false;
-                continue;
-            }
             throw error;
         }
 
@@ -87,8 +81,8 @@ export async function fetchAllUserPasswordRows() {
     const map = {};
     rows.forEach((row) => {
         map[String(row.id)] = {
-            password_plain: row.password_plain || null,
-            password: row.password || null
+            password_plain: null,
+            password: null
         };
     });
     return map;

@@ -145,7 +145,7 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
     const searchInputRef = useRef(null);
 
     const { data: adminPasswordsMap = {} } = useQuery({
-        queryKey: ['admin-user-passwords', canManageUsers, isDemo, users.map((u) => u.id).join(',')],
+        queryKey: ['admin-user-passwords', canManageUsers, isDemo],
         enabled: canManageUsers && !isDemo,
         queryFn: async () => {
             try {
@@ -158,14 +158,15 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
     });
 
     const { data: userStats = { total: 0, admins: 0, staff: 0, pending: 0 } } = useQuery({
-        queryKey: ['user-management-stats', isDemo],
+        queryKey: ['user-management-stats', isDemo, canManageUsers],
+        enabled: isDemo || canManageUsers,
         queryFn: async () => {
             if (isDemo) {
                 return { total: 2, admins: 1, staff: 1, pending: 0 };
             }
             const { data, error } = await supabase
                 .from('users')
-                .select('id, isadmin, is_admin, is_approved, category_id');
+                .select('id, isadmin, is_approved, category_id');
 
             if (error || !data) return { total: 0, admins: 0, staff: 0, pending: 0 };
 
@@ -174,7 +175,7 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
             let pending = 0;
 
             data.forEach((u) => {
-                const isAdm = u.isadmin === true || u.is_admin === true;
+                const isAdm = u.isadmin === true;
                 if (u.is_approved === false && !isAdm) {
                     pending += 1;
                 } else if (isAdm) {
@@ -196,19 +197,19 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
 
     const adminCount = useMemo(() => {
         return users.filter(
-            (u) => u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin'
+            (u) => u.isAdmin || u.isadmin || u.categoryName?.toLowerCase() === 'admin'
         ).length;
     }, [users]);
 
     const filteredUsers = useMemo(() => {
         if (roleFilter === 'admin') {
             return users.filter(
-                (u) => u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin'
+                (u) => u.isAdmin || u.isadmin || u.categoryName?.toLowerCase() === 'admin'
             );
         }
         if (roleFilter === 'staff') {
             return users.filter(
-                (u) => !(u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin')
+                (u) => !(u.isAdmin || u.isadmin || u.categoryName?.toLowerCase() === 'admin')
             );
         }
         return users;
@@ -373,24 +374,13 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
         try {
             if (editing) {
                 await updateUser.mutateAsync({ ...payload, id: editing.id });
-                if (password) {
-                    await supabase.from('users').update({ password_plain: password }).eq('id', editing.id);
-                }
                 addToast({
                     title: 'User Updated',
                     description: `${name} was successfully updated.`,
                     variant: 'success'
                 });
             } else {
-                const created = await createUser.mutateAsync(payload);
-                const newUserId = created?.user_id || created?.id;
-                if (password) {
-                    if (newUserId) {
-                        await supabase.from('users').update({ password_plain: password }).eq('id', newUserId);
-                    } else {
-                        await supabase.from('users').update({ password_plain: password }).ilike('email', email.trim());
-                    }
-                }
+                await createUser.mutateAsync(payload);
                 addToast({
                     title: 'User Created',
                     description: `${name} has been added to the system.`,
@@ -398,6 +388,7 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
                 });
             }
             queryClient.invalidateQueries({ queryKey: ['admin-user-passwords'] });
+            queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
             closeModal();
         } catch (err) {
             if (!err.message?.includes('Demo Mode')) {
@@ -421,7 +412,7 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
         }
 
         const isUserAdmin =
-            u.isAdmin || u.isadmin || u.is_admin || u.categoryName?.toLowerCase() === 'admin';
+            u.isAdmin || u.isadmin || u.categoryName?.toLowerCase() === 'admin';
         if (isUserAdmin && adminCount <= 1) {
             addToast({
                 title: 'Action Blocked',
@@ -438,6 +429,7 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
             if (selectedDetailUser && String(selectedDetailUser.id) === String(u.id)) {
                 setSelectedDetailUser(null);
             }
+            queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
             addToast({ title: 'Deleted', description: `${u.name} was removed.`, variant: 'success' });
         } catch (err) {
             if (!err.message?.includes('Demo Mode')) {

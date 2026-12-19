@@ -43,17 +43,20 @@ const DEMO_USERS = [
     }
 ];
 
-export function useUserCategories() {
+const FALLBACK_CATEGORIES = [
+    { id: 1, name: 'Admin', is_admin: true },
+    { id: 2, name: 'Staff', is_admin: false }
+];
+
+export function useUserCategories({ enabled = true } = {}) {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: [...categoriesTableKey, isDemo],
+        enabled: Boolean(enabled) || isDemo,
         queryFn: async () => {
             if (isDemo) {
-                return [
-                    { id: 1, name: 'Admin', is_admin: true },
-                    { id: 2, name: 'Staff', is_admin: false }
-                ];
+                return FALLBACK_CATEGORIES;
             }
 
             const { data, error } = await supabase
@@ -62,10 +65,7 @@ export function useUserCategories() {
                 .order('id', { ascending: true });
 
             if (error) {
-                return [
-                    { id: 1, name: 'Admin', is_admin: true },
-                    { id: 2, name: 'Staff', is_admin: false }
-                ];
+                return FALLBACK_CATEGORIES;
             }
 
             return data || [];
@@ -73,11 +73,12 @@ export function useUserCategories() {
     });
 }
 
-export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '' } = {}) {
+export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', enabled = true } = {}) {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
 
     return useQuery({
         queryKey: [...usersTableKey, isDemo, page, itemsPerPage, searchTerm],
+        enabled: Boolean(enabled) || isDemo,
         queryFn: async () => {
             if (isDemo) {
                 let filtered = [...DEMO_USERS];
@@ -105,12 +106,13 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '' } = {}) 
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage - 1;
 
+            // Fetch users first without assuming user_categories has is_admin
             let query = supabase
                 .from('users')
-                .select(`
-                    id, name, email, phone, dateadded, category_id, color,
-                    user_categories:category_id ( id, name, is_admin )
-                `, { count: 'exact' })
+                .select(
+                    'id, name, email, phone, dateadded, category_id, color, isadmin, is_approved',
+                    { count: 'exact' }
+                )
                 .order('name', { ascending: true })
                 .range(startIndex, endIndex);
 
@@ -122,24 +124,50 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '' } = {}) 
             const { data, error, count } = await query;
             if (error) throw error;
 
-            if (!data || !Array.isArray(data)) return { users: [], totalPages: 1, totalCount: 0 };
+            if (!data || !Array.isArray(data)) {
+                return { users: [], totalPages: 1, totalCount: 0 };
+            }
 
-            const users = data.map((u) => ({
-                id: u.id,
-                name: u.name || 'Unnamed User',
-                email: u.email,
-                phone: u.phone || 'N/A',
-                color: u.color || '#3B82F6',
-                categoryId: u.category_id,
-                categoryName: u.user_categories?.name || 'Unknown',
-                isAdmin: u.user_categories?.is_admin || false,
-                dateAdded: u.dateadded ? new Date(u.dateadded) : null
-            }));
+            const categoryIds = [...new Set(data.map((u) => u.category_id).filter(Boolean))];
+            let categoryMap = new Map();
+
+            if (categoryIds.length > 0) {
+                const { data: catRows } = await supabase
+                    .from('user_categories')
+                    .select('id, name')
+                    .in('id', categoryIds);
+
+                if (Array.isArray(catRows)) {
+                    categoryMap = new Map(catRows.map((c) => [Number(c.id), c.name]));
+                }
+            }
+
+            const users = data.map((u) => {
+                const categoryName =
+                    categoryMap.get(Number(u.category_id)) ||
+                    (u.isadmin ? 'Admin' : 'Staff');
+                const isAdmin =
+                    Boolean(u.isadmin) || String(categoryName).toLowerCase() === 'admin';
+
+                return {
+                    id: u.id,
+                    name: u.name || 'Unnamed User',
+                    email: u.email,
+                    phone: u.phone || 'N/A',
+                    color: u.color || '#3B82F6',
+                    categoryId: u.category_id,
+                    categoryName,
+                    isAdmin,
+                    isadmin: Boolean(u.isadmin),
+                    isApproved: u.is_approved !== false,
+                    dateAdded: u.dateadded ? new Date(u.dateadded) : null
+                };
+            });
 
             const totalCount = count || 0;
             const totalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
             return { users, totalPages, totalCount };
-        },
+        }
     });
 }
 
@@ -185,6 +213,7 @@ export function useCreateUser() {
         onSuccess: () => {
             if (!isDemo) {
                 queryClient.invalidateQueries({ queryKey: usersTableKey });
+                queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
                 queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
                 addToast?.({ title: 'User Created', description: 'User created successfully.', variant: 'success' });
             }
@@ -241,6 +270,7 @@ export function useUpdateUser() {
             if (!isDemo) {
                 addToast?.({ title: 'User Updated', description: 'User details updated.', variant: 'success' });
                 queryClient.invalidateQueries({ queryKey: usersTableKey });
+                queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
                 queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             }
         },
@@ -288,6 +318,7 @@ export function useDeleteUser() {
             if (!isDemo) {
                 addToast?.({ title: 'User Deleted', description: 'User deleted successfully.', variant: 'success' });
                 queryClient.invalidateQueries({ queryKey: usersTableKey });
+                queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
                 queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             }
         },
@@ -313,7 +344,7 @@ export function useCreateUserCategory() {
 
             const { data, error } = await supabase
                 .from('user_categories')
-                .insert([{ name: payload.name, is_admin: payload.isAdmin }])
+                .insert([{ name: payload.name }])
                 .select()
                 .single();
             if (error) throw error;
