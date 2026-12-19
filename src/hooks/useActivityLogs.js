@@ -28,6 +28,14 @@ const DEMO_ACTIVITY_LOGS = [
     },
 ];
 
+function normalizeUserId(rawId) {
+    if (rawId === null || rawId === undefined || rawId === '') return null;
+    if (typeof rawId === 'number' && Number.isFinite(rawId)) return rawId;
+    const str = String(rawId).trim();
+    if (/^\d+$/.test(str)) return Number(str);
+    return str;
+}
+
 export const logActivity = async ({ user, action, entity_type, description, created_at }) => {
     if (!user || Boolean(user.isDemo)) return;
 
@@ -39,16 +47,11 @@ export const logActivity = async ({ user, action, entity_type, description, crea
         String(user.role?.name || user.role || '').toLowerCase().includes('admin')
     );
     const resolvedRole = user.role?.name || user.role || (isAdminUser ? 'Admin' : 'Staff');
-    const numericUserId =
-        typeof user.id === 'number'
-            ? user.id
-            : /^\d+$/.test(String(user.id || ''))
-                ? Number(user.id)
-                : null;
+    const normalizedUserId = normalizeUserId(user.id);
 
     try {
-        const payload = {
-            user_id: numericUserId,
+        const basePayload = {
+            user_id: normalizedUserId,
             user_name: resolvedName,
             user_role: resolvedRole,
             action: String(action || 'UPDATE').trim().toUpperCase(),
@@ -57,7 +60,16 @@ export const logActivity = async ({ user, action, entity_type, description, crea
             ...(created_at ? { created_at } : {}),
         };
 
-        const { error } = await supabase.from('activity_logs').insert([payload]);
+        let { error } = await supabase.from('activity_logs').insert([basePayload]);
+
+        // Retry with user_id: null if a non-numeric/UUID ID fails an integer column check
+        if (error && normalizedUserId !== null && typeof normalizedUserId === 'string') {
+            const retry = await supabase
+                .from('activity_logs')
+                .insert([{ ...basePayload, user_id: null }]);
+            error = retry.error;
+        }
+
         if (error) throw error;
     } catch (error) {
         console.error('Failed to log activity:', error.message);
@@ -162,7 +174,7 @@ export const useActivityLogs = ({
                         .in('id', uniqueUserIds);
 
                     enrichedLogs = enrichedLogs.map((log) => {
-                        const matchedUser = usersData?.find((u) => u.id === log.user_id);
+                        const matchedUser = usersData?.find((u) => String(u.id) === String(log.user_id));
                         return {
                             ...log,
                             users: { color: matchedUser?.color || '#9CA3AF' },

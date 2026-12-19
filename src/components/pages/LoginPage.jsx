@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/router';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
+import { logActivity } from '../../hooks/useActivityLogs';
 import {
   Mail,
   Lock,
@@ -14,9 +15,19 @@ import {
   CheckCircle2
 } from 'lucide-react';
 
+function resolveRoleLabel(userObj) {
+  const isAdminUser = Boolean(
+      userObj?.isAdmin ||
+      userObj?.isadmin ||
+      userObj?.is_admin ||
+      String(userObj?.role?.name || userObj?.role || '').toLowerCase().includes('admin')
+  );
+  return userObj?.role?.name || userObj?.role || (isAdminUser ? 'Admin' : 'Staff');
+}
+
 export default function LoginPage() {
   const router = useRouter();
-  const setAuth = useStore(state => state.setAuth);
+  const setAuth = useStore((state) => state.setAuth);
 
   // Tab State: 'signin' | 'signup'
   const [activeTab, setActiveTab] = useState('signin');
@@ -50,8 +61,10 @@ export default function LoginPage() {
     setError(null);
     setSuccessMsg(null);
 
+    const normalizedEmail = email.trim().toLowerCase();
+
     // Demo user credentials check
-    if (email === 'demo@gmail.com' && password === 'demodemo') {
+    if (normalizedEmail === 'demo@gmail.com' && password === 'demodemo') {
       handleDemoLogin();
       setIsLoading(false);
       return;
@@ -62,7 +75,7 @@ export default function LoginPage() {
       const { data: userPayload, error: authError } = await supabase.rpc(
           'authenticate_user',
           {
-            p_email: email.trim().toLowerCase(),
+            p_email: normalizedEmail,
             p_password: password,
           }
       );
@@ -70,8 +83,24 @@ export default function LoginPage() {
       if (authError) throw authError;
 
       if (userPayload) {
-        const finalPayload = { ...userPayload, isDemo: false };
+        const finalPayload = {
+          ...userPayload,
+          email: userPayload.email || normalizedEmail,
+          isDemo: false,
+        };
         setAuth(finalPayload);
+
+        const resolvedName =
+            finalPayload.name || finalPayload.username || finalPayload.email || 'Staff User';
+        const roleLabel = resolveRoleLabel(finalPayload);
+
+        await logActivity({
+          user: finalPayload,
+          action: 'LOGIN',
+          entity_type: 'AUTH',
+          description: `${resolvedName} signed in (${roleLabel})`,
+        });
+
         router.push('/pos');
       } else {
         setError('Invalid email or password.');
@@ -132,7 +161,7 @@ export default function LoginPage() {
         email: cleanEmail,
         password: regPassword,
         role: 'Staff',
-        isadmin: false
+        isadmin: false,
       };
 
       let { data: newUserData, error: insertError } = await supabase
@@ -148,7 +177,7 @@ export default function LoginPage() {
           email: cleanEmail,
           password: regPassword,
           role: 'Staff',
-          isadmin: false
+          isadmin: false,
         };
         const retry = await supabase.from('users').insert([insertPayload]).select().single();
         newUserData = retry.data;
@@ -165,7 +194,24 @@ export default function LoginPage() {
         });
 
         if (authPayload) {
-          setAuth({ ...authPayload, isDemo: false });
+          const finalPayload = {
+            ...authPayload,
+            email: authPayload.email || cleanEmail,
+            isDemo: false,
+          };
+          setAuth(finalPayload);
+
+          const resolvedName =
+              finalPayload.name || finalPayload.username || cleanName || cleanEmail;
+          const roleLabel = resolveRoleLabel(finalPayload);
+
+          await logActivity({
+            user: finalPayload,
+            action: 'LOGIN',
+            entity_type: 'AUTH',
+            description: `${resolvedName} signed in (${roleLabel})`,
+          });
+
           router.push('/pos');
           return;
         }
@@ -205,7 +251,6 @@ export default function LoginPage() {
   return (
       <>
         <div className="min-h-screen w-full flex bg-gray-50/50 font-sans">
-
           {/* Left Panel - Auth Forms */}
           <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 relative z-10">
             <div className="w-full max-w-[440px] space-y-6">
@@ -224,7 +269,6 @@ export default function LoginPage() {
               </div>
 
               <div className="bg-white p-7 sm:p-9 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100">
-
                 {/* Tab Selector */}
                 <div className="flex bg-gray-100/80 p-1 rounded-2xl mb-6 border border-gray-200/50">
                   <button
@@ -255,7 +299,11 @@ export default function LoginPage() {
                 {error && (
                     <div className="mb-5 rounded-xl bg-red-50 p-3.5 text-xs font-semibold text-red-600 border border-red-100 flex items-start gap-2">
                       <svg className="w-4 h-4 flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
-                        <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                        <path
+                            fillRule="evenodd"
+                            d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
+                            clipRule="evenodd"
+                        />
                       </svg>
                       <span>{error}</span>
                     </div>
@@ -323,7 +371,26 @@ export default function LoginPage() {
                       >
                         {isLoading ? (
                             <span className="flex items-center gap-2">
-                        <svg className="animate-spin -ml-1 mr-2 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                        <svg
+                            className="animate-spin -ml-1 mr-2 h-5 w-5 text-white"
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                        >
+                          <circle
+                              className="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              strokeWidth="4"
+                          />
+                          <path
+                              className="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                          />
+                        </svg>
                         Authenticating...
                       </span>
                         ) : (
@@ -434,7 +501,26 @@ export default function LoginPage() {
                       >
                         {isLoading ? (
                             <span className="flex items-center gap-2">
-                        <svg className="animate-spin -ml-1 mr-2 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                        <svg
+                            className="animate-spin -ml-1 mr-2 h-5 w-5 text-white"
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                        >
+                          <circle
+                              className="opacity-25"
+                              cx="12"
+                              cy="12"
+                              r="10"
+                              stroke="currentColor"
+                              strokeWidth="4"
+                          />
+                          <path
+                              className="opacity-75"
+                              fill="currentColor"
+                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                          />
+                        </svg>
                         Creating Account...
                       </span>
                         ) : (
@@ -473,7 +559,26 @@ export default function LoginPage() {
                 >
                   {isDemoLoading ? (
                       <span className="flex items-center gap-2">
-                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-gray-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    <svg
+                        className="animate-spin -ml-1 mr-2 h-4 w-4 text-gray-600"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                    >
+                      <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                      />
+                      <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                      />
+                    </svg>
                     Loading Demo...
                   </span>
                   ) : (
@@ -511,7 +616,6 @@ export default function LoginPage() {
               </div>
             </div>
           </div>
-
         </div>
       </>
   );
