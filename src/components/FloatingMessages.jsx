@@ -1,10 +1,9 @@
 // src/components/FloatingMessages.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { supabase } from '../lib/supabaseClient';
 import { Card, CardHeader, CardContent } from './ui';
 import InlineWaterLoader from './ui/InlineWaterLoader';
-import { formatDistanceToNow, subHours } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
 import { useStore } from '../store/useStore';
 
 const MailIcon = () => (
@@ -22,6 +21,24 @@ export default function FloatingMessages() {
 
     const user = useStore(s => s.user);
     const isDemo = Boolean(user?.isDemo);
+
+    const isAdmin = useMemo(() => {
+        if (!user) return false;
+        if (
+            user.id === 1 ||
+            user.isAdmin ||
+            user.isadmin ||
+            user.is_admin ||
+            user.role_id === 1 ||
+            user.roleId === 1
+        ) {
+            return true;
+        }
+        const role = String(user.role?.name || user.role || '').toLowerCase().trim();
+        return ['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some((k) =>
+            role.includes(k)
+        );
+    }, [user]);
 
     useEffect(() => {
         setMounted(true);
@@ -43,43 +60,56 @@ export default function FloatingMessages() {
         };
     }, [isOpen]);
 
-    const fetchRecentMessages = async () => {
-        setIsLoading(true);
-        const twentyFourHoursAgo = subHours(new Date(), 24).toISOString();
-
-        const { data, error } = await supabase
-            .from('contact_messages')
-            .select('id, created_at, email, message')
-            .gte('created_at', twentyFourHoursAgo)
-            .order('created_at', { ascending: false });
-
-        if (!error && data) {
-            setMessages(data);
+    const fetchRecentMessages = useCallback(async () => {
+        if (!isAdmin && !isDemo) {
+            setMessages([]);
+            setIsLoading(false);
+            return;
         }
-        setIsLoading(false);
-    };
+
+        setIsLoading(true);
+        try {
+            const resolvedId = user?.id ?? user?.user_id ?? user?.user?.id;
+            const resolvedEmail = user?.email ?? user?.user?.email;
+            const headers = {
+                'Content-Type': 'application/json',
+                ...(resolvedId != null && /^\d+$/.test(String(resolvedId))
+                    ? { 'x-admin-user-id': String(resolvedId) }
+                    : {}),
+                ...(resolvedEmail ? { 'x-admin-email': String(resolvedEmail) } : {}),
+                ...(isDemo ? { 'x-demo-mode': 'true' } : {}),
+            };
+            const res = await fetch(
+                `/api/admin/messages?mode=unread_count&hours=24${isDemo ? '&isDemo=true' : ''}`,
+                { headers }
+            );
+            const json = await res.json();
+            if (res.ok && json?.ok && Array.isArray(json.data)) {
+                setMessages(json.data);
+            }
+        } catch (err) {
+            console.error('Floating messages fetch error:', err);
+        } finally {
+            setIsLoading(false);
+        }
+    }, [isAdmin, isDemo, user]);
 
     useEffect(() => {
-        if (user) {
-            fetchRecentMessages();
-            const refreshInterval = setInterval(fetchRecentMessages, 5 * 60 * 1000);
-            const channel = supabase.channel('floating_messages_changes')
-                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'contact_messages' }, () => {
-                    fetchRecentMessages();
-                })
-                .subscribe();
-
-            return () => {
-                clearInterval(refreshInterval);
-                supabase.removeChannel(channel);
-            };
+        if (!user || (!isAdmin && !isDemo)) {
+            setMessages([]);
+            setIsLoading(false);
+            return;
         }
-    }, [user]);
 
-    if (!mounted || !user) return null;
+        fetchRecentMessages();
+        const refreshInterval = setInterval(fetchRecentMessages, 60 * 1000);
 
-    const isAdmin = user.role === 'Admin' || user.role === 'admin';
-    if (!isAdmin) return null;
+        return () => {
+            clearInterval(refreshInterval);
+        };
+    }, [user, isAdmin, isDemo, fetchRecentMessages]);
+
+    if (!mounted || !user || (!isAdmin && !isDemo)) return null;
 
     const floatingUI = (
         <div

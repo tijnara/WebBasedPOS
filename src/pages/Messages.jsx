@@ -3,7 +3,6 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from '../hooks/useActivityLogs';
 import InlineWaterLoader from '../components/ui/InlineWaterLoader';
@@ -113,6 +112,19 @@ const MessagesPage = () => {
   const searchInputRef = useRef(null);
   const selectAllRef = useRef(null);
 
+  const buildAdminHeaders = useCallback(() => {
+    const resolvedId = user?.id ?? user?.user_id ?? user?.user?.id;
+    const resolvedEmail = user?.email ?? user?.user?.email;
+    return {
+      'Content-Type': 'application/json',
+      ...(resolvedId != null && /^\d+$/.test(String(resolvedId))
+          ? { 'x-admin-user-id': String(resolvedId) }
+          : {}),
+      ...(resolvedEmail ? { 'x-admin-email': String(resolvedEmail) } : {}),
+      ...(isDemo ? { 'x-demo-mode': 'true' } : {}),
+    };
+  }, [user, isDemo]);
+
   const guardLiveAction = useCallback(
       (actionLabel) => {
         if (isDemo) {
@@ -190,14 +202,16 @@ const MessagesPage = () => {
         return [];
       }
 
-      const { data, error: supabaseError } = await supabase
-          .from('contact_messages')
-          .select('id, email, message, created_at')
-          .order('created_at', { ascending: false });
+      const res = await fetch('/api/admin/messages?mode=list', {
+        headers: buildAdminHeaders(),
+      });
+      const json = await res.json();
 
-      if (supabaseError) throw supabaseError;
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error || 'Failed to fetch contact messages.');
+      }
 
-      const list = data || [];
+      const list = json.data || [];
       setMessages(list);
       const validIds = new Set(list.map((m) => m.id));
       setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
@@ -215,7 +229,7 @@ const MessagesPage = () => {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [isDemo, isAdmin]);
+  }, [isDemo, isAdmin, buildAdminHeaders]);
 
   useEffect(() => {
     if (isDemo || isAdmin) {
@@ -292,19 +306,24 @@ const MessagesPage = () => {
 
     setDeletingId(message.id);
     try {
-      const { data: deletedRows, error: delError } = await supabase
-          .from('contact_messages')
-          .delete()
-          .eq('id', message.id)
-          .select('id');
+      const res = await fetch('/api/admin/messages', {
+        method: 'DELETE',
+        headers: buildAdminHeaders(),
+        body: JSON.stringify({ ids: [message.id] }),
+      });
+      const json = await res.json();
 
-      if (delError) throw delError;
-      if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
-        await fetchMessages({ silent: true });
-        throw new Error('No message row was deleted in the database. Check Row Level Security delete permissions.');
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error || 'Could not delete message.');
       }
 
-      await syncAfterDelete([message.id]);
+      const deletedIds = Array.isArray(json.deletedIds) ? json.deletedIds : [];
+      if (deletedIds.length === 0) {
+        await fetchMessages({ silent: true });
+        throw new Error('No message row was deleted in the database.');
+      }
+
+      await syncAfterDelete(deletedIds);
 
       logActivity({
         user,
@@ -341,18 +360,22 @@ const MessagesPage = () => {
     setIsBulkDeleting(true);
     try {
       const idsToDelete = [...selectedIds];
-      const { data: deletedRows, error: delError } = await supabase
-          .from('contact_messages')
-          .delete()
-          .in('id', idsToDelete)
-          .select('id');
+      const res = await fetch('/api/admin/messages', {
+        method: 'DELETE',
+        headers: buildAdminHeaders(),
+        body: JSON.stringify({ ids: idsToDelete }),
+      });
+      const json = await res.json();
 
-      if (delError) throw delError;
-      const actuallyDeletedIds = Array.isArray(deletedRows) ? deletedRows.map((r) => r.id) : [];
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.error || 'Could not delete selected messages.');
+      }
+
+      const actuallyDeletedIds = Array.isArray(json.deletedIds) ? json.deletedIds : [];
 
       if (actuallyDeletedIds.length === 0) {
         await fetchMessages({ silent: true });
-        throw new Error('No message rows were deleted in the database. Check Row Level Security delete permissions.');
+        throw new Error('No message rows were deleted in the database.');
       }
 
       await syncAfterDelete(actuallyDeletedIds);

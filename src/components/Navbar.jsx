@@ -114,7 +114,7 @@ export default function Navbar() {
 
     const user = useStore(s => s.user);
     const logout = useStore(s => s.logout);
-    const isDemo = useStore(s => s.user?.isDemo);
+    const isDemo = Boolean(useStore(s => s.user?.isDemo));
     const darkMode = useStore(s => s.darkMode);
     const toggleDarkMode = useStore(s => s.toggleDarkMode);
 
@@ -139,25 +139,14 @@ export default function Navbar() {
     const isAdmin = useMemo(() => {
         if (!clientUser) return false;
         if (clientUser.isAdmin || clientUser.isadmin || clientUser.is_admin || clientUser.isSuperAdmin) return true;
-
-        const role = String(clientUser.role?.name || clientUser.role || clientUser.position || clientUser.user_type || clientUser.type || '').toLowerCase().trim();
-        if (['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k))) {
-            return true;
-        }
-
         if (clientUser.role_id === 1 || clientUser.roleId === 1) return true;
 
-        const name = String(clientUser.name || '').toLowerCase();
-        const username = String(clientUser.username || '').toLowerCase();
-        if (name.includes('aranjit') || name.includes('admin') || username.includes('admin') || username.includes('aranjit')) {
-            return true;
-        }
-
-        if (role && !['staff', 'cashier', 'crew', 'employee'].includes(role)) {
-            return true;
-        }
-
-        return false;
+        const role = String(
+            clientUser.role?.name || clientUser.role || clientUser.position || clientUser.user_type || clientUser.type || ''
+        )
+            .toLowerCase()
+            .trim();
+        return ['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k));
     }, [clientUser]);
 
     const [lastSeenMessageTime, setLastSeenMessageTime] = useState(null);
@@ -222,19 +211,30 @@ export default function Navbar() {
     });
 
     const { data: recentMessages = [] } = useQuery({
-        queryKey: ['recent-contact-messages-count', clientUser?.id, isAdmin],
+        queryKey: ['recent-contact-messages-count', clientUser?.id, isAdmin, isDemo],
         queryFn: async () => {
             if (!isAdmin || isDemo) return [];
-            const fortyEightHoursAgo = subHours(new Date(), 48).toISOString();
-            const { data, error } = await supabase
-                .from('contact_messages')
-                .select('id, email, message, created_at')
-                .gte('created_at', fortyEightHoursAgo)
-                .order('created_at', { ascending: false });
-            return error ? [] : data || [];
+            try {
+                const resolvedId = clientUser?.id ?? clientUser?.user_id ?? clientUser?.user?.id;
+                const resolvedEmail = clientUser?.email ?? clientUser?.user?.email;
+                const headers = {
+                    'Content-Type': 'application/json',
+                    ...(resolvedId != null && /^\d+$/.test(String(resolvedId))
+                        ? { 'x-admin-user-id': String(resolvedId) }
+                        : {}),
+                    ...(resolvedEmail ? { 'x-admin-email': String(resolvedEmail) } : {}),
+                };
+                const res = await fetch('/api/admin/messages?mode=unread_count&hours=48', { headers });
+                const json = await res.json();
+                return res.ok && json?.ok && Array.isArray(json.data) ? json.data : [];
+            } catch (err) {
+                console.error('Navbar messages fetch error:', err);
+                return [];
+            }
         },
         enabled: !!isAdmin && !isDemo,
         refetchOnWindowFocus: false,
+        refetchInterval: 60000,
     });
 
     const { data: lowStockProducts = [] } = useQuery({
@@ -365,10 +365,6 @@ export default function Navbar() {
             navChannel
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, () => {
                     queryClient.invalidateQueries({ queryKey: ['pending-approvals-count'] });
-                })
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'contact_messages' }, () => {
-                    queryClient.invalidateQueries({ queryKey: ['recent-contact-messages-count'] });
-                    queryClient.invalidateQueries({ queryKey: ['contact-messages'] });
                 });
         }
 
