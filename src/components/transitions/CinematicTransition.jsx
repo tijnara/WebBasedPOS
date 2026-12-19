@@ -454,7 +454,7 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                 if (allDecoded) {
                     setAssetsReady(true);
                 } else {
-                    checkTimer = setTimeout(checkImages, 80);
+                    checkTimer = setTimeout(checkImages, 60);
                 }
             };
 
@@ -590,7 +590,6 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
             }
         }
 
-        // Brand label positioned inside the marked red box on the lower barrel (-104 -> -52)
         const LABEL_Y_BOT = -104;
         const LABEL_Y_TOP = -52;
         const LABEL_PHI_SPAN = 0.88;
@@ -719,35 +718,40 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                 assetsReady: isAssets
             } = readinessRef.current;
 
-            let targetProgress = 0.08;
-            if (isDom) targetProgress += 0.16;
+            let targetProgress = 0.14;
+            if (isDom) targetProgress += 0.18;
             if (routeReady) targetProgress += 0.24;
             if (sessionReady) targetProgress += 0.16;
-            if (dataReady) targetProgress += 0.18;
-            if (isAssets) targetProgress += 0.18;
+            if (dataReady) targetProgress += 0.14;
+            if (isAssets) targetProgress += 0.14;
 
-            if (elapsed > 8500) {
+            // Target ~5.0s total wall-clock budget even if optional secondary assets still decode
+            if (elapsed >= 5000) {
                 targetProgress = 1;
             }
 
             if (targetProgress < 0.99) {
-                const holdCeiling = Math.min(0.61, targetProgress);
-                const step = (holdCeiling - displayProgress) * Math.min(1, dt * 1.5);
-                displayProgress += Math.max(0, Math.min(step, 0.21 * dt));
+                const holdCeiling = Math.min(0.68, targetProgress);
+                const step = (holdCeiling - displayProgress) * Math.min(1, dt * 3.2);
+                displayProgress += Math.max(0, Math.min(step, 0.34 * dt));
             } else {
-                let speed = 0.22;
+                let speed = 0.38;
                 if (displayProgress >= 0.6 && displayProgress < 0.66) {
-                    speed = 0.175;
+                    speed = 0.34;
                 } else if (displayProgress >= 0.66 && displayProgress < 0.71) {
-                    speed = 0.13;
+                    speed = 0.28;
                 } else if (displayProgress >= 0.71 && displayProgress < 0.805) {
-                    speed = 0.135;
+                    speed = 0.30;
                 } else if (displayProgress >= 0.805 && displayProgress < 0.885) {
-                    speed = 0.165;
+                    speed = 0.35;
                 } else if (displayProgress >= 0.885) {
-                    speed = 0.145;
+                    speed = 0.34;
                 }
-                displayProgress = Math.min(1, displayProgress + speed * dt);
+                const timeFloorProgress = clamp(elapsed / 5000, 0, 1);
+                displayProgress = Math.min(
+                    1,
+                    Math.max(displayProgress + speed * dt, timeFloorProgress)
+                );
             }
 
             const progress = clamp(displayProgress, 0, 1);
@@ -1650,7 +1654,7 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
                     }
                 );
 
-                // PASS 3B: BRAND LABEL ON LOWER BARREL ("SEASIDE Purified Water Refilling Station" + LOGO)
+                // PASS 3B: BRAND LABEL ON LOWER BARREL
                 const labelFade = shellVisibility * (1 - smoothstep(0.18, 0.36, diveT));
                 if (labelTexture && labelFade > 0.01) {
                     const tw = labelTexture.width;
@@ -1955,7 +1959,7 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
 
     return (
         <div
-            className={`fixed inset-0 z-[99999] select-none overflow-hidden transition-opacity duration-600 ease-out ${
+            className={`fixed inset-0 z-[99999] select-none overflow-hidden transition-opacity duration-300 ease-out ${
                 fadeOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
             }`}
         >
@@ -1963,7 +1967,7 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
 
             {/* Top Station Telemetry Bar */}
             <div
-                className={`absolute top-0 inset-x-0 h-16 sm:h-20 bg-white/75 dark:bg-slate-950/70 backdrop-blur-xl border-b border-slate-200/60 dark:border-white/10 flex items-center justify-between px-5 sm:px-10 z-20 transition-all duration-500 ${
+                className={`absolute top-0 inset-x-0 h-16 sm:h-20 bg-white/75 dark:bg-slate-950/70 backdrop-blur-xl border-b border-slate-200/60 dark:border-white/10 flex items-center justify-between px-5 sm:px-10 z-20 transition-all duration-250 ${
                     hudHidden ? '-translate-y-full opacity-0' : 'translate-y-0 opacity-100'
                 }`}
             >
@@ -2004,7 +2008,7 @@ export default function CinematicTransition({ onComplete, isRouteLoading = false
 
             {/* Bottom Digital Liters Meter HUD */}
             <div
-                className={`absolute bottom-6 sm:bottom-8 inset-x-0 flex flex-col items-center justify-center z-20 pointer-events-none px-4 transition-all duration-500 ${
+                className={`absolute bottom-6 sm:bottom-8 inset-x-0 flex flex-col items-center justify-center z-20 pointer-events-none px-4 transition-all duration-250 ${
                     hudHidden ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'
                 }`}
             >

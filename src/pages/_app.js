@@ -65,6 +65,7 @@ const NON_TRANSACTION_QUERY_KEYS = new Set([
 const RELOAD_GUARD_KEY = 'seaside_last_auto_reload_ts';
 const LAST_ACTIVE_STORAGE_KEY = 'seaside_last_active_at';
 const IDLE_THRESHOLD_MS = 30 * 60 * 1000;
+const INTRO_MAX_DURATION_MS = 5000;
 
 const isPublicRoute = (pathname) =>
     ['/', '/about', '/terms', '/privacy', '/contact', '/404'].includes(pathname) ||
@@ -367,14 +368,35 @@ export default function App({ Component, pageProps }) {
     const probeInFlightRef = useRef(false);
     const isOfflineRef = useRef(false);
     const reconnectTimerRef = useRef(null);
+    const transitionSafetyTimerRef = useRef(null);
+
+    const clearTransitionSafetyTimer = useCallback(() => {
+        if (transitionSafetyTimerRef.current) {
+            clearTimeout(transitionSafetyTimerRef.current);
+            transitionSafetyTimerRef.current = null;
+        }
+    }, []);
 
     const finishCinematicTransition = useCallback(() => {
+        clearTransitionSafetyTimer();
         setIsTransitionActive(false);
         if (typeof window !== 'undefined') {
             window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
             window.dispatchEvent(new Event('seaside-cinematic-done'));
         }
-    }, []);
+    }, [clearTransitionSafetyTimer]);
+
+    const startCinematicTransition = useCallback(() => {
+        clearTransitionSafetyTimer();
+        setTransitionRunId((n) => n + 1);
+        setIsTransitionActive(true);
+        if (typeof window !== 'undefined') {
+            window.__SEASIDE_CINEMATIC_ACTIVE__ = true;
+        }
+        transitionSafetyTimerRef.current = setTimeout(() => {
+            finishCinematicTransition();
+        }, INTRO_MAX_DURATION_MS);
+    }, [clearTransitionSafetyTimer, finishCinematicTransition]);
 
     const [queryClient] = useState(() => {
         const client = new QueryClient({
@@ -432,14 +454,16 @@ export default function App({ Component, pageProps }) {
             clearTimeout(reconnectTimerRef.current);
             reconnectTimerRef.current = null;
         }
+        clearTransitionSafetyTimer();
         isOfflineRef.current = true;
         setIsReconnected(false);
         setIsOffline(true);
+        setIsTransitionActive(false);
         if (typeof window !== 'undefined') {
             window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
             window.dispatchEvent(new Event('seaside-cinematic-done'));
         }
-    }, []);
+    }, [clearTransitionSafetyTimer]);
 
     const triggerOnlineCelebration = useCallback(() => {
         if (!isOfflineRef.current) {
@@ -464,8 +488,9 @@ export default function App({ Component, pageProps }) {
             if (reconnectTimerRef.current) {
                 clearTimeout(reconnectTimerRef.current);
             }
+            clearTransitionSafetyTimer();
         };
-    }, []);
+    }, [clearTransitionSafetyTimer]);
 
     const verifyInternetConnection = useCallback(async () => {
         if (typeof window === 'undefined') return true;
@@ -669,16 +694,12 @@ export default function App({ Component, pageProps }) {
 
         const cleanPath = (router.pathname || '').split('?')[0].split('#')[0].toLowerCase();
         if ((cleanPath === '/' || cleanPath === '/about') && !isOfflineRef.current) {
-            setTransitionRunId((n) => n + 1);
-            setIsTransitionActive(true);
-            if (typeof window !== 'undefined') {
-                window.__SEASIDE_CINEMATIC_ACTIVE__ = true;
-            }
+            startCinematicTransition();
         } else if (typeof window !== 'undefined') {
             window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
             window.dispatchEvent(new Event('seaside-cinematic-done'));
         }
-    }, [router.pathname]);
+    }, [router.pathname, startCinematicTransition]);
 
     useEffect(() => {
         const handleRouteChangeStart = (url) => {
@@ -718,18 +739,16 @@ export default function App({ Component, pageProps }) {
                         window.__SEASIDE_SKIP_NEXT_CINEMATIC__ = 0;
                         window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
                     }
+                    clearTransitionSafetyTimer();
                     setIsTransitionActive(false);
                     setIsRouteLoading(true);
                     return;
                 }
 
                 setIsRouteLoading(true);
-                setTransitionRunId((n) => n + 1);
-                setIsTransitionActive(true);
-                if (typeof window !== 'undefined') {
-                    window.__SEASIDE_CINEMATIC_ACTIVE__ = true;
-                }
+                startCinematicTransition();
             } else {
+                clearTransitionSafetyTimer();
                 setIsTransitionActive(false);
                 setIsRouteLoading(true);
                 if (typeof window !== 'undefined') {
@@ -768,7 +787,7 @@ export default function App({ Component, pageProps }) {
             router.events.off('routeChangeComplete', handleRouteChangeDone);
             router.events.off('routeChangeError', handleRouteChangeError);
         };
-    }, [router, enterOfflineState]);
+    }, [router, enterOfflineState, clearTransitionSafetyTimer, startCinematicTransition]);
 
     useEffect(() => {
         if (darkMode) {
@@ -840,7 +859,7 @@ export default function App({ Component, pageProps }) {
                 )}
 
                 {isRouteLoading && !isTransitionActive && !isOffline && (
-                    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-white/70 dark:bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+                    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-white/70 dark:bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
                         <WaterRippleLoader text="Loading..." />
                     </div>
                 )}
