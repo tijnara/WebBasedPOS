@@ -16,7 +16,8 @@ export function getManilaCutoffWindow(dateStr) {
     const month = Number(match[2]);
     const day = Number(match[3]);
     const mm = String(month).padStart(2, '0');
-    const lastDay = String(new Date(year, month, 0).getDate()).padStart(2, '0');
+    // UTC day 0 of next month avoids browser local-TZ drift
+    const lastDay = String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, '0');
 
     if (day <= 15) {
         return {
@@ -95,10 +96,13 @@ async function hasPaymentInCutoffWindow(debtId, startStr, endStr, fallbackPaymen
 
     if (inMemoryMatch) return true;
 
+    const numericDebtId = Number(debtId);
+    if (!Number.isFinite(numericDebtId)) return false;
+
     const { data, error } = await supabase
         .from('debt_payments')
         .select('id, amount_paid, date_paid')
-        .eq('debt_id', Number(debtId))
+        .eq('debt_id', numericDebtId)
         .gte('date_paid', startStr)
         .lte('date_paid', endStr)
         .limit(1);
@@ -146,17 +150,10 @@ export function useAutoSyncDebtDeductions({
             return undefined;
         }
 
-        const todayManilaStr = new Intl.DateTimeFormat('en-CA', {
-            timeZone: MANILA_TIME_ZONE,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-        }).format(new Date());
-
+        const todayManilaStr = getManilaDateStr(new Date());
         const cutoff = getManilaCutoffWindow(todayManilaStr);
         if (!cutoff) return undefined;
 
-        // Automatically record scheduled debt deductions on the 14th and 29th of the month
         if (cutoff.day !== 14 && cutoff.day !== 29) {
             return undefined;
         }
@@ -170,12 +167,8 @@ export function useAutoSyncDebtDeductions({
                     (d) => String(d?.type || '').toLowerCase() === 'employee'
                 );
 
-                const now = new Date();
-                const hh = String(now.getHours()).padStart(2, '0');
-                const min = String(now.getMinutes()).padStart(2, '0');
-                const sec = String(now.getSeconds()).padStart(2, '0');
                 const expenseTimestampIso = new Date(
-                    `${todayManilaStr}T${hh}:${min}:${sec}+08:00`
+                    `${todayManilaStr}T12:00:00+08:00`
                 ).toISOString();
 
                 let recordedCount = 0;
@@ -183,6 +176,9 @@ export function useAutoSyncDebtDeductions({
 
                 for (const debt of candidateDebts) {
                     if (cancelled) break;
+
+                    const numericDebtId = Number(debt?.id);
+                    if (!Number.isFinite(numericDebtId)) continue;
 
                     const debtPayments = (debt.debt_payments || []).filter(
                         (p) => !p.debt_id || String(p.debt_id) === String(debt.id)
@@ -206,9 +202,8 @@ export function useAutoSyncDebtDeductions({
                     const markerKey = `auto:${todayManilaStr}:${debt.id}`;
                     if (hasMarker(markerKey)) continue;
 
-                    // If a staff member or admin already logged a payment manually in this cutoff, skip auto-recording
                     const alreadyPaidManually = await hasPaymentInCutoffWindow(
-                        debt.id,
+                        numericDebtId,
                         cutoff.startStr,
                         cutoff.endStr,
                         debtPayments
@@ -225,37 +220,57 @@ export function useAutoSyncDebtDeductions({
                     );
                     if (deductionAmount <= 0) continue;
 
-                    setMarker(markerKey);
+                    const paymentSyncKey = `auto-deduction:${numericDebtId}:${todayManilaStr}`;
+                    const expenseSyncKey = `auto-payroll-deduction:${numericDebtId}:${todayManilaStr}`;
 
                     try {
-                        const { error: paymentError } = await supabase
+                        let paymentPayload = {
+                            debt_id: numericDebtId,
+                            amount_paid: deductionAmount,
+                            date_paid: todayManilaStr,
+                            sync_key: paymentSyncKey,
+                        };
+                        let { error: paymentError } = await supabase
                             .from('debt_payments')
-                            .insert([
-                                {
-                                    debt_id: Number(debt.id),
-                                    amount_paid: deductionAmount,
-                                    date_paid: todayManilaStr,
-                                },
-                            ]);
-                        if (paymentError) throw paymentError;
+                            .insert([paymentPayload]);
+
+                        if (paymentError && /sync_key/i.test(paymentError.message || '')) {
+                            const { sync_key: _omit, ...fallbackPayment } = paymentPayload;
+                            ({ error: paymentError } = await supabase
+                                .from('debt_payments')
+                                .insert([fallbackPayment]));
+                        }
+                        if (paymentError && paymentError.code !== '23505') {
+                            throw paymentError;
+                        }
 
                         const employeeLabel =
                             debt.description?.split(/[-•:]/)[0]?.trim() || 'Employee';
 
-                        const { error: expenseError } = await supabase
+                        let expensePayload = {
+                            amount: -Math.abs(deductionAmount),
+                            category: 'Salary',
+                            description: `Auto Payroll Deduction (${todayManilaStr}) - ${debt.description || 'Employee Debt'}`,
+                            expense_date: expenseTimestampIso,
+                            created_by: userId,
+                            employee_name: employeeLabel,
+                            sync_key: expenseSyncKey,
+                        };
+                        let { error: expenseError } = await supabase
                             .from('expenses')
-                            .insert([
-                                {
-                                    amount: -Math.abs(deductionAmount),
-                                    category: 'Salary',
-                                    description: `Auto Payroll Deduction (${todayManilaStr}) - ${debt.description || 'Employee Debt'}`,
-                                    expense_date: expenseTimestampIso,
-                                    created_by: userId,
-                                    employee_name: employeeLabel,
-                                },
-                            ]);
-                        if (expenseError) throw expenseError;
+                            .insert([expensePayload]);
 
+                        if (expenseError && /sync_key/i.test(expenseError.message || '')) {
+                            const { sync_key: _omit, ...fallbackExpense } = expensePayload;
+                            ({ error: expenseError } = await supabase
+                                .from('expenses')
+                                .insert([fallbackExpense]));
+                        }
+                        if (expenseError && expenseError.code !== '23505') {
+                            throw expenseError;
+                        }
+
+                        setMarker(markerKey);
                         recordedCount += 1;
                         totalAutoDeducted += deductionAmount;
                     } catch (err) {

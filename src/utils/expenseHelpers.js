@@ -1,7 +1,7 @@
 // src/utils/expenseHelpers.js
 import currency from 'currency.js';
 import { Utensils, Car, ShoppingBag, Zap } from 'lucide-react';
-import { getManilaNowParts } from '../hooks/useAutoSyncExpenses';
+import { getManilaNowParts, getManilaDateString } from '../hooks/useAutoSyncExpenses';
 
 const MANILA_TIME_ZONE = 'Asia/Manila';
 
@@ -51,7 +51,6 @@ const parseExpenseTimestamp = (rawVal) => {
         return Number.isNaN(d.getTime()) ? null : d;
     }
 
-    // Normalize Postgres timestamps like "2026-12-18 00:00:00+00" -> "2026-12-18T00:00:00+00:00"
     const normalized = str
         .replace(' ', 'T')
         .replace(/([+-]\d{2})$/, '$1:00')
@@ -78,8 +77,10 @@ export const formatManilaTime = (rawVal) => {
 };
 
 export const buildManilaISOString = (dateStr) => {
+    const clean = String(dateStr || '').trim().slice(0, 10);
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(clean) ? clean : getManilaDateString(new Date());
     const manilaNow = getManilaNowParts(new Date());
-    return `${dateStr}T${manilaNow.hour}:${manilaNow.minute}:${manilaNow.second}+08:00`;
+    return `${validDate}T${manilaNow.hour}:${manilaNow.minute}:${manilaNow.second}+08:00`;
 };
 
 export const getManilaWeekBounds = (dateObj = new Date()) => {
@@ -101,7 +102,6 @@ export const getManilaWeekBounds = (dateObj = new Date()) => {
 export const isExcludedMaintenanceCategory = (catName) =>
     String(catName || '').trim().toLowerCase() === 'maintenance';
 
-// Only auto-sync weekly recurring categories once their scheduled weekday in the current Manila week has arrived
 export const isRecurringCategoryDue = (cat, weekStartStr, todayStr) => {
     if (!cat || !weekStartStr || !todayStr) return false;
     if (cat.is_recurring_daily) return true;

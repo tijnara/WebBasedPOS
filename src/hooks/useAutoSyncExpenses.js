@@ -92,6 +92,12 @@ export function getManilaDateString(dateObj = new Date()) {
     return getManilaNowParts(dateObj).dateStr;
 }
 
+function addDaysToDateStr(dateStr, deltaDays) {
+    const [y, m, d] = String(dateStr).split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+    return dt.toISOString().slice(0, 10);
+}
+
 function parseTimestampSafe(rawVal) {
     const str = String(rawVal || '').trim();
     if (!str) return null;
@@ -212,15 +218,15 @@ async function hasExistingExpenseOnManilaDate(categoryName, dateStr) {
     const cleanCategory = String(categoryName || '').trim();
     if (!cleanCategory) return false;
 
-    const dayStart = `${dateStr}T00:00:00.000+08:00`;
-    const dayEnd = `${dateStr}T23:59:59.999+08:00`;
+    const dayStart = new Date(`${dateStr}T00:00:00+08:00`).toISOString();
+    const nextDayStart = new Date(`${addDaysToDateStr(dateStr, 1)}T00:00:00+08:00`).toISOString();
 
     const { data, error } = await supabase
         .from('expenses')
         .select('id, category, expense_date')
         .ilike('category', cleanCategory)
         .gte('expense_date', dayStart)
-        .lte('expense_date', dayEnd)
+        .lt('expense_date', nextDayStart)
         .limit(1);
 
     if (error) throw error;
@@ -286,7 +292,8 @@ export function useAutoSyncExpenses({
                 for (const cat of recurringDailyCategories) {
                     if (cancelled) break;
                     const cleanName = String(cat.name).trim();
-                    const key = `daily:${todayStr}:${cleanName}`;
+                    const key = `daily:${todayStr}:${cleanName.toLowerCase()}`;
+                    const syncKey = `autosync:${key}`;
                     if (hasSyncedMarker(key, isDemo)) continue;
 
                     const exists = await hasExistingExpenseOnManilaDate(cleanName, todayStr);
@@ -295,7 +302,6 @@ export function useAutoSyncExpenses({
                         continue;
                     }
 
-                    markSyncedMarker(key, isDemo);
                     try {
                         await createExpenseRef.current.mutateAsync({
                             amount: Number(cat.default_amount) || 0,
@@ -303,9 +309,15 @@ export function useAutoSyncExpenses({
                             description: cat.default_description || `Daily ${cleanName}`,
                             expense_date: `${todayStr}T08:00:00+08:00`,
                             created_by: userId,
+                            sync_key: syncKey,
                         });
+                        markSyncedMarker(key, isDemo);
                         dailyCount += 1;
                     } catch (err) {
+                        if (err?.code === '23505') {
+                            markSyncedMarker(key, isDemo);
+                            continue;
+                        }
                         clearSyncedMarker(key, isDemo);
                         throw err;
                     }
@@ -338,7 +350,8 @@ export function useAutoSyncExpenses({
                         for (const cat of cats) {
                             if (cancelled) break;
                             const cleanName = String(cat.name).trim();
-                            const key = `weekly:${dateStr}:${cleanName}`;
+                            const key = `weekly:${dateStr}:${cleanName.toLowerCase()}`;
+                            const syncKey = `autosync:${key}`;
                             if (hasSyncedMarker(key, isDemo)) continue;
 
                             const exists = await hasExistingExpenseOnManilaDate(cleanName, dateStr);
@@ -347,7 +360,6 @@ export function useAutoSyncExpenses({
                                 continue;
                             }
 
-                            markSyncedMarker(key, isDemo);
                             try {
                                 await createExpenseRef.current.mutateAsync({
                                     amount: Number(cat.default_amount) || 0,
@@ -355,9 +367,15 @@ export function useAutoSyncExpenses({
                                     description: cat.default_description || `Weekly ${cleanName}`,
                                     expense_date: `${dateStr}T08:00:00+08:00`,
                                     created_by: userId,
+                                    sync_key: syncKey,
                                 });
+                                markSyncedMarker(key, isDemo);
                                 weeklyCount += 1;
                             } catch (err) {
+                                if (err?.code === '23505') {
+                                    markSyncedMarker(key, isDemo);
+                                    continue;
+                                }
                                 clearSyncedMarker(key, isDemo);
                                 throw err;
                             }

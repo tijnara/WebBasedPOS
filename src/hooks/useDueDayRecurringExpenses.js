@@ -5,8 +5,15 @@ import currency from 'currency.js';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { getManilaDateStr } from './useDebtLedger';
+import { logActivity } from './useActivityLogs';
 
 const TIME_ZONE = 'Asia/Manila';
+
+function addDaysToDateStr(dateStr, deltaDays) {
+    const [y, m, d] = String(dateStr).split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+    return dt.toISOString().slice(0, 10);
+}
 
 function getManilaWeekdayName(dateStr) {
     const clean = String(dateStr || getManilaDateStr()).slice(0, 10);
@@ -43,9 +50,7 @@ function isDebtDueTodayManila(debt, todayManilaStr) {
         return false;
     }
 
-    if (freq === 'Daily') {
-        return true;
-    }
+    if (freq === 'Daily') return true;
 
     if (freq === 'Monthly') {
         const targetDay = Number(deductionDay);
@@ -88,9 +93,7 @@ export function useDueDayRecurringExpenses({
             );
         });
 
-        if (eligibleDebts.length === 0) {
-            return;
-        }
+        if (eligibleDebts.length === 0) return;
 
         const runKey = `${todayManilaStr}:${eligibleDebts
             .map(
@@ -100,16 +103,16 @@ export function useDueDayRecurringExpenses({
             .sort()
             .join(',')}`;
 
-        if (processedRunKeyRef.current === runKey) {
-            return;
-        }
+        if (processedRunKeyRef.current === runKey) return;
         processedRunKeyRef.current = runKey;
 
         let cancelled = false;
 
         const runDueDayPosting = async () => {
             const startOfDayIso = new Date(`${todayManilaStr}T00:00:00+08:00`).toISOString();
-            const endOfDayIso = new Date(`${todayManilaStr}T23:59:59.999+08:00`).toISOString();
+            const nextDayIso = new Date(
+                `${addDaysToDateStr(todayManilaStr, 1)}T00:00:00+08:00`
+            ).toISOString();
             const scheduledTimestampIso = new Date(`${todayManilaStr}T12:00:00+08:00`).toISOString();
 
             const needsExpenses = eligibleDebts.some((d) => Boolean(d?.auto_post_expense));
@@ -121,11 +124,9 @@ export function useDueDayRecurringExpenses({
                     .from('expenses')
                     .select('id, description, amount, expense_date')
                     .gte('expense_date', startOfDayIso)
-                    .lte('expense_date', endOfDayIso);
+                    .lt('expense_date', nextDayIso);
 
-                if (expenseLookupError || cancelled) {
-                    return;
-                }
+                if (expenseLookupError || cancelled) return;
                 existingExpenseRows = Array.isArray(todayExpenses) ? [...todayExpenses] : [];
             }
 
@@ -136,11 +137,9 @@ export function useDueDayRecurringExpenses({
                     .select('id, customername, totalamount, paymentmethod, saletimestamp')
                     .eq('paymentmethod', 'Debt Deduction')
                     .gte('saletimestamp', startOfDayIso)
-                    .lte('saletimestamp', endOfDayIso);
+                    .lt('saletimestamp', nextDayIso);
 
-                if (salesLookupError || cancelled) {
-                    return;
-                }
+                if (salesLookupError || cancelled) return;
                 existingSalesRows = Array.isArray(todaySales) ? [...todaySales] : [];
             }
 
@@ -158,6 +157,7 @@ export function useDueDayRecurringExpenses({
 
                 if (debt.auto_post_expense) {
                     const expectedDescription = `Debt (${freq}) - ${debt.description || 'Account'}`;
+                    const syncKey = `debt-expense:${debt.id}:${todayManilaStr}`;
                     const alreadyPostedExpense = existingExpenseRows.some(
                         (row) =>
                             String(row?.description || '').trim() === expectedDescription &&
@@ -165,23 +165,35 @@ export function useDueDayRecurringExpenses({
                     );
 
                     if (!alreadyPostedExpense) {
-                        const { error: insertExpenseError } = await supabase.from('expenses').insert([
-                            {
-                                expense_date: scheduledTimestampIso,
-                                category: 'Debt Repayment',
-                                description: expectedDescription,
-                                amount: postAmount,
-                                created_by: user?.id ?? null,
-                            },
-                        ]);
+                        const payload = {
+                            expense_date: scheduledTimestampIso,
+                            category: 'Debt Repayment',
+                            description: expectedDescription,
+                            amount: postAmount,
+                            created_by: user?.id ?? null,
+                            sync_key: syncKey,
+                        };
 
-                        if (!insertExpenseError) {
-                            expenseInsertedCount += 1;
-                            existingExpenseRows.push({
-                                description: expectedDescription,
-                                amount: postAmount,
-                                expense_date: scheduledTimestampIso,
-                            });
+                        let { error: insertExpenseError } = await supabase
+                            .from('expenses')
+                            .insert([payload]);
+
+                        if (insertExpenseError && /sync_key/i.test(insertExpenseError.message || '')) {
+                            const { sync_key: _omit, ...fallbackPayload } = payload;
+                            ({ error: insertExpenseError } = await supabase
+                                .from('expenses')
+                                .insert([fallbackPayload]));
+                        }
+
+                        if (!insertExpenseError || insertExpenseError.code === '23505') {
+                            if (!insertExpenseError) {
+                                expenseInsertedCount += 1;
+                                existingExpenseRows.push({
+                                    description: expectedDescription,
+                                    amount: postAmount,
+                                    expense_date: scheduledTimestampIso,
+                                });
+                            }
                         }
                     }
                 }
@@ -192,8 +204,7 @@ export function useDueDayRecurringExpenses({
                     const alreadyPostedSales = existingSalesRows.some(
                         (row) =>
                             String(row?.customername || '').trim() === expectedCustomerName &&
-                            Math.abs(currency(row?.totalamount || 0).value - expectedNegativeAmount) <
-                            0.01
+                            Math.abs(currency(row?.totalamount || 0).value - expectedNegativeAmount) < 0.01
                     );
 
                     if (!alreadyPostedSales) {
@@ -222,6 +233,13 @@ export function useDueDayRecurringExpenses({
             }
 
             if (!cancelled && (expenseInsertedCount > 0 || salesInsertedCount > 0)) {
+                await logActivity({
+                    user,
+                    action: 'SYNC',
+                    entity_type: 'DEBT',
+                    description: `Auto-synced due-day debt postings on ${todayManilaStr}: ${expenseInsertedCount} expense(s), ${salesInsertedCount} sales deduction(s).`,
+                });
+
                 if (expenseInsertedCount > 0) {
                     queryClient?.invalidateQueries({ queryKey: ['expenses'] });
                     queryClient?.invalidateQueries({ queryKey: ['expense-summary'] });
@@ -244,5 +262,5 @@ export function useDueDayRecurringExpenses({
         return () => {
             cancelled = true;
         };
-    }, [debts, isAdmin, isDemo, user?.id, queryClient, onPosted]);
+    }, [debts, isAdmin, isDemo, user?.id, user, queryClient, onPosted]);
 }

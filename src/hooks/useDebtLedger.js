@@ -288,7 +288,9 @@ export function useDebtLedger({
 
     const syncParentDebtTotalFromAdditions = async (debtId) => {
         if (isDemo) return 0;
-        const numericDebtId = parseInt(debtId, 10);
+        const numericDebtId = Number(debtId);
+        if (!Number.isFinite(numericDebtId)) return 0;
+
         const { data: rows, error } = await supabase
             .from('debt_additions')
             .select('amount_added, date_incurred')
@@ -381,8 +383,8 @@ export function useDebtLedger({
                                              reason,
                                          }) => {
         if (isDemo) return;
-        const numericDebtId = parseInt(debtId, 10);
-        if (Number.isNaN(numericDebtId)) return;
+        const numericDebtId = Number(debtId);
+        if (!Number.isFinite(numericDebtId)) return;
 
         if (debtRecordForBaseline) {
             const existingRows = additionsByDebtId[String(numericDebtId)] || [];

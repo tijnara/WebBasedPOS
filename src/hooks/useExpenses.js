@@ -30,90 +30,13 @@ function buildDemoExpensesList() {
     const d8 = format(subDays(now, 8), 'yyyy-MM-dd');
 
     return [
-        {
-            id: 'demo-exp-1',
-            amount: 1450,
-            category: 'Electricity',
-            description: 'RO Purification & Tube Ice Plant Power',
-            expense_date: `${todayStr}T08:00:00+08:00`,
-            created_by: 'demo-user',
-            employee_name: null,
-            count_to_expenses: true,
-            staffName: 'Demo User',
-            userColor: '#8DB600'
-        },
-        {
-            id: 'demo-exp-2',
-            amount: 650,
-            category: 'Fuel & Delivery',
-            description: 'Multicab Route Fuel — Laois & Dulacac',
-            expense_date: `${todayStr}T09:15:00+08:00`,
-            created_by: 'demo-user',
-            employee_name: null,
-            count_to_expenses: true,
-            staffName: 'Demo User',
-            userColor: '#8DB600'
-        },
-        {
-            id: 'demo-exp-3',
-            amount: 880,
-            category: 'Supplies',
-            description: '20L Tamper-Evident Caps & Ozone Sanitizer',
-            expense_date: `${d1}T14:10:00+08:00`,
-            created_by: 'demo-user',
-            employee_name: null,
-            count_to_expenses: true,
-            staffName: 'Demo User',
-            userColor: '#8DB600'
-        },
-        {
-            id: 'demo-exp-4',
-            amount: 2450,
-            category: 'Salary',
-            description: 'Weekly Station & Delivery Crew Payroll',
-            expense_date: `${d2}T17:00:00+08:00`,
-            created_by: 'demo-user',
-            employee_name: 'Demo Staff (Read-Only)',
-            count_to_expenses: true,
-            staffName: 'Demo User',
-            userColor: '#8DB600'
-        },
-        {
-            id: 'demo-exp-5',
-            amount: 540,
-            category: 'Fuel & Delivery',
-            description: 'Poblacion & Bongalon Refill Dispatch Fuel',
-            expense_date: `${d3}T10:30:00+08:00`,
-            created_by: 'demo-user',
-            employee_name: null,
-            count_to_expenses: true,
-            staffName: 'Demo User',
-            userColor: '#8DB600'
-        },
-        {
-            id: 'demo-exp-6',
-            amount: 1250,
-            category: 'Water & Filtration',
-            description: 'Sediment & CTO Cartridge Replacement',
-            expense_date: `${d5}T11:00:00+08:00`,
-            created_by: 'demo-user',
-            employee_name: null,
-            count_to_expenses: true,
-            staffName: 'Demo User',
-            userColor: '#8DB600'
-        },
-        {
-            id: 'demo-exp-7',
-            amount: 1620,
-            category: 'Electricity',
-            description: 'Prior Week RO & Chiller Power Bill',
-            expense_date: `${d8}T08:30:00+08:00`,
-            created_by: 'demo-user',
-            employee_name: null,
-            count_to_expenses: true,
-            staffName: 'Demo User',
-            userColor: '#8DB600'
-        }
+        { id: 'demo-exp-1', amount: 1450, category: 'Electricity', description: 'RO Purification & Tube Ice Plant Power', expense_date: `${todayStr}T08:00:00+08:00`, created_by: 'demo-user', employee_name: null, count_to_expenses: true, staffName: 'Demo User', userColor: '#8DB600' },
+        { id: 'demo-exp-2', amount: 650, category: 'Fuel & Delivery', description: 'Multicab Route Fuel — Laois & Dulacac', expense_date: `${todayStr}T09:15:00+08:00`, created_by: 'demo-user', employee_name: null, count_to_expenses: true, staffName: 'Demo User', userColor: '#8DB600' },
+        { id: 'demo-exp-3', amount: 880, category: 'Supplies', description: '20L Tamper-Evident Caps & Ozone Sanitizer', expense_date: `${d1}T14:10:00+08:00`, created_by: 'demo-user', employee_name: null, count_to_expenses: true, staffName: 'Demo User', userColor: '#8DB600' },
+        { id: 'demo-exp-4', amount: 2450, category: 'Salary', description: 'Weekly Station & Delivery Crew Payroll', expense_date: `${d2}T17:00:00+08:00`, created_by: 'demo-user', employee_name: 'Demo Staff (Read-Only)', count_to_expenses: true, staffName: 'Demo User', userColor: '#8DB600' },
+        { id: 'demo-exp-5', amount: 540, category: 'Fuel & Delivery', description: 'Poblacion & Bongalon Refill Dispatch Fuel', expense_date: `${d3}T10:30:00+08:00`, created_by: 'demo-user', employee_name: null, count_to_expenses: true, staffName: 'Demo User', userColor: '#8DB600' },
+        { id: 'demo-exp-6', amount: 1250, category: 'Water & Filtration', description: 'Sediment & CTO Cartridge Replacement', expense_date: `${d5}T11:00:00+08:00`, created_by: 'demo-user', employee_name: null, count_to_expenses: true, staffName: 'Demo User', userColor: '#8DB600' },
+        { id: 'demo-exp-7', amount: 1620, category: 'Electricity', description: 'Prior Week RO & Chiller Power Bill', expense_date: `${d8}T08:30:00+08:00`, created_by: 'demo-user', employee_name: null, count_to_expenses: true, staffName: 'Demo User', userColor: '#8DB600' }
     ];
 }
 
@@ -121,6 +44,12 @@ const resolveCountFlag = (row) => {
     if (!row) return true;
     const raw = row.count_to_expenses ?? row.countToExpenses;
     return raw === undefined || raw === null ? true : Boolean(raw);
+};
+
+const addDaysToDateStr = (dateStr, deltaDays) => {
+    const [y, m, d] = String(dateStr).split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+    return dt.toISOString().slice(0, 10);
 };
 
 const getManilaStartOfDay = (dateStr) => {
@@ -131,14 +60,12 @@ const getManilaStartOfDay = (dateStr) => {
     return new Date(dateStr).toISOString();
 };
 
-const getManilaEndOfDay = (dateStr) => {
+const getManilaExclusiveEndOfDay = (dateStr) => {
     const clean = String(dateStr || '').trim().slice(0, 10);
     if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-        return new Date(`${clean}T23:59:59.999+08:00`).toISOString();
+        return new Date(`${addDaysToDateStr(clean, 1)}T00:00:00+08:00`).toISOString();
     }
-    const date = new Date(dateStr);
-    date.setUTCHours(23, 59, 59, 999);
-    return date.toISOString();
+    return new Date(dateStr).toISOString();
 };
 
 const parseRecurringDay = (value) => {
@@ -146,7 +73,7 @@ const parseRecurringDay = (value) => {
     return Number.isInteger(parsed) && parsed >= 0 && parsed <= 6 ? parsed : 1;
 };
 
-async function sumExpenseAmountsBatched({ gteIso, lteIso }) {
+async function sumExpenseAmountsBatched({ gteIso, ltIso }) {
     let from = 0;
     let hasMore = true;
     let total = 0;
@@ -159,7 +86,7 @@ async function sumExpenseAmountsBatched({ gteIso, lteIso }) {
             .range(from, from + PAGE_SIZE - 1);
 
         if (gteIso) query = query.gte('expense_date', gteIso);
-        if (lteIso) query = query.lte('expense_date', lteIso);
+        if (ltIso) query = query.lt('expense_date', ltIso);
 
         const { data, error } = await query;
         if (error) {
@@ -228,12 +155,7 @@ export function useExpenses({
                 const totalCount = list.length;
                 const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
                 const from = (page - 1) * pageSize;
-                return {
-                    expenses: list.slice(from, from + pageSize),
-                    totalCount,
-                    totalPages,
-                    totalSum,
-                };
+                return { expenses: list.slice(from, from + pageSize), totalCount, totalPages, totalSum };
             }
 
             const from = (page - 1) * pageSize;
@@ -241,21 +163,17 @@ export function useExpenses({
 
             const applyFilters = (query) => {
                 if (startDate) query = query.gte('expense_date', getManilaStartOfDay(startDate));
-                if (endDate) query = query.lte('expense_date', getManilaEndOfDay(endDate));
+                if (endDate) query = query.lt('expense_date', getManilaExclusiveEndOfDay(endDate));
 
                 if (cleanCategory && cleanCategory !== 'All') {
                     query = query.ilike('category', cleanCategory);
                 }
-
                 if (employeeName && employeeName !== 'all') {
                     query = query.eq('employee_name', employeeName);
                 }
-
                 if (searchTerm) {
                     const cleanTerm = searchTerm.trim().replace(/[%_\\]/g, '\\$&');
-                    if (cleanTerm) {
-                        query = query.ilike('description', `%${cleanTerm}%`);
-                    }
+                    if (cleanTerm) query = query.ilike('description', `%${cleanTerm}%`);
                 }
                 return query;
             };
@@ -272,7 +190,6 @@ export function useExpenses({
             sumQuery = applyFilters(sumQuery);
 
             const [mainRes, sumRes] = await Promise.all([mainQuery, sumQuery]);
-
             if (mainRes.error) throw mainRes.error;
 
             let sumRows = sumRes.data;
@@ -332,12 +249,16 @@ export function useCreateExpense() {
                 created_by: expenseData.created_by ?? user?.id ?? null,
                 employee_name: expenseData.employee_name || null,
                 count_to_expenses: countFlag,
+                ...(expenseData.sync_key ? { sync_key: String(expenseData.sync_key) } : {}),
             };
 
             let { error } = await supabase.from('expenses').insert([payload]);
-            if (error && /count_to_expenses/i.test(error.message || '')) {
-                const { count_to_expenses: _omit, ...fallbackPayload } = payload;
-                ({ error } = await supabase.from('expenses').insert([fallbackPayload]));
+            if (error && /count_to_expenses|sync_key/i.test(error.message || '')) {
+                const { count_to_expenses: _omitCount, sync_key: _omitKey, ...fallbackPayload } = payload;
+                const retryPayload = /count_to_expenses/i.test(error.message || '')
+                    ? fallbackPayload
+                    : { ...payload, sync_key: undefined };
+                ({ error } = await supabase.from('expenses').insert([retryPayload]));
             }
             if (error) throw error;
 
@@ -370,13 +291,8 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth) {
             if (isDemo) {
                 const demoList = buildDemoExpensesList();
                 const grandTotal = demoList.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-                const monthlyTotal = demoList
-                    .slice(0, 6)
-                    .reduce((s, e) => s + (Number(e.amount) || 0), 0);
-                const weeklyTotal = demoList
-                    .slice(0, 5)
-                    .reduce((s, e) => s + (Number(e.amount) || 0), 0);
-
+                const monthlyTotal = demoList.slice(0, 6).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+                const weeklyTotal = demoList.slice(0, 5).reduce((s, e) => s + (Number(e.amount) || 0), 0);
                 return { weeklyTotal, monthlyTotal, grandTotal };
             }
 
@@ -386,12 +302,13 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth) {
 
             let monthlyTotal = 0;
             if (selectedMonth) {
-                const [year, month] = selectedMonth.split('-');
-                const endDay = String(new Date(Number(year), Number(month), 0).getDate()).padStart(2, '0');
+                const [year, month] = selectedMonth.split('-').map(Number);
+                const nextMonthDate = new Date(Date.UTC(year, month, 1));
+                const nextMonthStart = `${nextMonthDate.toISOString().slice(0, 7)}-01`;
 
                 monthlyTotal = await sumExpenseAmountsBatched({
                     gteIso: getManilaStartOfDay(`${selectedMonth}-01`),
-                    lteIso: getManilaEndOfDay(`${selectedMonth}-${endDay}`),
+                    ltIso: getManilaStartOfDay(nextMonthStart),
                 });
             }
 
@@ -399,15 +316,11 @@ export function useExpenseSummary(dateFrom, dateTo, selectedMonth) {
             if (dateFrom && dateTo) {
                 weeklyTotal = await sumExpenseAmountsBatched({
                     gteIso: getManilaStartOfDay(dateFrom),
-                    lteIso: getManilaEndOfDay(dateTo),
+                    ltIso: getManilaExclusiveEndOfDay(dateTo),
                 });
             }
 
-            return {
-                weeklyTotal,
-                monthlyTotal,
-                grandTotal,
-            };
+            return { weeklyTotal, monthlyTotal, grandTotal };
         },
         staleTime: 1000 * 60 * 3,
     });
@@ -436,9 +349,7 @@ export function useCreateExpenseCategory() {
 
     return useMutation({
         mutationFn: async ({ name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day }) => {
-            if (isDemo) {
-                throw new Error('Demo Mode is read-only. Creating expense categories is disabled.');
-            }
+            if (isDemo) throw new Error('Demo Mode is read-only. Creating expense categories is disabled.');
 
             const cleanName = cleanText(name);
             const { error } = await supabase.from('expense_categories').insert([
@@ -477,9 +388,7 @@ export function useUpdateExpenseCategory() {
 
     return useMutation({
         mutationFn: async ({ id, name, default_amount, default_description, is_recurring, is_recurring_daily, recurring_day }) => {
-            if (isDemo) {
-                throw new Error('Demo Mode is read-only. Updating expense categories is disabled.');
-            }
+            if (isDemo) throw new Error('Demo Mode is read-only. Updating expense categories is disabled.');
 
             const cleanName = cleanText(name);
             const { error } = await supabase
@@ -518,9 +427,7 @@ export function useUpdateExpense() {
 
     return useMutation({
         mutationFn: async ({ id, ...expenseData }) => {
-            if (isDemo) {
-                throw new Error('Demo Mode is read-only. Updating expenses is disabled.');
-            }
+            if (isDemo) throw new Error('Demo Mode is read-only. Updating expenses is disabled.');
 
             const rawDate = String(expenseData.expense_date || '').trim();
             const normalizedIso = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
@@ -538,17 +445,10 @@ export function useUpdateExpense() {
                 count_to_expenses: countFlag,
             };
 
-            let { error } = await supabase
-                .from('expenses')
-                .update(updatePayload)
-                .eq('id', id);
-
+            let { error } = await supabase.from('expenses').update(updatePayload).eq('id', id);
             if (error && /count_to_expenses/i.test(error.message || '')) {
                 const { count_to_expenses: _omit, ...fallbackPayload } = updatePayload;
-                ({ error } = await supabase
-                    .from('expenses')
-                    .update(fallbackPayload)
-                    .eq('id', id));
+                ({ error } = await supabase.from('expenses').update(fallbackPayload).eq('id', id));
             }
             if (error) throw error;
 
@@ -578,9 +478,7 @@ export function useDeleteExpense() {
 
     return useMutation({
         mutationFn: async (id) => {
-            if (isDemo) {
-                throw new Error('Demo Mode is read-only. Deleting expenses is disabled.');
-            }
+            if (isDemo) throw new Error('Demo Mode is read-only. Deleting expenses is disabled.');
 
             const { data: expenseToDelete } = await supabase
                 .from('expenses')

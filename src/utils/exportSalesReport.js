@@ -16,6 +16,12 @@ const formatSafeManilaDate = (rawDate, pattern) => {
     }
 };
 
+const escapeCsvCell = (val) => {
+    const str = String(val ?? '');
+    const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+};
+
 // --- 1. CSV EXPORT ---
 export const exportSalesToCSV = ({ sales = [], activeRangeLabel = 'Sales_Report' }) => {
     if (typeof window === 'undefined' || sales.length === 0) return;
@@ -53,24 +59,24 @@ export const exportSalesToCSV = ({ sales = [], activeRangeLabel = 'Sales_Report'
         const staff = sale.staffName || 'Staff';
 
         return [
-            sale.id,
-            `"${dateStr}"`,
-            `"${timeStr}"`,
-            `"${customer.replace(/"/g, '""')}"`,
-            `"${itemsPurchased.replace(/"/g, '""')}"`,
+            escapeCsvCell(sale.id),
+            escapeCsvCell(dateStr),
+            escapeCsvCell(timeStr),
+            escapeCsvCell(customer),
+            escapeCsvCell(itemsPurchased),
             totalQty,
             amount,
-            `"${payment}"`,
-            `"${status}"`,
-            `"${staff.replace(/"/g, '""')}"`
+            escapeCsvCell(payment),
+            escapeCsvCell(status),
+            escapeCsvCell(staff)
         ].join(',');
     });
 
-    const csvContent = [headers.join(','), ...rows].join('\r\n');
+    const csvContent = [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
 
-    const safeLabel = activeRangeLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeLabel = String(activeRangeLabel).replace(/[^a-zA-Z0-9_-]/g, '_');
     const link = document.createElement('a');
     link.href = url;
     link.setAttribute('download', `Seaside_Sales_${safeLabel}.csv`);
@@ -117,15 +123,7 @@ export const exportSalesToPDF = async ({
     doc.text(`Selected Range: ${activeRangeLabel}`, 14, 30);
     doc.text(`Total Transactions: ${sales.length}`, 14, 35);
 
-    const generatedAt = new Date().toLocaleString('en-US', {
-        timeZone: TIME_ZONE,
-        month: 'short',
-        day: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-    });
+    const generatedAt = formatSafeManilaDate(new Date(), 'MMM dd, yyyy h:mm a');
     doc.text(`Generated: ${generatedAt} (PHT)`, 128, 30);
 
     const formattedRevenue = `PHP ${Number(totalRevenue || 0).toLocaleString('en-PH', {
@@ -177,7 +175,7 @@ export const exportSalesToPDF = async ({
         ]);
 
         autoTable(doc, {
-            startY: startY,
+            startY,
             head: [['Product Category', 'Units Sold', 'Revenue Subtotal']],
             body: productRows,
             theme: 'grid',
@@ -238,12 +236,10 @@ export const exportSalesToPDF = async ({
     });
 
     autoTable(doc, {
-        startY: startY,
+        startY,
         head: [['Date & Time', 'Customer', 'Items Purchased', 'Tender', 'Cashier', 'Amount']],
         body: tableRows.length > 0 ? tableRows : [['No sales found in this period', '', '', '', '', 'PHP 0.00']],
-        foot: [
-            ['', '', '', '', 'Total Gross Revenue', formattedRevenue]
-        ],
+        foot: [['', '', '', '', 'Total Gross Revenue', formattedRevenue]],
         theme: 'striped',
         margin: { left: 14, right: 14 },
         headStyles: {
@@ -283,6 +279,6 @@ export const exportSalesToPDF = async ({
         doc.text(`Page ${i} of ${pageCount}`, doc.internal.pageSize.width - 24, doc.internal.pageSize.height - 8);
     }
 
-    const safeLabel = activeRangeLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeLabel = String(activeRangeLabel).replace(/[^a-zA-Z0-9_-]/g, '_');
     doc.save(`Seaside_Report_${safeLabel}.pdf`);
 };

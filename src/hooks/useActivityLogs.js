@@ -51,9 +51,9 @@ export const logActivity = async ({ user, action, entity_type, description, crea
             user_id: numericUserId,
             user_name: resolvedName,
             user_role: resolvedRole,
-            action,
-            entity_type,
-            description,
+            action: String(action || 'UPDATE').trim().toUpperCase(),
+            entity_type: String(entity_type || 'SYSTEM').trim().toUpperCase(),
+            description: String(description || '').trim(),
             ...(created_at ? { created_at } : {}),
         };
 

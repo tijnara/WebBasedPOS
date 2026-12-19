@@ -1,6 +1,8 @@
 // src/components/expenses/expensesPdfExport.js
-import { format } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
 import { normalizeManilaDate } from '../../utils/expenseHelpers';
+
+const TIME_ZONE = 'Asia/Manila';
 
 export const shouldCountToExpenses = (expense) => {
     if (!expense) return true;
@@ -72,7 +74,9 @@ export async function generateExpensesPdf({
 
     const rows = (expensesToExport || []).map((exp) => {
         const expDate = normalizeManilaDate(exp.expense_date);
-        const dateLabel = expDate ? format(expDate, 'EEE, MMM d, yyyy') : '—';
+        const dateLabel = expDate
+            ? formatInTimeZone(expDate, TIME_ZONE, 'EEE, MMM d, yyyy')
+            : '—';
         const descLabel = exp.employee_name
             ? `${exp.employee_name} - ${exp.description || ''}`
             : (exp.description || '—');
@@ -116,7 +120,20 @@ export async function generateExpensesPdf({
             2: { cellWidth: 'auto' },
             3: { cellWidth: 34, halign: 'right', fontStyle: 'bold' },
         },
+        didDrawPage: (data) => {
+            const pageCount = doc.internal.getNumberOfPages();
+            doc.setFontSize(7.5);
+            doc.setFont('helvetica', 'normal');
+            doc.setTextColor(148, 163, 184);
+            doc.text('Confidential • Seaside WRS Expenses Report', 14, doc.internal.pageSize.height - 8);
+            doc.text(
+                `Page ${data.pageNumber} of ${pageCount}`,
+                doc.internal.pageSize.width - 24,
+                doc.internal.pageSize.height - 8
+            );
+        },
     });
 
-    doc.save(`${filePrefix}_${dateFrom || 'period'}_to_${dateTo || 'end'}.pdf`);
+    const safePrefix = String(filePrefix || 'Expenses').replace(/[^a-zA-Z0-9_-]/g, '_');
+    doc.save(`${safePrefix}_${dateFrom || 'period'}_to_${dateTo || 'end'}.pdf`);
 }
