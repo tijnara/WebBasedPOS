@@ -2,12 +2,26 @@
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-const supabase = createClient(supabaseUrl, supabaseKey);
+// Prefer server-side service role key; never silently fall back to anon for admin mutations
+const adminSupabase =
+    supabaseUrl && serviceRoleKey
+        ? createClient(supabaseUrl, serviceRoleKey, {
+            auth: { persistSession: false, autoRefreshToken: false }
+        })
+        : null;
+
+const publicSupabase =
+    supabaseUrl && anonKey
+        ? createClient(supabaseUrl, anonKey, {
+            auth: { persistSession: false, autoRefreshToken: false }
+        })
+        : null;
 
 const PH_MOBILE_REGEX = /^\+639\d{9}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isDemoRequest(req) {
     const body = req?.body || {};
@@ -42,8 +56,62 @@ function getManilaTimestamp() {
     return { display: `${manilaDate}, ${manilaTime} (PHT)`, isoManila };
 }
 
-async function getConfiguredReceiver() {
-    const { data: cfg } = await supabase
+async function authorizeAdminPut(req, dbClient) {
+    const adminSecret = process.env.ADMIN_API_SECRET;
+    const providedSecret = req?.headers?.['x-admin-secret'];
+    const authHeader = req?.headers?.authorization || '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+    if (adminSecret && providedSecret === adminSecret) {
+        return { authorized: true, actorId: null, actorName: 'Admin API' };
+    }
+
+    if (!bearerToken || !dbClient) {
+        return { authorized: false, status: 401, message: 'Authentication required.' };
+    }
+
+    const { data: authData, error: authErr } = await dbClient.auth.getUser(bearerToken);
+    if (authErr || !authData?.user) {
+        return { authorized: false, status: 401, message: 'Invalid or expired session token.' };
+    }
+
+    const email = (authData.user.email || '').toLowerCase();
+    const { data: profile } = await dbClient
+        .from('users')
+        .select('id, name, email, isadmin, is_approved')
+        .ilike('email', email)
+        .maybeSingle();
+
+    const isAdmin =
+        profile &&
+        profile.is_approved !== false &&
+        (profile.isadmin === true || String(profile.isadmin).toLowerCase() === 'true');
+
+    if (!isAdmin) {
+        return {
+            authorized: false,
+            status: 403,
+            message: 'Only Administrators can modify the Forgot Password receiver.'
+        };
+    }
+
+    return {
+        authorized: true,
+        actorId: profile.id,
+        actorName: profile.name || email
+    };
+}
+
+async function getConfiguredReceiver(dbClient) {
+    if (!dbClient) {
+        return {
+            userId: null,
+            name: 'Administrator',
+            email: process.env.FORGOT_PASSWORD_FALLBACK_EMAIL || ''
+        };
+    }
+
+    const { data: cfg } = await dbClient
         .from('forgot_password_config')
         .select('receiver_user_id, receiver_name, receiver_email')
         .eq('id', 1)
@@ -51,48 +119,39 @@ async function getConfiguredReceiver() {
 
     if (cfg?.receiver_email) {
         return {
-            userId: cfg.receiver_user_id || 1,
+            userId: cfg.receiver_user_id || null,
             name: cfg.receiver_name || 'Administrator',
             email: cfg.receiver_email
         };
     }
 
-    const { data: adminUser } = await supabase
-        .from('users')
-        .select('id, name, email')
-        .eq('id', 1)
-        .maybeSingle();
-
+    const fallbackEmail = process.env.FORGOT_PASSWORD_FALLBACK_EMAIL || '';
     return {
-        userId: adminUser?.id || 1,
-        name: adminUser?.name || 'Aranjit Archita',
-        email: adminUser?.email || 'aranjitarchita@gmail.com'
+        userId: null,
+        name: 'Administrator',
+        email: fallbackEmail
     };
 }
 
-async function saveToContactMessages({ senderEmail, messageText, isoManila }) {
+async function saveToContactMessages(dbClient, { senderEmail, messageText, isoManila }) {
+    if (!dbClient) {
+        return { saved: false, error: new Error('Database client not configured.') };
+    }
+
     const attempts = [
         {
             table: 'contact_messages',
             payload: { email: senderEmail, message: messageText, created_at: isoManila }
         },
         {
-            table: 'contact_messages',
-            payload: { sender_email: senderEmail, message: messageText, created_at: isoManila }
-        },
-        {
             table: 'messages',
             payload: { email: senderEmail, message: messageText, created_at: isoManila }
-        },
-        {
-            table: 'messages',
-            payload: { sender_email: senderEmail, message: messageText, created_at: isoManila }
         }
     ];
 
     let lastError = null;
     for (const attempt of attempts) {
-        const { error } = await supabase.from(attempt.table).insert([attempt.payload]);
+        const { error } = await dbClient.from(attempt.table).insert([attempt.payload]);
         if (!error) return { saved: true, table: attempt.table };
         lastError = error;
     }
@@ -101,6 +160,7 @@ async function saveToContactMessages({ senderEmail, messageText, isoManila }) {
 
 export default async function handler(req, res) {
     const demo = isDemoRequest(req);
+    const dbClient = adminSupabase || publicSupabase;
 
     if (req.method === 'GET') {
         try {
@@ -109,13 +169,13 @@ export default async function handler(req, res) {
                     ok: true,
                     demo: true,
                     receiver: {
-                        userId: 1,
+                        userId: null,
                         name: 'Demo Administrator',
                         email: 'admin.demo@seaside.local'
                     }
                 });
             }
-            const receiver = await getConfiguredReceiver();
+            const receiver = await getConfiguredReceiver(dbClient);
             return res.status(200).json({ ok: true, demo: false, receiver });
         } catch (err) {
             return res.status(500).json({
@@ -127,11 +187,11 @@ export default async function handler(req, res) {
 
     if (req.method === 'PUT') {
         try {
-            const { actorUserId, receiverUserId, receiverName, receiverEmail } = req.body || {};
-            const cleanEmail = (receiverEmail || '').trim().toLowerCase();
-            const cleanName = (receiverName || 'Administrator').trim();
+            const { receiverUserId, receiverName, receiverEmail } = req.body || {};
+            const cleanEmail = String(receiverEmail || '').trim().toLowerCase();
+            const cleanName = String(receiverName || 'Administrator').trim();
 
-            if (!cleanEmail || !cleanEmail.includes('@')) {
+            if (!EMAIL_REGEX.test(cleanEmail)) {
                 return res.status(400).json({
                     ok: false,
                     message: 'Please provide a valid receiver email address.'
@@ -151,32 +211,21 @@ export default async function handler(req, res) {
                 });
             }
 
-            if (!actorUserId) {
-                return res.status(401).json({ ok: false, message: 'Authentication required.' });
+            if (!adminSupabase) {
+                return res.status(503).json({
+                    ok: false,
+                    message: 'Server admin configuration is missing.'
+                });
             }
 
-            const { data: actor, error: actorErr } = await supabase
-                .from('users')
-                .select('id, name, email, isadmin')
-                .eq('id', Number(actorUserId))
-                .maybeSingle();
-
-            const isActorAdmin =
-                actor &&
-                (Number(actor.id) === 1 ||
-                    actor.isadmin === true ||
-                    String(actor.isadmin).toLowerCase() === 'true');
-
-            if (actorErr || !isActorAdmin) {
-                return res.status(403).json({
-                    ok: false,
-                    message: 'Only Administrators can modify the Forgot Password receiver.'
-                });
+            const auth = await authorizeAdminPut(req, adminSupabase);
+            if (!auth.authorized) {
+                return res.status(auth.status).json({ ok: false, message: auth.message });
             }
 
             const ts = getManilaTimestamp();
 
-            const { error: upsertErr } = await supabase
+            const { error: upsertErr } = await adminSupabase
                 .from('forgot_password_config')
                 .upsert(
                     [
@@ -185,7 +234,7 @@ export default async function handler(req, res) {
                             receiver_user_id: receiverUserId ? Number(receiverUserId) : null,
                             receiver_name: cleanName,
                             receiver_email: cleanEmail,
-                            updated_by: actor.id,
+                            updated_by: auth.actorId,
                             updated_at: ts.isoManila
                         }
                     ],
@@ -199,12 +248,12 @@ export default async function handler(req, res) {
                 });
             }
 
-            await supabase.from('activity_logs').insert([
+            await adminSupabase.from('activity_logs').insert([
                 {
-                    user_id: actor.id,
+                    user_id: auth.actorId,
                     action: 'UPDATE_FORGOT_RECEIVER',
                     entity_type: 'SETTINGS',
-                    description: `${actor.name} changed Forgot Password receiver to ${cleanName} (${cleanEmail})`
+                    description: `${auth.actorName} changed Forgot Password receiver to ${cleanName} (${cleanEmail})`
                 }
             ]);
 
@@ -229,20 +278,14 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
         try {
             const { requesterEmail, requesterPhone, notes } = req.body || {};
-            const cleanRequester = (requesterEmail || '').trim().toLowerCase();
-            const cleanPhone = (requesterPhone || '').trim();
+            const cleanRequester = String(requesterEmail || '').trim().toLowerCase();
+            const cleanPhone = String(requesterPhone || '').trim();
+            const cleanNotes = String(notes || '').trim().slice(0, 500);
 
-            if (!cleanRequester) {
+            if (!EMAIL_REGEX.test(cleanRequester)) {
                 return res.status(400).json({
                     ok: false,
-                    message: 'Please enter your account email address.'
-                });
-            }
-
-            if (!cleanPhone) {
-                return res.status(400).json({
-                    ok: false,
-                    message: 'Phone number is required and cannot be empty.'
+                    message: 'Please enter a valid account email address.'
                 });
             }
 
@@ -264,59 +307,49 @@ export default async function handler(req, res) {
                 });
             }
 
-            const receiver = await getConfiguredReceiver();
+            const receiver = await getConfiguredReceiver(adminSupabase || publicSupabase);
             const targetRecipient = receiver.email;
 
-            const { data: matchedUser } = await supabase
-                .from('users')
-                .select('id, name, email, phone, isadmin')
-                .ilike('email', cleanRequester)
-                .maybeSingle();
-
             const ts = getManilaTimestamp();
-            const matchedLabel = matchedUser
-                ? `${matchedUser.name} (User ID #${matchedUser.id})`
-                : 'Unverified / Staff Account';
-
             const inboxMessage = [
-                `[FORGOT PASSWORD REQUEST]`,
-                `Account: ${cleanRequester} (${matchedLabel})`,
+                '[FORGOT PASSWORD REQUEST]',
+                `Account: ${cleanRequester}`,
                 `Phone: ${cleanPhone}`,
-                `Assigned Receiver: ${receiver.name} (${targetRecipient})`,
-                notes?.trim() ? `Note: ${notes.trim()}` : null
+                cleanNotes ? `Note: ${cleanNotes}` : null
             ]
                 .filter(Boolean)
                 .join(' | ');
 
-            const inboxResult = await saveToContactMessages({
+            const inboxResult = await saveToContactMessages(adminSupabase || publicSupabase, {
                 senderEmail: cleanRequester,
                 messageText: inboxMessage,
                 isoManila: ts.isoManila
             });
 
-            await supabase.from('activity_logs').insert([
-                {
-                    user_id: matchedUser?.id || receiver.userId || 1,
-                    action: 'FORGOT_PASSWORD_REQUEST',
-                    entity_type: 'AUTH',
-                    description: `Password reset requested by ${cleanRequester} (${cleanPhone}) -> routed to ${receiver.name} (${targetRecipient})`
-                }
-            ]);
+            if (adminSupabase) {
+                await adminSupabase.from('activity_logs').insert([
+                    {
+                        user_id: receiver.userId || null,
+                        action: 'FORGOT_PASSWORD_REQUEST',
+                        entity_type: 'AUTH',
+                        description: `Password reset requested by ${cleanRequester} (${cleanPhone})`
+                    }
+                ]);
+            }
 
             let emailSent = false;
-            if (process.env.RESEND_API_KEY && targetRecipient) {
+            if (process.env.RESEND_API_KEY && EMAIL_REGEX.test(targetRecipient)) {
                 const fromAddress =
                     process.env.RESEND_FROM_EMAIL || 'Seaside POS <onboarding@resend.dev>';
                 const subject = `Seaside POS Password Reset Request — ${cleanRequester}`;
                 const emailBody = [
                     `Hello ${receiver.name},`,
                     '',
-                    `A password reset request was submitted on Seaside POS and logged to Contact Messages.`,
+                    'A password reset request was submitted on Seaside POS and logged to Contact Messages.',
                     `Requester Email: ${cleanRequester}`,
                     `Phone Number: ${cleanPhone}`,
-                    `Matched User: ${matchedLabel}`,
                     `Requested At: ${ts.display}`,
-                    notes?.trim() ? `Notes: ${notes.trim()}` : ''
+                    cleanNotes ? `Notes: ${cleanNotes}` : ''
                 ]
                     .filter(Boolean)
                     .join('\n');
@@ -352,8 +385,7 @@ export default async function handler(req, res) {
                 demo: false,
                 savedToMessages: inboxResult.saved,
                 emailSent,
-                recipient: targetRecipient,
-                message: `Password reset request sent to ${receiver.name} (${targetRecipient}) and recorded in Contact Messages.`
+                message: 'Password reset request recorded and forwarded to the administrator.'
             });
         } catch (err) {
             return res.status(500).json({

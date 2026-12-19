@@ -1,0 +1,137 @@
+-- 1. Schema hygiene & indexes
+ALTER TABLE public.debts
+    ADD COLUMN IF NOT EXISTS auto_post_expense boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.users
+    ADD COLUMN IF NOT EXISTS is_demo boolean NOT NULL DEFAULT false;
+
+CREATE INDEX IF NOT EXISTS idx_expenses_expense_date
+    ON public.expenses USING btree (expense_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_sales_saletimestamp
+    ON public.sales USING btree (saletimestamp DESC);
+
+-- 2. Remove legacy ngrok webhook trigger if present
+DROP TRIGGER IF EXISTS "n8n-end-shift" ON public.shifts;
+
+-- 3. Remove plaintext password column once UI/RPC reads are removed
+ALTER TABLE public.users
+    DROP COLUMN IF EXISTS password_plain;
+
+-- 4. Fix admin_update_user_credentials so it never writes password_plain
+CREATE OR REPLACE FUNCTION public.admin_update_user_credentials(
+    p_user_id bigint,
+    p_name text,
+    p_email text,
+    p_isadmin boolean,
+    p_category_id integer,
+    p_color text,
+    p_new_password text DEFAULT NULL::text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'extensions'
+AS $$
+BEGIN
+    IF p_new_password IS NOT NULL AND LENGTH(TRIM(p_new_password)) > 0 THEN
+        UPDATE public.users
+        SET name = TRIM(p_name),
+            email = LOWER(TRIM(p_email)),
+            isadmin = p_isadmin,
+            category_id = p_category_id,
+            color = p_color,
+            password = crypt(p_new_password, gen_salt('bf', 10))
+        WHERE id = p_user_id;
+    ELSE
+        UPDATE public.users
+        SET name = TRIM(p_name),
+            email = LOWER(TRIM(p_email)),
+            isadmin = p_isadmin,
+            category_id = p_category_id,
+            color = p_color
+        WHERE id = p_user_id;
+    END IF;
+    RETURN jsonb_build_object('success', true);
+END;
+$$;
+
+-- 5. Safe is_demo_user() helper (returns false when GUC is unset or non-numeric)
+CREATE OR REPLACE FUNCTION public.is_demo_user()
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $$
+DECLARE
+    v_raw text := current_setting('app.current_user_id', true);
+    v_id bigint;
+    v_demo boolean;
+BEGIN
+    IF v_raw IS NULL OR v_raw !~ '^\d+$' THEN
+        RETURN false;
+    END IF;
+    v_id := v_raw::bigint;
+    SELECT COALESCE(is_demo, false) INTO v_demo FROM public.users WHERE id = v_id;
+    RETURN COALESCE(v_demo, false);
+END;
+$$;
+
+-- 6. Replace wide-open anon/public policies on core tables
+DROP POLICY IF EXISTS "all" ON public.users;
+DROP POLICY IF EXISTS "all" ON public.sales;
+DROP POLICY IF EXISTS "all" ON public.sale_items;
+DROP POLICY IF EXISTS "all" ON public.products;
+DROP POLICY IF EXISTS "all" ON public.shifts;
+DROP POLICY IF EXISTS "all" ON public.stock_movements;
+DROP POLICY IF EXISTS "Allow anon all customers" ON public.customers;
+DROP POLICY IF EXISTS "Allow anon write customers" ON public.customers;
+DROP POLICY IF EXISTS "Allow public access to debts" ON public.debts;
+DROP POLICY IF EXISTS "Allow public access to debt_payments" ON public.debt_payments;
+DROP POLICY IF EXISTS "Allow all access to debt_additions" ON public.debt_additions;
+DROP POLICY IF EXISTS "Allow all for admins" ON public.articles;
+DROP POLICY IF EXISTS "Allow all for demo on gallery" ON public.gallery;
+DROP POLICY IF EXISTS "Allow all access for staff on incentives" ON public.incentives;
+
+-- Public read only for published articles & gallery
+DROP POLICY IF EXISTS "Public can read published articles" ON public.articles;
+CREATE POLICY "Public can read published articles"
+    ON public.articles FOR SELECT
+    TO anon, authenticated
+    USING (is_published = true);
+
+DROP POLICY IF EXISTS "Allow public read access on gallery" ON public.gallery;
+CREATE POLICY "Allow public read access on gallery"
+    ON public.gallery FOR SELECT
+    TO anon, authenticated
+    USING (true);
+
+-- Authenticated staff/admin policies (tighten to role/JWT claims once Supabase Auth is wired)
+DROP POLICY IF EXISTS "Authenticated staff manage debts" ON public.debts;
+CREATE POLICY "Authenticated staff manage debts"
+    ON public.debts FOR ALL
+    TO authenticated
+    USING (NOT public.is_demo_user())
+    WITH CHECK (NOT public.is_demo_user());
+
+DROP POLICY IF EXISTS "Authenticated staff manage debt_payments" ON public.debt_payments;
+CREATE POLICY "Authenticated staff manage debt_payments"
+    ON public.debt_payments FOR ALL
+    TO authenticated
+    USING (NOT public.is_demo_user())
+    WITH CHECK (NOT public.is_demo_user());
+
+DROP POLICY IF EXISTS "Authenticated staff manage debt_additions" ON public.debt_additions;
+CREATE POLICY "Authenticated staff manage debt_additions"
+    ON public.debt_additions FOR ALL
+    TO authenticated
+    USING (NOT public.is_demo_user())
+    WITH CHECK (NOT public.is_demo_user());
+
+DROP POLICY IF EXISTS "Allow update access on notes" ON public.notes;
+CREATE POLICY "Allow update access on notes"
+    ON public.notes FOR UPDATE
+    TO authenticated
+    USING (NOT public.is_demo_user())
+    WITH CHECK (NOT public.is_demo_user());

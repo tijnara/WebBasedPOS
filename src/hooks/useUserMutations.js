@@ -62,7 +62,6 @@ export function useUserCategories() {
                 .order('id', { ascending: true });
 
             if (error) {
-                console.error('Error fetching categories:', error);
                 return [
                     { id: 1, name: 'Admin', is_admin: true },
                     { id: 2, name: 'Staff', is_admin: false }
@@ -157,34 +156,28 @@ export function useCreateUser() {
             }
             if (!userData.password) throw new Error('Password is required.');
 
-            const capitalizeFirst = (str) =>
-                str ? str.charAt(0).toUpperCase() + str.slice(1) : '';
+            const cleanName = String(userData.name || '').trim();
+            const isAdminCategory = Number(userData.categoryId) === 1;
 
-            const { data: existingUser } = await supabase
-                .from('users')
-                .select('id')
-                .eq('email', userData.email)
-                .maybeSingle();
-            if (existingUser) throw new Error(`Email ${userData.email} already exists.`);
+            const { data, error } = await supabase.rpc('create_new_user', {
+                p_name: cleanName,
+                p_password: userData.password,
+                p_email: userData.email ? userData.email.trim().toLowerCase() : null,
+                p_phone: userData.phone ? userData.phone.trim() : null,
+                p_category_id: Number(userData.categoryId || 2),
+                p_color: userData.color || '#3B82F6',
+                p_isadmin: isAdminCategory,
+                p_is_approved: true
+            });
 
-            const payload = {
-                name: capitalizeFirst(userData.name),
-                email: userData.email,
-                phone: userData.phone || null,
-                password: userData.password,
-                category_id: userData.categoryId,
-                color: userData.color || '#3B82F6',
-                dateadded: new Date().toISOString()
-            };
-
-            const { data, error } = await supabase.from('users').insert([payload]).select().single();
             if (error) throw error;
+            if (!data?.success) throw new Error(data?.message || 'Failed to create user.');
 
             await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'USER',
-                description: `Created new user: ${payload.name}`
+                description: `Created new user: ${cleanName}`
             });
 
             return data;
@@ -219,31 +212,27 @@ export function useUpdateUser() {
             const { id, ...payload } = userData;
             if (!id) throw new Error('User ID required.');
 
-            const updateData = {
-                name: payload.name,
-                email: payload.email,
-                phone: payload.phone || null,
-                category_id: payload.categoryId,
-                color: payload.color,
-            };
+            const isAdminCategory = Number(payload.categoryId) === 1;
+            const newPassword =
+                payload.password && payload.password.trim() !== '' ? payload.password : null;
 
-            if (payload.password && payload.password.trim() !== '') {
-                updateData.password = payload.password;
-            }
+            const { data, error } = await supabase.rpc('admin_update_user_credentials', {
+                p_user_id: Number(id),
+                p_name: String(payload.name || '').trim(),
+                p_email: String(payload.email || '').trim().toLowerCase(),
+                p_isadmin: isAdminCategory,
+                p_category_id: Number(payload.categoryId || 2),
+                p_color: payload.color || '#3B82F6',
+                p_new_password: newPassword
+            });
 
-            const { data, error } = await supabase
-                .from('users')
-                .update(updateData)
-                .eq('id', id)
-                .select()
-                .single();
             if (error) throw error;
 
             await logActivity({
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'USER',
-                description: `Updated user details for: ${updateData.name}`
+                description: `Updated user details for: ${payload.name}`
             });
 
             return data;

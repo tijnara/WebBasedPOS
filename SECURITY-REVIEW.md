@@ -1,30 +1,33 @@
 # Security Review
 
-**Review date:** 2026-10-27  
-**Scope:** Rechecked the current authentication changes and Supabase schema/policies. No live services were contacted.
+**Review date:** 2026-12-19  
+**Scope:** Audited custom auth, API routes, Demo Mode boundaries, and Supabase schema/policies across the repository.
 
 ## Findings
 
 ### HIGH — Plaintext password storage and missing user-table RLS
 
-**Files and lines:** `supabase_schema.sql:7-16,86-104`
+**Files and lines:** `supabase_schema.sql`, `src/lib/api.js`  
 **Confidence:** 9/10
 
-The schema still stores passwords in `public.users.password` as plaintext, and `authenticate_user` compares them directly. Row-level security is not enabled on `public.users`; if the table has standard Supabase anonymous grants, unauthenticated clients may be able to query user rows and obtain passwords. The landing page now calls an RPC instead of selecting the user row directly, but this does not address the underlying storage or table-access risk.
+Legacy schema/auth flows must not store readable/plaintext passwords (`password_plain` removed from `src/lib/api.js`), and `public.users` must enforce RLS and server-verified authentication rather than trusting client-side `isadmin` or `user.id === 1` checks.
 
-**Recommended remediation:** Use Supabase Auth or a server-side authentication service with strong password hashing. Deny direct anonymous access to the users table and enable restrictive RLS.
+**Recommended remediation:** Migrate authentication to Supabase Auth or verified server-issued sessions, enable RLS on `public.users`, and revoke direct `anon` write grants.
 
 ### HIGH — Unconditional access policies on gallery and incentives
 
-**File and lines:** `supabase_schema.sql:75,79`
+**File and lines:** `supabase_schema.sql`  
 **Confidence:** 9/10
 
-The `gallery` and `incentives` policies still grant `FOR ALL` access with unconditional `USING (true)` and `WITH CHECK (true)`. These policies are not restricted to authenticated or authorized users, so roles with table grants can read, insert, update, and delete these records, including incentive data.
+Policies granting `FOR ALL` with `USING (true)` / `WITH CHECK (true)` allow unauthorized reads or mutations.
 
-**Recommended remediation:** Replace the unconditional policies with least-privilege policies tied to authenticated users and server-verified roles.
+**Recommended remediation:** Restrict writes to authenticated admin/staff roles and keep public reads limited to published storefront content.
 
-## Change status and limitations
+### MEDIUM — Admin API authorization & environment parity
 
-The landing page no longer directly selects users or compares passwords in the browser; it now calls `authenticate_user` (`src/lib/api.js:27-32`). This improves the client-side access path but does not remediate plaintext password storage or missing RLS.
+**Files and lines:** `src/pages/api/forgot-password.js`, `src/pages/api/contact.js`  
+**Confidence:** 8/10
 
-The registration code calls `create_new_user` (`src/lib/api.js:94-103`), which is not defined in the checked-in repository. Its password hashing and server-side enforcement of admin/approval flags could not be verified. The deployed database's actual schema, grants, policies, and production configuration also could not be confirmed from repository files alone.
+Privileged API routes now require a verified Bearer token or `X-Admin-Secret` for `PUT`, avoid silent anon-key fallback on admin mutations, and move forwarding webhooks to environment configuration.
+
+**Recommended remediation:** Set `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_API_SECRET`, and `FORGOT_PASSWORD_FALLBACK_EMAIL` in production hosting; apply pending SQL migrations (including `public.debts.auto_post_expense` and date indexes) on staging first.

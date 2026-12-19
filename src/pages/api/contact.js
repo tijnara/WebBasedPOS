@@ -1,4 +1,17 @@
-import { supabase } from '../../lib/supabaseClient';
+// src/pages/api/contact.js
+import { createClient } from '@supabase/supabase-js';
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const serverKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+const supabase =
+    supabaseUrl && serverKey
+        ? createClient(supabaseUrl, serverKey, {
+          auth: { persistSession: false, autoRefreshToken: false }
+        })
+        : null;
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isDemoRequest(req) {
   const body = req?.body || {};
@@ -13,13 +26,15 @@ export default async function handler(req, res) {
 
   const { email, message, honeypot } = req.body || {};
 
-  // Honeypot check
   if (honeypot) {
     return res.status(200).json({ message: 'Success' });
   }
 
-  if (!email || !message) {
-    return res.status(400).json({ message: 'Email and message are required' });
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanMessage = String(message || '').trim().slice(0, 2000);
+
+  if (!EMAIL_REGEX.test(cleanEmail) || !cleanMessage) {
+    return res.status(400).json({ message: 'Valid email and message are required' });
   }
 
   if (isDemoRequest(req)) {
@@ -29,55 +44,51 @@ export default async function handler(req, res) {
     });
   }
 
+  if (!supabase) {
+    return res.status(503).json({ message: 'Database service unavailable' });
+  }
+
   try {
-    // 1. Save to Supabase
     const { error: dbError } = await supabase
         .from('contact_messages')
-        .insert([{ email, message }]);
+        .insert([{ email: cleanEmail, message: cleanMessage }]);
 
     if (dbError) {
       console.error('Supabase Error:', {
         message: dbError.message,
-        code: dbError.code,
-        details: dbError.details,
+        code: dbError.code
       });
       return res.status(500).json({ message: 'Database error' });
     }
 
-    // 2. Forward to FormSubmit
-    const formSubmitResponse = await fetch("https://formsubmit.co/ajax/aranjitarchita@gmail.com", {
-      method: "POST",
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        email,
-        message,
-        _subject: "New Message From Seaside Contact Form",
-        _captcha: "false",
-        _template: "table"
-      })
-    });
-
-    if (!formSubmitResponse.ok) {
-      let formSubmitData;
-      try {
-        formSubmitData = await formSubmitResponse.json();
-      } catch (parseError) {
-        formSubmitData = await formSubmitResponse.text();
-      }
-
-      console.error('FormSubmit Error:', {
-        status: formSubmitResponse.status,
-        statusText: formSubmitResponse.statusText,
-        data: formSubmitData,
+    const forwardUrl = process.env.CONTACT_FORWARD_WEBHOOK_URL;
+    if (forwardUrl) {
+      const forwardRes = await fetch(forwardUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          email: cleanEmail,
+          message: cleanMessage,
+          _subject: 'New Message From Seaside Contact Form',
+          _captcha: 'false',
+          _template: 'table'
+        })
       });
+
+      if (!forwardRes.ok) {
+        console.error('Contact Forward Error:', {
+          status: forwardRes.status,
+          statusText: forwardRes.statusText
+        });
+      }
     }
 
-    res.status(200).json({ demo: false, message: 'Message sent and saved successfully' });
+    return res.status(200).json({ demo: false, message: 'Message sent and saved successfully' });
   } catch (error) {
     console.error('Contact API Generic Error:', error);
-    res.status(500).json({ message: 'An unexpected error occurred' });
+    return res.status(500).json({ message: 'An unexpected error occurred' });
   }
 }

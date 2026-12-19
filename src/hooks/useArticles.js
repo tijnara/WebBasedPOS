@@ -4,6 +4,9 @@ import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
 
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
 const DEMO_ARTICLES = [
     {
         id: 'demo-art-1',
@@ -64,13 +67,8 @@ export const useCreateArticle = () => {
 
     return useMutation({
         mutationFn: async (article) => {
-            if (isDemo) {
-                throw new Error('Demo Mode is read-only. Creating articles is disabled.');
-            }
-            const { data, error } = await supabase
-                .from('articles')
-                .insert([article])
-                .select();
+            if (isDemo) throw new Error('Demo Mode is read-only. Creating articles is disabled.');
+            const { data, error } = await supabase.from('articles').insert([article]).select();
             if (error) throw new Error(error.message);
 
             await logActivity({
@@ -98,9 +96,7 @@ export const useUpdateArticle = () => {
 
     return useMutation({
         mutationFn: async ({ id, ...updateData }) => {
-            if (isDemo) {
-                throw new Error('Demo Mode is read-only. Updating articles is disabled.');
-            }
+            if (isDemo) throw new Error('Demo Mode is read-only. Updating articles is disabled.');
             const { data, error } = await supabase
                 .from('articles')
                 .update(updateData)
@@ -133,9 +129,7 @@ export const useDeleteArticle = () => {
 
     return useMutation({
         mutationFn: async (id) => {
-            if (isDemo) {
-                throw new Error('Demo Mode is read-only. Deleting articles is disabled.');
-            }
+            if (isDemo) throw new Error('Demo Mode is read-only. Deleting articles is disabled.');
             const { data: art } = await supabase
                 .from('articles')
                 .select('title')
@@ -169,9 +163,14 @@ export const useUploadArticleImage = () => {
 
     return useMutation({
         mutationFn: async (file) => {
-            if (isDemo) {
-                throw new Error('Demo Mode is read-only. Image uploads are disabled.');
+            if (isDemo) throw new Error('Demo Mode is read-only. Image uploads are disabled.');
+            if (!file || !ALLOWED_IMAGE_TYPES.has(file.type)) {
+                throw new Error('Only JPEG, PNG, WebP, or GIF images are allowed.');
             }
+            if (file.size > MAX_IMAGE_BYTES) {
+                throw new Error('Image must be 5 MB or smaller.');
+            }
+
             const rawExt = String(file?.name || '').split('.').pop() || 'jpg';
             const safeExt = rawExt.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'jpg';
             const fileName = `article-${Date.now()}.${safeExt}`;
@@ -179,7 +178,7 @@ export const useUploadArticleImage = () => {
 
             const { error: uploadError } = await supabase.storage
                 .from('gallery')
-                .upload(filePath, file);
+                .upload(filePath, file, { upsert: false });
             if (uploadError) throw new Error(uploadError.message);
 
             const { data } = supabase.storage.from('gallery').getPublicUrl(filePath);

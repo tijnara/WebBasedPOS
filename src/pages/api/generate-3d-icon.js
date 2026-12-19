@@ -20,6 +20,15 @@ function isDemoRequest(req) {
     return Boolean(body.isDemo || body.demoMode || headerDemo);
 }
 
+function escapeXml(val) {
+    return String(val || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
+
 async function callGeminiGenerateContentImage(modelId, apiKey, prompt) {
     const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`,
@@ -57,11 +66,13 @@ async function callGeminiGenerateContentImage(modelId, apiKey, prompt) {
 }
 
 function buildCategoryStudio3DFallbackDataUrl(label, category) {
-    const cleanTag = String(label || '3D')
-        .replace(/[^a-zA-Z0-9.+ -]/g, '')
-        .trim()
-        .slice(0, 12)
-        .toUpperCase();
+    const cleanTag = escapeXml(
+        String(label || '3D')
+            .replace(/[^a-zA-Z0-9.+ -]/g, '')
+            .trim()
+            .slice(0, 12)
+            .toUpperCase()
+    );
 
     let svgBody = '';
 
@@ -164,23 +175,26 @@ export default async function handler(req, res) {
     }
 
     const { label, category = 'General', description = '' } = req.body || {};
-    if (!label || !String(label).trim()) {
+    const cleanLabel = String(label || '').trim().slice(0, 120);
+    if (!cleanLabel) {
         return res.status(400).json({ error: 'Product or icon label is required.' });
     }
 
-    const categoryStyle =
-        CATEGORY_PROMPT_GUIDES[category] || CATEGORY_PROMPT_GUIDES.General;
+    const safeCategory = Object.prototype.hasOwnProperty.call(CATEGORY_PROMPT_GUIDES, category)
+        ? category
+        : 'General';
+    const cleanDesc = String(description || '').trim().slice(0, 240);
 
     const prompt = [
-        `Create a single centered 3D product icon for a Philippine water refilling station POS catalog.`,
-        `Product: "${String(label).trim()}"${description ? ` (${String(description).trim()})` : ''}.`,
-        `Visual style: ${categoryStyle}.`,
-        `Strict rules: Stylized glossy 3D isometric UI icon, soft studio rim lighting, subtle soft shadow directly underneath, centered with generous padding, isolated on a solid pure white background (#FFFFFF), no text, no watermarks, no extra background objects.`
+        'Create a single centered 3D product icon for a Philippine water refilling station POS catalog.',
+        `Product: "${cleanLabel}"${cleanDesc ? ` (${cleanDesc})` : ''}.`,
+        `Visual style: ${CATEGORY_PROMPT_GUIDES[safeCategory]}.`,
+        'Strict rules: Stylized glossy 3D isometric UI icon, soft studio rim lighting, subtle soft shadow directly underneath, centered with generous padding, isolated on a solid pure white background (#FFFFFF), no text, no watermarks, no extra background objects.'
     ].join(' ');
 
     if (isDemoRequest(req)) {
         return res.status(200).json({
-            imageDataUrl: buildCategoryStudio3DFallbackDataUrl(label, category),
+            imageDataUrl: buildCategoryStudio3DFallbackDataUrl(cleanLabel, safeCategory),
             promptUsed: prompt,
             provider: 'seaside-3d-demo-preview',
             demo: true
@@ -205,7 +219,7 @@ export default async function handler(req, res) {
         }
     }
 
-    const fallbackDataUrl = buildCategoryStudio3DFallbackDataUrl(label, category);
+    const fallbackDataUrl = buildCategoryStudio3DFallbackDataUrl(cleanLabel, safeCategory);
     return res.status(200).json({
         imageDataUrl: fallbackDataUrl,
         promptUsed: prompt,

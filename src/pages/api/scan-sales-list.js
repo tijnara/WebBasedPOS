@@ -11,6 +11,7 @@ export const config = {
     },
 };
 
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const GEMINI_SCAN_MODEL = process.env.GEMINI_SCAN_MODEL || 'gemini-3.1-flash-lite';
 const FALLBACK_SCAN_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'].filter(
     (m) => m !== GEMINI_SCAN_MODEL
@@ -26,9 +27,7 @@ function isDemoRequest(req) {
 
 function getServerSupabase() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key =
-        process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !key) return null;
 
     return createClient(url, key, {
@@ -98,7 +97,7 @@ async function logServerGeminiUsage({
             retry_after_sec: retryAfterSec ? Number(retryAfterSec) : null,
         });
     } catch {
-        // Non-blocking: scanning continues even if gemini_api_usage table is not created yet
+        // Non-blocking
     }
 }
 
@@ -193,9 +192,11 @@ export default async function handler(req, res) {
         staffName = null,
     } = req.body || {};
 
-    if (!imageBase64) {
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
         return res.status(400).json({ error: 'Missing image data' });
     }
+
+    const cleanMime = ALLOWED_MIME_TYPES.has(mimeType) ? mimeType : 'image/jpeg';
 
     if (isDemoRequest(req)) {
         const fallbackProd =
@@ -291,7 +292,7 @@ CRITICAL INSTRUCTIONS TO PREVENT ROW SHIFTING:
                 role: 'user',
                 parts: [
                     { text: prompt },
-                    { inlineData: { mimeType, data: cleanBase64 } },
+                    { inlineData: { mimeType: cleanMime, data: cleanBase64 } },
                 ],
             },
         ];
