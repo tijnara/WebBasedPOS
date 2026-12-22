@@ -71,6 +71,39 @@ const isPublicRoute = (pathname) =>
     ['/', '/about', '/terms', '/privacy', '/contact', '/404'].includes(pathname) ||
     pathname.startsWith('/resources');
 
+const PwaSplashOverlay = ({ visible }) => (
+    <div
+        aria-hidden={!visible}
+        className={`fixed inset-0 z-[9998] flex flex-col items-center justify-center transition-opacity duration-500 pwa-safe-inset ${
+            visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+        style={{
+            background:
+                'radial-gradient(circle at 50% 36%, rgba(141, 182, 0, 0.18), transparent 58%), linear-gradient(180deg, #07131d 0%, #0b1120 100%)',
+        }}
+    >
+        <div className="relative flex items-center justify-center">
+            <div className="absolute h-32 w-32 rounded-full bg-[#8DB600]/20 blur-2xl animate-pulse" />
+            <div className="relative h-24 w-24 rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl flex items-center justify-center p-3 ring-1 ring-[#8DB600]/35">
+                <img
+                    src="/seaside.png"
+                    alt="Seaside WRS"
+                    className="h-full w-full object-contain"
+                />
+            </div>
+        </div>
+        <div className="mt-5 text-center">
+            <div className="text-lg font-black tracking-tight text-white">Seaside POS</div>
+            <div className="text-[11px] font-semibold tracking-widest uppercase text-lime-300/85 mt-0.5">
+                Refilling &amp; Operations
+            </div>
+        </div>
+        <div className="mt-6 h-1 w-36 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#8DB600] to-sky-400 animate-[pwa-bar_1.2s_ease-in-out_infinite]" />
+        </div>
+    </div>
+);
+
 const WaterRippleLoader = ({ text = 'Loading...' }) => {
     return (
         <div
@@ -353,12 +386,14 @@ export default function App({ Component, pageProps }) {
     const dismissToast = useStore((s) => s.dismissToast);
     const darkMode = useStore((s) => s.darkMode);
     const user = useStore((s) => s.user);
+    const sessionLoaded = useStore((s) => s.sessionLoaded);
     const logout = useStore((s) => s.logout);
     const router = useRouter();
 
     const [isTransitionActive, setIsTransitionActive] = useState(false);
     const [transitionRunId, setTransitionRunId] = useState(0);
     const [isRouteLoading, setIsRouteLoading] = useState(false);
+    const [showSplashOverlay, setShowSplashOverlay] = useState(true);
     const [isOffline, setIsOffline] = useState(false);
     const [isReconnected, setIsReconnected] = useState(false);
     const [isCheckingConnection, setIsCheckingConnection] = useState(false);
@@ -397,6 +432,12 @@ export default function App({ Component, pageProps }) {
             finishCinematicTransition();
         }, INTRO_MAX_DURATION_MS);
     }, [clearTransitionSafetyTimer, finishCinematicTransition]);
+
+    useEffect(() => {
+        if (!sessionLoaded) return undefined;
+        const timer = setTimeout(() => setShowSplashOverlay(false), 260);
+        return () => clearTimeout(timer);
+    }, [sessionLoaded]);
 
     const [queryClient] = useState(() => {
         const client = new QueryClient({
@@ -687,7 +728,6 @@ export default function App({ Component, pageProps }) {
         };
     }, [router.pathname, logout, enterOfflineState]);
 
-    // Mounts CinematicTransition pre-paint on initial load without SSR hydration mismatch
     useIsomorphicLayoutEffect(() => {
         if (initialCheckDoneRef.current) return;
         initialCheckDoneRef.current = true;
@@ -830,12 +870,17 @@ export default function App({ Component, pageProps }) {
                     <link rel="icon" href="/seaside.png" />
                     <meta
                         name="viewport"
-                        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0"
+                        content="width=device-width, initial-scale=1, viewport-fit=cover"
                     />
-                    <meta name="theme-color" content="#8DB600" />
+                    <meta name="theme-color" content="#8DB600" media="(prefers-color-scheme: light)" />
+                    <meta name="theme-color" content="#07131d" media="(prefers-color-scheme: dark)" />
+                    <meta name="apple-mobile-web-app-capable" content="yes" />
+                    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
                     <link rel="manifest" href="/manifest.json" />
                     <link rel="apple-touch-icon" href="/seasidelogo_.png" />
                 </Head>
+
+                <PwaSplashOverlay visible={showSplashOverlay && !isTransitionActive && !isOffline} />
 
                 {isOffline && (
                     <OfflineScreen
