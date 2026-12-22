@@ -24,14 +24,27 @@ import {
 const SortIcon = ({ columnKey, sortConfig }) => {
     const isActive = sortConfig.key === columnKey;
     if (!isActive) {
-        return <ArrowUpDown className="w-2.5 h-2.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 transition-colors shrink-0 ml-1" />;
+        return <ArrowUpDown className="w-2.5 h-2.5 text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300 transition-colors shrink-0" />;
     }
     return sortConfig.direction === 'asc' ? (
-        <ChevronUp className="w-3 h-3 text-[#8DB600] shrink-0 ml-1 stroke-[2.5]" />
+        <ChevronUp className="w-3 h-3 text-[#8DB600] shrink-0 stroke-[2.5]" />
     ) : (
-        <ChevronDown className="w-3 h-3 text-[#8DB600] shrink-0 ml-1 stroke-[2.5]" />
+        <ChevronDown className="w-3 h-3 text-[#8DB600] shrink-0 stroke-[2.5]" />
     );
 };
+
+const HeaderSortButton = ({ columnKey, label, sortConfig, requestSort, align = 'left' }) => (
+    <button
+        type="button"
+        onClick={() => requestSort(columnKey)}
+        className={`w-full flex items-center gap-1 font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group cursor-pointer select-none outline-none ${
+            align === 'right' ? 'justify-end text-right' : 'justify-between text-left'
+        }`}
+    >
+        <span className="truncate">{label}</span>
+        <SortIcon columnKey={columnKey} sortConfig={sortConfig} />
+    </button>
+);
 
 export default function CustomerListSection({
                                                 customers,
@@ -53,88 +66,85 @@ export default function CustomerListSection({
             <div id="tour-customer-desktop-table">
                 <Card className="hidden md:block border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900 rounded-2xl overflow-hidden">
                     <CardContent className="p-0 overflow-x-hidden">
-                        <div className="w-full overflow-x-hidden">
-                            <table className="w-full table-fixed text-xs divide-y divide-slate-100 dark:divide-slate-800">
-                                <thead>
-                                <tr className="bg-slate-50 dark:bg-slate-850 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200/80 dark:border-slate-800">
-                                    <th className="w-[18%] py-3 px-3 text-left">
-                                        <button
-                                            type="button"
-                                            onClick={() => requestSort('name')}
-                                            className="w-full flex items-center justify-between text-left font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group cursor-pointer select-none outline-none"
-                                        >
-                                            <span className="truncate">Customer Name</span>
-                                            <SortIcon columnKey="name" sortConfig={sortConfig} />
-                                        </button>
+                        <div className="w-full overflow-x-auto">
+                            <table className="w-full min-w-[920px] table-fixed text-xs divide-y divide-slate-100 dark:divide-slate-800">
+                                <colgroup>
+                                    <col className="w-[19%]" />
+                                    <col className="w-[11%]" />
+                                    <col className="w-[15%]" />
+                                    <col className="w-[10%]" />
+                                    <col className="w-[12%]" />
+                                    <col className="w-[9%]" />
+                                    <col className="w-[10%]" />
+                                    <col className="w-[14%]" />
+                                </colgroup>
+                                <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-700/80">
+                                <tr className="text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                                    <th className="py-3 px-3 text-left whitespace-nowrap">
+                                        <HeaderSortButton
+                                            columnKey="name"
+                                            label="Customer Name"
+                                            sortConfig={sortConfig}
+                                            requestSort={requestSort}
+                                        />
                                     </th>
 
-                                    <th className="w-[11%] py-3 px-2.5 text-left">
-                                        <button
-                                            type="button"
-                                            onClick={() => requestSort('phone')}
-                                            className="w-full flex items-center justify-between text-left font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group cursor-pointer select-none outline-none"
-                                        >
-                                            <span className="truncate">Contact</span>
-                                            <SortIcon columnKey="phone" sortConfig={sortConfig} />
-                                        </button>
+                                    <th className="py-3 px-2.5 text-left whitespace-nowrap">
+                                        <HeaderSortButton
+                                            columnKey="phone"
+                                            label="Contact"
+                                            sortConfig={sortConfig}
+                                            requestSort={requestSort}
+                                        />
                                     </th>
 
-                                    <th className="w-[15%] py-3 px-2.5 text-left">
-                                        <button
-                                            type="button"
-                                            onClick={() => requestSort('address')}
-                                            className="w-full flex items-center justify-between text-left font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group cursor-pointer select-none outline-none"
-                                        >
-                                            <span className="truncate">Delivery Address</span>
-                                            <SortIcon columnKey="address" sortConfig={sortConfig} />
-                                        </button>
+                                    <th className="py-3 px-2.5 text-left whitespace-nowrap">
+                                        <HeaderSortButton
+                                            columnKey="address"
+                                            label="Delivery Address"
+                                            sortConfig={sortConfig}
+                                            requestSort={requestSort}
+                                        />
                                     </th>
 
-                                    <th className="w-[10%] py-3 px-2 text-left">
-                                        <button
-                                            type="button"
-                                            onClick={() => requestSort('dateAdded')}
-                                            className="w-full flex items-center justify-between text-left font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group cursor-pointer select-none outline-none"
-                                        >
-                                            <span className="truncate">Date Added</span>
-                                            <SortIcon columnKey="dateAdded" sortConfig={sortConfig} />
-                                        </button>
+                                    <th className="py-3 px-2.5 text-left whitespace-nowrap">
+                                        <HeaderSortButton
+                                            columnKey="dateAdded"
+                                            label="Date Added"
+                                            sortConfig={sortConfig}
+                                            requestSort={requestSort}
+                                        />
                                     </th>
 
-                                    <th className="w-[12%] py-3 px-2 text-left">
-                                        <button
-                                            type="button"
-                                            onClick={() => requestSort('lastOrderDate')}
-                                            className="w-full flex items-center justify-between text-left font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group cursor-pointer select-none outline-none"
-                                        >
-                                            <span className="truncate">Last Order Date</span>
-                                            <SortIcon columnKey="lastOrderDate" sortConfig={sortConfig} />
-                                        </button>
+                                    <th className="py-3 px-2.5 text-left whitespace-nowrap">
+                                        <HeaderSortButton
+                                            columnKey="lastOrderDate"
+                                            label="Last Order"
+                                            sortConfig={sortConfig}
+                                            requestSort={requestSort}
+                                        />
                                     </th>
 
-                                    <th className="w-[10%] py-3 px-2 text-center">
-                                        <button
-                                            type="button"
-                                            onClick={() => requestSort('credit_balance')}
-                                            className="w-full flex items-center justify-center text-center font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group cursor-pointer select-none outline-none"
-                                        >
-                                            <span className="truncate">Utang</span>
-                                            <SortIcon columnKey="credit_balance" sortConfig={sortConfig} />
-                                        </button>
+                                    <th className="py-3 px-2.5 text-right whitespace-nowrap">
+                                        <HeaderSortButton
+                                            columnKey="credit_balance"
+                                            label="Utang"
+                                            sortConfig={sortConfig}
+                                            requestSort={requestSort}
+                                            align="right"
+                                        />
                                     </th>
 
-                                    <th className="w-[10%] py-3 px-2 text-left">
-                                        <button
-                                            type="button"
-                                            onClick={() => requestSort('utangDate')}
-                                            className="w-full flex items-center justify-between text-left font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors group cursor-pointer select-none outline-none"
-                                        >
-                                            <span className="truncate">Utang Date</span>
-                                            <SortIcon columnKey="utangDate" sortConfig={sortConfig} />
-                                        </button>
+                                    <th className="py-3 px-2.5 text-left whitespace-nowrap">
+                                        <HeaderSortButton
+                                            columnKey="utangDate"
+                                            label="Utang Date"
+                                            sortConfig={sortConfig}
+                                            requestSort={requestSort}
+                                        />
                                     </th>
 
-                                    <th className="w-[14%] py-3 px-3 text-right font-bold text-slate-600 dark:text-slate-300">
+                                    <th className="py-3 px-3 text-right whitespace-nowrap font-bold text-slate-600 dark:text-slate-300">
                                         Actions
                                     </th>
                                 </tr>
@@ -210,11 +220,11 @@ export default function CustomerListSection({
                                                     )}
                                                 </td>
 
-                                                <td className="py-2.5 px-2 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                                <td className="py-2.5 px-2.5 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                                     {c.dateAdded ? formatDateTime(c.dateAdded) : formatDateTime(c.created_at)}
                                                 </td>
 
-                                                <td className="py-2.5 px-2 text-[11px] whitespace-nowrap">
+                                                <td className="py-2.5 px-2.5 text-[11px] whitespace-nowrap">
                                                     {lastOrderDate ? (
                                                         <div className="flex flex-col leading-tight">
                                                             <span className="font-bold text-slate-800 dark:text-slate-100">
@@ -229,7 +239,7 @@ export default function CustomerListSection({
                                                     )}
                                                 </td>
 
-                                                <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                                                <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                                                     {hasDebt ? (
                                                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-black bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 font-mono">
                                                             {formatPeso(debt)}
@@ -241,7 +251,7 @@ export default function CustomerListSection({
                                                     )}
                                                 </td>
 
-                                                <td className="py-2.5 px-2 text-[11px] whitespace-nowrap">
+                                                <td className="py-2.5 px-2.5 text-[11px] whitespace-nowrap">
                                                     {hasDebt && utangDate ? (
                                                         <div className="flex flex-col leading-tight">
                                                             <span className="font-semibold text-slate-800 dark:text-slate-200">{formatDateTime(utangDate)}</span>

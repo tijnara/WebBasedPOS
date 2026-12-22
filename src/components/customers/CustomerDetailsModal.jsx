@@ -1,5 +1,5 @@
 // src/components/customers/CustomerDetailsModal.jsx
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
     Button,
     Dialog,
@@ -17,12 +17,15 @@ import {
     Clock,
     UserCheck,
     Link2,
-    ShoppingBag
+    ShoppingBag,
+    Users
 } from 'lucide-react';
 import { formatPeso, formatDateTime, formatTime } from './customerFormatters';
 
 export default function CustomerDetailsModal({
                                                  customer,
+                                                 aliases = [],
+                                                 isLoadingAliases = false,
                                                  onClose,
                                                  isDemo,
                                                  isMutating,
@@ -38,6 +41,24 @@ export default function CustomerDetailsModal({
     const utangDate = customer?.utangApprovedAt || customer?.utang_approved_at;
     const utangStaff = customer?.utangApprovedBy || customer?.utang_approved_by;
     const lastOrderDate = customer?.lastOrderDate || customer?.lastSeen;
+
+    const addedNames = useMemo(() => {
+        const primary = String(customer?.name || '').trim().toLowerCase();
+        const rawList = [
+            ...(Array.isArray(aliases) ? aliases : []),
+            ...(Array.isArray(customer?.aliases) ? customer.aliases : []),
+            ...(Array.isArray(customer?.linkedNames) ? customer.linkedNames : [])
+        ];
+        const seen = new Map();
+        rawList.forEach((item) => {
+            const val = String(item || '').trim();
+            if (!val) return;
+            const key = val.toLowerCase();
+            if (key === primary || seen.has(key)) return;
+            seen.set(key, val);
+        });
+        return Array.from(seen.values());
+    }, [aliases, customer]);
 
     return (
         <Dialog
@@ -71,6 +92,31 @@ export default function CustomerDetailsModal({
 
                 {customer && (
                     <div className="p-6 space-y-4 text-xs sm:text-sm max-h-[75vh] overflow-y-auto">
+                        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                                <Users className="w-3.5 h-3.5 text-[#8DB600]" />
+                                <span>Added / Linked Names</span>
+                            </span>
+                            {isLoadingAliases ? (
+                                <p className="text-xs text-slate-400">Checking linked names...</p>
+                            ) : addedNames.length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {addedNames.map((n) => (
+                                        <span
+                                            key={n}
+                                            className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-lime-100/80 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-300 border border-lime-200 dark:border-lime-800/70"
+                                        >
+                                            {n}
+                                        </span>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p className="text-xs text-slate-400">
+                                    No additional names linked to this account yet.
+                                </p>
+                            )}
+                        </div>
+
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-1">
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">

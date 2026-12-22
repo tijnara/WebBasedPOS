@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import { Button } from '../ui';
@@ -29,6 +29,7 @@ import { UserPlus, FileText } from 'lucide-react';
 
 export default function CustomerManagementPage() {
     const router = useRouter();
+    const queryClient = useQueryClient();
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
@@ -105,6 +106,85 @@ export default function CustomerManagementPage() {
     const [address, setAddress] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const searchInputRef = useRef(null);
+
+    const { data: addedCustomerNames = [], isLoading: isLoadingAddedNames } = useQuery({
+        queryKey: ['customer-added-names', selectedDetailCustomer?.id, selectedDetailCustomer?.name, isDemo],
+        enabled: Boolean(selectedDetailCustomer?.id) && !isDemo,
+        queryFn: async () => {
+            const customerId = selectedDetailCustomer.id;
+            const primaryName = String(selectedDetailCustomer?.name || '').trim().toLowerCase();
+            const names = new Map();
+
+            const addName = (raw) => {
+                const cleaned = String(raw || '').trim();
+                if (!cleaned) return;
+                const key = cleaned.toLowerCase();
+                if (key === primaryName || names.has(key)) return;
+                names.set(key, cleaned);
+            };
+
+            // 1. Optional customer_aliases table (if present in DB)
+            try {
+                const { data: aliasRows, error } = await supabase
+                    .from('customer_aliases')
+                    .select('name, alias, alias_name')
+                    .eq('customer_id', customerId);
+                if (!error && Array.isArray(aliasRows)) {
+                    aliasRows.forEach((r) => addName(r?.alias_name || r?.name || r?.alias));
+                }
+            } catch {
+                // Table may not exist in this schema
+            }
+
+            // 2. Distinct customer names recorded on linked sales (actual columns: customerid, customername)
+            try {
+                const { data: saleRows, error } = await supabase
+                    .from('sales')
+                    .select('customername')
+                    .eq('customerid', customerId)
+                    .limit(300);
+                if (!error && Array.isArray(saleRows)) {
+                    saleRows.forEach((r) => addName(r?.customername));
+                }
+            } catch {
+                // Ignore if restricted
+            }
+
+            // 3. Names captured in activity logs when merging/updating this customer
+            try {
+                const escapedName = String(selectedDetailCustomer?.name || '').replace(/[%_\\]/g, '\\$&');
+                const { data: logRows, error } = await supabase
+                    .from('activity_logs')
+                    .select('description')
+                    .or(`description.ilike.%#${customerId}%,description.ilike.%${escapedName}%`)
+                    .limit(100);
+                if (!error && Array.isArray(logRows)) {
+                    logRows.forEach((row) => {
+                        const desc = String(row?.description || '');
+                        const matches = [
+                            ...desc.matchAll(/["']([^"']{2,80})["']/g),
+                            ...desc.matchAll(/(?:merged|added|alias|linked)\s+(?:name\s+)?["']?([^"'\n,.;()]+)["']?/gi)
+                        ];
+                        matches.forEach((m) => addName(m[1]));
+                    });
+                }
+            } catch {
+                // Ignore if activity_logs is restricted
+            }
+
+            return Array.from(names.values());
+        },
+        staleTime: 1000 * 60 * 2
+    });
+
+    const detailCustomerWithNames = useMemo(() => {
+        if (!selectedDetailCustomer) return null;
+        return {
+            ...selectedDetailCustomer,
+            aliases: addedCustomerNames,
+            linkedNames: addedCustomerNames
+        };
+    }, [selectedDetailCustomer, addedCustomerNames]);
 
     useEffect(() => {
         const handler = setTimeout(() => {
@@ -183,39 +263,20 @@ export default function CustomerManagementPage() {
     const startEdit = (c) => {
         setSelectedDetailCustomer(null);
         setEditing(c);
+        // Default to 'existing' with this customer pre-selected so Add Existing is available while editing
+        setEntryMode('existing');
+        setSelectedExistingId(String(c?.id || ''));
         setName(c?.name || '');
         setEmail(c?.email === 'N/A' ? '' : c?.email || '');
         setPhone(c?.phone === 'N/A' ? '' : c?.phone || '');
         setAddress(c?.address === 'N/A' ? '' : c?.address || '');
+        setLinkSales(true);
         setIsModalOpen(true);
     };
 
     const save = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
-
-        if (editing) {
-            if (!name || !name.trim()) {
-                addToast({ title: 'Name Required', description: 'Please enter customer name.', variant: 'destructive' });
-                return;
-            }
-            const capitalizedName = capitalizeWords(name.trim());
-            const payload = {
-                name: capitalizedName,
-                email: email.trim() || null,
-                phone: phone.trim() || null,
-                address: address.trim() || null,
-            };
-
-            try {
-                await updateCustomer.mutateAsync({ ...payload, id: editing.id, dateAdded: editing.dateAdded });
-                addToast({ title: 'Customer Updated', description: `${capitalizedName} was updated.`, variant: 'success' });
-                closeModal();
-            } catch (err) {
-                addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
-            }
-            return;
-        }
 
         if (entryMode === 'new') {
             if (!name || !name.trim()) {
@@ -242,28 +303,54 @@ export default function CustomerManagementPage() {
         }
 
         if (entryMode === 'existing') {
-            if (!selectedExistingId) {
+            const targetId = selectedExistingId || (editing ? String(editing.id) : '');
+            if (!targetId) {
                 addToast({ title: 'Selection Required', description: 'Please choose an existing customer account.', variant: 'destructive' });
                 return;
             }
-            const matched = allCustomersList.find((c) => String(c.id) === String(selectedExistingId));
-            const targetName = name?.trim() || matched?.name || 'Customer';
+            const matched = allCustomersList.find((c) => String(c.id) === String(targetId));
+            const targetName = name?.trim() ? capitalizeWords(name.trim()) : matched?.name || 'Customer';
 
             try {
                 const res = await saveCustomerEntry.mutateAsync({
                     mode: 'existing',
-                    existingCustomerId: selectedExistingId,
+                    existingCustomerId: targetId,
                     name: targetName,
                     phone: phone.trim() || null,
                     email: email.trim() || null,
                     address: address.trim() || null,
                     linkSales
                 });
+                await queryClient.invalidateQueries({ queryKey: ['customer-added-names', Number(targetId)] });
                 const linkMsg = res.linkedSalesCount > 0 ? ` (${res.linkedSalesCount} past orders linked)` : '';
                 addToast({ title: 'Customer Merged', description: `Updated ${targetName}${linkMsg}.`, variant: 'success' });
                 closeModal();
             } catch (err) {
                 addToast({ title: 'Merge Failed', description: err.message, variant: 'destructive' });
+            }
+            return;
+        }
+
+        if (editing) {
+            if (!name || !name.trim()) {
+                addToast({ title: 'Name Required', description: 'Please enter customer name.', variant: 'destructive' });
+                return;
+            }
+            const capitalizedName = capitalizeWords(name.trim());
+            const payload = {
+                name: capitalizedName,
+                email: email.trim() || null,
+                phone: phone.trim() || null,
+                address: address.trim() || null,
+            };
+
+            try {
+                await updateCustomer.mutateAsync({ ...payload, id: editing.id, dateAdded: editing.dateAdded });
+                await queryClient.invalidateQueries({ queryKey: ['customer-added-names', editing.id] });
+                addToast({ title: 'Customer Updated', description: `${capitalizedName} was updated.`, variant: 'success' });
+                closeModal();
+            } catch (err) {
+                addToast({ title: 'Save Failed', description: err.message, variant: 'destructive' });
             }
         }
     };
@@ -414,7 +501,9 @@ export default function CustomerManagementPage() {
             />
 
             <CustomerDetailsModal
-                customer={selectedDetailCustomer}
+                customer={detailCustomerWithNames}
+                aliases={addedCustomerNames}
+                isLoadingAliases={isLoadingAddedNames}
                 onClose={() => setSelectedDetailCustomer(null)}
                 isDemo={isDemo}
                 isMutating={isMutating}
