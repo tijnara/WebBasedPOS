@@ -25,7 +25,44 @@ const nextConfig = {
     ],
   },
   async headers() {
+    const csp = [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com https://vercel.live https://fundingchoicesmessages.google.com https://ep2.adtrafficquality.google https://cdn.moloco.com https://pl28955515.profitablecpmratenetwork.com https://www.google.com https://www.googleadservices.com https://pagead2.googlesyndication.com",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "img-src 'self' data: blob: https://*",
+      "connect-src 'self' https://*.supabase.co wss://lutvvxdphyspcldywaqv.supabase.co wss://pdcnryjqrtfotvfpcqgj.supabase.co wss://nexus-europe-websocket.intercom.io https://*.iclickcdn.com https://*.propush.me https://vznre.com https://*",
+      "frame-src 'self' https://fundingchoicesmessages.google.com https://vercel.live https://*",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "media-src 'self' data: blob:",
+      "worker-src 'self' blob:",
+      "manifest-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+    ].join('; ');
+
     return [
+      {
+        source: '/sw.js',
+        headers: [
+          { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate, max-age=0' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+      {
+        source: '/manifest.json',
+        headers: [
+          { key: 'Content-Type', value: 'application/manifest+json; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-cache, must-revalidate, max-age=0' },
+        ],
+      },
+      {
+        source: '/api/manifest',
+        headers: [
+          { key: 'Content-Type', value: 'application/manifest+json; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate, max-age=0' },
+        ],
+      },
       {
         source: '/api/version',
         headers: [
@@ -40,19 +77,7 @@ const nextConfig = {
         headers: [
           {
             key: 'Content-Security-Policy',
-            value: `
-              default-src 'self';
-              script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com https://vercel.live https://fundingchoicesmessages.google.com https://ep2.adtrafficquality.google https://cdn.moloco.com https://pl28955515.profitablecpmratenetwork.com https://www.google.com https://www.googleadservices.com https://pagead2.googlesyndication.com;
-              style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-              img-src 'self' data: blob: https://*;
-              connect-src 'self' wss://lutvvxdphyspcldywaqv.supabase.co wss://pdcnryjqrtfotvfpcqgj.supabase.co wss://nexus-europe-websocket.intercom.io https://*.iclickcdn.com https://*.propush.me https://vznre.com https://*;
-              frame-src 'self' https://fundingchoicesmessages.google.com https://vercel.live https://*;
-              font-src 'self' data: https://fonts.gstatic.com;
-              media-src 'self' data: blob:;
-              worker-src 'self' blob:;
-              object-src 'none';
-              base-uri 'self';
-            `.replace(/\s{2,}/g, ' ').trim(),
+            value: csp,
           },
         ],
       },

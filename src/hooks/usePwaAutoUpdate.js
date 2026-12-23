@@ -19,18 +19,42 @@ function isUserEditingField() {
     );
 }
 
-async function syncServiceWorkerBeforeReload() {
+function hasActivePosCart() {
+    try {
+        const state = useStore.getState();
+        const cart = state?.cart || state?.posCart || [];
+        return Array.isArray(cart) && cart.length > 0;
+    } catch {
+        return false;
+    }
+}
+
+async function syncServiceWorkerBeforeReload(buildId) {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
         return;
     }
+
     try {
         const registrations = await navigator.serviceWorker.getRegistrations();
         await Promise.all(
             registrations.map(async (reg) => {
                 try {
                     await reg.update();
-                    if (reg.waiting) {
-                        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+
+                    const waiting = reg.waiting;
+                    if (waiting) {
+                        await new Promise((resolve) => {
+                            let settled = false;
+                            const finish = () => {
+                                if (!settled) {
+                                    settled = true;
+                                    resolve();
+                                }
+                            };
+                            navigator.serviceWorker.addEventListener('controllerchange', finish, { once: true });
+                            waiting.postMessage({ type: 'SKIP_WAITING', buildId });
+                            setTimeout(finish, 1200);
+                        });
                     }
                 } catch {
                     // Ignore SW update errors on offline/dev environments
@@ -45,6 +69,7 @@ async function syncServiceWorkerBeforeReload() {
 export function usePwaAutoUpdate() {
     const isReloadingRef = useRef(false);
     const lastCheckAtRef = useRef(0);
+    const pendingBuildRef = useRef(null);
 
     useEffect(() => {
         if (typeof window === 'undefined') return undefined;
@@ -52,11 +77,38 @@ export function usePwaAutoUpdate() {
 
         let cancelled = false;
 
+        const triggerReloadForBuild = async (remoteBuildId) => {
+            if (cancelled || isReloadingRef.current) return;
+            if (isUserEditingField() || hasActivePosCart()) {
+                pendingBuildRef.current = remoteBuildId;
+                return;
+            }
+
+            let alreadyReloadedForBuild = null;
+            try {
+                alreadyReloadedForBuild = sessionStorage.getItem(RELOADED_BUILD_KEY);
+            } catch {
+                alreadyReloadedForBuild = null;
+            }
+            if (alreadyReloadedForBuild === remoteBuildId) return;
+
+            isReloadingRef.current = true;
+            pendingBuildRef.current = null;
+
+            try {
+                sessionStorage.setItem(RELOADED_BUILD_KEY, remoteBuildId);
+            } catch {
+                // Ignore storage restrictions
+            }
+
+            await syncServiceWorkerBeforeReload(remoteBuildId);
+            window.location.reload();
+        };
+
         const checkForNewDeployment = async () => {
             if (cancelled || isReloadingRef.current) return;
             if (useStore.getState()?.user?.isDemo) return;
             if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-            if (isUserEditingField()) return;
 
             const now = Date.now();
             if (now - lastCheckAtRef.current < MIN_CHECK_INTERVAL_MS) return;
@@ -79,23 +131,7 @@ export function usePwaAutoUpdate() {
                 if (remoteBuildId === CURRENT_BUILD_ID) return;
                 if (useStore.getState()?.user?.isDemo) return;
 
-                let alreadyReloadedForBuild = null;
-                try {
-                    alreadyReloadedForBuild = sessionStorage.getItem(RELOADED_BUILD_KEY);
-                } catch {
-                    alreadyReloadedForBuild = null;
-                }
-                if (alreadyReloadedForBuild === remoteBuildId) return;
-
-                isReloadingRef.current = true;
-                try {
-                    sessionStorage.setItem(RELOADED_BUILD_KEY, remoteBuildId);
-                } catch {
-                    // Ignore storage restrictions
-                }
-
-                await syncServiceWorkerBeforeReload();
-                window.location.reload();
+                await triggerReloadForBuild(remoteBuildId);
             } catch {
                 // Network error or offline PWA: skip silently
             }
@@ -105,21 +141,37 @@ export function usePwaAutoUpdate() {
 
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'visible') {
-                checkForNewDeployment();
+                if (pendingBuildRef.current) {
+                    triggerReloadForBuild(pendingBuildRef.current);
+                } else {
+                    checkForNewDeployment();
+                }
             }
         };
 
         const handleWindowFocus = () => {
-            checkForNewDeployment();
+            if (pendingBuildRef.current) {
+                triggerReloadForBuild(pendingBuildRef.current);
+            } else {
+                checkForNewDeployment();
+            }
+        };
+
+        const handleControllerChange = () => {
+            if (pendingBuildRef.current && !isUserEditingField() && !hasActivePosCart()) {
+                triggerReloadForBuild(pendingBuildRef.current);
+            }
         };
 
         document.addEventListener('visibilitychange', handleVisibilityChange);
         window.addEventListener('focus', handleWindowFocus);
+        navigator.serviceWorker?.addEventListener('controllerchange', handleControllerChange);
 
         return () => {
             cancelled = true;
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('focus', handleWindowFocus);
+            navigator.serviceWorker?.removeEventListener('controllerchange', handleControllerChange);
         };
     }, []);
 }
