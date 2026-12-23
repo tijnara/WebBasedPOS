@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+    Calendar,
     CheckCircle2,
     XCircle,
     Clock,
@@ -178,7 +179,7 @@ export default function StoreFullDetailsModal({
 
     const copyValue = (key, text) => {
         if (!text) return;
-        navigator.clipboard.writeText(String(text));
+        navigator.clipboard?.writeText?.(String(text)).catch(() => {});
         setCopiedField(key);
         setTimeout(() => setCopiedField(null), 1800);
     };
@@ -433,7 +434,7 @@ export default function StoreFullDetailsModal({
                             })}
                         </div>
 
-                        <div className="hidden xl:flex items-center gap-2 text-[11px] font-bold text-slate-300 shrink-0">
+                        <div className="hidden xl:flex items-center gap-2 text-[11px] font-bold text-slate-300 shrink-0 tabular-nums">
                             <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800">
                                 <strong className="text-white">{staffUsers.length}</strong> Users
                             </span>

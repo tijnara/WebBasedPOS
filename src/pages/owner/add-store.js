@@ -1,14 +1,7 @@
 // src/pages/owner/add-store.js
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/router';
 import {
-    CheckCircle2,
-    XCircle,
-    LogOut,
-    ShieldCheck,
-    ArrowLeft,
-    Store,
     LayoutGrid,
     Copy,
     Check,
@@ -42,6 +35,7 @@ import {
     formatScheduleToText,
     resizeImageToSquareLogo,
 } from '../../components/owner/ownerStoreUtils';
+import { OwnerConsoleTopBar, OwnerKpiStrip } from '../../components/owner/OwnerConsoleHeader';
 import StoreIdentitySection from '../../components/owner/StoreIdentitySection';
 import StoreBrandingSection from '../../components/owner/StoreBrandingSection';
 import OperatingHoursSection from '../../components/owner/OperatingHoursSection';
@@ -63,158 +57,36 @@ function hexToRgb(hex, fallback = APPLE_GREEN_RGB) {
     return `${r}, ${g}, ${b}`;
 }
 
+async function copyTextSafe(text) {
+    if (!text || typeof window === 'undefined') return false;
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch {
+        // Fallback below
+    }
+    try {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        return ok;
+    } catch {
+        return false;
+    }
+}
+
 export function isSystemOwner(u) {
     if (!u || u.isDemo) return false;
     const isAdminFlag = Boolean(u.isadmin || u.isAdmin || u.is_admin || u.isSuperAdmin);
     return Number(u.store_id) === 1 && isAdminFlag;
-}
-
-function OwnerConsoleHeader({ user, logoError, onLogoError, onLogout }) {
-    return (
-        <header className="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-xl border-b border-slate-800/80">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 min-w-0">
-                    {logoError ? (
-                        <div
-                            style={{ backgroundColor: 'var(--store-accent, #6abf45)' }}
-                            className="w-10 h-10 rounded-xl text-slate-950 font-black flex items-center justify-center text-base shrink-0 shadow-md"
-                        >
-                            G
-                        </div>
-                    ) : (
-                        <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 p-1.5 flex items-center justify-center shrink-0">
-                            <img
-                                src="/logo-square.png"
-                                alt="GoodLedger"
-                                onError={onLogoError}
-                                className="w-full h-full object-contain"
-                            />
-                        </div>
-                    )}
-
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <h1 className="text-base sm:text-lg font-black tracking-tight text-white truncate">
-                                Good
-                                <span style={{ color: 'var(--store-accent, #6abf45)' }}>
-                                    Ledger
-                                </span>{' '}
-                                Owner Console
-                            </h1>
-                            <span
-                                style={{
-                                    backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
-                                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
-                                    color: 'var(--store-accent, #6abf45)',
-                                }}
-                                className="hidden sm:inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border"
-                            >
-                                <ShieldCheck className="w-3 h-3" /> System Owner
-                            </span>
-                        </div>
-                        <p className="text-[11px] text-slate-400 truncate">
-                            Signed in as{' '}
-                            <span className="text-slate-200 font-semibold">
-                                {user?.name || user?.email}
-                            </span>
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                    <Link
-                        href="/dashboard"
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 transition-colors"
-                    >
-                        <ArrowLeft className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Workspace</span>
-                    </Link>
-
-                    <button
-                        type="button"
-                        onClick={onLogout}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-rose-950/70 text-slate-200 hover:text-rose-300 border border-slate-800 hover:border-rose-900/60 transition-colors cursor-pointer"
-                    >
-                        <LogOut className="w-3.5 h-3.5" />
-                        <span>Sign Out</span>
-                    </button>
-                </div>
-            </div>
-        </header>
-    );
-}
-
-function TenantKpiStrip({ total, active, inactive }) {
-    return (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 flex items-center justify-between shadow-lg hover:border-slate-700/80 transition-colors">
-                <div>
-                    <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                        Total Tenants
-                    </span>
-                    <span className="text-2xl font-black text-white mt-1 block tabular-nums">
-                        {total}
-                    </span>
-                    <span className="text-[11px] text-slate-500 mt-0.5 block">
-                        Provisioned workspaces
-                    </span>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-slate-800/90 text-slate-300 border border-slate-700/60 flex items-center justify-center shrink-0">
-                    <Store className="w-5 h-5" />
-                </div>
-            </div>
-
-            <div
-                style={{
-                    borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
-                    boxShadow: '0 10px 28px -14px rgba(var(--store-accent-rgb, 106, 191, 69), 0.35)',
-                }}
-                className="bg-slate-900/90 border rounded-2xl p-4 flex items-center justify-between transition-colors"
-            >
-                <div>
-                    <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                        Active Stores
-                    </span>
-                    <span
-                        style={{ color: 'var(--store-accent, #6abf45)' }}
-                        className="text-2xl font-black mt-1 block tabular-nums"
-                    >
-                        {active}
-                    </span>
-                    <span className="text-[11px] text-slate-400 mt-0.5 block">
-                        Live storefronts &amp; POS
-                    </span>
-                </div>
-                <div
-                    style={{
-                        backgroundColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.14)',
-                        borderColor: 'rgba(var(--store-accent-rgb, 106, 191, 69), 0.32)',
-                        color: 'var(--store-accent, #6abf45)',
-                    }}
-                    className="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0"
-                >
-                    <CheckCircle2 className="w-5 h-5" />
-                </div>
-            </div>
-
-            <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 flex items-center justify-between shadow-lg hover:border-slate-700/80 transition-colors">
-                <div>
-                    <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                        Pending / Suspended
-                    </span>
-                    <span className="text-2xl font-black text-slate-300 mt-1 block tabular-nums">
-                        {inactive}
-                    </span>
-                    <span className="text-[11px] text-slate-500 mt-0.5 block">
-                        Awaiting activation or paused
-                    </span>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-slate-800/90 text-slate-400 border border-slate-700/60 flex items-center justify-center shrink-0">
-                    <XCircle className="w-5 h-5" />
-                </div>
-            </div>
-        </div>
-    );
 }
 
 export default function SystemOwnerAddStorePage() {
@@ -225,7 +97,6 @@ export default function SystemOwnerAddStorePage() {
 
     const fileInputRef = useRef(null);
     const [authorized, setAuthorized] = useState(false);
-    const [headerLogoError, setHeaderLogoError] = useState(false);
     const [previewError, setPreviewError] = useState(false);
     const [uploadStatus, setUploadStatus] = useState('');
 
@@ -344,10 +215,7 @@ export default function SystemOwnerAddStorePage() {
     const handleDayFieldChange = (dayKey, patch) => {
         updateSchedule((prev) => ({
             ...prev,
-            [dayKey]: {
-                ...prev[dayKey],
-                ...patch,
-            },
+            [dayKey]: { ...prev[dayKey], ...patch },
         }));
     };
 
@@ -400,26 +268,29 @@ export default function SystemOwnerAddStorePage() {
         setShowPassword(true);
     };
 
-    const handleCopyPassword = () => {
+    const handleCopyPassword = async () => {
         if (!form.adminPassword) return;
-        navigator.clipboard.writeText(form.adminPassword);
+        const ok = await copyTextSafe(form.adminPassword);
+        if (!ok) return;
         setCopiedPassword(true);
         setTimeout(() => setCopiedPassword(false), 2000);
     };
 
-    const handleCopyPreviewUrl = () => {
+    const handleCopyPreviewUrl = async () => {
         if (typeof window === 'undefined') return;
         const slugVal = sanitizeSlug(form.slug || 'your-store');
         const fullUrl = `${window.location.origin}/?store=${encodeURIComponent(slugVal)}`;
-        navigator.clipboard.writeText(fullUrl);
+        const ok = await copyTextSafe(fullUrl);
+        if (!ok) return;
         setCopiedPreviewUrl(true);
         setTimeout(() => setCopiedPreviewUrl(false), 2000);
     };
 
-    const handleCopyStoreUrl = (slug) => {
+    const handleCopyStoreUrl = async (slug) => {
         if (!slug || typeof window === 'undefined') return;
         const url = `${window.location.origin}/?store=${encodeURIComponent(slug)}`;
-        navigator.clipboard.writeText(url);
+        const ok = await copyTextSafe(url);
+        if (!ok) return;
         setCopiedStoreSlug(slug);
         addToast?.({
             title: 'Store URL Copied',
@@ -629,12 +500,7 @@ export default function SystemOwnerAddStorePage() {
                 }
             `}</style>
 
-            <OwnerConsoleHeader
-                user={user}
-                logoError={headerLogoError}
-                onLogoError={() => setHeaderLogoError(true)}
-                onLogout={handleOwnerLogout}
-            />
+            <OwnerConsoleTopBar user={user} onLogout={handleOwnerLogout} />
 
             <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 pb-16">
                 {pendingActivationStores.length > 0 && (
@@ -676,11 +542,7 @@ export default function SystemOwnerAddStorePage() {
                     </div>
                 )}
 
-                <TenantKpiStrip
-                    total={storeMetrics.total}
-                    active={storeMetrics.active}
-                    inactive={storeMetrics.inactive}
-                />
+                <OwnerKpiStrip metrics={storeMetrics} />
 
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-900/85 border border-slate-800/90 rounded-2xl px-4 py-3 shadow-lg">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -906,7 +768,9 @@ export default function SystemOwnerAddStorePage() {
                     />
                 </form>
 
-                <OwnerEmailsSection />
+                <div id="section-emails" className="scroll-mt-20">
+                    <OwnerEmailsSection />
+                </div>
 
                 <div id="registered-stores-directory" className="scroll-mt-20">
                     <RegisteredStoresDirectory

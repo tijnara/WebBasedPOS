@@ -146,6 +146,8 @@ export const INITIAL_FORM = {
     heroTagline: '',
     facebookLink: '',
     aboutContent: '',
+    subscriptionTier: 'paid',
+    dailyScanLimit: null,
     allowedPages: [...ALL_STORE_PAGE_PATHS],
 };
 

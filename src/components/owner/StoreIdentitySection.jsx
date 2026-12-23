@@ -1,6 +1,6 @@
 // src/components/owner/StoreIdentitySection.jsx
 import React from 'react';
-import { KeyRound, Copy, Check, Eye, EyeOff, Store, Shield } from 'lucide-react';
+import { Copy, Check, Eye, EyeOff, Store, Shield, KeyRound } from 'lucide-react';
 import { sanitizeSlug } from './ownerStoreUtils';
 
 const inputClass =
@@ -19,6 +19,16 @@ export default function StoreIdentitySection({
                                                  onGeneratePassword,
                                                  onCopyPassword,
                                              }) {
+    const passwordLen = (form?.adminPassword || '').length;
+    const passwordHint =
+        passwordLen === 0
+            ? 'Minimum 8 characters recommended'
+            : passwordLen < 8
+                ? 'Weak — use 8+ characters'
+                : passwordLen < 12
+                    ? 'Good'
+                    : 'Strong';
+
     return (
         <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
             <div className="flex items-start justify-between gap-3 border-b border-slate-800/90 pb-4">
@@ -219,6 +229,7 @@ export default function StoreIdentitySection({
                                 </button>
                             </div>
                         </div>
+                        <p className="text-[10px] text-slate-400 mt-1 tabular-nums">{passwordHint}</p>
                     </div>
                 </div>
             </div>

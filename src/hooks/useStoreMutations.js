@@ -128,18 +128,11 @@ export function useCreateStore() {
                         .single();
 
                     if (pagesErr) {
-                        const { data: fallbackStore, error: fallbackErr } =
-                            await supabase
-                                .from('stores')
-                                .insert([
-                                    {
-                                        name: cleanName,
-                                        slug: cleanSlug,
-                                        is_active: true,
-                                    },
-                                ])
-                                .select()
-                                .single();
+                        const { data: fallbackStore, error: fallbackErr } = await supabase
+                            .from('stores')
+                            .insert([{ name: cleanName, slug: cleanSlug, is_active: true }])
+                            .select()
+                            .single();
                         if (fallbackErr) throw fallbackErr;
                         newStore = fallbackStore;
                     } else {
@@ -165,8 +158,7 @@ export function useCreateStore() {
                         'Monday - Saturday: 8:00 AM - 5:00 PM',
                     physical_address: String(physicalAddress || '').trim() || null,
                     hero_title:
-                        String(heroTitle || '').trim() ||
-                        `${cleanName} Management System`,
+                        String(heroTitle || '').trim() || `${cleanName} Management System`,
                     hero_subtitle: String(heroSubtitle || '').trim() || null,
                     hero_tagline:
                         String(heroTagline || '').trim() || 'Always Fresh, Cold & Pure',
@@ -198,17 +190,12 @@ export function useCreateStore() {
                     dateadded: new Date().toISOString(),
                 };
 
-                const { error: userErr } = await supabase
-                    .from('users')
-                    .insert([userPayload]);
+                const { error: userErr } = await supabase.from('users').insert([userPayload]);
                 if (userErr) throw userErr;
 
                 await seedInitialCatalogIfEmpty(newStore.id, cleanName);
             } catch (setupErr) {
-                await supabase
-                    .from('business_settings')
-                    .delete()
-                    .eq('store_id', newStore.id);
+                await supabase.from('business_settings').delete().eq('store_id', newStore.id);
                 await supabase.from('stores').delete().eq('id', newStore.id);
                 throw setupErr;
             }
@@ -230,14 +217,10 @@ export function useCreateStore() {
             if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
             queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
-            queryClient.invalidateQueries({
-                queryKey: ['public-or-auth-store-permissions'],
-            });
+            queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             queryClient.invalidateQueries({ queryKey: ['business-settings'] });
-            queryClient.invalidateQueries({
-                queryKey: ['saas-store-counts', Number(newStore.id)],
-            });
+            queryClient.invalidateQueries({ queryKey: ['saas-store-counts', Number(newStore.id)] });
             addToast?.({
                 title: 'Store & Owner Created',
                 description: `"${newStore.name}" (${String(newStore.subscription_tier || 'paid').toUpperCase()} • ${newStore.daily_scan_limit} scans/day) is ready.`,
@@ -349,10 +332,7 @@ export function useUpdateStoreDetails() {
             };
 
             if (subscriptionTier !== undefined) {
-                const tier = normalizeSubscriptionTier(
-                    subscriptionTier,
-                    numericStoreId
-                );
+                const tier = normalizeSubscriptionTier(subscriptionTier, numericStoreId);
                 storeUpdatePayload.subscription_tier = tier;
                 storeUpdatePayload.daily_scan_limit =
                     dailyScanLimit !== undefined
@@ -369,10 +349,7 @@ export function useUpdateStoreDetails() {
 
             if (storeErr) {
                 const msg = String(storeErr.message || '');
-                if (
-                    msg.includes('subscription_tier') ||
-                    msg.includes('daily_scan_limit')
-                ) {
+                if (msg.includes('subscription_tier') || msg.includes('daily_scan_limit')) {
                     const { error: fallbackErr } = await supabase
                         .from('stores')
                         .update({ name: cleanStoreName, slug: cleanSlug || null })
@@ -418,9 +395,7 @@ export function useUpdateStoreDetails() {
                     phone: cleanPhone,
                     isadmin: true,
                     is_approved: true,
-                    ...(ownerCategoryId != null
-                        ? { category_id: ownerCategoryId }
-                        : {}),
+                    ...(ownerCategoryId != null ? { category_id: ownerCategoryId } : {}),
                     color: cleanColor,
                     dateadded: new Date().toISOString(),
                 };
@@ -446,8 +421,7 @@ export function useUpdateStoreDetails() {
                 physical_address: String(physicalAddress || '').trim() || null,
                 business_hours: String(businessHours || '').trim() || null,
                 hero_title:
-                    String(heroTitle || '').trim() ||
-                    `${cleanStoreName} Management System`,
+                    String(heroTitle || '').trim() || `${cleanStoreName} Management System`,
                 hero_tagline: String(heroTagline || '').trim() || null,
                 about_content: String(aboutContent || '').trim() || null,
                 hero_subtitle: String(aboutContent || '').trim() || null,
@@ -468,12 +442,7 @@ export function useUpdateStoreDetails() {
             } else {
                 const { error: insSettingsErr } = await supabase
                     .from('business_settings')
-                    .insert([
-                        {
-                            store_id: numericStoreId,
-                            ...settingsFields,
-                        },
-                    ]);
+                    .insert([{ store_id: numericStoreId, ...settingsFields }]);
                 if (insSettingsErr) throw insSettingsErr;
             }
 
@@ -491,9 +460,7 @@ export function useUpdateStoreDetails() {
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
             queryClient.invalidateQueries({ queryKey: ['business-settings'] });
             queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
-            queryClient.invalidateQueries({
-                queryKey: ['public-or-auth-store-permissions'],
-            });
+            queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             addToast?.({
                 title: 'Store & Owner Saved',
@@ -536,9 +503,7 @@ export function useCreateStoreStaffAccount() {
 
             const currentUser = useStore.getState().user;
             if (!isSystemOwnerAccount(currentUser)) {
-                throw new Error(
-                    'Only the system owner can create store staff accounts.'
-                );
+                throw new Error('Only the system owner can create store staff accounts.');
             }
 
             const cleanName = String(name || '').trim();
@@ -560,9 +525,7 @@ export function useCreateStoreStaffAccount() {
                 throw new Error(`Email "${cleanEmail}" is already registered.`);
             }
 
-            const categoryId = await resolveCategoryId({
-                preferAdmin: Boolean(isAdmin),
-            });
+            const categoryId = await resolveCategoryId({ preferAdmin: Boolean(isAdmin) });
 
             const payload = {
                 store_id: numericStoreId,
@@ -644,9 +607,7 @@ export function useUpdateStoreStaffAccount() {
 
             const currentUser = useStore.getState().user;
             if (!isSystemOwnerAccount(currentUser)) {
-                throw new Error(
-                    'Only the system owner can update store staff accounts.'
-                );
+                throw new Error('Only the system owner can update store staff accounts.');
             }
 
             const cleanName = String(name || '').trim();
@@ -665,9 +626,7 @@ export function useUpdateStoreStaffAccount() {
                 .maybeSingle();
 
             if (existingEmailUser) {
-                throw new Error(
-                    `Email "${cleanEmail}" is already used by another account.`
-                );
+                throw new Error(`Email "${cleanEmail}" is already used by another account.`);
             }
 
             const updatePayload = {
@@ -743,9 +702,7 @@ export function useUpdateStoreAllowedPages() {
 
             const currentUser = useStore.getState().user;
             if (!isSystemOwnerAccount(currentUser)) {
-                throw new Error(
-                    'Only the system owner can update allowed store pages.'
-                );
+                throw new Error('Only the system owner can update allowed store pages.');
             }
 
             const normalizedPages =
@@ -759,6 +716,8 @@ export function useUpdateStoreAllowedPages() {
                     dailyScanLimit !== undefined
                         ? resolveDailyScanLimit(tier, dailyScanLimit, id)
                         : resolveDailyScanLimit(tier, null, id);
+            } else if (dailyScanLimit !== undefined) {
+                updatePayload.daily_scan_limit = Number(dailyScanLimit);
             }
 
             let { data, error } = await supabase
@@ -770,10 +729,7 @@ export function useUpdateStoreAllowedPages() {
 
             if (error) {
                 const msg = String(error.message || '');
-                if (
-                    msg.includes('subscription_tier') ||
-                    msg.includes('daily_scan_limit')
-                ) {
+                if (msg.includes('subscription_tier') || msg.includes('daily_scan_limit')) {
                     const { data: pagesOnlyData, error: pagesErr } = await supabase
                         .from('stores')
                         .update({ allowed_pages: normalizedPages })
@@ -804,9 +760,7 @@ export function useUpdateStoreAllowedPages() {
             if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
             queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
-            queryClient.invalidateQueries({
-                queryKey: ['public-or-auth-store-permissions'],
-            });
+            queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
             queryClient.invalidateQueries({ queryKey: ['gemini-scan-quota'] });
             addToast?.({
                 title: 'Page Access Updated',
@@ -838,9 +792,7 @@ export function useToggleStoreStatus() {
 
             const currentUser = useStore.getState().user;
             if (!isSystemOwnerAccount(currentUser)) {
-                throw new Error(
-                    'Only the system owner can change store active status.'
-                );
+                throw new Error('Only the system owner can change store active status.');
             }
 
             const { data, error } = await supabase
@@ -865,21 +817,14 @@ export function useToggleStoreStatus() {
             if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
             queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
-            queryClient.invalidateQueries({
-                queryKey: ['public-or-auth-store-permissions'],
-            });
-            queryClient.invalidateQueries({
-                queryKey: ['super-admin-pending-stores'],
-            });
+            queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
+            queryClient.invalidateQueries({ queryKey: ['super-admin-pending-stores'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
 
             if (updated.is_active) {
                 if (typeof window !== 'undefined') {
                     try {
-                        localStorage.setItem(
-                            `store_approved_prompt_${updated.id}`,
-                            'true'
-                        );
+                        localStorage.setItem(`store_approved_prompt_${updated.id}`, 'true');
                     } catch {
                         // Ignore storage quota errors
                     }
@@ -924,8 +869,7 @@ export function useToggleStoreStatus() {
                             .order('id', { ascending: true })
                             .limit(1)
                             .maybeSingle();
-                        ownerEmail =
-                            settingsRow?.email || settingsRow?.contact_email || '';
+                        ownerEmail = settingsRow?.email || settingsRow?.contact_email || '';
                     } catch {
                         // Ignore lookup errors
                     }
@@ -1010,11 +954,7 @@ export function useDeleteStores() {
                 supabase.from('users').delete().in('store_id', ids),
             ]);
 
-            const { error } = await supabase
-                .from('stores')
-                .delete()
-                .in('id', ids);
-
+            const { error } = await supabase.from('stores').delete().in('id', ids);
             if (error) throw error;
 
             await logActivity({
@@ -1030,12 +970,8 @@ export function useDeleteStores() {
             if (useStore.getState()?.user?.isDemo) return;
             queryClient.invalidateQueries({ queryKey: STORES_KEY });
             queryClient.invalidateQueries({ queryKey: ['store-permissions'] });
-            queryClient.invalidateQueries({
-                queryKey: ['public-or-auth-store-permissions'],
-            });
-            queryClient.invalidateQueries({
-                queryKey: ['super-admin-pending-stores'],
-            });
+            queryClient.invalidateQueries({ queryKey: ['public-or-auth-store-permissions'] });
+            queryClient.invalidateQueries({ queryKey: ['super-admin-pending-stores'] });
             queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
             addToast?.({
                 title: deletedIds.length === 1 ? 'Store Deleted' : 'Stores Deleted',

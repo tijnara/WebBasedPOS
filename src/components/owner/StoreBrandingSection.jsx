@@ -18,6 +18,10 @@ export default function StoreBrandingSection({
                                                  setUploadStatus,
                                                  onLogoFileChange,
                                              }) {
+    const rawLogo = String(form?.logoUrl || '');
+    const isDataLogo = rawLogo.startsWith('data:image/');
+    const normalizedColor = String(form?.brandColor || '').toLowerCase();
+
     return (
         <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
             <div className="flex items-center gap-3 border-b border-slate-800/90 pb-4">
@@ -69,12 +73,8 @@ export default function StoreBrandingSection({
                             type="text"
                             autoComplete="off"
                             placeholder="Paste logo URL or upload..."
-                            value={
-                                form.logoUrl.startsWith('data:image/')
-                                    ? 'Uploaded square logo (512×512 PNG)'
-                                    : form.logoUrl
-                            }
-                            readOnly={form.logoUrl.startsWith('data:image/')}
+                            value={isDataLogo ? 'Uploaded square logo (512×512 PNG)' : rawLogo}
+                            readOnly={isDataLogo}
                             onChange={(e) =>
                                 setForm((prev) => ({ ...prev, logoUrl: e.target.value }))
                             }
@@ -99,7 +99,7 @@ export default function StoreBrandingSection({
                             <span>Upload</span>
                         </button>
 
-                        {form.logoUrl && (
+                        {rawLogo.trim() && (
                             <button
                                 type="button"
                                 onClick={() => {
@@ -138,7 +138,7 @@ export default function StoreBrandingSection({
                         />
                         <input
                             type="text"
-                            value={form.brandColor}
+                            value={rawLogo ? form.brandColor : form.brandColor}
                             onChange={(e) =>
                                 setForm((prev) => ({ ...prev, brandColor: e.target.value }))
                             }
@@ -156,7 +156,7 @@ export default function StoreBrandingSection({
                                 }
                                 style={{ backgroundColor: preset.hex }}
                                 className={`w-5 h-5 rounded-full transition-transform cursor-pointer ${
-                                    form.brandColor.toLowerCase() === preset.hex.toLowerCase()
+                                    normalizedColor === preset.hex.toLowerCase()
                                         ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-110'
                                         : 'opacity-75 hover:opacity-100'
                                 }`}

@@ -53,9 +53,11 @@ export default function AllowedPagesSelector({
 
     const activePresetKey = useMemo(() => {
         for (const [key, preset] of Object.entries(STORE_PAGE_PRESETS)) {
+            const presetSet = new Set(preset.paths);
+            presetSet.add('/pos');
             if (
-                preset.paths.length === selectedSet.size &&
-                preset.paths.every((p) => selectedSet.has(p))
+                presetSet.size === selectedSet.size &&
+                Array.from(presetSet).every((p) => selectedSet.has(p))
             ) {
                 return key;
             }
@@ -70,7 +72,8 @@ export default function AllowedPagesSelector({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {presetEntries.map(([key, preset]) => {
                     const isCurrent = activePresetKey === key;
-                    const scanLabel = `${preset.dailyScanLimit ?? 100} scan${(preset.dailyScanLimit ?? 100) === 1 ? '' : 's'}/day`;
+                    const quota = preset.dailyScanLimit ?? 100;
+                    const scanLabel = `${quota} scan${quota === 1 ? '' : 's'}/day`;
 
                     return (
                         <button
@@ -165,8 +168,12 @@ export default function AllowedPagesSelector({
                                 {pages.map((page) => {
                                     const checked = selectedSet.has(page.path);
                                     return (
-                                        <label
+                                        <button
                                             key={page.path}
+                                            type="button"
+                                            role="checkbox"
+                                            aria-checked={checked}
+                                            disabled={Boolean(page.required)}
                                             onClick={() => handleTogglePath(page.path, page.required)}
                                             style={
                                                 page.required
@@ -184,9 +191,9 @@ export default function AllowedPagesSelector({
                                                         }
                                                         : undefined
                                             }
-                                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs transition-all select-none ${
+                                            className={`w-full text-left flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs transition-all select-none ${
                                                 page.required
-                                                    ? 'cursor-not-allowed'
+                                                    ? 'cursor-not-allowed opacity-100'
                                                     : checked
                                                         ? 'bg-slate-900 text-white cursor-pointer'
                                                         : 'bg-slate-950/60 border-slate-800/80 text-slate-400 cursor-pointer hover:border-slate-700 hover:text-slate-200'
@@ -233,7 +240,7 @@ export default function AllowedPagesSelector({
                                                     <Lock className="w-2.5 h-2.5" /> Core
                                                 </span>
                                             )}
-                                        </label>
+                                        </button>
                                     );
                                 })}
                             </div>

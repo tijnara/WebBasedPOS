@@ -15,34 +15,43 @@ import AddressMapPicker from './AddressMapPicker';
 import OperatingHoursEditor from './OperatingHoursEditor';
 
 const modalInputClass =
-    'w-full h-9 px-3 rounded-xl bg-slate-900 border border-slate-700/90 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-lime-400 focus:ring-2 focus:ring-lime-400/15 transition-all';
+    'w-full h-9 px-3 rounded-xl bg-slate-900 border border-slate-700/90 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-700/30 transition-all';
 
 export default function StoreEditDetailsForm({
-    editValues,
-    setEditValues,
-    owner,
-    brandColor,
-    isSavingDetails,
-    onSubmit,
-    onCancel,
-    showMapPicker,
-    setShowMapPicker,
-    mapCoords,
-    mapSearchQuery,
-    setMapSearchQuery,
-    isSearchingMap,
-    onAddressSearch,
-    onMapPinChange,
-    onUseCurrentLocation,
-    googleMapsHref,
-}) {
+                                                 editValues,
+                                                 setEditValues,
+                                                 owner,
+                                                 brandColor,
+                                                 isSavingDetails,
+                                                 onSubmit,
+                                                 onCancel,
+                                                 showMapPicker,
+                                                 setShowMapPicker,
+                                                 mapCoords,
+                                                 mapSearchQuery,
+                                                 setMapSearchQuery,
+                                                 isSearchingMap,
+                                                 onAddressSearch,
+                                                 onMapPinChange,
+                                                 onUseCurrentLocation,
+                                                 googleMapsHref,
+                                             }) {
     const [revealOwnerPass, setRevealOwnerPass] = useState(false);
+    const activeAccent = /^#[0-9A-Fa-f]{6}$/.test(String(brandColor || '').trim())
+        ? brandColor
+        : APPLE_GREEN_HEX;
 
     return (
         <form onSubmit={onSubmit} className="space-y-6">
-            <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/85 border border-lime-500/35 space-y-4">
+            <div
+                style={{ borderColor: `${activeAccent}55` }}
+                className="p-4 sm:p-5 rounded-2xl bg-slate-950/85 border space-y-4"
+            >
                 <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                    <h4 className="text-xs font-black uppercase tracking-wider text-lime-400 flex items-center gap-2">
+                    <h4
+                        style={{ color: activeAccent }}
+                        className="text-xs font-black uppercase tracking-wider flex items-center gap-2"
+                    >
                         <KeyRound className="w-3.5 h-3.5" />
                         <span>Store &amp; Owner Credentials (Editable)</span>
                     </h4>
@@ -140,7 +149,8 @@ export default function StoreEditDetailsForm({
                                     setEditValues((p) => ({ ...p, ownerPassword: pwd }));
                                     setRevealOwnerPass(true);
                                 }}
-                                className="text-[10px] font-bold text-lime-400 hover:underline cursor-pointer"
+                                style={{ color: activeAccent }}
+                                className="text-[10px] font-bold hover:underline cursor-pointer"
                             >
                                 Generate
                             </button>
@@ -161,6 +171,8 @@ export default function StoreEditDetailsForm({
                             <button
                                 type="button"
                                 onClick={() => setRevealOwnerPass((v) => !v)}
+                                aria-label={revealOwnerPass ? 'Hide password' : 'Show password'}
+                                title={revealOwnerPass ? 'Hide password' : 'Show password'}
                                 className="absolute right-2 text-slate-400 hover:text-white cursor-pointer"
                             >
                                 {revealOwnerPass ? (
@@ -181,11 +193,11 @@ export default function StoreEditDetailsForm({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                     <div className="sm:col-span-2 lg:col-span-3 space-y-2">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                             <label className="text-[11px] font-bold text-slate-300">
                                 Station Physical Address
                             </label>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <button
                                     type="button"
                                     onClick={() => setShowMapPicker((p) => !p)}
@@ -208,7 +220,7 @@ export default function StoreEditDetailsForm({
                                         href={googleMapsHref}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        style={{ color: brandColor }}
+                                        style={{ color: activeAccent }}
                                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold"
                                     >
                                         <span>Open in Google Maps</span>
@@ -229,6 +241,12 @@ export default function StoreEditDetailsForm({
                                     }));
                                     setMapSearchQuery(e.target.value);
                                 }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        onAddressSearch?.(e);
+                                    }
+                                }}
                                 placeholder="Search or enter station address..."
                                 className={modalInputClass}
                             />
@@ -236,8 +254,8 @@ export default function StoreEditDetailsForm({
                                 type="button"
                                 onClick={onAddressSearch}
                                 disabled={isSearchingMap}
-                                style={{ backgroundColor: brandColor }}
-                                className="h-9 px-3.5 rounded-xl text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                                style={{ backgroundColor: activeAccent }}
+                                className="h-9 px-3.5 rounded-xl text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
                             >
                                 <Search className="w-3.5 h-3.5" />
                                 <span>{isSearchingMap ? 'Finding...' : 'Locate'}</span>
@@ -248,7 +266,7 @@ export default function StoreEditDetailsForm({
                             <AddressMapPicker
                                 coords={mapCoords}
                                 onSelectCoords={onMapPinChange}
-                                accentColor={brandColor}
+                                accentColor={activeAccent}
                             />
                         )}
                     </div>
@@ -343,7 +361,7 @@ export default function StoreEditDetailsForm({
                         onChangeSchedule={(nextSchedule) =>
                             setEditValues((p) => ({ ...p, weeklySchedule: nextSchedule }))
                         }
-                        accentColor={brandColor}
+                        accentColor={activeAccent}
                     />
 
                     <div className="sm:col-span-2 lg:col-span-3">
@@ -359,7 +377,7 @@ export default function StoreEditDetailsForm({
                                     aboutContent: e.target.value,
                                 }))
                             }
-                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/90 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-lime-400"
+                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/90 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-slate-500"
                         />
                     </div>
                 </div>
@@ -376,7 +394,8 @@ export default function StoreEditDetailsForm({
                 <button
                     type="submit"
                     disabled={isSavingDetails}
-                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-lime-500 hover:bg-lime-400 disabled:opacity-50 text-xs font-black text-slate-950 cursor-pointer"
+                    style={{ backgroundColor: activeAccent }}
+                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl hover:opacity-95 disabled:opacity-50 text-xs font-black text-slate-950 cursor-pointer"
                 >
                     <Save className="w-3.5 h-3.5" />
                     <span>{isSavingDetails ? 'Saving...' : 'Save Store & Owner'}</span>
