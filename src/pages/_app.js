@@ -1,4 +1,10 @@
 // src/pages/_app.js
+import '../../styles/tokens.css';
+import '../../styles/base.css';
+import '../../styles/components.css';
+import '../../styles/mobile.css';
+import '../../styles/pages.css';
+import '../../styles/animations.css';
 import '../../styles/globals.css';
 import '../../styles/navbar.css';
 import '../../styles/glassmorphism.css';
@@ -118,14 +124,17 @@ export default function App({ Component, pageProps }) {
 
         root.classList.add('demo-banner-active');
         const updateBannerOffset = () => {
-            const measured = demoBannerRef.current ? Math.ceil(demoBannerRef.current.getBoundingClientRect().height) : 37;
+            const measured = demoBannerRef.current
+                ? Math.ceil(demoBannerRef.current.getBoundingClientRect().height)
+                : 37;
             root.style.setProperty('--demo-banner-offset', `${measured || 37}px`);
         };
 
         updateBannerOffset();
-        const observer = typeof ResizeObserver !== 'undefined' && demoBannerRef.current
-            ? new ResizeObserver(updateBannerOffset)
-            : null;
+        const observer =
+            typeof ResizeObserver !== 'undefined' && demoBannerRef.current
+                ? new ResizeObserver(updateBannerOffset)
+                : null;
         if (observer && demoBannerRef.current) observer.observe(demoBannerRef.current);
         window.addEventListener('resize', updateBannerOffset);
 
@@ -137,7 +146,9 @@ export default function App({ Component, pageProps }) {
         };
     }, [showDemoBanner]);
 
-    const desktopPaddingClass = !hideNav ? `${sidebarCollapsed ? 'md:pl-20' : 'md:pl-64'} glass-workspace` : '';
+    const desktopPaddingClass = !hideNav
+        ? `${sidebarCollapsed ? 'md:pl-20' : 'md:pl-64'} glass-workspace`
+        : '';
     const dynamicWorkspaceBgStyle = !hideNav
         ? {
             backgroundImage: darkMode
@@ -148,20 +159,37 @@ export default function App({ Component, pageProps }) {
 
     return (
         <QueryClientProvider client={queryClient}>
-            <StoreBackgroundThemeSync user={user} storeId={activeStoreId} darkMode={darkMode} onResolvedColor={handleResolvedTheme} />
+            <StoreBackgroundThemeSync
+                user={user}
+                storeId={activeStoreId}
+                darkMode={darkMode}
+                onResolvedColor={handleResolvedTheme}
+            />
             <StoreRouteAccessGuard />
             <StoreApprovalPrompt user={user} isPublicOrConsole={publicPage || standaloneConsole} />
             {enableStaffRealtime && <RealtimeSyncManager />}
             <HydrationBoundary state={pageProps.dehydratedState}>
                 <Head>
-                    <title>{APP_PAGE_TITLES[router.pathname] || 'GoodLedger | Store & Operations Platform'}</title>
+                    <title>
+                        {APP_PAGE_TITLES[router.pathname] ||
+                            'GoodLedger | Store & Operations Platform'}
+                    </title>
                     <meta property="og:title" content="GoodLedger" />
-                    <meta property="og:description" content="Multi-tenant store management and operations platform" />
-                    <meta property="og:image" content="https://goodledger.vercel.app/logo-square.png" />
+                    <meta
+                        property="og:description"
+                        content="Multi-tenant store management and operations platform"
+                    />
+                    <meta
+                        property="og:image"
+                        content="https://goodledger.vercel.app/logo-square.png"
+                    />
                     <meta property="og:url" content="https://goodledger.vercel.app/" />
                     <meta property="og:type" content="website" />
                     <link rel="icon" href="/logo-square.png" />
-                    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
+                    <meta
+                        name="viewport"
+                        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0"
+                    />
                     <meta name="theme-color" content={ownerBgColor} />
                     <link rel="manifest" href={manifestHref} />
                     <link rel="apple-touch-icon" href="/logo-square.png" />
@@ -177,7 +205,10 @@ export default function App({ Component, pageProps }) {
 
                 {isTransitionActive && webglSupported && !isOffline && (
                     <TransitionErrorBoundary onErrorComplete={finishCinematicTransition}>
-                        <CinematicTransition isRouteLoading={isRouteLoading} onComplete={finishCinematicTransition} />
+                        <CinematicTransition
+                            isRouteLoading={isRouteLoading}
+                            onComplete={finishCinematicTransition}
+                        />
                     </TransitionErrorBoundary>
                 )}
 
@@ -199,7 +230,9 @@ export default function App({ Component, pageProps }) {
                                 showDemoBanner ? 'has-demo-banner' : ''
                             }`}
                         >
-                            {showDemoBanner && <DemoBanner bannerRef={demoBannerRef} onExitDemo={handleExitDemo} />}
+                            {showDemoBanner && (
+                                <DemoBanner bannerRef={demoBannerRef} onExitDemo={handleExitDemo} />
+                            )}
 
                             {!hideNav && (
                                 <Navbar

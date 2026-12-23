@@ -1,0 +1,56 @@
+/* styles/tokens.css */
+:root {
+    --store-accent: #6abf45;
+    --store-accent-text: #42792a;
+    --store-accent-rgb: 106, 191, 69;
+
+    --primary: var(--store-accent, #6abf45);
+    --primary-hover: var(--store-accent-text, #5aa638);
+    --primary-soft: rgba(var(--store-accent-rgb, 106, 191, 69), 0.16);
+
+    --secondary: #64748b;
+    --secondary-hover: #475569;
+    --success: var(--store-accent, #10b981);
+    --success-hover: var(--store-accent-text, #059669);
+    --warning: #f59e0b;
+    --warning-hover: #d97706;
+    --danger: #ef4444;
+    --danger-hover: #dc2626;
+    --muted: #64748b;
+
+    --border: rgba(255, 255, 255, 0.78);
+    --border-subtle: rgba(148, 163, 184, 0.28);
+    --background: #eef7f2;
+    --surface: rgba(255, 255, 255, 0.62);
+    --surface-strong: rgba(255, 255, 255, 0.78);
+    --surface-sub: rgba(255, 255, 255, 0.44);
+
+    --text: #0f172a;
+    --text-muted: #64748b;
+    --radius: 14px;
+
+    --shadow-sm: 0 4px 14px -2px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    --shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --shadow-md: 0 14px 34px -8px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+:root.dark {
+    --store-accent-text: #97d37e;
+}
+
+/* HIGH READABILITY GLASS DARK MODE */
+.dark {
+    --background: #040914;
+    --surface: rgba(15, 23, 42, 0.72);
+    --surface-strong: rgba(15, 23, 42, 0.88);
+    --surface-sub: rgba(30, 41, 59, 0.56);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
+    --border: rgba(255, 255, 255, 0.14);
+    --border-subtle: rgba(255, 255, 255, 0.09);
+    --primary-soft: rgba(var(--store-accent-rgb, 106, 191, 69), 0.2);
+
+    --shadow-sm: 0 6px 18px -4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --shadow: 0 14px 34px -8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    --shadow-md: 0 18px 42px -8px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}

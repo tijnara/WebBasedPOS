@@ -1,0 +1,152 @@
+/* styles/pages.css */
+/* --- Dark Mode Reports & Glass Dialog Contrast Fixes --- */
+.dark .report-page table thead tr,
+.dark .report-page thead th {
+    background-color: rgba(30, 41, 59, 0.72);
+    color: #e2e8f0;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.dark .report-page table tbody tr {
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.dark .report-page table tbody tr:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.dark .report-page table tbody td,
+.dark .report-page table tbody td span,
+.dark .report-page table tbody td div {
+    color: #e2e8f0;
+}
+
+.dark .report-page table tbody td:nth-child(2) div,
+.dark .report-page table tbody td:nth-child(7) {
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.dark .report-page table td [class*="bg-lime"],
+.dark .report-page table td [class*="bg-emerald"] {
+    background-color: rgba(var(--store-accent-rgb, 106, 191, 69), 0.22);
+    color: var(--store-accent-text, #a3e635);
+    border: 1px solid rgba(var(--store-accent-rgb, 106, 191, 69), 0.45);
+}
+
+.dark .report-page table td [class*="bg-rose"],
+.dark .report-page table td [class*="bg-red"] {
+    background-color: rgba(136, 19, 55, 0.55);
+    color: #fda4af;
+    border: 1px solid rgba(225, 29, 72, 0.5);
+}
+
+/* Translucent Dark Glass for Legacy Modals */
+.dark #modal-root [role="dialog"],
+.dark #modal-root .dialog-content,
+.dark .dialog-backdrop > .glass-modal {
+    background: linear-gradient(155deg, rgba(15, 23, 42, 0.9) 0%, rgba(10, 16, 30, 0.82) 100%);
+    backdrop-filter: blur(24px) saturate(190%);
+    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.dark #modal-root .dialog-header,
+.dark #modal-root .dialog-footer {
+    background-color: rgba(15, 23, 42, 0.68);
+    color: #f8fafc;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.dark #modal-root button.bg-white,
+.dark #modal-root .btn--outline {
+    background: rgba(30, 41, 59, 0.82);
+    color: #f8fafc;
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+.dark #modal-root button.bg-white:hover,
+.dark #modal-root .btn--outline:hover {
+    background: rgba(51, 65, 85, 0.92);
+    color: #ffffff;
+}
+
+/* --- CMS Article Typography Styles --- */
+.article-content p {
+    margin-bottom: 1.5rem;
+}
+
+.article-content h2 {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--primary);
+    margin-top: 2.5rem;
+    margin-bottom: 1rem;
+}
+
+.article-content h3 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--text);
+    margin-top: 2rem;
+    margin-bottom: 0.75rem;
+}
+
+.article-content ul {
+    list-style-type: disc;
+    padding-left: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.article-content ol {
+    list-style-type: decimal;
+    padding-left: 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.text-primary {
+    color: var(--primary);
+}
+
+.text-primary-hover {
+    color: var(--primary-hover);
+}
+
+.text-muted {
+    color: var(--text-muted);
+}
+
+.text-destructive {
+    color: var(--danger);
+}
+
+.text-success {
+    color: var(--success);
+}
+
+.text-positive {
+    color: var(--store-accent-text, var(--store-accent, #6abf45));
+}
+
+.dark .text-positive {
+    color: var(--store-accent-text, #a3e635);
+}
+
+.text-negative {
+    color: var(--danger);
+}
+
+.bg-surface {
+    background: var(--surface);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+}
+
+.bg-primary-soft {
+    background-color: var(--primary-soft);
+}
+
+.bg-white-75 {
+    background-color: rgba(255, 255, 255, 0.75);
+}
