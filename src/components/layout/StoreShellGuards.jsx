@@ -15,7 +15,7 @@ import {
 import { adaptOwnerColor, normalizeHexColor } from '../../lib/storeThemeColor';
 import { WaterRippleLoader } from './AppShellChrome';
 
-function readLastActiveTime() {
+export function readLastActiveTime() {
     if (typeof window === 'undefined') return 0;
     try {
         return Number(localStorage.getItem(LAST_ACTIVE_STORAGE_KEY) || '0');

@@ -12,7 +12,7 @@ import {
     SIDEBAR_COLLAPSED_STORAGE_KEY,
     isPublicRoute,
 } from '../constants/appShellConfig';
-import { writeLastActiveTime } from '../components/layout/StoreShellGuards';
+import { readLastActiveTime, writeLastActiveTime } from '../components/layout/StoreShellGuards';
 
 function safeHardNavigate(targetUrl) {
     if (typeof window === 'undefined') return;
