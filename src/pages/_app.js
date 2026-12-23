@@ -388,7 +388,6 @@ function StoreRouteAccessGuard() {
     const currentGuardKey = `${cleanPath}|${slugParam}|${userStoreId}|${isSysOwner ? 1 : 0}`;
     const [verifiedKey, setVerifiedKey] = useState(null);
 
-    // Block active sessions on stores that are inactive or awaiting activation
     useEffect(() => {
         if (!sessionLoaded || !user || user.isDemo || isSysOwner || userStoreId <= 1) return;
         if (isPublicRoute(router.pathname)) return;
@@ -427,7 +426,6 @@ function StoreRouteAccessGuard() {
             return;
         }
 
-        // Prevent Demo sessions from browsing real tenant /about?store= pages while sandboxed
         if (user?.isDemo) {
             router.replace('/pos');
             return;
@@ -698,7 +696,6 @@ function AuthGate({ children }) {
             return;
         }
 
-        // Legacy guard: upgrade any old cached demo session that still carried store_id = 1 or a real tenant store_id
         if (user?.isDemo && Number(user?.store_id) !== DEMO_STORE_ID) {
             useStore.setState({
                 user: {
@@ -856,6 +853,14 @@ export default function App({ Component, pageProps }) {
         ? DEMO_STORE_ID
         : Number(user?.store_id) || 1;
 
+    const storeSlugParam =
+        typeof router.query?.store === 'string' && router.query.store.trim()
+            ? encodeURIComponent(router.query.store.trim().toLowerCase())
+            : '';
+    const manifestHref = storeSlugParam
+        ? `/api/manifest?store=${storeSlugParam}`
+        : '/manifest.json';
+
     const handleResolvedTheme = useCallback((hex, rgb, textHex) => {
         setOwnerBgColor(hex);
         setOwnerBgRgb(rgb);
@@ -906,7 +911,6 @@ export default function App({ Component, pageProps }) {
         return client;
     });
 
-    // Purge cached queries & disconnect realtime channels whenever entering or exiting Demo Mode
     useEffect(() => {
         const isNowDemo = Boolean(user?.isDemo);
         if (prevDemoFlagRef.current !== isNowDemo) {
@@ -915,7 +919,6 @@ export default function App({ Component, pageProps }) {
         }
     }, [user?.isDemo, queryClient]);
 
-    // If a Demo visitor navigates to /register-store or /contact, end Demo Mode so real forms work normally
     useEffect(() => {
         const path = (router.pathname || '').toLowerCase();
         if (user?.isDemo && (path === '/register-store' || path === '/contact')) {
@@ -971,7 +974,8 @@ export default function App({ Component, pageProps }) {
 
     if (typeof window !== 'undefined') {
         const cleanPath = (router.pathname || '').split('?')[0].split('#')[0].toLowerCase();
-        if (!initialCheckDoneRef.current && (cleanPath === '/' || cleanPath === '/about') && !isOffline) {
+        const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (!initialCheckDoneRef.current && !prefersReduced && (cleanPath === '/' || cleanPath === '/about') && !isOffline) {
             window.__SEASIDE_CINEMATIC_ACTIVE__ = true;
         }
     }
@@ -1070,49 +1074,60 @@ export default function App({ Component, pageProps }) {
             verifyInternetConnection();
         };
 
-        const firewallFetch = window.fetch.bind(window);
-        window.fetch = async (input, init) => {
-            try {
-                return await firewallFetch(input, init);
-            } catch (err) {
-                const reqUrl = typeof input === 'string' ? input : input?.url || '';
-                const isAborted = Boolean(init?.signal?.aborted || err?.name === 'AbortError');
-                const isExternalApi =
-                    reqUrl.includes('supabase.co') ||
-                    (reqUrl.startsWith('http') && !reqUrl.startsWith(window.location.origin));
+        const rawFetch = window.fetch.bind(window);
+        let restoreFetch = null;
 
-                if (!isAborted && isExternalApi && !useStore.getState()?.user?.isDemo) {
-                    if (navigator.onLine === false) {
-                        enterOfflineState();
-                    } else if (!probeInFlightRef.current) {
-                        probeInFlightRef.current = true;
-                        const probeUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-                            ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/`
-                            : 'https://www.gstatic.com/generate_204';
+        if (!window.fetch.__goodledgerPatched) {
+            const wrappedFetch = async (input, init) => {
+                try {
+                    return await rawFetch(input, init);
+                } catch (err) {
+                    const reqUrl = typeof input === 'string' ? input : input?.url || '';
+                    const isAborted = Boolean(init?.signal?.aborted || err?.name === 'AbortError');
+                    const isExternalApi =
+                        reqUrl.includes('supabase.co') ||
+                        (reqUrl.startsWith('http') && !reqUrl.startsWith(window.location.origin));
 
-                        firewallFetch(probeUrl, { method: 'HEAD', mode: 'no-cors', cache: 'no-store' })
-                            .then(() => {
-                                if (isOfflineRef.current) {
-                                    triggerOnlineCelebration();
-                                }
-                            })
-                            .catch(() => {
-                                enterOfflineState();
-                            })
-                            .finally(() => {
-                                probeInFlightRef.current = false;
-                            });
+                    if (!isAborted && isExternalApi && !useStore.getState()?.user?.isDemo) {
+                        if (navigator.onLine === false) {
+                            enterOfflineState();
+                        } else if (!probeInFlightRef.current) {
+                            probeInFlightRef.current = true;
+                            const probeUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+                                ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/`
+                                : 'https://www.gstatic.com/generate_204';
+
+                            rawFetch(probeUrl, { method: 'HEAD', mode: 'no-cors', cache: 'no-store' })
+                                .then(() => {
+                                    if (isOfflineRef.current) {
+                                        triggerOnlineCelebration();
+                                    }
+                                })
+                                .catch(() => {
+                                    enterOfflineState();
+                                })
+                                .finally(() => {
+                                    probeInFlightRef.current = false;
+                                });
+                        }
                     }
+                    throw err;
                 }
-                throw err;
-            }
-        };
+            };
+            wrappedFetch.__goodledgerPatched = true;
+            window.fetch = wrappedFetch;
+            restoreFetch = () => {
+                if (window.fetch === wrappedFetch) {
+                    window.fetch = rawFetch;
+                }
+            };
+        }
 
         window.addEventListener('offline', handleOffline);
         window.addEventListener('online', handleOnline);
 
         return () => {
-            window.fetch = firewallFetch;
+            restoreFetch?.();
             window.removeEventListener('offline', handleOffline);
             window.removeEventListener('online', handleOnline);
         };
@@ -1223,10 +1238,13 @@ export default function App({ Component, pageProps }) {
 
     useEffect(() => {
         const hasWebGL = isWebGLAvailable();
-        setWebglSupported(hasWebGL);
+        const prefersReduced =
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        setWebglSupported(hasWebGL && !prefersReduced);
 
         const checkShouldTransition = (path) => {
-            if (!hasWebGL) return false;
+            if (!hasWebGL || prefersReduced) return false;
             const cleanPath = (path || router.pathname).split('?')[0].split('#')[0].toLowerCase();
             return cleanPath === '/' || cleanPath === '/about';
         };
@@ -1260,7 +1278,7 @@ export default function App({ Component, pageProps }) {
                 return;
             }
 
-            if (hasWebGL && (targetPath === '/' || targetPath === '/about') && targetPath !== currentPath) {
+            if (hasWebGL && !prefersReduced && (targetPath === '/' || targetPath === '/about') && targetPath !== currentPath) {
                 setIsRouteLoading(true);
                 setIsTransitionActive(true);
                 if (typeof window !== 'undefined') {
@@ -1323,7 +1341,6 @@ export default function App({ Component, pageProps }) {
     const publicPage = isPublicRoute(router.pathname);
     const standaloneConsole = isStandaloneConsoleRoute(router.pathname);
     const hideNav = publicPage || standaloneConsole || !user;
-    // Strictly disable live Supabase Realtime subscriptions & alerts during Demo Mode
     const enableStaffRealtime = Boolean(user && !user.isDemo) && !publicPage && !standaloneConsole;
     const showDemoBanner = Boolean(user?.isDemo && !publicPage && !standaloneConsole);
 
@@ -1396,7 +1413,7 @@ export default function App({ Component, pageProps }) {
                     <link rel="icon" href="/logo-square.png" />
                     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
                     <meta name="theme-color" content={ownerBgColor} />
-                    <link rel="manifest" href="/manifest.json" />
+                    <link rel="manifest" href={manifestHref} />
                     <link rel="apple-touch-icon" href="/logo-square.png" />
                 </Head>
 
