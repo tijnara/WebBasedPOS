@@ -332,8 +332,6 @@ const MOBILE_LOGO_STYLE = {
     minHeight: '32px',
     maxWidth: '32px',
     maxHeight: '32px',
-    transform: 'none',
-    transition: 'none'
 };
 
 const DESKTOP_LOGO_STYLE = {
@@ -343,11 +341,16 @@ const DESKTOP_LOGO_STYLE = {
     minHeight: '36px',
     maxWidth: '36px',
     maxHeight: '36px',
-    transform: 'none',
-    transition: 'none'
 };
 
-export default function Navbar({ isCollapsed = true, onToggleCollapse, brandColor = APPLE_GREEN_HEX, brandTextColor }) {
+export default function Navbar({
+                                   isCollapsed = true,
+                                   onToggleCollapse,
+                                   brandColor = APPLE_GREEN_HEX,
+                                   brandTextColor,
+                                   introLogoSpin = false,
+                                   introWordmarkWave = false,
+                               }) {
     const router = useRouter();
 
     if (STANDALONE_ROUTES.has(router.pathname)) {
@@ -361,11 +364,21 @@ export default function Navbar({ isCollapsed = true, onToggleCollapse, brandColo
             onToggleCollapse={onToggleCollapse}
             brandColor={brandColor}
             brandTextColor={brandTextColor}
+            introLogoSpin={introLogoSpin}
+            introWordmarkWave={introWordmarkWave}
         />
     );
 }
 
-function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColor = APPLE_GREEN_HEX, brandTextColor }) {
+function NavbarContent({
+                           router,
+                           isCollapsed = true,
+                           onToggleCollapse,
+                           brandColor = APPLE_GREEN_HEX,
+                           brandTextColor,
+                           introLogoSpin = false,
+                           introWordmarkWave = false,
+                       }) {
     const queryClient = useQueryClient();
 
     const user = useStore((s) => s.user);
@@ -1601,7 +1614,11 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                         effectiveCollapsed ? 'justify-center px-2' : 'px-4'
                     }`}
                 >
-                    <div className="p-1 rounded-xl bg-white/65 dark:bg-white/10 border border-white/85 dark:border-white/15 shadow-2xs shrink-0">
+                    <div
+                        className={`p-1 rounded-xl bg-white/65 dark:bg-white/10 border border-white/85 dark:border-white/15 shadow-2xs shrink-0 ${
+                            introLogoSpin ? 'gl-intro-logo-spin' : ''
+                        }`}
+                    >
                         {renderBrandLogo('desktop')}
                     </div>
 
@@ -1611,7 +1628,9 @@ function NavbarContent({ router, isCollapsed = true, onToggleCollapse, brandColo
                             maxFontSize={18}
                             minFontSize={12}
                             maxLines={2}
-                            className="font-black text-slate-900 dark:text-white ml-2.5 tracking-tight animate-in fade-in duration-200"
+                            className={`font-black text-slate-900 dark:text-white ml-2.5 tracking-tight animate-in fade-in duration-200 ${
+                                introWordmarkWave ? 'gl-intro-wordmark-wave' : ''
+                            }`}
                         >
                             {isDefaultBrand ? (
                                 <>

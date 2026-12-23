@@ -32,7 +32,6 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import CinematicTransition from '../components/transitions/CinematicTransition';
 
-// Install Demo Firewall synchronously at module load so no child useEffect can ever fire an un-sandboxed request
 if (typeof window !== 'undefined') {
     installDemoFirewall(supabase);
 }
@@ -209,7 +208,7 @@ const isPublicRoute = (pathname) =>
 const isStandaloneConsoleRoute = (pathname) =>
     ['/owner/add-store', '/register-store'].includes(pathname);
 
-function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = false, hideOnMobile = false }) {
+function AppFooter({ compact = false, offsetSidebar = false, sidebarCollapsed = true, hideOnMobile = false }) {
     const leftOffsetClass = offsetSidebar
         ? sidebarCollapsed
             ? 'left-0 md:left-20'
@@ -836,7 +835,10 @@ export default function App({ Component, pageProps }) {
     const [isReconnected, setIsReconnected] = useState(false);
     const [isCheckingConnection, setIsCheckingConnection] = useState(false);
     const [webglSupported, setWebglSupported] = useState(false);
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    // Sidebar defaults to closed (collapsed = true)
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+    const [introLogoSpin, setIntroLogoSpin] = useState(false);
+    const [introWordmarkWave, setIntroWordmarkWave] = useState(false);
     const [ownerBgColor, setOwnerBgColor] = useState(APPLE_GREEN_HEX);
     const [ownerBgRgb, setOwnerBgRgb] = useState(APPLE_GREEN_RGB);
     const [ownerTextColor, setOwnerTextColor] = useState(APPLE_GREEN_HEX);
@@ -848,6 +850,9 @@ export default function App({ Component, pageProps }) {
     const reconnectTimerRef = useRef(null);
     const demoBannerRef = useRef(null);
     const prevDemoFlagRef = useRef(Boolean(user?.isDemo));
+    const prevUserKeyRef = useRef('');
+    const introTimersRef = useRef([]);
+    const introRunIdRef = useRef(0);
 
     const activeStoreId = user?.isDemo
         ? DEMO_STORE_ID
@@ -866,6 +871,47 @@ export default function App({ Component, pageProps }) {
         setOwnerBgRgb(rgb);
         if (textHex) setOwnerTextColor(textHex);
     }, []);
+
+    const clearIntroTimers = useCallback(() => {
+        introRunIdRef.current += 1;
+        introTimersRef.current.forEach((id) => clearTimeout(id));
+        introTimersRef.current = [];
+        setIntroLogoSpin(false);
+        setIntroWordmarkWave(false);
+    }, []);
+
+    const runWorkspaceIntro = useCallback(() => {
+        if (typeof window === 'undefined') return;
+        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (reducedMotion) {
+            setSidebarCollapsed(true);
+            return;
+        }
+
+        clearIntroTimers();
+        const runId = introRunIdRef.current;
+
+        const schedule = (fn, delayMs) => {
+            const id = setTimeout(() => {
+                if (introRunIdRef.current === runId) fn();
+            }, delayMs);
+            introTimersRef.current.push(id);
+        };
+
+        // 1. Open navbar
+        setSidebarCollapsed(false);
+        // 2. Spin logo
+        schedule(() => setIntroLogoSpin(true), 260);
+        // 3. Wave GoodLedger wordmark
+        schedule(() => {
+            setIntroLogoSpin(false);
+            setIntroWordmarkWave(true);
+        }, 980);
+        // 4. Stop wave, then wait 1s
+        schedule(() => setIntroWordmarkWave(false), 1650);
+        // 5. Close navbar back to default
+        schedule(() => setSidebarCollapsed(true), 2650);
+    }, [clearIntroTimers]);
 
     const [queryClient] = useState(() => {
         const client = new QueryClient({
@@ -929,22 +975,15 @@ export default function App({ Component, pageProps }) {
     }, [router.pathname, user?.isDemo, logout, queryClient]);
 
     const handleExitDemo = useCallback(async () => {
+        clearIntroTimers();
+        setSidebarCollapsed(true);
         await Promise.resolve(logout ? logout() : useStore.setState({ user: null }));
         resetDemoEnvironment(queryClient, supabase);
         router.replace('/');
-    }, [logout, queryClient, router]);
-
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        try {
-            const saved = localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY);
-            if (saved === 'true') setSidebarCollapsed(true);
-        } catch {
-            // Ignore storage errors
-        }
-    }, []);
+    }, [clearIntroTimers, logout, queryClient, router]);
 
     const toggleSidebarCollapsed = useCallback(() => {
+        clearIntroTimers();
         setSidebarCollapsed((prev) => {
             const next = !prev;
             try {
@@ -954,7 +993,7 @@ export default function App({ Component, pageProps }) {
             }
             return next;
         });
-    }, []);
+    }, [clearIntroTimers]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -971,6 +1010,54 @@ export default function App({ Component, pageProps }) {
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [toggleSidebarCollapsed]);
+
+    const publicPage = isPublicRoute(router.pathname);
+    const standaloneConsole = isStandaloneConsoleRoute(router.pathname);
+    const hideNav = publicPage || standaloneConsole || !user;
+    const enableStaffRealtime = Boolean(user && !user.isDemo) && !publicPage && !standaloneConsole;
+    const showDemoBanner = Boolean(user?.isDemo && !publicPage && !standaloneConsole);
+
+    // Keep sidebar closed by default when logged out or on public/standalone routes
+    useEffect(() => {
+        if (hideNav) {
+            clearIntroTimers();
+            setSidebarCollapsed(true);
+            prevUserKeyRef.current = '';
+        }
+    }, [hideNav, clearIntroTimers]);
+
+    // Trigger intro on workspace entry / login once transition & offline gates clear
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        if (!user || hideNav || isOffline || isTransitionActive) {
+            return undefined;
+        }
+
+        const userKey = `${activeStoreId}:${user.id || user.email || 'session'}`;
+        if (prevUserKeyRef.current === userKey) return undefined;
+        prevUserKeyRef.current = userKey;
+
+        runWorkspaceIntro();
+
+        return () => {
+            introTimersRef.current.forEach((id) => clearTimeout(id));
+            introTimersRef.current = [];
+        };
+    }, [user, hideNav, isOffline, isTransitionActive, activeStoreId, runWorkspaceIntro]);
+
+    // Replay intro right after CinematicTransition finishes on workspace routes
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const onCinematicDone = () => {
+            if (!useStore.getState()?.user || hideNav || isOfflineRef.current) {
+                setSidebarCollapsed(true);
+                return;
+            }
+            runWorkspaceIntro();
+        };
+        window.addEventListener('seaside-cinematic-done', onCinematicDone);
+        return () => window.removeEventListener('seaside-cinematic-done', onCinematicDone);
+    }, [hideNav, runWorkspaceIntro]);
 
     if (typeof window !== 'undefined') {
         const cleanPath = (router.pathname || '').split('?')[0].split('#')[0].toLowerCase();
@@ -1338,12 +1425,6 @@ export default function App({ Component, pageProps }) {
         }
     }, [router.pathname]);
 
-    const publicPage = isPublicRoute(router.pathname);
-    const standaloneConsole = isStandaloneConsoleRoute(router.pathname);
-    const hideNav = publicPage || standaloneConsole || !user;
-    const enableStaffRealtime = Boolean(user && !user.isDemo) && !publicPage && !standaloneConsole;
-    const showDemoBanner = Boolean(user?.isDemo && !publicPage && !standaloneConsole);
-
     useEffect(() => {
         if (typeof document === 'undefined') return;
         const root = document.documentElement;
@@ -1504,6 +1585,8 @@ export default function App({ Component, pageProps }) {
                                     onToggleCollapse={toggleSidebarCollapsed}
                                     brandColor={ownerBgColor}
                                     brandTextColor={ownerTextColor}
+                                    introLogoSpin={introLogoSpin}
+                                    introWordmarkWave={introWordmarkWave}
                                 />
                             )}
                             {!hideNav && <TabBar />}
