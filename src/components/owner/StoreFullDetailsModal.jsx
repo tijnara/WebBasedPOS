@@ -6,50 +6,38 @@ import {
     XCircle,
     Clock,
     Copy,
-    Eye,
-    EyeOff,
     KeyRound,
     LayoutGrid,
     SlidersHorizontal,
     X,
     ExternalLink,
     Users,
-    Calendar,
     Palette,
     Pencil,
-    Save,
-    MapPin,
-    Navigation,
-    Search,
 } from 'lucide-react';
 import {
     useStoreOperationalCounts,
     ALL_STORE_PAGE_PATHS,
     isPendingStoreActivation,
 } from '../../hooks/useStores';
-import {
-    formatManilaDateTime,
-    sanitizeSlug,
-    generateStrongPassword,
-} from './ownerStoreUtils';
+import { formatManilaDateTime } from './ownerStoreUtils';
 import {
     APPLE_GREEN_HEX,
     defaultWeeklySchedule,
     parseScheduleFromRaw,
     serializeScheduleToString,
-    GoogleOperatingHoursGrid,
 } from './operatingHoursUtils';
-import AddressMapPicker, {
+import {
     DEFAULT_COORDS,
     buildGoogleMapsUrl,
     reverseGeocodeCoords,
     searchAddressCoords,
 } from './AddressMapPicker';
-import OperatingHoursEditor from './OperatingHoursEditor';
 import StoreStaffTab from './StoreStaffTab';
 import StoreOverviewTab from './StoreOverviewTab';
 import StoreModulesTab from './StoreModulesTab';
-import DetailField from './DetailField';
+import StoreBrandingTab from './StoreBrandingTab';
+import StoreEditDetailsForm from './StoreEditDetailsForm';
 
 const MODAL_TABS = [
     { id: 'overview', label: 'Overview & Login', icon: KeyRound },
@@ -78,7 +66,6 @@ export default function StoreFullDetailsModal({
                                               }) {
     const [activeTab, setActiveTab] = useState('overview');
     const [isEditingDetails, setIsEditingDetails] = useState(false);
-    const [revealOwnerPass, setRevealOwnerPass] = useState(false);
     const [copiedField, setCopiedField] = useState(null);
     const [logoErr, setLogoErr] = useState(false);
 
@@ -144,7 +131,6 @@ export default function StoreFullDetailsModal({
         setActiveTab('overview');
         setIsEditingDetails(false);
         setShowMapPicker(false);
-        setRevealOwnerPass(false);
         setLogoErr(false);
         syncEditFormFromStore(store);
     }, [store?.id]);
@@ -475,358 +461,29 @@ export default function StoreFullDetailsModal({
 
                 <div className="owner-modal-scroll flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 space-y-6 bg-slate-900">
                     {isEditingDetails ? (
-                        <form onSubmit={handleSaveDetails} className="space-y-6">
-                            <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/85 border border-lime-500/35 space-y-4">
-                                <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                                    <h4 className="text-xs font-black uppercase tracking-wider text-lime-400 flex items-center gap-2">
-                                        <KeyRound className="w-3.5 h-3.5" />
-                                        <span>Store &amp; Owner Credentials (Editable)</span>
-                                    </h4>
-                                    <span className="text-[11px] text-slate-400">
-                                        {owner ? `Owner User #${owner.id}` : 'Will create owner account if email is set'}
-                                    </span>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            Store Name <span className="text-rose-400">*</span>
-                                        </label>
-                                        <input
-                                            type="text"
-                                            required
-                                            value={editValues.storeName}
-                                            onChange={(e) =>
-                                                setEditValues((p) => ({ ...p, storeName: e.target.value }))
-                                            }
-                                            className={modalInputClass}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            Storefront Slug
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={editValues.slug}
-                                            onChange={(e) =>
-                                                setEditValues((p) => ({
-                                                    ...p,
-                                                    slug: sanitizeSlug(e.target.value),
-                                                }))
-                                            }
-                                            className={`${modalInputClass} font-mono`}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            Contact Phone
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={editValues.phone}
-                                            onChange={(e) =>
-                                                setEditValues((p) => ({ ...p, phone: e.target.value }))
-                                            }
-                                            className={modalInputClass}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            Owner Name
-                                        </label>
-                                        <input
-                                            type="text"
-                                            placeholder="Owner full name"
-                                            value={editValues.ownerName}
-                                            onChange={(e) =>
-                                                setEditValues((p) => ({ ...p, ownerName: e.target.value }))
-                                            }
-                                            className={modalInputClass}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            Owner Login Email
-                                        </label>
-                                        <input
-                                            type="email"
-                                            placeholder="owner@store.com"
-                                            value={editValues.ownerEmail}
-                                            onChange={(e) =>
-                                                setEditValues((p) => ({ ...p, ownerEmail: e.target.value }))
-                                            }
-                                            className={`${modalInputClass} font-mono`}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <div className="flex items-center justify-between mb-1">
-                                            <label className="text-[11px] font-bold text-slate-300">
-                                                Owner Password
-                                            </label>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    const pwd = generateStrongPassword(12);
-                                                    setEditValues((p) => ({ ...p, ownerPassword: pwd }));
-                                                    setRevealOwnerPass(true);
-                                                }}
-                                                className="text-[10px] font-bold text-lime-400 hover:underline cursor-pointer"
-                                            >
-                                                Generate
-                                            </button>
-                                        </div>
-                                        <div className="relative flex items-center">
-                                            <input
-                                                type={revealOwnerPass ? 'text' : 'password'}
-                                                placeholder="Enter new or updated password"
-                                                value={editValues.ownerPassword}
-                                                onChange={(e) =>
-                                                    setEditValues((p) => ({
-                                                        ...p,
-                                                        ownerPassword: e.target.value,
-                                                    }))
-                                                }
-                                                className={`${modalInputClass} pr-9 font-mono`}
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => setRevealOwnerPass((v) => !v)}
-                                                className="absolute right-2 p-1 text-slate-400 hover:text-white cursor-pointer"
-                                            >
-                                                {revealOwnerPass ? (
-                                                    <EyeOff className="w-3.5 h-3.5" />
-                                                ) : (
-                                                    <Eye className="w-3.5 h-3.5" />
-                                                )}
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/85 border border-slate-800 space-y-4">
-                                <h4 className="text-xs font-black uppercase tracking-wider text-lime-400 flex items-center gap-2">
-                                    <Palette className="w-3.5 h-3.5" />
-                                    <span>Storefront &amp; Operating Details</span>
-                                </h4>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                                    <div className="sm:col-span-2 lg:col-span-3 p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2.5">
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                                                <MapPin className="w-3.5 h-3.5" style={{ color: brandColor }} />
-                                                <span>Physical Address (Map &amp; Google Maps)</span>
-                                            </label>
-
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowMapPicker((v) => !v)}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-white cursor-pointer"
-                                                >
-                                                    <MapPin className="w-3 h-3" style={{ color: brandColor }} />
-                                                    <span>{showMapPicker ? 'Hide Map' : 'Pick on Map'}</span>
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    onClick={handleUseCurrentLocation}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 cursor-pointer"
-                                                >
-                                                    <Navigation className="w-3 h-3 text-sky-400" />
-                                                    <span>Use Current Location</span>
-                                                </button>
-
-                                                {googleMapsHref && (
-                                                    <a
-                                                        href={googleMapsHref}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        style={{ color: brandColor }}
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold"
-                                                    >
-                                                        <span>Open in Google Maps</span>
-                                                        <ExternalLink className="w-3 h-3" />
-                                                    </a>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        <div className="flex items-center gap-2">
-                                            <input
-                                                type="text"
-                                                value={editValues.physicalAddress}
-                                                onChange={(e) => {
-                                                    setEditValues((p) => ({
-                                                        ...p,
-                                                        physicalAddress: e.target.value,
-                                                    }));
-                                                    setMapSearchQuery(e.target.value);
-                                                }}
-                                                placeholder="Search or enter station address..."
-                                                className={modalInputClass}
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={handleAddressSearch}
-                                                disabled={isSearchingMap}
-                                                style={{ backgroundColor: brandColor }}
-                                                className="h-9 px-3.5 rounded-xl text-xs font-black text-slate-950 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                                            >
-                                                <Search className="w-3.5 h-3.5" />
-                                                <span>{isSearchingMap ? 'Finding...' : 'Locate'}</span>
-                                            </button>
-                                        </div>
-
-                                        {showMapPicker && (
-                                            <AddressMapPicker
-                                                coords={mapCoords}
-                                                onSelectCoords={handleMapPinChange}
-                                                accentColor={brandColor}
-                                            />
-                                        )}
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            Brand Accent Color
-                                        </label>
-                                        <div className="flex items-center gap-2">
-                                            <input
-                                                type="color"
-                                                value={
-                                                    /^#[0-9A-Fa-f]{6}$/.test(editValues.brandColor)
-                                                        ? editValues.brandColor
-                                                        : APPLE_GREEN_HEX
-                                                }
-                                                onChange={(e) =>
-                                                    setEditValues((p) => ({
-                                                        ...p,
-                                                        brandColor: e.target.value,
-                                                    }))
-                                                }
-                                                className="h-9 w-10 rounded-xl bg-slate-900 border border-slate-700 p-0.5 cursor-pointer shrink-0"
-                                            />
-                                            <input
-                                                type="text"
-                                                value={editValues.brandColor}
-                                                onChange={(e) =>
-                                                    setEditValues((p) => ({
-                                                        ...p,
-                                                        brandColor: e.target.value,
-                                                    }))
-                                                }
-                                                className={`${modalInputClass} font-mono`}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            Facebook Page URL
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={editValues.facebookLink}
-                                            onChange={(e) =>
-                                                setEditValues((p) => ({
-                                                    ...p,
-                                                    facebookLink: e.target.value,
-                                                }))
-                                            }
-                                            className={modalInputClass}
-                                        />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            Hero Tagline
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={editValues.heroTagline}
-                                            onChange={(e) =>
-                                                setEditValues((p) => ({
-                                                    ...p,
-                                                    heroTagline: e.target.value,
-                                                }))
-                                            }
-                                            className={modalInputClass}
-                                        />
-                                    </div>
-
-                                    <div className="sm:col-span-2 lg:col-span-3">
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            Hero Title
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={editValues.heroTitle}
-                                            onChange={(e) =>
-                                                setEditValues((p) => ({
-                                                    ...p,
-                                                    heroTitle: e.target.value,
-                                                }))
-                                            }
-                                            className={modalInputClass}
-                                        />
-                                    </div>
-
-                                    <OperatingHoursEditor
-                                        weeklySchedule={editValues.weeklySchedule}
-                                        onChangeSchedule={(nextSchedule) =>
-                                            setEditValues((p) => ({ ...p, weeklySchedule: nextSchedule }))
-                                        }
-                                        accentColor={brandColor}
-                                    />
-
-                                    <div className="sm:col-span-2 lg:col-span-3">
-                                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                                            About / Hero Subtitle
-                                        </label>
-                                        <textarea
-                                            rows={2}
-                                            value={editValues.aboutContent}
-                                            onChange={(e) =>
-                                                setEditValues((p) => ({
-                                                    ...p,
-                                                    aboutContent: e.target.value,
-                                                }))
-                                            }
-                                            className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/90 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-lime-400"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center justify-end gap-2.5">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        syncEditFormFromStore(store);
-                                        setShowMapPicker(false);
-                                        setIsEditingDetails(false);
-                                    }}
-                                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 cursor-pointer"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isSavingDetails}
-                                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-lime-500 hover:bg-lime-400 disabled:opacity-50 text-xs font-black text-slate-950 cursor-pointer"
-                                >
-                                    <Save className="w-3.5 h-3.5" />
-                                    <span>{isSavingDetails ? 'Saving...' : 'Save Store & Owner'}</span>
-                                </button>
-                            </div>
-                        </form>
+                        <StoreEditDetailsForm
+                            editValues={editValues}
+                            setEditValues={setEditValues}
+                            owner={owner}
+                            brandColor={brandColor}
+                            isSavingDetails={isSavingDetails}
+                            onSubmit={handleSaveDetails}
+                            onCancel={() => {
+                                syncEditFormFromStore(store);
+                                setShowMapPicker(false);
+                                setIsEditingDetails(false);
+                            }}
+                            showMapPicker={showMapPicker}
+                            setShowMapPicker={setShowMapPicker}
+                            mapCoords={mapCoords}
+                            mapSearchQuery={mapSearchQuery}
+                            setMapSearchQuery={setMapSearchQuery}
+                            isSearchingMap={isSearchingMap}
+                            onAddressSearch={handleAddressSearch}
+                            onMapPinChange={handleMapPinChange}
+                            onUseCurrentLocation={handleUseCurrentLocation}
+                            googleMapsHref={googleMapsHref}
+                        />
                     ) : (
                         <>
                             {activeTab === 'overview' && (
@@ -850,87 +507,13 @@ export default function StoreFullDetailsModal({
                             )}
 
                             {activeTab === 'branding' && (
-                                <div className="space-y-5">
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                        <DetailField
-                                            label="Public Business Name"
-                                            value={settings.business_name || store.name}
-                                            copiedField={copiedField}
-                                            onCopy={copyValue}
-                                            accentColor={brandColor}
-                                        />
-                                        <DetailField
-                                            label="Storefront URL Slug"
-                                            value={store.slug ? `/?store=${store.slug}` : null}
-                                            mono
-                                            copyKey="slug-copy"
-                                            copiedField={copiedField}
-                                            onCopy={copyValue}
-                                            accentColor={brandColor}
-                                        />
-                                        <DetailField
-                                            label="Hero Tagline Badge"
-                                            value={settings.hero_tagline}
-                                            copiedField={copiedField}
-                                            onCopy={copyValue}
-                                            accentColor={brandColor}
-                                        />
-                                        <DetailField
-                                            label="Landing Hero Title"
-                                            value={settings.hero_title}
-                                            copiedField={copiedField}
-                                            onCopy={copyValue}
-                                            accentColor={brandColor}
-                                        />
-                                        <DetailField
-                                            label="Physical Station Address (Google Maps)"
-                                            value={settings.physical_address}
-                                            href={buildGoogleMapsUrl(settings.physical_address)}
-                                            copyKey="addr-copy"
-                                            copiedField={copiedField}
-                                            onCopy={copyValue}
-                                            accentColor={brandColor}
-                                        />
-                                        <DetailField
-                                            label="Facebook / Social Link"
-                                            value={settings.facebook_link}
-                                            href={settings.facebook_link || null}
-                                            copiedField={copiedField}
-                                            onCopy={copyValue}
-                                            accentColor={brandColor}
-                                        />
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-2.5">
-                                            <span
-                                                style={{ color: brandColor }}
-                                                className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5"
-                                            >
-                                                <Clock className="w-3.5 h-3.5" />
-                                                <span>Operating Hours</span>
-                                            </span>
-                                            <GoogleOperatingHoursGrid
-                                                rawHours={settings.business_hours}
-                                                accentColor={brandColor}
-                                            />
-                                        </div>
-
-                                        <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/90 space-y-2">
-                                            <span
-                                                style={{ color: brandColor }}
-                                                className="text-[10px] font-bold uppercase tracking-wider block"
-                                            >
-                                                Hero Subtitle / About Summary
-                                            </span>
-                                            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line">
-                                                {settings.about_content ||
-                                                    settings.hero_subtitle ||
-                                                    'No station summary configured.'}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
+                                <StoreBrandingTab
+                                    store={store}
+                                    settings={settings}
+                                    brandColor={brandColor}
+                                    copiedField={copiedField}
+                                    onCopy={copyValue}
+                                />
                             )}
 
                             {activeTab === 'staff' && (
