@@ -8,6 +8,15 @@ export const STAGES = [
         zone: 'Outdoors',
         shortName: '1. Deepwell',
         stageColor: 'amber',
+        specs: '38–44 PSI • Submersible Intake',
+        functionLabel:
+            'Draws raw groundwater from the deep aquifer and cushions line pressure so the submersible pump runs smoothly without short-cycling.',
+        contains: [
+            'Submersible Deepwell Pump',
+            'Borehole Riser & Check Valve',
+            '42 PSI Butyl Diaphragm Bladder Tank',
+            'Analog Pressure Switch & Gauge'
+        ],
         detail:
             'Submersible pump draws groundwater from the deep aquifer into the pressurized bladder tank to maintain steady inlet pressure.'
     },
@@ -17,6 +26,15 @@ export const STAGES = [
         zone: 'Outdoors',
         shortName: '2. Raw Tank',
         stageColor: 'amber',
+        specs: '1,000L Buffer • Gravity + Feed Head',
+        functionLabel:
+            'Settles coarse sand grit, stabilizes surge volume, and feeds a continuous head of raw water through the wall bulkhead into the plant.',
+        contains: [
+            'Food-Grade SS304 Vertical Vessel',
+            'Top Manway & Float Level Sensor',
+            'External Sight-Level Tube',
+            'Settled Raw Well Water Reserve'
+        ],
         detail:
             'Stores pressurized well water in a stainless buffer vessel before feeding through the wall bulkhead into the purification room.'
     },
@@ -26,6 +44,15 @@ export const STAGES = [
         zone: 'Indoors',
         shortName: '3. 3x FRP Tanks',
         stageColor: 'emerald',
+        specs: '3-Stage Media • Reversible Backwash',
+        functionLabel:
+            'Traps suspended dirt, adsorbs chlorine, odor, and organics, and exchanges hardness minerals (calcium & magnesium) to prevent RO scaling.',
+        contains: [
+            'Tank 1: Multimedia Silica Sand & Gravel Underbed',
+            'Tank 2: Granular Activated Carbon (GAC)',
+            'Tank 3: Cation Ion-Exchange Softener Resin',
+            'Multi-Port Top Valves & Backwash Sight-Glass'
+        ],
         detail:
             'Water filters downward through Multimedia Sand, Activated Carbon, and Softener resin. Switch to Backwash to reverse flow and flush dirt.'
     },
@@ -35,6 +62,15 @@ export const STAGES = [
         zone: 'Indoors',
         shortName: '4. Pre-RO (4x)',
         stageColor: 'emerald',
+        specs: '10µm → 5µm → CB#1 → 1µm',
+        functionLabel:
+            'Captures fine silt, resin fines, and residual free chlorine in stepped micron stages to protect the delicate RO membrane sheets.',
+        contains: [
+            'Housing 1: 10µm Polypropylene Sediment',
+            'Housing 2: 5µm Melt-Blown Sediment',
+            'Housing 3: CTO Sintered Carbon Block #1',
+            'Housing 4: 1µm Absolute Micro-Sediment'
+        ],
         detail:
             'Water flows left-to-right through 10µm Sediment → 5µm Sediment → Carbon Block #1 → 1µm Sediment cartridges to protect the RO membrane.'
     },
@@ -44,6 +80,15 @@ export const STAGES = [
         zone: 'Indoors',
         shortName: '5. RO System',
         stageColor: 'cyan',
+        specs: '150–165 PSI • 0.0001µm Hyper-Filtration',
+        functionLabel:
+            'Boosts feed pressure across semi-permeable spiral sheets to strip dissolved salts, heavy metals, bacteria, and viruses while routing brine to drain.',
+        contains: [
+            'Multi-Stage Stainless High-Pressure Booster Pump',
+            'FRP Pressure Vessel & 0.0001µm TFC RO Membrane',
+            'Pure Permeate Core Line (Forward)',
+            'Brine Reject Restrictor Valve (To Drain)'
+        ],
         detail:
             'Multi-stage high-pressure pump drives water across the 0.0001µm RO membrane, routing reject concentrate to drain and pure permeate forward.'
     },
@@ -53,6 +98,15 @@ export const STAGES = [
         zone: 'Indoors',
         shortName: '6. Product Tank',
         stageColor: 'cyan',
+        specs: 'TDS ~002 PPM • Sealed SS316/304',
+        functionLabel:
+            'Holds purified RO permeate inside an airtight sanitary reserve ready for peak-hour bottle refilling without airborne contamination.',
+        contains: [
+            'Mirror-Finish Sanitary Stainless Tank',
+            '0.2µm Hydrophobic Vent Breather Filter',
+            'Purified Low-TDS RO Permeate Water',
+            'Sanitary Bottom Discharge & Sight Glass'
+        ],
         detail:
             'Stores purified RO permeate inside a sealed sanitary stainless-steel tank with a breather filter beside the refilling bay.'
     },
@@ -62,6 +116,15 @@ export const STAGES = [
         zone: 'Indoors',
         shortName: '7. Post-RO & UV',
         stageColor: 'cyan',
+        specs: 'CB#2 → 1µm → 254nm UV-C Dose',
+        functionLabel:
+            'Polishes final water crispness and taste, catches trace carbon fines, and irradiates water with germicidal UV-C light right before dispensing.',
+        contains: [
+            'Sanitary Stainless Delivery Booster Pump',
+            'Coconut-Shell Sweetener Carbon Block #2',
+            '1µm Final Polishing Cartridge',
+            'SS316 Chamber & 254nm Quartz UV-C Lamp'
+        ],
         detail:
             'Booster pump pushes pure water through Carbon Block #2 → 1µm final polisher → left-to-right through the 254nm germicidal UV barrel.'
     },
@@ -71,9 +134,29 @@ export const STAGES = [
         zone: 'Refilling Counter',
         shortName: '8. Fill & Seal',
         stageColor: 'cyan',
+        specs: '18.9L (5-Gal) • Tamper-Evident Seal',
+        functionLabel:
+            'Fills sanitized 5-gallon containers inside the stainless bay, snaps on a food-grade cap, and crimps a tamper-evident heat-shrink seal.',
+        contains: [
+            'Solenoid Dispensing Valve & SS316 Nozzle',
+            'Sanitized 5-Gal Apple-Green PET Container',
+            'PE Foam-Lined Snap/Non-Spill Sanitary Cap',
+            'Tamper-Evident Shrink Heat-Seal Band'
+        ],
         detail:
             'Purified water streams from the overhead UV outlet into the sanitized apple-green 5-gallon container before capping and heat-sealing.'
     }
+];
+
+export const STEP_BADGE_POSITIONS = [
+    { num: 1, cx: 76, cy: 100 },
+    { num: 2, cx: 186, cy: 96 },
+    { num: 3, cx: 400, cy: 62 },
+    { num: 4, cx: 396, cy: 274 },
+    { num: 5, cx: 646, cy: 62 },
+    { num: 6, cx: 784, cy: 92 },
+    { num: 7, cx: 915, cy: 270 },
+    { num: 8, cx: 1018, cy: 146 }
 ];
 
 export const LIGHTING_PRESETS = {
@@ -119,69 +202,137 @@ const FLOOR_TILES = [360, 490, 620, 750, 880, 1010];
 export function Sim3DStyles() {
     return (
         <style>{`
-      @keyframes flowDash {
-        to { stroke-dashoffset: -24; }
+      @keyframes flowDashFwd {
+        to { stroke-dashoffset: -28; }
+      }
+      @keyframes flowDashRev {
+        to { stroke-dashoffset: 28; }
+      }
+      @keyframes streamFall {
+        to { stroke-dashoffset: -18; }
       }
       @keyframes uvPulse {
-        0%, 100% { opacity: 0.7; }
+        0%, 100% { opacity: 0.72; }
         50% { opacity: 1; }
       }
+      @keyframes uvShimmer {
+        0%, 100% { opacity: 0.35; transform: scaleX(0.98); }
+        50% { opacity: 0.95; transform: scaleX(1.01); }
+      }
       @keyframes bubbleRise {
-        0% { transform: translateY(0px); opacity: 0.88; }
-        100% { transform: translateY(-26px); opacity: 0; }
+        0% { transform: translate(0px, 0px) scale(0.82); opacity: 0.92; }
+        50% { transform: translate(2.2px, -17px) scale(1); opacity: 0.75; }
+        100% { transform: translate(-1.8px, -36px) scale(1.15); opacity: 0; }
       }
       @keyframes rippleExpand {
-        0% { transform: scale(0.75); opacity: 0.9; }
-        100% { transform: scale(1.38); opacity: 0.12; }
+        0% { transform: scale(0.62); opacity: 0.95; }
+        100% { transform: scale(1.52); opacity: 0.04; }
+      }
+      @keyframes splashCrown {
+        0%, 100% { transform: translateY(0px) scale(0.85); opacity: 0.9; }
+        50% { transform: translateY(-5px) scale(1.12); opacity: 0.35; }
+      }
+      @keyframes nozzleDrip {
+        0% { transform: translateY(0px) scale(0.9); opacity: 0.95; }
+        85% { opacity: 0.85; }
+        100% { transform: translateY(38px) scale(0.75); opacity: 0; }
       }
       @keyframes rotorSpin {
         to { transform: rotate(360deg); }
       }
+      @keyframes pumpHum {
+        0%, 100% { transform: translate(0px, 0px); }
+        25% { transform: translate(0.45px, -0.4px); }
+        75% { transform: translate(-0.45px, 0.35px); }
+      }
+      @keyframes mediaChurn {
+        0%, 100% { transform: translate(0px, 0px); opacity: 0.92; }
+        33% { transform: translate(2.2px, -8px); opacity: 1; }
+        66% { transform: translate(-2.2px, -15px); opacity: 0.7; }
+      }
+      @keyframes waterWaveSlosh {
+        0%, 100% { transform: translateX(-2px); }
+        50% { transform: translateX(2px); }
+      }
       @keyframes capDropIn {
-        0% { transform: translateY(-22px) scale(0.96); opacity: 0; }
-        65% { transform: translateY(2px) scale(1.02); opacity: 1; }
+        0% { transform: translateY(-24px) scale(0.94); opacity: 0; }
+        68% { transform: translateY(2.2px) scale(1.03); opacity: 1; }
         100% { transform: translateY(0px) scale(1); opacity: 1; }
       }
       @keyframes heatSealFlash {
-        0% { opacity: 0; transform: scaleX(1.22); }
-        45% { opacity: 1; transform: scaleX(1.03); }
-        100% { opacity: 0.92; transform: scaleX(1); }
+        0% { opacity: 0; transform: scaleX(1.26); }
+        42% { opacity: 1; transform: scaleX(1.04); }
+        100% { opacity: 0.94; transform: scaleX(1); }
       }
       @keyframes jugSlideOutRight {
         0% { transform: translateX(0px); opacity: 1; }
-        100% { transform: translateX(64px); opacity: 0; }
+        100% { transform: translateX(68px); opacity: 0; }
       }
       @keyframes jugSlideInLeft {
-        0% { transform: translateX(-48px); opacity: 0; }
+        0% { transform: translateX(-52px); opacity: 0; }
         100% { transform: translateX(0px); opacity: 1; }
       }
       @keyframes hoverBob {
         0%, 100% { transform: translateY(0px); }
         50% { transform: translateY(-4px); }
       }
+      @keyframes badgeRingPulse {
+        0%, 100% { transform: scale(0.96); opacity: 0.9; }
+        50% { transform: scale(1.14); opacity: 0.35; }
+      }
       .flow-active {
-        stroke-dasharray: 7 17;
-        animation: flowDash 0.82s linear infinite;
+        stroke-dasharray: 8 20;
+        animation: flowDashFwd 0.78s linear infinite;
       }
       .flow-active-fast {
-        stroke-dasharray: 8 16;
-        animation: flowDash 0.6s linear infinite;
+        stroke-dasharray: 10 18;
+        animation: flowDashFwd 0.52s linear infinite;
+      }
+      .flow-active-rev {
+        stroke-dasharray: 9 19;
+        animation: flowDashRev 0.55s linear infinite;
+      }
+      .stream-helical {
+        stroke-dasharray: 7 11;
+        animation: streamFall 0.34s linear infinite;
       }
       .uv-glow {
-        animation: uvPulse 1.8s ease-in-out infinite;
+        animation: uvPulse 1.65s ease-in-out infinite;
+      }
+      .uv-shimmer {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: uvShimmer 0.95s ease-in-out infinite;
       }
       .bubble-dot {
-        animation: bubbleRise 2.1s ease-in infinite;
+        animation: bubbleRise 1.85s ease-in infinite;
       }
       .splash-ripple {
         transform-box: fill-box;
         transform-origin: center;
-        animation: rippleExpand 1.1s ease-out infinite;
+        animation: rippleExpand 0.98s ease-out infinite;
+      }
+      .splash-droplet {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: splashCrown 0.52s ease-in-out infinite;
+      }
+      .nozzle-drip {
+        animation: nozzleDrip 1.25s ease-in infinite;
       }
       .pump-rotor {
         transform-box: fill-box;
         transform-origin: center;
-        animation: rotorSpin 1.2s linear infinite;
+        animation: rotorSpin 0.72s linear infinite;
+      }
+      .pump-vibrating {
+        animation: pumpHum 0.16s linear infinite;
+      }
+      .media-grain-churn {
+        animation: mediaChurn 0.9s ease-in-out infinite;
+      }
+      .surface-slosh {
+        animation: waterWaveSlosh 2.4s ease-in-out infinite;
       }
       .cap-drop-anim {
         animation: capDropIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -199,6 +350,11 @@ export function Sim3DStyles() {
       }
       .cap-prompt-bob {
         animation: hoverBob 1.3s ease-in-out infinite;
+      }
+      .badge-ring-pulse {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: badgeRingPulse 1.6s ease-in-out infinite;
       }
     `}</style>
     );
@@ -257,8 +413,8 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
             </radialGradient>
 
             <radialGradient id="stageBackAura" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#84cc16" stopOpacity="0.22" />
-                <stop offset="55%" stopColor="#0ea5e9" stopOpacity="0.08" />
+                <stop offset="0%" stopColor="#84cc16" stopOpacity="0.24" />
+                <stop offset="55%" stopColor="#0ea5e9" stopOpacity="0.09" />
                 <stop offset="100%" stopColor="#020617" stopOpacity="0" />
             </radialGradient>
 
@@ -343,17 +499,23 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
             </linearGradient>
 
             <linearGradient id="rawAmberWater" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#92400e" stopOpacity="0.85" />
-                <stop offset="32%" stopColor="#fbbf24" stopOpacity="0.72" />
-                <stop offset="70%" stopColor="#d97706" stopOpacity="0.78" />
-                <stop offset="100%" stopColor="#78350f" stopOpacity="0.9" />
+                <stop offset="0%" stopColor="#92400e" stopOpacity="0.88" />
+                <stop offset="32%" stopColor="#fbbf24" stopOpacity="0.76" />
+                <stop offset="70%" stopColor="#d97706" stopOpacity="0.82" />
+                <stop offset="100%" stopColor="#78350f" stopOpacity="0.92" />
             </linearGradient>
 
             <linearGradient id="pureWater3D" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#0369a1" stopOpacity="0.88" />
-                <stop offset="28%" stopColor="#bae6fd" stopOpacity="0.78" />
-                <stop offset="62%" stopColor="#38bdf8" stopOpacity="0.74" />
-                <stop offset="100%" stopColor="#075985" stopOpacity="0.92" />
+                <stop offset="0%" stopColor="#0369a1" stopOpacity="0.9" />
+                <stop offset="28%" stopColor="#bae6fd" stopOpacity="0.82" />
+                <stop offset="62%" stopColor="#38bdf8" stopOpacity="0.78" />
+                <stop offset="100%" stopColor="#075985" stopOpacity="0.94" />
+            </linearGradient>
+
+            <linearGradient id="waterStreamGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.65" />
+                <stop offset="50%" stopColor="#ffffff" stopOpacity="0.98" />
+                <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.65" />
             </linearGradient>
 
             <linearGradient id="meniscusTop" x1="0" y1="0" x2="0" y2="1">
@@ -362,8 +524,8 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
             </linearGradient>
 
             <radialGradient id="uvAura" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#e9d5ff" stopOpacity="0.65" />
-                <stop offset="55%" stopColor="#a855f7" stopOpacity="0.26" />
+                <stop offset="0%" stopColor="#e9d5ff" stopOpacity="0.72" />
+                <stop offset="55%" stopColor="#a855f7" stopOpacity="0.3" />
                 <stop offset="100%" stopColor="#a855f7" stopOpacity="0" />
             </radialGradient>
 
@@ -389,46 +551,33 @@ export function Sim3DDefs({ jugLeftX, jugRightX, jugCx, jugBodyTopY, jugBottomY 
 }
 
 export function ShowroomArchitecture3D({ lighting, parallaxX = 0, parallaxY = 0 }) {
-    const wallShiftX = -parallaxX * 5;
-    const wallShiftY = -parallaxY * 3;
+    const wallShiftX = -parallaxX * 4;
+    const wallShiftY = -parallaxY * 2.5;
 
     return (
         <g>
-            <g transform={`translate(${wallShiftX}, ${wallShiftY})`}>
-                <rect
-                    x="12"
-                    y="12"
-                    width="244"
-                    height="374"
-                    rx="12"
-                    fill="url(#outdoorSkyWall)"
-                    stroke="rgba(56, 189, 248, 0.24)"
-                />
-                <rect
-                    x="274"
-                    y="12"
-                    width="874"
-                    height="374"
-                    rx="12"
-                    fill="url(#indoorCleanWall)"
-                    stroke="rgba(52, 211, 153, 0.22)"
-                />
+            {/* Full-bleed base coat */}
+            <rect x="-80" y="-60" width="1320" height="600" fill="#071929" />
 
-                <line x1="274" y1="262" x2="1148" y2="262" stroke="rgba(148, 163, 184, 0.14)" strokeWidth="2" />
+            <g transform={`translate(${wallShiftX}, ${wallShiftY})`}>
+                <rect x="-40" y="-20" width="300" height="410" fill="url(#outdoorSkyWall)" />
+                <rect x="266" y="-20" width="940" height="410" fill="url(#indoorCleanWall)" />
+
+                <line x1="266" y1="262" x2="1190" y2="262" stroke="rgba(148, 163, 184, 0.14)" strokeWidth="2" />
                 {WALL_SEAMS.map((wx) => (
-                    <line key={wx} x1={wx} y1="14" x2={wx} y2="386" stroke="rgba(148, 163, 184, 0.05)" strokeWidth="1" />
+                    <line key={wx} x1={wx} y1="20" x2={wx} y2="386" stroke="rgba(148, 163, 184, 0.05)" strokeWidth="1" />
                 ))}
 
                 {CEILING_FIXTURES.map((lamp) => (
                     <g key={lamp.cx} pointerEvents="none">
                         <polygon
-                            points={`${lamp.cx - lamp.w / 2},16 ${lamp.cx + lamp.w / 2},16 ${lamp.cx + lamp.spread},386 ${lamp.cx - lamp.spread},386`}
+                            points={`${lamp.cx - lamp.w / 2},34 ${lamp.cx + lamp.w / 2},34 ${lamp.cx + lamp.spread},386 ${lamp.cx - lamp.spread},386`}
                             fill="url(#ceilingLightCone)"
                             opacity={lighting.coneOpacity}
                         />
                         <rect
                             x={lamp.cx - lamp.w / 2}
-                            y="12"
+                            y="34"
                             width={lamp.w}
                             height="5"
                             rx="2"
@@ -438,7 +587,7 @@ export function ShowroomArchitecture3D({ lighting, parallaxX = 0, parallaxY = 0 
                         />
                         <rect
                             x={lamp.cx - lamp.w / 2 + 5}
-                            y="14"
+                            y="36"
                             width={lamp.w - 10}
                             height="2.6"
                             rx="1.3"
@@ -449,20 +598,21 @@ export function ShowroomArchitecture3D({ lighting, parallaxX = 0, parallaxY = 0 
                 ))}
             </g>
 
-            <polygon points="12,386 256,386 242,464 12,464" fill="url(#outdoorPadGrad)" />
-            <polygon points="266,386 1148,386 1148,464 252,464" fill="url(#indoorEpoxyFloor)" />
+            {/* Full-bleed Outdoor Concrete Pad & Indoor Epoxy Floor */}
+            <polygon points="-40,386 256,386 242,495 -40,495" fill="url(#outdoorPadGrad)" />
+            <polygon points="266,386 1200,386 1200,495 252,495" fill="url(#indoorEpoxyFloor)" />
             <rect
                 x="270"
                 y="388"
-                width="870"
+                width="910"
                 height="20"
                 fill="url(#floorSheenGrad)"
                 opacity={lighting.floorSheen}
                 pointerEvents="none"
             />
-            <line x1="12" y1="386" x2="1148" y2="386" stroke="rgba(148, 163, 184, 0.3)" strokeWidth="1.5" />
-            <line x1="258" y1="418" x2="1148" y2="418" stroke="rgba(56, 189, 248, 0.08)" strokeWidth="1" />
-            <line x1="255" y1="444" x2="1148" y2="444" stroke="rgba(56, 189, 248, 0.07)" strokeWidth="1" />
+            <line x1="-30" y1="386" x2="1190" y2="386" stroke="rgba(148, 163, 184, 0.3)" strokeWidth="1.5" />
+            <line x1="258" y1="418" x2="1190" y2="418" stroke="rgba(56, 189, 248, 0.08)" strokeWidth="1" />
+            <line x1="255" y1="444" x2="1190" y2="444" stroke="rgba(56, 189, 248, 0.07)" strokeWidth="1" />
 
             {FLOOR_TILES.map((fx, i) => (
                 <line
@@ -470,63 +620,23 @@ export function ShowroomArchitecture3D({ lighting, parallaxX = 0, parallaxY = 0 
                     x1={fx}
                     y1="386"
                     x2={fx + (i - 2.4) * 22}
-                    y2="464"
+                    y2="475"
                     stroke="rgba(148, 163, 184, 0.08)"
                     strokeWidth="1"
                 />
             ))}
 
-            <rect x="255" y="12" width="11" height="374" fill="#334155" stroke="#64748b" strokeWidth="1" />
-            <polygon points="266,12 276,20 276,392 266,386" fill="#1e293b" />
-            <polygon points="255,386 266,386 252,464 241,464" fill="#1e293b" />
-
-            <rect x="74" y="20" width="116" height="20" rx="10" fill="rgba(15, 23, 42, 0.85)" stroke="rgba(56, 189, 248, 0.35)" />
-            <text x="132" y="33.5" textAnchor="middle" fill="#7dd3fc" fontSize="9.8" fontWeight="900" letterSpacing="1.5">
-                OUTDOORS
-            </text>
-
-            <rect x="292" y="20" width="296" height="20" rx="10" fill="rgba(15, 23, 42, 0.85)" stroke="rgba(52, 211, 153, 0.35)" />
-            <text x="440" y="33.5" textAnchor="middle" fill="#6ee7b7" fontSize="9.5" fontWeight="900" letterSpacing="1.3">
-                INDOORS — PURIFICATION &amp; REFILLING
-            </text>
-
-            <g transform="translate(612, 20)" pointerEvents="none">
-                <rect x="0" y="0" width="520" height="20" rx="10" fill="rgba(2, 6, 23, 0.84)" stroke="rgba(148, 163, 184, 0.3)" />
-                <text x="16" y="13.5" fill="#94a3b8" fontSize="8.5" fontWeight="900" letterSpacing="0.8">
-                    FLOW KEY:
-                </text>
-                <circle cx="84" cy="10" r="4" fill="#f59e0b" />
-                <text x="93" y="13.5" fill="#fde68a" fontSize="8.5" fontWeight="800">
-                    Raw Well (1→3)
-                </text>
-                <text x="174" y="13.5" fill="#64748b" fontSize="9" fontWeight="900">
-                    →
-                </text>
-                <circle cx="193" cy="10" r="4" fill="#10b981" />
-                <text x="202" y="13.5" fill="#a7f3d0" fontSize="8.5" fontWeight="800">
-                    Pre-Filtered (3→5)
-                </text>
-                <text x="296" y="13.5" fill="#64748b" fontSize="9" fontWeight="900">
-                    →
-                </text>
-                <circle cx="315" cy="10" r="4" fill="#38bdf8" />
-                <text x="324" y="13.5" fill="#bae6fd" fontSize="8.5" fontWeight="800">
-                    Purified RO (5→8)
-                </text>
-                <line x1="418" y1="4" x2="418" y2="16" stroke="#334155" strokeWidth="1.2" />
-                <circle cx="433" cy="10" r="4" fill="#ef4444" />
-                <text x="442" y="13.5" fill="#fecaca" fontSize="8.5" fontWeight="800">
-                    Reject / Drain
-                </text>
-            </g>
+            {/* Structural Outdoor/Indoor Partition Wall */}
+            <rect x="255" y="20" width="11" height="366" fill="#334155" stroke="#64748b" strokeWidth="1" />
+            <polygon points="266,20 276,30 276,392 266,386" fill="#1e293b" />
+            <polygon points="255,386 266,386 252,480 241,480" fill="#1e293b" />
 
             {lighting.ambientShade > 0 && (
                 <rect
-                    x="12"
-                    y="12"
-                    width="1136"
-                    height="452"
-                    rx="12"
+                    x="-40"
+                    y="-20"
+                    width="1240"
+                    height="530"
                     fill="#020617"
                     fillOpacity={lighting.ambientShade}
                     pointerEvents="none"
@@ -572,7 +682,7 @@ export function StageSpotlight({ active, cx, cy, rx = 56, ry = 13, wallY = 230, 
 
 export function FlowChevron3D({ x, y, angle = 0, color = '#38bdf8', highlighted = false, active = true }) {
     if (!active) return null;
-    const r = highlighted ? 8.5 : 7.2;
+    const r = highlighted ? 9 : 7.6;
     return (
         <g transform={`translate(${x}, ${y}) rotate(${angle})`} pointerEvents="none">
             <circle cx="0.8" cy="1.6" r={r} fill="#020617" fillOpacity="0.75" />
@@ -582,13 +692,13 @@ export function FlowChevron3D({ x, y, angle = 0, color = '#38bdf8', highlighted 
                 r={r}
                 fill="#061220"
                 stroke={highlighted ? '#ffffff' : color}
-                strokeWidth={highlighted ? 2 : 1.5}
+                strokeWidth={highlighted ? 2.1 : 1.6}
             />
             <path
-                d="M -2.6 -3.6 L 3.4 0 L -2.6 3.6"
+                d="M -2.8 -3.8 L 3.6 0 L -2.8 3.8"
                 fill="none"
                 stroke={highlighted ? '#ffffff' : color}
-                strokeWidth="2.1"
+                strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
             />
@@ -603,6 +713,7 @@ export function Pipe3D({
                            active = true,
                            highlighted = false,
                            isPlaying = true,
+                           reverseFlow = false,
                            thickness = 9.5,
                            packetDur = '2.2s',
                            packetCount = 2,
@@ -614,6 +725,14 @@ export function Pipe3D({
             : [];
     const durNum = parseFloat(packetDur) || 2.2;
 
+    const dashClass = !isPlaying
+        ? ''
+        : reverseFlow
+            ? 'flow-active-rev'
+            : highlighted
+                ? 'flow-active-fast'
+                : 'flow-active';
+
     return (
         <g pointerEvents="none">
             {active && (
@@ -621,8 +740,8 @@ export function Pipe3D({
                     d={d}
                     fill="none"
                     stroke={color}
-                    strokeOpacity={highlighted ? 0.5 : 0.22}
-                    strokeWidth={highlighted ? thickness + 9 : thickness + 5}
+                    strokeOpacity={highlighted ? 0.48 : 0.2}
+                    strokeWidth={highlighted ? thickness + 10 : thickness + 5}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                 />
@@ -633,7 +752,7 @@ export function Pipe3D({
                 transform="translate(2, 4)"
                 fill="none"
                 stroke="#020617"
-                strokeOpacity="0.7"
+                strokeOpacity="0.72"
                 strokeWidth={thickness + 2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -643,16 +762,16 @@ export function Pipe3D({
                 d={d}
                 fill="none"
                 stroke={active ? (highlighted ? '#e2e8f0' : '#475569') : '#1e293b'}
-                strokeOpacity={active ? (highlighted ? 0.9 : 0.75) : 0.55}
-                strokeWidth={thickness + 1.2}
+                strokeOpacity={active ? (highlighted ? 0.92 : 0.78) : 0.55}
+                strokeWidth={thickness + 1.4}
                 strokeLinecap="round"
                 strokeLinejoin="round"
             />
             <path
                 d={d}
                 fill="none"
-                stroke="#0b1626"
-                strokeWidth={thickness - 0.8}
+                stroke="#081322"
+                strokeWidth={thickness - 0.6}
                 strokeLinecap="round"
                 strokeLinejoin="round"
             />
@@ -661,8 +780,8 @@ export function Pipe3D({
                 d={d}
                 fill="none"
                 stroke={active ? color : '#334155'}
-                strokeOpacity={active ? (highlighted ? 0.96 : 0.78) : 0.3}
-                strokeWidth={Math.max(3, thickness - 2.6)}
+                strokeOpacity={active ? (highlighted ? 0.96 : 0.8) : 0.3}
+                strokeWidth={Math.max(3.2, thickness - 2.4)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
             />
@@ -672,26 +791,32 @@ export function Pipe3D({
                     d={d}
                     fill="none"
                     stroke={pulseColor}
-                    strokeOpacity={highlighted ? 0.98 : 0.82}
-                    strokeWidth={highlighted ? 3.4 : 2.5}
+                    strokeOpacity={highlighted ? 0.32 : 0.18}
+                    strokeWidth={Math.max(1.8, thickness - 5)}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    className={
-                        isPlaying
-                            ? highlighted
-                                ? 'flow-active-fast'
-                                : 'flow-active'
-                            : ''
-                    }
+                />
+            )}
+
+            {active && (
+                <path
+                    d={d}
+                    fill="none"
+                    stroke={pulseColor}
+                    strokeOpacity={highlighted ? 0.98 : 0.82}
+                    strokeWidth={highlighted ? 3.2 : 2.3}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={dashClass}
                 />
             )}
 
             <path
                 d={d}
-                transform="translate(-0.8, -1.5)"
+                transform="translate(-0.8, -1.6)"
                 fill="none"
                 stroke="#ffffff"
-                strokeOpacity={active ? 0.36 : 0.14}
+                strokeOpacity={active ? 0.38 : 0.14}
                 strokeWidth="1.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -699,13 +824,39 @@ export function Pipe3D({
 
             {packetIndices.map((idx) => {
                 const beginOffset = `${-((durNum / packetCount) * idx).toFixed(2)}s`;
+                const trailingOffset = `${-((durNum / packetCount) * idx + 0.09).toFixed(2)}s`;
+                const motionProps = reverseFlow
+                    ? { keyPoints: '1;0', keyTimes: '0;1', calcMode: 'linear' }
+                    : {};
+
                 return (
                     <g key={idx}>
-                        <circle r={highlighted ? 5.2 : 4} fill={color} fillOpacity="0.55">
-                            <animateMotion dur={packetDur} begin={beginOffset} repeatCount="indefinite" path={d} />
+                        <circle r={highlighted ? 5.4 : 4.2} fill={color} fillOpacity="0.52">
+                            <animateMotion
+                                dur={packetDur}
+                                begin={beginOffset}
+                                repeatCount="indefinite"
+                                path={d}
+                                {...motionProps}
+                            />
                         </circle>
-                        <circle r={highlighted ? 2.8 : 2.2} fill={pulseColor}>
-                            <animateMotion dur={packetDur} begin={beginOffset} repeatCount="indefinite" path={d} />
+                        <circle r={highlighted ? 2.7 : 2.1} fill={pulseColor}>
+                            <animateMotion
+                                dur={packetDur}
+                                begin={beginOffset}
+                                repeatCount="indefinite"
+                                path={d}
+                                {...motionProps}
+                            />
+                        </circle>
+                        <circle r={highlighted ? 1.6 : 1.2} fill="#ffffff" fillOpacity="0.82">
+                            <animateMotion
+                                dur={packetDur}
+                                begin={trailingOffset}
+                                repeatCount="indefinite"
+                                path={d}
+                                {...motionProps}
+                            />
                         </circle>
                     </g>
                 );
@@ -727,21 +878,14 @@ export function Pipe3D({
 }
 
 export function StepBadges3D({ activeStep, setActiveStep, jugCx }) {
-    const badges = [
-        { num: 1, cx: 76, cy: 106 },
-        { num: 2, cx: 204, cy: 104 },
-        { num: 3, cx: 400, cy: 66 },
-        { num: 4, cx: 396, cy: 286 },
-        { num: 5, cx: 636, cy: 70 },
-        { num: 6, cx: 794, cy: 96 },
-        { num: 7, cx: 915, cy: 274 },
-        { num: 8, cx: jugCx - 42, cy: 148 }
-    ];
-
     return (
         <g>
-            {badges.map((b) => {
+            {STEP_BADGE_POSITIONS.map((b) => {
+                const cx = b.num === 8 ? jugCx - 46 : b.cx;
+                const cy = b.cy;
+                const stage = STAGES[b.num - 1];
                 const isSelected = activeStep === b.num;
+
                 return (
                     <g
                         key={b.num}
@@ -749,7 +893,7 @@ export function StepBadges3D({ activeStep, setActiveStep, jugCx }) {
                         className="cursor-pointer"
                         role="button"
                         tabIndex={0}
-                        aria-label={`Jump to Step ${b.num}: ${STAGES[b.num - 1].title}`}
+                        aria-label={`Inspect Step ${b.num}: ${stage.title}`}
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
@@ -757,32 +901,32 @@ export function StepBadges3D({ activeStep, setActiveStep, jugCx }) {
                             }
                         }}
                     >
-                        <circle cx={b.cx + 1} cy={b.cy + 3} r="13.5" fill="#020617" fillOpacity="0.7" />
+                        <circle cx={cx + 1.5} cy={cy + 3.2} r="17.5" fill="#020617" fillOpacity="0.78" />
                         {isSelected && (
                             <circle
-                                cx={b.cx}
-                                cy={b.cy}
-                                r="17.5"
+                                cx={cx}
+                                cy={cy}
+                                r="23.5"
                                 fill="none"
                                 stroke="#a3e635"
-                                strokeWidth="2.2"
-                                strokeOpacity="0.85"
+                                strokeWidth="2.6"
+                                className="badge-ring-pulse"
                             />
                         )}
                         <circle
-                            cx={b.cx}
-                            cy={b.cy}
-                            r="13.5"
+                            cx={cx}
+                            cy={cy}
+                            r="17.5"
                             fill={isSelected ? 'url(#badgeActive3D)' : 'url(#badgeIdle3D)'}
                             stroke={isSelected ? '#ecfccb' : '#38bdf8'}
-                            strokeWidth="1.8"
+                            strokeWidth="2.2"
                         />
                         <text
-                            x={b.cx}
-                            y={b.cy + 4}
+                            x={cx}
+                            y={cy + 5.2}
                             textAnchor="middle"
                             fill="#ffffff"
-                            fontSize="11.5"
+                            fontSize="15"
                             fontWeight="900"
                             fontFamily="monospace"
                             pointerEvents="none"

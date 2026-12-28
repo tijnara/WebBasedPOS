@@ -44,8 +44,8 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(1)}
                 isPlaying={isPlaying}
                 thickness={8}
-                packetDur="1.1s"
-                packetCount={1}
+                packetDur="0.95s"
+                packetCount={2}
                 chevrons={[{ x: 76, y: 316, angle: -90 }]}
             />
 
@@ -58,7 +58,7 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(1, 2)}
                 isPlaying={isPlaying}
                 thickness={9}
-                packetDur="1.8s"
+                packetDur="1.65s"
                 packetCount={2}
                 chevrons={[
                     { x: 124, y: 150, angle: -90 },
@@ -75,7 +75,7 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(2, 3)}
                 isPlaying={isPlaying}
                 thickness={9.5}
-                packetDur="2.5s"
+                packetDur="2.2s"
                 packetCount={3}
                 chevrons={[
                     { x: 242, y: 332, angle: 0 },
@@ -96,16 +96,17 @@ export default function RefillSimPipes({
                 strokeWidth="1.2"
             />
 
-            {/* 3 Internal Valve Manifold Jumpers (Sand -> Carbon -> Softener) */}
+            {/* 3 Internal Valve Manifold Jumpers (Sand <-> Carbon <-> Softener, reverses in Backwash) */}
             <Pipe3D
                 d="M 357 92 L 389 92"
                 color={isBackwashing ? drainPipe : rawPipe}
                 pulseColor={isBackwashing ? drainPulse : rawPulse}
                 active
-                highlighted={isStepLinked(3)}
+                highlighted={isStepLinked(3) || isBackwashing}
                 isPlaying={isPlaying}
+                reverseFlow={isBackwashing}
                 thickness={8}
-                packetDur="0.9s"
+                packetDur="0.75s"
                 packetCount={1}
             />
             <Pipe3D
@@ -113,10 +114,11 @@ export default function RefillSimPipes({
                 color={isBackwashing ? drainPipe : filteredPipe}
                 pulseColor={isBackwashing ? drainPulse : filteredPulse}
                 active
-                highlighted={isStepLinked(3)}
+                highlighted={isStepLinked(3) || isBackwashing}
                 isPlaying={isPlaying}
+                reverseFlow={isBackwashing}
                 thickness={8}
-                packetDur="0.9s"
+                packetDur="0.75s"
                 packetCount={1}
             />
 
@@ -129,8 +131,8 @@ export default function RefillSimPipes({
                 highlighted={isBackwashing}
                 isPlaying={isPlaying && isBackwashing}
                 thickness={8.5}
-                packetDur="2.2s"
-                packetCount={3}
+                packetDur="1.7s"
+                packetCount={4}
                 chevrons={[
                     { x: 304, y: 256, angle: 90 },
                     { x: 400, y: 432, angle: 0 }
@@ -146,7 +148,7 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(3, 4)}
                 isPlaying={isPlaying}
                 thickness={9}
-                packetDur="2.4s"
+                packetDur="2.1s"
                 packetCount={3}
                 chevrons={[
                     { x: 492, y: 180, angle: 90 },
@@ -163,28 +165,28 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(4, 5)}
                 isPlaying={isPlaying}
                 thickness={9}
-                packetDur="2.1s"
-                packetCount={2}
+                packetDur="1.85s"
+                packetCount={3}
                 chevrons={[
                     { x: 498, y: 308, angle: 0 },
                     { x: 518, y: 222, angle: -90 }
                 ]}
             />
 
-            {/* HP Pump to RO Vessel High-Pressure Feed Jumper */}
+            {/* HP Pump to RO Vessel High-Pressure Feed Jumper (High-Velocity) */}
             <Pipe3D
                 d="M 594 132 L 606 132"
                 color={filteredPipe}
-                pulseColor={filteredPulse}
+                pulseColor="#ffffff"
                 active={!isBackwashing}
                 highlighted={isStepLinked(5)}
                 isPlaying={isPlaying}
-                thickness={8}
-                packetDur="0.7s"
+                thickness={8.5}
+                packetDur="0.45s"
                 packetCount={1}
             />
 
-            {/* 5 -> Floor Drain: RO Reject Concentrate */}
+            {/* 5 -> Floor Drain: RO Reject Concentrate (Slower Brine Bleed) */}
             <Pipe3D
                 d="M 656 150 L 656 396"
                 color={drainPipe}
@@ -193,7 +195,7 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(5)}
                 isPlaying={isPlaying}
                 thickness={7.5}
-                packetDur="1.9s"
+                packetDur="2.3s"
                 packetCount={2}
                 chevrons={[
                     { x: 656, y: 192, angle: 90 },
@@ -210,8 +212,8 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(5, 6)}
                 isPlaying={isPlaying}
                 thickness={9}
-                packetDur="1.2s"
-                packetCount={1}
+                packetDur="1.05s"
+                packetCount={2}
                 chevrons={[{ x: 740, y: 132, angle: 0 }]}
             />
 
@@ -224,7 +226,7 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(6, 7)}
                 isPlaying={isPlaying}
                 thickness={9}
-                packetDur="1.4s"
+                packetDur="1.2s"
                 packetCount={2}
             />
 
@@ -237,8 +239,8 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(7)}
                 isPlaying={isPlaying}
                 thickness={9}
-                packetDur="2.0s"
-                packetCount={2}
+                packetDur="1.75s"
+                packetCount={3}
                 chevrons={[
                     { x: 968, y: 270, angle: -90 },
                     { x: 925, y: 232, angle: 180 },
@@ -255,8 +257,8 @@ export default function RefillSimPipes({
                 highlighted={isStepLinked(7, 8)}
                 isPlaying={isPlaying && jugPhase === 'filling'}
                 thickness={9.5}
-                packetDur="1.8s"
-                packetCount={2}
+                packetDur="1.45s"
+                packetCount={3}
                 chevrons={[
                     { x: 1012, y: 112, angle: 0 },
                     { x: jugCx, y: 136, angle: 90 }
