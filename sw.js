@@ -1,5 +1,5 @@
-// sw.js — Clean Seaside PWA Service Worker
-const CACHE_NAME = 'seaside-wrs-v2';
+// public/sw.js — Clean Seaside PWA Service Worker
+const CACHE_NAME = 'seaside-wrs-v3';
 
 self.addEventListener('install', (event) => {
     event.waitUntil(self.skipWaiting());
@@ -52,12 +52,34 @@ self.addEventListener('fetch', (event) => {
                     }
                     return response;
                 })
+                .catch(async () => {
+                    const cached = await caches.match(request);
+                    return cached || caches.match('/');
+                })
+        );
+        return;
+    }
+
+    // Network-first for stylesheets/scripts to avoid stale layout CSS after deploys
+    const isCodeAsset =
+        request.destination === 'style' || request.destination === 'script';
+
+    if (isCodeAsset) {
+        event.respondWith(
+            fetch(request)
+                .then((response) => {
+                    if (response.ok) {
+                        const copy = response.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+                    }
+                    return response;
+                })
                 .catch(() => caches.match(request))
         );
         return;
     }
 
-    // Stale-while-revalidate for static assets so updates don't stay stuck forever
+    // Stale-while-revalidate for images/fonts/other static assets
     event.respondWith(
         caches.open(CACHE_NAME).then((cache) =>
             cache.match(request).then((cached) => {
