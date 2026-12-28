@@ -1,64 +1,60 @@
 /* src/components/pages/POSPage.css */
 
-/* 1. Prevent outer page scrollbars on POS */
+/* Allow vertical scrolling on PWA / short viewports while avoiding outer page clipping */
 html:has(.pos-page),
 body:has(.pos-page) {
-    overflow: hidden !important;
-    height: 100vh !important;
-    height: 100dvh !important;
-    max-height: 100vh !important;
-    max-height: 100dvh !important;
+    overflow-x: clip !important;
+    overflow-y: auto !important;
+    min-height: 100dvh;
     margin: 0 !important;
     padding: 0 !important;
+    -webkit-overflow-scrolling: touch;
 }
 
-/* 2. Desktop (>= 768px): Subtract 4rem (h-16) Header */
+/* Desktop (>= 768px): Subtract 4rem (h-16) Header */
 @media (min-width: 768px) {
     body:has(.pos-page) .main,
     .app:has(.pos-page) .main {
-        height: calc(100vh - 4rem) !important;
-        height: calc(100dvh - 4rem) !important;
-        max-height: calc(100vh - 4rem) !important;
-        max-height: calc(100dvh - 4rem) !important;
+        min-height: calc(100dvh - 4rem);
         margin-top: 4rem !important;
         padding: 0 !important;
-        overflow: hidden !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
         box-sizing: border-box !important;
     }
 }
 
-/* 3. Mobile (< 768px): Subtract 3.5rem (h-14) Header AND 4rem (h-16) Bottom TabBar */
+/* Mobile (< 768px): Subtract 3.5rem (h-14) Header AND 4rem (h-16) Bottom TabBar */
 @media (max-width: 767px) {
     body:has(.pos-page) .main,
     .app:has(.pos-page) .main {
-        height: calc(100vh - 3.5rem - 4rem) !important;
-        height: calc(100dvh - 3.5rem - 4rem) !important;
-        max-height: calc(100dvh - 3.5rem - 4rem) !important;
+        min-height: calc(100dvh - 3.5rem - 4rem);
         margin-top: 3.5rem !important;
         padding: 0 !important;
-        overflow: hidden !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
         box-sizing: border-box !important;
     }
 }
 
 body:has(.pos-page) .container,
 .app:has(.pos-page) .container {
-    height: 100% !important;
-    max-height: 100% !important;
+    min-height: 100%;
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;
-    overflow: hidden !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
 }
 
-/* 4. Hide floating mascot and notes buttons on POS, while preserving POS action bars */
+/* Hide floating mascot and notes buttons on POS, while preserving POS action bars */
 body:has(.pos-page) > div > button.fixed:not(.pos-action),
 body:has(.pos-page) .floating-notes,
 body:has(.pos-page) .floating-messages {
     display: none !important;
 }
 
-/* 5. Mobile Floating Cart & Action Bar Alignment */
+/* Mobile Floating Cart & Action Bar Alignment */
 @media (max-width: 767px) {
     .mobile-cart-bar,
     .pos-mobile-cart-footer,
@@ -73,7 +69,7 @@ body:has(.pos-page) .floating-messages {
     }
 }
 
-/* 6. Remove sticky button focus rings */
+/* Remove sticky button focus rings */
 .pos-product-card:focus,
 .pos-product-card:focus-visible,
 .pos-product-card:active {
@@ -86,7 +82,7 @@ body:has(.pos-page) .floating-messages {
     transform: translateY(-1.5px);
 }
 
-/* 7. Product Grid Scrollbar */
+/* Product Grid Scrollbar */
 .pos-product-scroll-area {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
@@ -115,7 +111,7 @@ body:has(.pos-page) .floating-messages {
     background: #8DB600;
 }
 
-/* 8. Horizontal Category Scrollbar */
+/* Horizontal Category Scrollbar */
 .category-scroll-container {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;

@@ -222,7 +222,6 @@ export default function TabBar() {
         }
     };
 
-    // Instant mobile tab navigation without blocking query refetches
     const handleTabNavigate = (tab) => {
         if (tab.id === 'more') {
             handleOpenMore();
@@ -257,7 +256,6 @@ export default function TabBar() {
                         : '0 12px 28px -6px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95)'
                 }}
             >
-                {/* Ambient radial spotlight cone traveling above the rolling 3D sphere */}
                 <div
                     ref={spotlightRef}
                     aria-hidden="true"
@@ -270,7 +268,6 @@ export default function TabBar() {
                     }}
                 />
 
-                {/* 5 Navigation Columns */}
                 <div className="relative z-10 grid grid-cols-5 items-center">
                     {tabs.map((item, idx) => {
                         const isActive = idx === activeIndex;
@@ -312,7 +309,6 @@ export default function TabBar() {
                     })}
                 </div>
 
-                {/* Recessed Machined Track & Rolling 3D Glass Sphere */}
                 <div className="relative z-10 mt-2.5 px-2">
                     <div
                         className="relative w-full h-[8px] rounded-full bg-slate-200/95 dark:bg-slate-950/95 border border-slate-300/70 dark:border-white/[0.08]"
@@ -322,7 +318,6 @@ export default function TabBar() {
                                 : 'inset 0 1.5px 3.5px rgba(15, 23, 42, 0.2), 0 1px 0 rgba(255, 255, 255, 0.95)'
                         }}
                     >
-                        {/* 3D Glass Sphere Wrapper */}
                         <div
                             ref={sphereWrapRef}
                             aria-hidden="true"
@@ -335,7 +330,6 @@ export default function TabBar() {
                                     : '0 4px 10px rgba(15, 23, 42, 0.32), 0 0 12px rgba(141, 182, 0, 0.35)'
                             }}
                         >
-                            {/* 1. Spherical Core + Visibly Rolling Seaside Emblem */}
                             <div
                                 className="absolute inset-0 w-full h-full rounded-full overflow-hidden flex items-center justify-center border border-white/60 dark:border-lime-400/45"
                                 style={{
@@ -357,7 +351,6 @@ export default function TabBar() {
                                 </div>
                             </div>
 
-                            {/* 2. Stationary 3D Glass Dome Specular Highlight & Rim Shading */}
                             <div
                                 className="absolute inset-0 w-full h-full rounded-full pointer-events-none"
                                 style={{

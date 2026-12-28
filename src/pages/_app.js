@@ -71,38 +71,39 @@ const isPublicRoute = (pathname) =>
     ['/', '/about', '/terms', '/privacy', '/contact', '/404'].includes(pathname) ||
     pathname.startsWith('/resources');
 
-const PwaSplashOverlay = ({ visible }) => (
-    <div
-        aria-hidden={!visible}
-        className={`fixed inset-0 z-[9998] flex flex-col items-center justify-center transition-opacity duration-500 pwa-safe-inset ${
-            visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
-        style={{
-            background:
-                'radial-gradient(circle at 50% 36%, rgba(141, 182, 0, 0.18), transparent 58%), linear-gradient(180deg, #07131d 0%, #0b1120 100%)',
-        }}
-    >
-        <div className="relative flex items-center justify-center">
-            <div className="absolute h-32 w-32 rounded-full bg-[#8DB600]/20 blur-2xl animate-pulse" />
-            <div className="relative h-24 w-24 rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl flex items-center justify-center p-3 ring-1 ring-[#8DB600]/35">
-                <img
-                    src="/seaside.png"
-                    alt="Seaside WRS"
-                    className="h-full w-full object-contain"
-                />
+const PwaSplashOverlay = ({ visible }) => {
+    if (!visible) return null;
+    return (
+        <div
+            aria-hidden="false"
+            className="fixed inset-0 z-[9998] flex flex-col items-center justify-center transition-opacity duration-500 pwa-safe-inset opacity-100"
+            style={{
+                background:
+                    'radial-gradient(circle at 50% 36%, rgba(141, 182, 0, 0.18), transparent 58%), linear-gradient(180deg, #07131d 0%, #0b1120 100%)',
+            }}
+        >
+            <div className="relative flex items-center justify-center">
+                <div className="absolute h-32 w-32 rounded-full bg-[#8DB600]/20 blur-2xl animate-pulse" />
+                <div className="relative h-24 w-24 rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl flex items-center justify-center p-3 ring-1 ring-[#8DB600]/35">
+                    <img
+                        src="/seaside.png"
+                        alt="Seaside WRS"
+                        className="h-full w-full object-contain"
+                    />
+                </div>
+            </div>
+            <div className="mt-5 text-center">
+                <div className="text-lg font-black tracking-tight text-white">Seaside POS</div>
+                <div className="text-[11px] font-semibold tracking-widest uppercase text-lime-300/85 mt-0.5">
+                    Refilling &amp; Operations
+                </div>
+            </div>
+            <div className="mt-6 h-1 w-36 overflow-hidden rounded-full bg-white/10">
+                <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#8DB600] to-sky-400 animate-[pwa-bar_1.2s_ease-in-out_infinite]" />
             </div>
         </div>
-        <div className="mt-5 text-center">
-            <div className="text-lg font-black tracking-tight text-white">Seaside POS</div>
-            <div className="text-[11px] font-semibold tracking-widest uppercase text-lime-300/85 mt-0.5">
-                Refilling &amp; Operations
-            </div>
-        </div>
-        <div className="mt-6 h-1 w-36 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#8DB600] to-sky-400 animate-[pwa-bar_1.2s_ease-in-out_infinite]" />
-        </div>
-    </div>
-);
+    );
+};
 
 const WaterRippleLoader = ({ text = 'Loading...' }) => {
     return (
@@ -361,7 +362,9 @@ function AuthGate({ children }) {
     if (!sessionLoaded || isExpiringSession) {
         return (
             <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
-                <WaterRippleLoader text="" />
+                <WaterRippleLoader
+                    text={isExpiringSession ? 'Session Expiring...' : 'Loading Workspace...'}
+                />
             </div>
         );
     }
@@ -372,7 +375,7 @@ function AuthGate({ children }) {
 
     return (
         <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
-            <WaterRippleLoader text="" />
+            <WaterRippleLoader text="Returning to login..." />
         </div>
     );
 }
@@ -878,7 +881,9 @@ export default function App({ Component, pageProps }) {
                     <link rel="apple-touch-icon" href="/seasidelogo_.png" />
                 </Head>
 
-                <PwaSplashOverlay visible={showSplashOverlay && !isTransitionActive && !isOffline} />
+                {showSplashOverlay && !isTransitionActive && !isOffline && (
+                    <PwaSplashOverlay visible={showSplashOverlay} />
+                )}
 
                 {isOffline && (
                     <OfflineScreen

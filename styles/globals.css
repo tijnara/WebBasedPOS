@@ -54,7 +54,9 @@
         margin: 0;
         padding: 0;
         line-height: 1.5;
-        overflow-x: hidden;
+        overflow-x: clip;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         transition: background-color 0.3s ease;
@@ -64,6 +66,7 @@
         min-height: 100vh;
         display: flex;
         flex-direction: column;
+        overflow-x: clip;
     }
 
     button,
@@ -484,7 +487,8 @@ select.input {
     bottom: 0;
     left: 0;
     right: 0;
-    height: 4rem;
+    height: calc(4rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--surface);
     border-top: 1px solid var(--border);
     box-shadow: 0 -2px 6px -1px rgba(0, 0, 0, 0.05);
@@ -1020,40 +1024,45 @@ select.input {
     50% { opacity: 0.5; }
 }
 
-.animate-spin { animation: spin 1s linear infinite; }
-.animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
-
-@media (prefers-reduced-motion: reduce) {
-    .animate-spin,
-    .animate-pulse,
-    .mobile-modal {
-        animation: none;
-    }
-}
 @keyframes pwa-bar {
     0% { transform: translateX(-100%); }
     50% { transform: translateX(120%); }
     100% { transform: translateX(240%); }
 }
 
+.animate-spin { animation: spin 1s linear infinite; }
+.animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+
 .pwa-safe-inset {
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.tab-bar {
-    height: calc(4rem + env(safe-area-inset-bottom, 0px));
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
 @media (display-mode: standalone) {
-    body {
-        overscroll-behavior-y: none;
+    html,
+    body,
+    #__next,
+    .app {
+        height: auto !important;
+        min-height: 100dvh;
+        overflow-x: clip !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: contain;
         -webkit-tap-highlight-color: transparent;
+    }
+
+    .app:has(.pos-page) .main,
+    .app:has(.pos-page) .container {
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .animate-spin,
+    .animate-pulse,
+    .mobile-modal,
     [class*="animate-[pwa-bar"] {
         animation: none !important;
     }

@@ -194,6 +194,19 @@ export default function Navbar() {
         }
     }, [isMenuOpen]);
 
+    useEffect(() => {
+        if (typeof document === 'undefined') return undefined;
+        const prevOverflow = document.body.style.overflow;
+        if (isMenuOpen) {
+            document.body.style.overflow = 'hidden';
+        } else {
+            document.body.style.overflow = '';
+        }
+        return () => {
+            document.body.style.overflow = prevOverflow || '';
+        };
+    }, [isMenuOpen]);
+
     const { data: pendingUsers = [] } = useQuery({
         queryKey: ['pending-approvals-count', clientUser?.id, isAdmin],
         queryFn: async () => {
