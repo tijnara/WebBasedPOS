@@ -8,6 +8,7 @@ import { format } from 'date-fns';
 import { useStore } from '../store/useStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
+import { canUserEditOrDeleteRecords } from '../utils/rolePermissions';
 
 const StickyNoteIcon = () => (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6">
@@ -24,6 +25,7 @@ export default function FloatingNotes() {
 
     const user = useStore(s => s.user);
     const isDemo = Boolean(user?.isDemo);
+    const canEditDeleteRecords = canUserEditOrDeleteRecords(user);
     const { data: notes = [], isLoading } = useNotes();
     const createNote = useCreateNote();
     const updateNote = useUpdateNote();
@@ -40,6 +42,13 @@ export default function FloatingNotes() {
     useEffect(() => {
         setMounted(true);
     }, []);
+
+    useEffect(() => {
+        if (!canEditDeleteRecords && editingId) {
+            setEditingId(null);
+            setCurrentContent('');
+        }
+    }, [canEditDeleteRecords, editingId]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -82,6 +91,7 @@ export default function FloatingNotes() {
         if (!currentContent.trim() || !user) return;
 
         if (editingId) {
+            if (!canEditDeleteRecords) return;
             await updateNote.mutateAsync({ id: editingId, content: currentContent });
             setEditingId(null);
         } else {
@@ -91,12 +101,14 @@ export default function FloatingNotes() {
     };
 
     const handleEdit = (note) => {
+        if (!canEditDeleteRecords) return;
         setEditingId(note.id);
         setCurrentContent(note.content);
         setIsOpen(true);
     };
 
     const handleDelete = async (id) => {
+        if (!canEditDeleteRecords) return;
         if (window.confirm('Delete this note?')) {
             await deleteNote.mutateAsync(id);
             if (editingId === id) {
@@ -160,10 +172,12 @@ export default function FloatingNotes() {
                                                 {' • '}
                                                 {note.created_at ? format(new Date(note.created_at), 'MMM d, h:mm a') : 'Just now'}
                                             </span>
-                                            <div className="flex gap-2">
-                                                <button onClick={() => handleEdit(note)} className="text-blue-500 hover:text-blue-700 text-xs font-semibold">Edit</button>
-                                                <button onClick={() => handleDelete(note)} className="text-red-500 hover:text-red-700 text-xs font-semibold">Delete</button>
-                                            </div>
+                                            {canEditDeleteRecords && (
+                                                <div className="flex gap-2">
+                                                    <button onClick={() => handleEdit(note)} className="text-blue-500 hover:text-blue-700 text-xs font-semibold">Edit</button>
+                                                    <button onClick={() => handleDelete(note.id)} className="text-red-500 hover:text-red-700 text-xs font-semibold">Delete</button>
+                                                </div>
+                                            )}
                                         </div>
                                         {note.updated_at && (
                                             <div className="text-xs text-gray-400 mt-1 pt-1 border-t border-dashed">
@@ -198,9 +212,9 @@ export default function FloatingNotes() {
                                     size="sm"
                                     onClick={handleSave}
                                     className="bg-yellow-400 hover:bg-yellow-500 text-yellow-900 border-none font-bold"
-                                    disabled={!user}
+                                    disabled={!user || Boolean(editingId && !canEditDeleteRecords)}
                                 >
-                                    {editingId ? 'Update' : 'Add'}
+                                    {editingId && canEditDeleteRecords ? 'Update' : 'Add'}
                                 </Button>
                             </div>
                         </div>

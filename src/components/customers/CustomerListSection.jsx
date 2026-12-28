@@ -59,7 +59,8 @@ export default function CustomerListSection({
                                                 onCollectDebt,
                                                 onRingInPOS,
                                                 onEditCustomer,
-                                                onDeleteCustomer
+                                                onDeleteCustomer,
+                                                canEditDeleteRecords = true
                                             }) {
     return (
         <>
@@ -287,25 +288,29 @@ export default function CustomerListSection({
                                                             <ShoppingBag className="w-3.5 h-3.5" />
                                                         </button>
 
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => onEditCustomer?.(c)}
-                                                            className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                                                            title="Edit Details"
-                                                            disabled={isDemo}
-                                                        >
-                                                            <Pencil className="w-3.5 h-3.5" />
-                                                        </button>
+                                                        {canEditDeleteRecords && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onEditCustomer?.(c)}
+                                                                    className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                                    title="Edit Details"
+                                                                    disabled={isDemo}
+                                                                >
+                                                                    <Pencil className="w-3.5 h-3.5" />
+                                                                </button>
 
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => onDeleteCustomer?.(c)}
-                                                            className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                                                            title="Delete Customer"
-                                                            disabled={isDemo}
-                                                        >
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onDeleteCustomer?.(c)}
+                                                                    className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                                    title="Delete Customer"
+                                                                    disabled={isDemo}
+                                                                >
+                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </>
+                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>
@@ -447,24 +452,28 @@ export default function CustomerListSection({
                                         >
                                             <ShoppingBag className="w-3.5 h-3.5" />
                                         </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => onEditCustomer?.(c)}
-                                            className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                                            disabled={isDemo}
-                                            title="Edit Customer"
-                                        >
-                                            <Pencil className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => onDeleteCustomer?.(c)}
-                                            className="p-1.5 text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                                            disabled={isDemo}
-                                            title="Delete Customer"
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
+                                        {canEditDeleteRecords && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onEditCustomer?.(c)}
+                                                    className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                    disabled={isDemo}
+                                                    title="Edit Customer"
+                                                >
+                                                    <Pencil className="w-3.5 h-3.5" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onDeleteCustomer?.(c)}
+                                                    className="p-1.5 text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                    disabled={isDemo}
+                                                    title="Delete Customer"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             </div>

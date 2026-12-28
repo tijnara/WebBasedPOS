@@ -14,6 +14,10 @@ import GlobalVehicleAlert from '../components/tracking/GlobalVehicleAlert';
 import ScheduledFloaterToast from '../components/ScheduledFloaterToast';
 import { useRealtimeSync } from '../hooks/useRealtimeSync';
 import { usePwaAutoUpdate } from '../hooks/usePwaAutoUpdate';
+import {
+    canUserAccessPath,
+    getFirstAllowedPath
+} from '../components/admin/userManagementHelpers';
 import { Button } from '../components/ui';
 import { QueryClient, QueryClientProvider, HydrationBoundary, MutationCache } from '@tanstack/react-query';
 import Head from 'next/head';
@@ -331,6 +335,14 @@ function AuthGate({ children }) {
             }
 
             writeLastActiveTime(Date.now());
+
+            if (!isPublicRoute(router.pathname) && !canUserAccessPath(user, router.pathname)) {
+                const fallbackPath = getFirstAllowedPath(user);
+                if (fallbackPath && fallbackPath.toLowerCase() !== cleanPath) {
+                    router.replace(fallbackPath);
+                    return;
+                }
+            }
         }
 
         if (!user && !isPublicRoute(router.pathname)) {
@@ -369,13 +381,17 @@ function AuthGate({ children }) {
         );
     }
 
-    if (isPublicRoute(router.pathname) || user) {
+    if (isPublicRoute(router.pathname)) {
+        return children;
+    }
+
+    if (user && canUserAccessPath(user, router.pathname)) {
         return children;
     }
 
     return (
         <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
-            <WaterRippleLoader text="Returning to login..." />
+            <WaterRippleLoader text={user ? 'Redirecting to allowed workspace...' : 'Returning to login...'} />
         </div>
     );
 }
@@ -445,10 +461,10 @@ export default function App({ Component, pageProps }) {
             defaultOptions: {
                 queries: {
                     gcTime: 1000 * 60 * 60 * 24,
-                    staleTime: 1000 * 60 * 10,
-                    refetchOnWindowFocus: false,
-                    refetchOnReconnect: false,
-                    refetchOnMount: false,
+                    staleTime: 1000 * 60,
+                    refetchOnWindowFocus: true,
+                    refetchOnReconnect: true,
+                    refetchOnMount: true,
                     retry: false,
                 },
             },
@@ -749,14 +765,17 @@ export default function App({ Component, pageProps }) {
                 enterOfflineState();
                 return;
             }
-            const targetPath = url.split('?')[0].split('#')[0].toLowerCase();
+            const rawTargetPath = url.split('?')[0].split('#')[0];
+            const targetPath = rawTargetPath.toLowerCase();
             const currentPath = router.asPath.split('?')[0].split('#')[0].toLowerCase();
 
             if (targetPath === currentPath) {
                 return;
             }
 
-            if (!useStore.getState().user && !isPublicRoute(targetPath)) {
+            const activeUser = useStore.getState().user;
+
+            if (!activeUser && !isPublicRoute(rawTargetPath)) {
                 setIsRouteLoading(false);
                 if (typeof window !== 'undefined') {
                     window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
@@ -764,6 +783,19 @@ export default function App({ Component, pageProps }) {
                 }
                 if (currentPath !== '/') {
                     router.replace('/');
+                }
+                return;
+            }
+
+            if (
+                activeUser &&
+                !isPublicRoute(rawTargetPath) &&
+                !canUserAccessPath(activeUser, rawTargetPath)
+            ) {
+                setIsRouteLoading(false);
+                const fallbackPath = getFirstAllowedPath(activeUser);
+                if (fallbackPath && fallbackPath.toLowerCase() !== currentPath) {
+                    router.replace(fallbackPath);
                 }
                 return;
             }

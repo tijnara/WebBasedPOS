@@ -12,6 +12,7 @@ import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { Users, Calculator, History, ShieldAlert } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { useQueryClient } from '@tanstack/react-query';
+import { canUserEditOrDeleteRecords } from '../../utils/rolePermissions';
 
 import AutoPayrollCard from '../salary/AutoPayrollCard';
 import ManualSalaryCard from '../salary/ManualSalaryCard';
@@ -185,6 +186,7 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
 
         return false;
     }, [user]);
+    const canEditDeleteRecords = canUserEditOrDeleteRecords(user);
 
     const [mobileTab, setMobileTab] = useState('payroll');
 
@@ -218,6 +220,16 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
     const [empFormSalary, setEmpFormSalary] = useState('');
     const [empFormSalaryType, setEmpFormSalaryType] = useState('per_day');
     const [empFormMultiplier, setEmpFormMultiplier] = useState('');
+
+    useEffect(() => {
+        if (!canEditDeleteRecords && editingEmpId) {
+            setEditingEmpId(null);
+            setEmpFormName('');
+            setEmpFormSalary('');
+            setEmpFormSalaryType('per_day');
+            setEmpFormMultiplier('');
+        }
+    }, [canEditDeleteRecords, editingEmpId]);
 
     const { data: liveSalaryRecords, isLoading: isLiveSalaryLoading } = useSalaryRecords(
         period.start,
@@ -539,6 +551,7 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
 
     const handleSaveEmployee = async (e) => {
         if (e?.preventDefault) e.preventDefault();
+        if (editingEmpId && !canEditDeleteRecords) return;
         if (isDemo) {
             addToast?.({
                 title: 'Demo Mode',
@@ -589,6 +602,7 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
     };
 
     const handleEditClick = (emp) => {
+        if (!canEditDeleteRecords) return;
         if (isDemo) {
             addToast?.({
                 title: 'Demo Mode',
@@ -605,6 +619,7 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
     };
 
     const handleDeleteEmployee = async (id) => {
+        if (!canEditDeleteRecords) return;
         if (isDemo) {
             addToast?.({
                 title: 'Demo Mode',
@@ -814,6 +829,7 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
                 handleEditClick={handleEditClick}
                 handleDeleteEmployee={handleDeleteEmployee}
                 isDemo={isDemo}
+                canEditDeleteRecords={canEditDeleteRecords}
             />
 
             <EmployeeManagementModalTour isModalOpen={isManageModalOpen} />

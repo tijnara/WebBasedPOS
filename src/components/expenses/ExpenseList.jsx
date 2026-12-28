@@ -35,6 +35,7 @@ export default function ExpenseList({
                                         setReasonModal,
                                         setReasonText,
                                         isDemo,
+                                        canEditDeleteRecords = true,
                                         page,
                                         dateFrom,
                                         handlePrevPage,
@@ -136,7 +137,7 @@ export default function ExpenseList({
                 </div>
             </div>
 
-            {!isLoading && Array.isArray(validExpenses) && validExpenses.length > 0 && (
+            {canEditDeleteRecords && !isLoading && Array.isArray(validExpenses) && validExpenses.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 mb-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs">
                     <div className="flex items-center gap-3 flex-wrap">
                         <label className="inline-flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
@@ -212,20 +213,24 @@ export default function ExpenseList({
                         return (
                             <div key={groupTitle}>
                                 <div className="text-xs sm:text-sm font-bold text-primary bg-primary/10 px-3 py-1.5 rounded-xl my-2.5 sticky top-0 z-10 backdrop-blur-md flex items-center justify-between gap-2">
-                                    <label className="inline-flex items-center gap-2 cursor-pointer select-none min-w-0">
-                                        <input
-                                            type="checkbox"
-                                            checked={allGroupSelected}
-                                            ref={(el) => {
-                                                if (el) el.indeterminate = someGroupSelected;
-                                            }}
-                                            onChange={() => handleToggleGroupSelect(groupExpenses)}
-                                            disabled={isBulkDeleting || isDemo || groupIds.length === 0}
-                                            className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] shrink-0 cursor-pointer"
-                                            aria-label={`Select all expenses for ${groupTitle}`}
-                                        />
+                                    {canEditDeleteRecords ? (
+                                        <label className="inline-flex items-center gap-2 cursor-pointer select-none min-w-0">
+                                            <input
+                                                type="checkbox"
+                                                checked={allGroupSelected}
+                                                ref={(el) => {
+                                                    if (el) el.indeterminate = someGroupSelected;
+                                                }}
+                                                onChange={() => handleToggleGroupSelect(groupExpenses)}
+                                                disabled={isBulkDeleting || isDemo || groupIds.length === 0}
+                                                className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[#8DB600] focus:ring-[#8DB600] shrink-0 cursor-pointer"
+                                                aria-label={`Select all expenses for ${groupTitle}`}
+                                            />
+                                            <span className="truncate">{groupTitle}</span>
+                                        </label>
+                                    ) : (
                                         <span className="truncate">{groupTitle}</span>
-                                    </label>
+                                    )}
                                     <span className="text-[11px] font-mono font-bold text-text-muted shrink-0">
                                         {checkedInGroupCount > 0
                                             ? `${currency(groupCheckedSum, { symbol: '₱' }).format()} (${checkedInGroupCount}/${groupIds.length})`
@@ -280,15 +285,17 @@ export default function ExpenseList({
                                                 }`}
                                             >
                                                 <div className="flex items-center gap-2.5 sm:gap-3 flex-1 pr-2 min-w-0">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={isChecked}
-                                                        onClick={(e) => e.stopPropagation()}
-                                                        onChange={() => onToggleSelectExpense?.(exp.id)}
-                                                        disabled={isBulkDeleting || isDemo}
-                                                        className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 shrink-0 cursor-pointer"
-                                                        aria-label={`Select ${exp.description || exp.category}`}
-                                                    />
+                                                    {canEditDeleteRecords && (
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={isChecked}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            onChange={() => onToggleSelectExpense?.(exp.id)}
+                                                            disabled={isBulkDeleting || isDemo}
+                                                            className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 shrink-0 cursor-pointer"
+                                                            aria-label={`Select ${exp.description || exp.category}`}
+                                                        />
+                                                    )}
                                                     <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${style.colorClass}`}>
                                                         <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                                                     </div>
@@ -362,41 +369,45 @@ export default function ExpenseList({
                                                     })()}
 
                                                     <div className="flex items-center gap-1.5 mt-1" onClick={(e) => e.stopPropagation()}>
-                                                        {!isVoided && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleEditClick(exp)}
-                                                                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-text-muted hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors cursor-pointer"
-                                                                title="Edit"
-                                                                disabled={isDemo || isBulkDeleting}
-                                                            >
-                                                                <Edit className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        )}
+                                                        {canEditDeleteRecords && (
+                                                            <>
+                                                                {!isVoided && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleEditClick(exp)}
+                                                                        className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-text-muted hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors cursor-pointer"
+                                                                        title="Edit"
+                                                                        disabled={isDemo || isBulkDeleting}
+                                                                    >
+                                                                        <Edit className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                )}
 
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleDeleteClick(exp.id)}
-                                                            className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-text-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
-                                                            title="Delete"
-                                                            disabled={isDemo || isBulkDeleting}
-                                                        >
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDeleteClick(exp.id)}
+                                                                    className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-text-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                                                                    title="Delete"
+                                                                    disabled={isDemo || isBulkDeleting}
+                                                                >
+                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                </button>
 
-                                                        {isRecurring && !isVoided && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    setReasonModal({ show: true, expense: exp });
-                                                                    setReasonText('');
-                                                                }}
-                                                                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-text-muted hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors cursor-pointer"
-                                                                title="Skip/Void this recurring item"
-                                                                disabled={isDemo || isBulkDeleting}
-                                                            >
-                                                                <XCircle className="w-3.5 h-3.5" />
-                                                            </button>
+                                                                {isRecurring && !isVoided && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setReasonModal({ show: true, expense: exp });
+                                                                            setReasonText('');
+                                                                        }}
+                                                                        className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-text-muted hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition-colors cursor-pointer"
+                                                                        title="Skip/Void this recurring item"
+                                                                        disabled={isDemo || isBulkDeleting}
+                                                                    >
+                                                                        <XCircle className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                )}
+                                                            </>
                                                         )}
                                                     </div>
                                                 </div>

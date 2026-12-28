@@ -44,7 +44,8 @@ export default function ProductCatalogList({
                                                onRestock,
                                                onToggleHide,
                                                onEdit,
-                                               onDelete
+                                               onDelete,
+                                               canEditDeleteRecords = true
                                            }) {
     return (
         <>
@@ -197,25 +198,29 @@ export default function ProductCatalogList({
                                                                 )}
                                                             </button>
 
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => onEdit?.(p)}
-                                                                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors cursor-pointer"
-                                                                title="Edit Details & Visual"
-                                                                disabled={isDemo || !isAdmin}
-                                                            >
-                                                                <EditIcon className="w-4 h-4" />
-                                                            </button>
+                                                            {canEditDeleteRecords && (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => onEdit?.(p)}
+                                                                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors cursor-pointer"
+                                                                        title="Edit Details & Visual"
+                                                                        disabled={isDemo || !isAdmin}
+                                                                    >
+                                                                        <EditIcon className="w-4 h-4" />
+                                                                    </button>
 
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => onDelete?.(p)}
-                                                                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                                                                title="Delete Product"
-                                                                disabled={isDemo || !isAdmin}
-                                                            >
-                                                                <DeleteIcon className="w-4 h-4" />
-                                                            </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => onDelete?.(p)}
+                                                                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                                                        title="Delete Product"
+                                                                        disabled={isDemo || !isAdmin}
+                                                                    >
+                                                                        <DeleteIcon className="w-4 h-4" />
+                                                                    </button>
+                                                                </>
+                                                            )}
                                                         </div>
                                                     </TableCell>
                                                 </tr>
@@ -332,24 +337,28 @@ export default function ProductCatalogList({
                                                 <Eye className="w-3.5 h-3.5" />
                                             )}
                                         </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => onEdit?.(p)}
-                                            className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
-                                            disabled={isDemo || !isAdmin}
-                                            title="Edit Product"
-                                        >
-                                            <EditIcon className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => onDelete?.(p)}
-                                            className="p-1.5 text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
-                                            disabled={isDemo || !isAdmin}
-                                            title="Delete Product"
-                                        >
-                                            <DeleteIcon className="w-3.5 h-3.5" />
-                                        </button>
+                                        {canEditDeleteRecords && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onEdit?.(p)}
+                                                    className="p-1.5 text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+                                                    disabled={isDemo || !isAdmin}
+                                                    title="Edit Product"
+                                                >
+                                                    <EditIcon className="w-3.5 h-3.5" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onDelete?.(p)}
+                                                    className="p-1.5 text-rose-600 dark:text-rose-400 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg cursor-pointer"
+                                                    disabled={isDemo || !isAdmin}
+                                                    title="Delete Product"
+                                                >
+                                                    <DeleteIcon className="w-3.5 h-3.5" />
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             </div>

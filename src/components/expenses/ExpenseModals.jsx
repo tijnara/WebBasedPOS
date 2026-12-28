@@ -24,10 +24,12 @@ export default function ExpenseModals({
                                           setReasonModal,
                                           reasonText,
                                           setReasonText,
-                                          handleConfirmSkip
+                                          handleConfirmSkip,
+                                          canEditDeleteRecords = true
                                       }) {
     const isCategoryOpen = Boolean(showCategoryModal);
-    const isReasonOpen = Boolean(reasonModal?.show);
+    const isReasonOpen = Boolean(reasonModal?.show && canEditDeleteRecords);
+    const canOpenCategoryModal = !catForm?.id || canEditDeleteRecords;
 
     useEffect(() => {
         if (!isCategoryOpen && !isReasonOpen) return;
@@ -48,20 +50,20 @@ export default function ExpenseModals({
 
     const onCategoryFormSubmit = (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (isDemo || isCategoryPending || !catForm?.name?.trim()) return;
+        if (isDemo || isCategoryPending || (catForm?.id && !canEditDeleteRecords) || !catForm?.name?.trim()) return;
         handleSaveCategory?.();
     };
 
     const onSkipFormSubmit = (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (isDemo || !reasonText?.trim()) return;
+        if (isDemo || !canEditDeleteRecords || !reasonText?.trim()) return;
         handleConfirmSkip?.();
     };
 
     return (
         <>
             {/* Category Management Modal */}
-            {isCategoryOpen && (
+            {isCategoryOpen && canOpenCategoryModal && (
                 <div
                     className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[110] flex items-start justify-center p-3 sm:p-6 pt-[8vh] overflow-y-auto dark:[color-scheme:dark]"
                     onClick={() => setShowCategoryModal?.(false)}

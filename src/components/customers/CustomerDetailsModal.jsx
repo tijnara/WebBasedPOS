@@ -272,26 +272,30 @@ export default function CustomerDetailsModal({
 
                 <DialogFooter className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-850 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => customer && onDelete?.(customer)}
-                            disabled={isMutating || isDemo || !customer}
-                            className="h-9 px-3 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                        >
-                            Delete
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => customer && onEdit?.(customer)}
-                            disabled={isMutating || isDemo || !customer}
-                            className="h-9 px-3 rounded-xl text-xs font-bold cursor-pointer"
-                        >
-                            Edit
-                        </Button>
+                        {onDelete && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => customer && onDelete(customer)}
+                                disabled={isMutating || isDemo || !customer}
+                                className="h-9 px-3 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                            >
+                                Delete
+                            </Button>
+                        )}
+                        {onEdit && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => customer && onEdit(customer)}
+                                disabled={isMutating || isDemo || !customer}
+                                className="h-9 px-3 rounded-xl text-xs font-bold cursor-pointer"
+                            >
+                                Edit
+                            </Button>
+                        )}
                     </div>
 
                     <div className="flex items-center gap-2">

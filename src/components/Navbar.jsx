@@ -12,6 +12,11 @@ import { useStore } from '../store/useStore';
 import { useNotes } from '../hooks/useNotes';
 import { useMaintenanceAlerts } from '../hooks/useVehicles';
 import { useSettings } from '../hooks/useSettings';
+import {
+    canUserAccessPath,
+    getFirstAllowedPath,
+    checkIsUserAdmin
+} from './admin/userManagementHelpers';
 import { Button } from './ui';
 import {
     CartIcon,
@@ -136,18 +141,29 @@ export default function Navbar() {
         return next;
     });
 
-    const isAdmin = useMemo(() => {
-        if (!clientUser) return false;
-        if (clientUser.isAdmin || clientUser.isadmin || clientUser.is_admin || clientUser.isSuperAdmin) return true;
-        if (clientUser.role_id === 1 || clientUser.roleId === 1) return true;
+    const isAdmin = useMemo(() => checkIsUserAdmin(clientUser), [clientUser]);
+    const storeId = clientUser?.store_id ?? clientUser?.storeId ?? null;
 
-        const role = String(
-            clientUser.role?.name || clientUser.role || clientUser.position || clientUser.user_type || clientUser.type || ''
-        )
-            .toLowerCase()
-            .trim();
-        return ['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some(k => role.includes(k));
-    }, [clientUser]);
+    const canUsePos = useMemo(
+        () => Boolean(clientUser && canUserAccessPath(clientUser, '/pos')),
+        [clientUser]
+    );
+    const canSeeApprovals = useMemo(
+        () => Boolean(clientUser && canUserAccessPath(clientUser, '/admin/user-approvals')),
+        [clientUser]
+    );
+    const canSeeMessages = useMemo(
+        () => Boolean(clientUser && canUserAccessPath(clientUser, '/Messages')),
+        [clientUser]
+    );
+    const canSeeMaintenance = useMemo(
+        () => Boolean(clientUser && canUserAccessPath(clientUser, '/maintenance')),
+        [clientUser]
+    );
+    const canSeeInventory = useMemo(
+        () => Boolean(clientUser && canUserAccessPath(clientUser, '/inventory')),
+        [clientUser]
+    );
 
     const [lastSeenMessageTime, setLastSeenMessageTime] = useState(null);
     const [lastSeenNotesTime, setLastSeenNotesTime] = useState(0);
@@ -208,25 +224,26 @@ export default function Navbar() {
     }, [isMenuOpen]);
 
     const { data: pendingUsers = [] } = useQuery({
-        queryKey: ['pending-approvals-count', clientUser?.id, isAdmin],
+        queryKey: ['pending-approvals-count', clientUser?.id, isAdmin, canSeeApprovals],
         queryFn: async () => {
-            if (!isAdmin || isDemo) return [];
-            const { data, error } = await supabase
+            if (!canSeeApprovals || isDemo) return [];
+            let q = supabase
                 .from('users')
                 .select('id, name, email, phone, dateadded')
                 .eq('is_approved', false)
                 .eq('isadmin', false)
                 .order('dateadded', { ascending: false });
+            const { data, error } = await q;
             return error ? [] : data || [];
         },
-        enabled: !!isAdmin && !isDemo,
+        enabled: !!canSeeApprovals && !isDemo,
         refetchOnWindowFocus: false,
     });
 
     const { data: recentMessages = [] } = useQuery({
-        queryKey: ['recent-contact-messages-count', clientUser?.id, isAdmin, isDemo],
+        queryKey: ['recent-contact-messages-count', clientUser?.id, isAdmin, canSeeMessages, isDemo],
         queryFn: async () => {
-            if (!isAdmin || isDemo) return [];
+            if ((!isAdmin && !canSeeMessages) || isDemo) return [];
             try {
                 const resolvedId = clientUser?.id ?? clientUser?.user_id ?? clientUser?.user?.id;
                 const resolvedEmail = clientUser?.email ?? clientUser?.user?.email;
@@ -245,26 +262,30 @@ export default function Navbar() {
                 return [];
             }
         },
-        enabled: !!isAdmin && !isDemo,
+        enabled: Boolean((isAdmin || canSeeMessages) && !isDemo),
         refetchOnWindowFocus: false,
         refetchInterval: 60000,
     });
 
     const { data: lowStockProducts = [] } = useQuery({
-        queryKey: ['navbar-low-stock-products', clientUser?.id, isDemo],
+        queryKey: ['navbar-low-stock-products', clientUser?.id, isDemo, canSeeInventory, storeId],
         queryFn: async () => {
-            if (!clientUser || isDemo) return [];
-            const { data, error } = await supabase
+            if (!clientUser || !canSeeInventory || isDemo) return [];
+            let q = supabase
                 .from('products')
                 .select('id, name, stock_quantity, min_stock_level')
                 .gt('min_stock_level', 0);
+            if (storeId) {
+                q = q.eq('store_id', Number(storeId));
+            }
+            const { data, error } = await q;
 
             if (error || !Array.isArray(data)) return [];
             return data
                 .filter(p => Number(p.stock_quantity ?? 0) <= Number(p.min_stock_level ?? 0))
                 .sort((a, b) => Number(a.stock_quantity ?? 0) - Number(b.stock_quantity ?? 0));
         },
-        enabled: !!clientUser && !isDemo,
+        enabled: !!clientUser && !!canSeeInventory && !isDemo,
         refetchOnWindowFocus: false,
     });
 
@@ -272,15 +293,15 @@ export default function Navbar() {
     const { data: businessSettings } = useSettings();
     const { data: notes = [] } = useNotes();
 
-    const pendingCount = pendingUsers.length;
+    const pendingCount = canSeeApprovals ? pendingUsers.length : 0;
     const unreadMessages = useMemo(() => {
-        if (!recentMessages.length) return [];
+        if (!canSeeMessages || !recentMessages.length) return [];
         if (!lastSeenMessageTime) {
             const oneDayAgo = subHours(new Date(), 24);
             return recentMessages.filter(m => new Date(m.created_at) > oneDayAgo);
         }
         return recentMessages.filter(m => new Date(m.created_at) > new Date(lastSeenMessageTime));
-    }, [recentMessages, lastSeenMessageTime]);
+    }, [canSeeMessages, recentMessages, lastSeenMessageTime]);
 
     const unreadMessageCount = unreadMessages.length;
 
@@ -296,18 +317,20 @@ export default function Navbar() {
     const unreadNotesCount = unreadNotes.length;
 
     const filterAlerts = useMemo(() => {
+        if (!canSeeMaintenance) return [];
         const overdue = maintenanceAlerts?.overdueFilters || [];
         const dueSoon = maintenanceAlerts?.dueSoonFilters || [];
         return [...overdue, ...dueSoon];
-    }, [maintenanceAlerts]);
+    }, [maintenanceAlerts, canSeeMaintenance]);
 
     const vehicleAlerts = useMemo(() => {
+        if (!canSeeMaintenance) return [];
         const overdue = maintenanceAlerts?.overdueVehicles || [];
         const dueSoon = maintenanceAlerts?.dueSoonVehicles || [];
         return [...overdue, ...dueSoon];
-    }, [maintenanceAlerts]);
+    }, [maintenanceAlerts, canSeeMaintenance]);
 
-    const waterTestAlert = maintenanceAlerts?.waterTestAlert || null;
+    const waterTestAlert = canSeeMaintenance ? (maintenanceAlerts?.waterTestAlert || null) : null;
 
     const activeScheduledNotice = useMemo(() => {
         if (!businessSettings || businessSettings.promo_floater_enabled === false) return null;
@@ -349,11 +372,14 @@ export default function Navbar() {
         filterAlerts.length +
         vehicleAlerts.length;
 
+    const visibleLowStock = canSeeInventory ? lowStockProducts : [];
+
     const totalNotifications =
-        (isAdmin ? pendingCount + unreadMessageCount : 0) +
+        pendingCount +
+        unreadMessageCount +
         unreadNotesCount +
         maintenanceTotalCount +
-        lowStockProducts.length +
+        visibleLowStock.length +
         (activeScheduledNotice ? 1 : 0);
 
     useEffect(() => {
@@ -374,7 +400,7 @@ export default function Navbar() {
         const uniqueChannelName = `${basePrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const navChannel = supabase.channel(uniqueChannelName);
 
-        if (isAdmin) {
+        if (canSeeApprovals) {
             navChannel
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, () => {
                     queryClient.invalidateQueries({ queryKey: ['pending-approvals-count'] });
@@ -408,7 +434,7 @@ export default function Navbar() {
         return () => {
             supabase.removeChannel(navChannel);
         };
-    }, [isAdmin, clientUser?.id, isDemo, queryClient]);
+    }, [canSeeApprovals, clientUser?.id, isDemo, queryClient]);
 
     const navCategories = useMemo(() => {
         if (isDemo) {
@@ -418,13 +444,15 @@ export default function Navbar() {
     }, [isDemo]);
 
     useEffect(() => {
-        const activeCat = navCategories.find(({ links }) => links.some(l => l.path === router.pathname))?.category;
+        const activeCat = navCategories.find(({ links }) => links.some(l => l.path.toLowerCase() === (router.pathname || '').toLowerCase()))?.category;
         if (activeCat) setOpenCategories(new Set([activeCat]));
     }, [router.pathname, navCategories]);
 
     useEffect(() => {
         setClientUser(user);
-        if (user) checkActiveShift();
+        if (user && canUserAccessPath(user, '/pos')) {
+            checkActiveShift();
+        }
 
         const handleRouteChange = () => setIsMenuOpen(false);
         router.events?.on('routeChangeComplete', handleRouteChange);
@@ -449,7 +477,7 @@ export default function Navbar() {
     };
 
     const checkActiveShift = async () => {
-        if (!user) return;
+        if (!user || !canUserAccessPath(user, '/pos')) return;
         const promptKey = `pos_shift_prompted_${user.id}`;
         if (sessionStorage.getItem(promptKey) === 'true') return;
 
@@ -485,7 +513,14 @@ export default function Navbar() {
             await queryClient.invalidateQueries({ queryKey: ['sales', 'active-shift'] });
             return;
         }
-        const { error } = await supabase.from('shifts').insert({ staff_id: user.id, start_time: new Date().toISOString(), starting_cash: parsedStart, status: 'OPEN' });
+        const shiftInsert = {
+            staff_id: user.id,
+            start_time: new Date().toISOString(),
+            starting_cash: parsedStart,
+            status: 'OPEN',
+            ...(storeId ? { store_id: Number(storeId) } : {})
+        };
+        const { error } = await supabase.from('shifts').insert(shiftInsert);
         if (!error) {
             setIsStartShiftModalOpen(false);
             await queryClient.invalidateQueries({ queryKey: ['sales', 'active-shift'] });
@@ -494,6 +529,9 @@ export default function Navbar() {
 
     const prepareZReading = async () => {
         if (!user) return;
+        if (!canUserAccessPath(user, '/pos')) {
+            return handleLogout();
+        }
         if (user.isDemo) {
             const demoShiftStr = sessionStorage.getItem(`demo_shift_${user.id}`);
             if (!demoShiftStr) return handleLogout();
@@ -574,14 +612,24 @@ export default function Navbar() {
         }
     };
 
+    const handleLogoHomeNavigate = () => {
+        const target = clientUser ? getFirstAllowedPath(clientUser) : '/';
+        const matchedCat = navCategories.find(({ links }) =>
+            links.some((l) => l.path.toLowerCase() === target.toLowerCase())
+        )?.category;
+        handleNavigate(target, matchedCat || null, target.toLowerCase() === '/messages');
+    };
+
     const renderLinks = (isSidebar) => navCategories.map(({ category, links }) => {
-        const visibleLinks = links.filter(l => !l.adminOnly || isAdmin);
+        const visibleLinks = links.filter((l) =>
+            clientUser ? canUserAccessPath(clientUser, l.path) : (!l.adminOnly || isAdmin)
+        );
         if (visibleLinks.length === 0) return null;
         const isOpen = !category || openCategories.has(category);
         const hasAlerts =
             (category === 'Administration & Content' && (pendingCount > 0 || unreadMessageCount > 0)) ||
             (category === 'Sales & Operations' && maintenanceTotalCount > 0) ||
-            (category === 'Catalog & Inventory' && lowStockProducts.length > 0);
+            (category === 'Catalog & Inventory' && visibleLowStock.length > 0);
 
         return (
             <div key={category ?? '__root__'} className="mb-2">
@@ -607,7 +655,7 @@ export default function Navbar() {
                 {isOpen && (
                     <div className={isSidebar ? "pl-3 ml-5 mt-1 space-y-0.5" : "pl-1.5 mt-1 space-y-1"}>
                         {visibleLinks.map(link => {
-                            const isActive = router.pathname === link.path;
+                            const isActive = (router.pathname || '').toLowerCase() === link.path.toLowerCase();
                             const isApprovals = link.path === '/admin/user-approvals';
                             const isMessages = link.path.toLowerCase() === '/messages';
                             const isDashboard = link.path === '/dashboard';
@@ -643,9 +691,9 @@ export default function Navbar() {
                                             </span>
                                         )}
 
-                                        {isInventory && lowStockProducts.length > 0 && (
+                                        {isInventory && visibleLowStock.length > 0 && (
                                             <span className="bg-amber-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[18px] text-center shadow-xs">
-                                                {lowStockProducts.length}
+                                                {visibleLowStock.length}
                                             </span>
                                         )}
 
@@ -699,7 +747,7 @@ export default function Navbar() {
                     <div
                         style={MOBILE_LOGO_STYLE}
                         className="brand flex items-center justify-center w-8 h-8 shrink-0 overflow-hidden cursor-pointer select-none"
-                        onClick={() => handleNavigate('/pos', 'Sales & Operations', false)}
+                        onClick={handleLogoHomeNavigate}
                     >
                         <img
                             src="/seaside.png"
@@ -716,7 +764,9 @@ export default function Navbar() {
                 <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
                     {clientUser && (
                         <div className="flex items-center gap-1 scale-90 origin-right shrink-0">
-                            <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                            {canUsePos && (
+                                <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                            )}
                             <Link
                                 href="/about"
                                 className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition-colors shrink-0"
@@ -728,11 +778,11 @@ export default function Navbar() {
                     )}
 
                     <NotificationBell
-                        isAdmin={isAdmin}
+                        isAdmin={isAdmin || canSeeApprovals || canSeeMessages}
                         waterTestAlert={waterTestAlert}
                         filterAlerts={filterAlerts}
                         vehicleAlerts={vehicleAlerts}
-                        lowStockProducts={lowStockProducts}
+                        lowStockProducts={visibleLowStock}
                         activeScheduledNotice={activeScheduledNotice}
                         pendingUsers={pendingUsers}
                         pendingCount={pendingCount}
@@ -847,7 +897,9 @@ export default function Navbar() {
             >
                 {clientUser && (
                     <div className="flex items-center gap-2.5">
-                        <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                        {canUsePos && (
+                            <ActiveShiftIndicator user={clientUser} onOpenStartShift={() => setIsStartShiftModalOpen(true)} />
+                        )}
                         <Link
                             href="/about"
                             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/90 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 transition-colors"
@@ -864,11 +916,11 @@ export default function Navbar() {
 
                 <div className="flex items-center gap-3 border-l border-slate-200 dark:border-slate-800 pl-5 h-8">
                     <NotificationBell
-                        isAdmin={isAdmin}
+                        isAdmin={isAdmin || canSeeApprovals || canSeeMessages}
                         waterTestAlert={waterTestAlert}
                         filterAlerts={filterAlerts}
                         vehicleAlerts={vehicleAlerts}
-                        lowStockProducts={lowStockProducts}
+                        lowStockProducts={visibleLowStock}
                         activeScheduledNotice={activeScheduledNotice}
                         pendingUsers={pendingUsers}
                         pendingCount={pendingCount}
@@ -912,7 +964,7 @@ export default function Navbar() {
                         size="sm"
                         onClick={prepareZReading}
                         className="p-1.5 h-8 w-8 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 bg-white dark:bg-slate-800 shadow-2xs border border-slate-200 dark:border-slate-700 rounded-xl"
-                        title="Z-Reading / End Shift"
+                        title={canUsePos ? 'Z-Reading / End Shift' : 'Sign Out'}
                     >
                         <LogOut className="w-4 h-4" />
                     </Button>

@@ -13,7 +13,12 @@ import {
 import InlineWaterLoader from '../ui/InlineWaterLoader';
 import Pagination from '../Pagination';
 import { Pencil, Trash2, Eye, EyeOff, Copy, Check } from 'lucide-react';
-import { RoleBadge, resolveReadablePassword } from './userManagementHelpers';
+import {
+    RoleBadge,
+    resolveReadablePassword,
+    checkIsUserAdmin,
+    getUserAccessProfile
+} from './userManagementHelpers';
 
 const formatAddedDate = (dateAdded) =>
     dateAdded instanceof Date && !isNaN(dateAdded)
@@ -50,7 +55,7 @@ export default function UserListView({
                                     <TableRow className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200/80 dark:border-slate-800">
                                         <TableHead className="py-3 px-4 text-left">Staff Name</TableHead>
                                         <TableHead className="py-3 px-4 text-left">Email Address</TableHead>
-                                        <TableHead className="py-3 px-4 text-left">Role</TableHead>
+                                        <TableHead className="py-3 px-4 text-left">Role &amp; Scope</TableHead>
                                         {canManageUsers && (
                                             <TableHead className="py-3 px-4 text-left">Password</TableHead>
                                         )}
@@ -77,19 +82,21 @@ export default function UserListView({
                                     ) : (
                                         users.map((u) => {
                                             const isSelf = String(u.id) === String(currentUser?.id);
-                                            const isUserAdmin =
-                                                u.isAdmin ||
-                                                u.isadmin ||
-                                                u.is_admin ||
-                                                u.categoryName?.toLowerCase() === 'admin';
+                                            const isUserAdmin = checkIsUserAdmin(u);
                                             const isProtectedLastAdmin = isUserAdmin && adminCount <= 1;
                                             const isRevealed = Boolean(revealedRowIds[String(u.id)]);
                                             const { readable, isHashedOnly } = resolveReadablePassword(u, adminPasswordsMap);
+                                            const accessSummary = getUserAccessProfile(u, {
+                                                isDemo,
+                                                isSelf,
+                                                isProtectedLastAdmin
+                                            });
 
                                             return (
                                                 <TableRow
                                                     key={u.id}
                                                     onClick={() => onSelectUser?.(u)}
+                                                    title="Click to inspect full system permissions and restrictions"
                                                     className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
                                                 >
                                                     <TableCell className="py-3 px-4">
@@ -118,7 +125,12 @@ export default function UserListView({
                                                     </TableCell>
 
                                                     <TableCell className="py-3 px-4">
-                                                        <RoleBadge categoryName={u.categoryName} isAdmin={isUserAdmin} />
+                                                        <div className="flex flex-col items-start gap-0.5">
+                                                            <RoleBadge categoryName={u.categoryName} isAdmin={isUserAdmin} />
+                                                            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+                                                                {accessSummary.summaryLabel}
+                                                            </span>
+                                                        </div>
                                                     </TableCell>
 
                                                     {canManageUsers && (
@@ -234,14 +246,15 @@ export default function UserListView({
                 ) : (
                     users.map((u) => {
                         const isSelf = String(u.id) === String(currentUser?.id);
-                        const isUserAdmin =
-                            u.isAdmin ||
-                            u.isadmin ||
-                            u.is_admin ||
-                            u.categoryName?.toLowerCase() === 'admin';
+                        const isUserAdmin = checkIsUserAdmin(u);
                         const isProtectedLastAdmin = isUserAdmin && adminCount <= 1;
                         const isRevealed = Boolean(revealedRowIds[String(u.id)]);
                         const { readable, isHashedOnly } = resolveReadablePassword(u, adminPasswordsMap);
+                        const accessSummary = getUserAccessProfile(u, {
+                            isDemo,
+                            isSelf,
+                            isProtectedLastAdmin
+                        });
 
                         return (
                             <div
@@ -249,7 +262,7 @@ export default function UserListView({
                                 onClick={() => onSelectUser?.(u)}
                                 className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 transition-colors cursor-pointer"
                             >
-                                <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-start justify-between gap-2">
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         <div
                                             className="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-2xs"
@@ -269,7 +282,12 @@ export default function UserListView({
                                             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{u.email}</p>
                                         </div>
                                     </div>
-                                    <RoleBadge categoryName={u.categoryName} isAdmin={isUserAdmin} />
+                                    <div className="flex flex-col items-end gap-0.5 shrink-0">
+                                        <RoleBadge categoryName={u.categoryName} isAdmin={isUserAdmin} />
+                                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+                                            {accessSummary.summaryLabel}
+                                        </span>
+                                    </div>
                                 </div>
 
                                 {canManageUsers && (

@@ -1,5 +1,5 @@
 // src/components/admin/UserFormModals.jsx
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
     Button,
     Input,
@@ -21,9 +21,17 @@ import {
     Eye,
     EyeOff,
     Copy,
-    Check
+    Check,
+    ShieldCheck,
+    RotateCcw
 } from 'lucide-react';
-import { resolveReadablePassword } from './userManagementHelpers';
+import {
+    resolveReadablePassword,
+    SYSTEM_MODULE_GROUPS,
+    ALL_MODULE_KEYS,
+    MODULE_PRESETS,
+    getDefaultModulesForRole
+} from './userManagementHelpers';
 
 const PALETTE_COLORS = ['#3B82F6', '#10B981', '#8B5CF6', '#F59E0B', '#EC4899', '#8DB600'];
 
@@ -38,9 +46,13 @@ export default function UserFormModals({
                                            setEmail,
                                            categoryId,
                                            setCategoryId,
+                                           onRoleChange,
                                            categories,
                                            color,
                                            setColor,
+                                           allowedModules = [],
+                                           setAllowedModules,
+                                           isSelectedRoleAdmin = false,
                                            password,
                                            setPassword,
                                            confirmPassword,
@@ -69,20 +81,75 @@ export default function UserFormModals({
                                            preventEnterReload
                                        }) {
     const editingPasswordInfo = editing ? resolveReadablePassword(editing, adminPasswordsMap) : null;
+    const isEditingPrimarySuperAdmin = Boolean(editing && Number(editing.id) === 1);
+
+    const selectedSet = useMemo(() => new Set(allowedModules || []), [allowedModules]);
+
+    const toggleModuleKey = (moduleKey) => {
+        if (isDemo || !setAllowedModules) return;
+        if (isEditingPrimarySuperAdmin && moduleKey === 'user-management') return;
+
+        setAllowedModules((prev = []) => {
+            const set = new Set(prev);
+            if (set.has(moduleKey)) {
+                set.delete(moduleKey);
+            } else {
+                set.add(moduleKey);
+            }
+            return ALL_MODULE_KEYS.filter((k) => set.has(k));
+        });
+    };
+
+    const toggleModuleGroup = (groupItems) => {
+        if (isDemo || !setAllowedModules) return;
+        const groupKeys = groupItems.map((i) => i.key);
+        const allGroupChecked = groupKeys.every((k) => selectedSet.has(k));
+
+        setAllowedModules((prev = []) => {
+            const set = new Set(prev);
+            if (allGroupChecked) {
+                groupKeys.forEach((k) => {
+                    if (!(isEditingPrimarySuperAdmin && k === 'user-management')) {
+                        set.delete(k);
+                    }
+                });
+            } else {
+                groupKeys.forEach((k) => set.add(k));
+            }
+            return ALL_MODULE_KEYS.filter((k) => set.has(k));
+        });
+    };
+
+    const applyPreset = (keys) => {
+        if (isDemo || !setAllowedModules) return;
+        const set = new Set(keys);
+        if (isEditingPrimarySuperAdmin) {
+            set.add('user-management');
+        }
+        setAllowedModules(ALL_MODULE_KEYS.filter((k) => set.has(k)));
+    };
+
+    const handleCategorySelect = (val) => {
+        if (onRoleChange) {
+            onRoleChange(val);
+        } else {
+            setCategoryId(val);
+        }
+    };
 
     return (
         <>
             <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-                <DialogContent className="p-0 sm:max-w-xl w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
+                <DialogContent className="p-0 sm:max-w-2xl w-[95vw] sm:w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-2xl sm:rounded-3xl dark:[color-scheme:dark]">
                     <DialogHeader className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/70 flex items-center justify-between">
                         <div>
                             <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                                {editing ? 'Edit User Credentials' : 'Add New User'}
+                                {editing ? 'Edit User Credentials & Access' : 'Add New User'}
                             </DialogTitle>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                 {editing
-                                    ? 'Update staff roles and authentication details.'
-                                    : 'Register new cashier or administrator account.'}
+                                    ? 'Update staff roles, allowed operations, and authentication details.'
+                                    : 'Register new account and choose which system processes they can use.'}
                             </p>
                         </div>
                         <DialogCloseButton
@@ -92,8 +159,8 @@ export default function UserFormModals({
                         />
                     </DialogHeader>
 
-                    <div onKeyDown={preventEnterReload} className="flex flex-col max-h-[80vh]">
-                        <div className="overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5">
+                    <div onKeyDown={preventEnterReload} className="flex flex-col max-h-[82vh]">
+                        <div className="overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5 modal-scrollbar">
                             <div id="tour-user-modal-profile" className="space-y-4 sm:space-y-5">
                                 <div>
                                     <Label htmlFor="name" className="text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -150,7 +217,7 @@ export default function UserFormModals({
                                                 <Select
                                                     id="category_id"
                                                     value={categoryId}
-                                                    onChange={(e) => setCategoryId(e.target.value)}
+                                                    onChange={(e) => handleCategorySelect(e.target.value)}
                                                     style={{ paddingLeft: '2.5rem' }}
                                                     className="w-full text-xs py-2 bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl h-10 appearance-none cursor-pointer focus:bg-white dark:focus:bg-slate-900"
                                                     disabled={isDemo || categories.length === 0}
@@ -224,6 +291,153 @@ export default function UserFormModals({
                                             </span>
                                         </div>
                                     </div>
+                                </div>
+                            </div>
+
+                            {/* Allowed Processes, Transactions & Operations Selector */}
+                            <div
+                                id="tour-user-modal-permissions"
+                                className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 space-y-3.5"
+                            >
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div>
+                                        <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                                            <ShieldCheck className="w-4 h-4 text-[#8DB600] dark:text-lime-400 shrink-0" />
+                                            <span>Allowed Processes, Transactions &amp; Operations</span>
+                                        </span>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                            Choose which pages and operations this user can view and use in the system.
+                                        </p>
+                                    </div>
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#8DB600]/15 text-[#5f7d00] dark:text-lime-300 border border-[#8DB600]/30 shrink-0">
+                                        {selectedSet.size} / {ALL_MODULE_KEYS.length} Enabled
+                                    </span>
+                                </div>
+
+                                {/* Quick Preset Pills */}
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                                        Quick Presets:
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={isDemo}
+                                        onClick={() => applyPreset(getDefaultModulesForRole(isSelectedRoleAdmin))}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#8DB600] dark:hover:border-lime-400 transition-colors cursor-pointer disabled:opacity-40"
+                                    >
+                                        <RotateCcw className="w-3 h-3 text-[#8DB600]" />
+                                        <span>Role Default ({isSelectedRoleAdmin ? 'Admin' : 'Staff'})</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isDemo}
+                                        onClick={() => applyPreset(MODULE_PRESETS.cashier_pos)}
+                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#8DB600] dark:hover:border-lime-400 transition-colors cursor-pointer disabled:opacity-40"
+                                    >
+                                        Cashier &amp; POS
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isDemo}
+                                        onClick={() => applyPreset(MODULE_PRESETS.delivery_rider)}
+                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#8DB600] dark:hover:border-lime-400 transition-colors cursor-pointer disabled:opacity-40"
+                                    >
+                                        Delivery &amp; Logs
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isDemo}
+                                        onClick={() => applyPreset(MODULE_PRESETS.inventory_clerk)}
+                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#8DB600] dark:hover:border-lime-400 transition-colors cursor-pointer disabled:opacity-40"
+                                    >
+                                        Stock &amp; Maintenance
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isDemo}
+                                        onClick={() => applyPreset(ALL_MODULE_KEYS)}
+                                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#8DB600] dark:hover:border-lime-400 transition-colors cursor-pointer disabled:opacity-40"
+                                    >
+                                        All Modules
+                                    </button>
+                                </div>
+
+                                {/* Grouped Checkboxes */}
+                                <div className="space-y-2.5">
+                                    {SYSTEM_MODULE_GROUPS.map((group) => {
+                                        const groupSelectedCount = group.items.filter((i) =>
+                                            selectedSet.has(i.key)
+                                        ).length;
+                                        const allGroupChecked = groupSelectedCount === group.items.length;
+
+                                        return (
+                                            <div
+                                                key={group.group}
+                                                className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 space-y-2"
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                                        {group.group} ({groupSelectedCount}/{group.items.length})
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        disabled={isDemo}
+                                                        onClick={() => toggleModuleGroup(group.items)}
+                                                        className="text-[11px] font-bold text-[#6b8b00] dark:text-lime-400 hover:underline cursor-pointer disabled:opacity-40"
+                                                    >
+                                                        {allGroupChecked ? 'Uncheck Group' : 'Select Group'}
+                                                    </button>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                    {group.items.map((item) => {
+                                                        const isChecked = selectedSet.has(item.key);
+                                                        const isLockedSuperAdminModule =
+                                                            isEditingPrimarySuperAdmin &&
+                                                            item.key === 'user-management';
+
+                                                        return (
+                                                            <label
+                                                                key={item.key}
+                                                                htmlFor={`mod-perm-${item.key}`}
+                                                                className={`flex items-start gap-2.5 p-2 rounded-xl border text-left transition-all select-none ${
+                                                                    isDemo || isLockedSuperAdminModule
+                                                                        ? 'opacity-70 cursor-not-allowed'
+                                                                        : 'cursor-pointer'
+                                                                } ${
+                                                                    isChecked
+                                                                        ? 'bg-lime-50/70 dark:bg-lime-950/30 border-[#8DB600]/50 dark:border-lime-500/40'
+                                                                        : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-700/70 hover:border-slate-300 dark:hover:border-slate-600'
+                                                                }`}
+                                                            >
+                                                                <div className="pt-0.5 shrink-0">
+                                                                    <Checkbox
+                                                                        id={`mod-perm-${item.key}`}
+                                                                        checked={isChecked}
+                                                                        disabled={isDemo || isLockedSuperAdminModule}
+                                                                        onChange={() => toggleModuleKey(item.key)}
+                                                                    />
+                                                                </div>
+                                                                <div className="min-w-0 flex-1">
+                                                                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight flex items-center gap-1.5">
+                                                                        <span className="truncate">{item.name}</span>
+                                                                        {!item.defaultForStaff && (
+                                                                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 shrink-0">
+                                                                                Admin
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                                                                        {item.detail}
+                                                                    </p>
+                                                                </div>
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </div>
 

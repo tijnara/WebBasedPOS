@@ -1,3 +1,4 @@
+// src/store/useStore.js
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import currency from 'currency.js';
@@ -140,6 +141,78 @@ export const useStore = create(
 
             dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
 
+            syncUserAllowedModules: (allowedModules) =>
+                set((state) => {
+                    if (!state.user) return {};
+                    return {
+                        user: {
+                            ...state.user,
+                            allowed_modules: allowedModules,
+                            allowedModules
+                        }
+                    };
+                }),
+
+            refreshUserPermissions: async () => {
+                const activeUser = get().user;
+                if (!activeUser || activeUser.isDemo || !/^\d+$/.test(String(activeUser.id))) {
+                    return;
+                }
+                try {
+                    const { data, error } = await supabase
+                        .from('users')
+                        .select('id, isadmin, category_id, allowed_modules')
+                        .eq('id', Number(activeUser.id))
+                        .maybeSingle();
+
+                    if (error || !data) return;
+
+                    let categoryName = data.isadmin
+                        ? 'Admin'
+                        : activeUser.categoryName ||
+                            activeUser.category_name ||
+                            activeUser.category?.name ||
+                            activeUser.role?.name ||
+                            (typeof activeUser.role === 'string' ? activeUser.role : '') ||
+                            activeUser.position ||
+                            activeUser.user_type ||
+                            activeUser.type ||
+                            'Staff';
+                    if (data.category_id != null) {
+                        const { data: categoryData, error: categoryError } = await supabase
+                            .from('user_categories')
+                            .select('name')
+                            .eq('id', data.category_id)
+                            .maybeSingle();
+                        if (!categoryError && categoryData?.name) {
+                            categoryName = categoryData.name;
+                        }
+                    }
+
+                    set((state) => {
+                        if (!state.user || String(state.user.id) !== String(data.id)) return {};
+                        return {
+                            user: {
+                                ...state.user,
+                                isadmin: Boolean(data.isadmin),
+                                isAdmin: Boolean(data.isadmin),
+                                category_id: data.category_id ?? state.user.category_id,
+                                categoryName,
+                                role: categoryName,
+                                allowed_modules: Array.isArray(data.allowed_modules)
+                                    ? data.allowed_modules
+                                    : null,
+                                allowedModules: Array.isArray(data.allowed_modules)
+                                    ? data.allowed_modules
+                                    : null
+                            }
+                        };
+                    });
+                } catch {
+                    // Ignore background permission refresh errors when offline
+                }
+            },
+
             setAuth: (user) => {
                 if (typeof window !== 'undefined') {
                     try {
@@ -154,6 +227,11 @@ export const useStore = create(
                     }
                 }
                 set({ user: user || null, sessionLoaded: true });
+                if (user && !user.isDemo) {
+                    setTimeout(() => {
+                        get().refreshUserPermissions();
+                    }, 0);
+                }
             },
 
             logout: async () => {
@@ -182,6 +260,11 @@ export const useStore = create(
                         sessionStorage.setItem('pos_tab_initialized', 'true');
                     } catch {
                         // Ignore storage errors
+                    }
+                    if (!state.user.isDemo) {
+                        setTimeout(() => {
+                            state.refreshUserPermissions?.();
+                        }, 0);
                     }
                 }
                 if (state && typeof state._setSessionLoaded === 'function') {

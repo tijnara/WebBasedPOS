@@ -2,12 +2,16 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { useStore } from '../store/useStore';
+import { canUserAccessPath } from './admin/userManagementHelpers';
 import {
     CartIcon,
     ChartIcon,
-    DocumentReportIcon
+    DocumentReportIcon,
+    PackageIcon,
+    UserIcon,
+    SettingsIcon
 } from './Icons';
-import { Receipt, History, Menu } from 'lucide-react';
+import { Receipt, History, Menu, Images } from 'lucide-react';
 
 const PREV_TAB_STORAGE_KEY = 'seaside_mobile_tab_prev_idx';
 
@@ -23,57 +27,36 @@ export default function TabBar() {
         setMounted(true);
     }, []);
 
-    const isAdmin = useMemo(() => {
-        if (!user) return false;
-        if (
-            user.id === 1 ||
-            user.isAdmin ||
-            user.isadmin ||
-            user.is_admin ||
-            user.isSuperAdmin ||
-            user.role_id === 1 ||
-            user.roleId === 1
-        ) {
-            return true;
-        }
-        const role = String(
-            user.role?.name || user.role || user.position || user.user_type || user.type || ''
-        )
-            .toLowerCase()
-            .trim();
-        return ['admin', 'administrator', 'owner', 'superadmin', 'manager', 'head'].some((k) =>
-            role.includes(k)
-        );
-    }, [user]);
-
-    const isDemo = Boolean(user?.isDemo);
-
     const tabs = useMemo(() => {
+        const primaryPool = [
+            { id: 'pos', name: 'POS', path: '/pos', icon: CartIcon },
+            { id: 'dashboard', name: 'Dashboard', path: '/dashboard', icon: ChartIcon },
+            { id: 'expenses', name: 'Expenses', path: '/expenses', icon: Receipt },
+            canUserAccessPath(user, '/report')
+                ? { id: 'report', name: 'Report', path: '/report', icon: DocumentReportIcon }
+                : { id: 'history', name: 'History', path: '/history', icon: History },
+            { id: 'history-fallback', name: 'History', path: '/history', icon: History },
+            { id: 'scanned-logs', name: 'Logs', path: '/scanned-logs', icon: Images },
+            { id: 'customers', name: 'Customer', path: '/customer-management', icon: UserIcon },
+            { id: 'inventory', name: 'Inventory', path: '/inventory', icon: PackageIcon },
+            { id: 'products', name: 'Products', path: '/product-management', icon: PackageIcon },
+            { id: 'maintenance', name: 'Maint.', path: '/maintenance', icon: SettingsIcon }
+        ];
+
+        const seenPaths = new Set();
+        const selected = [];
+
+        for (const candidate of primaryPool) {
+            if (selected.length >= 4) break;
+            if (seenPaths.has(candidate.path)) continue;
+            if (!user || canUserAccessPath(user, candidate.path)) {
+                seenPaths.add(candidate.path);
+                selected.push(candidate);
+            }
+        }
+
         return [
-            {
-                id: 'pos',
-                name: 'POS',
-                path: '/pos',
-                icon: CartIcon
-            },
-            {
-                id: 'dashboard',
-                name: 'Dashboard',
-                path: '/dashboard',
-                icon: ChartIcon
-            },
-            {
-                id: 'expenses',
-                name: 'Expenses',
-                path: '/expenses',
-                icon: Receipt
-            },
-            {
-                id: 'report-or-history',
-                name: isAdmin || isDemo ? 'Report' : 'History',
-                path: isAdmin || isDemo ? '/report' : '/history',
-                icon: isAdmin || isDemo ? DocumentReportIcon : History
-            },
+            ...selected,
             {
                 id: 'more',
                 name: 'More',
@@ -81,7 +64,10 @@ export default function TabBar() {
                 icon: Menu
             }
         ];
-    }, [isAdmin, isDemo]);
+    }, [user]);
+
+    const tabCount = Math.max(1, tabs.length);
+    const moreIdx = tabCount - 1;
 
     useEffect(() => {
         const handleDrawerState = (e) => {
@@ -104,22 +90,22 @@ export default function TabBar() {
     }, [router.events]);
 
     const activeIndex = useMemo(() => {
-        if (drawerOpen) return 4;
+        if (drawerOpen) return moreIdx;
         const currentPath = (pendingPath || router.pathname || '').toLowerCase();
         const foundIdx = tabs.findIndex(
             (tab) => tab.path && currentPath === tab.path.toLowerCase()
         );
-        return foundIdx !== -1 ? foundIdx : 4;
-    }, [drawerOpen, pendingPath, router.pathname, tabs]);
+        return foundIdx !== -1 ? foundIdx : moreIdx;
+    }, [drawerOpen, pendingPath, router.pathname, tabs, moreIdx]);
 
     const sphereWrapRef = useRef(null);
     const rollingEmblemRef = useRef(null);
     const spotlightRef = useRef(null);
 
     const animStateRef = useRef({
-        startPct: ((activeIndex + 0.5) / 5) * 100,
-        curPct: ((activeIndex + 0.5) / 5) * 100,
-        targetPct: ((activeIndex + 0.5) / 5) * 100,
+        startPct: ((activeIndex + 0.5) / tabCount) * 100,
+        curPct: ((activeIndex + 0.5) / tabCount) * 100,
+        targetPct: ((activeIndex + 0.5) / tabCount) * 100,
         startAngleDeg: 0,
         curAngleDeg: 0,
         targetAngleDeg: 0,
@@ -128,7 +114,8 @@ export default function TabBar() {
 
     useEffect(() => {
         if (!mounted) return;
-        const nextTargetPct = ((activeIndex + 0.5) / 5) * 100;
+        const slotSpanPct = 100 / tabCount;
+        const nextTargetPct = ((activeIndex + 0.5) / tabCount) * 100;
         const state = animStateRef.current;
 
         if (!state.initialized) {
@@ -137,8 +124,8 @@ export default function TabBar() {
                 const savedPrev = sessionStorage.getItem(PREV_TAB_STORAGE_KEY);
                 if (savedPrev !== null) {
                     const prevIdx = Number(savedPrev);
-                    if (!Number.isNaN(prevIdx) && prevIdx >= 0 && prevIdx <= 4) {
-                        startPct = ((prevIdx + 0.5) / 5) * 100;
+                    if (!Number.isNaN(prevIdx) && prevIdx >= 0 && prevIdx < tabCount) {
+                        startPct = ((prevIdx + 0.5) / tabCount) * 100;
                     }
                     sessionStorage.removeItem(PREV_TAB_STORAGE_KEY);
                 }
@@ -146,7 +133,7 @@ export default function TabBar() {
                 // Ignore storage errors
             }
 
-            const deltaTabs = (nextTargetPct - startPct) / 20;
+            const deltaTabs = (nextTargetPct - startPct) / slotSpanPct;
             const endAngle = Math.round(deltaTabs) * 360;
 
             state.startPct = startPct;
@@ -157,7 +144,7 @@ export default function TabBar() {
             state.targetAngleDeg = endAngle;
             state.initialized = true;
         } else if (Math.abs(nextTargetPct - state.targetPct) > 0.01) {
-            const deltaTabs = (nextTargetPct - state.curPct) / 20;
+            const deltaTabs = (nextTargetPct - state.curPct) / slotSpanPct;
             const snappedEndAngle =
                 Math.round((state.curAngleDeg + deltaTabs * 360) / 360) * 360;
 
@@ -166,7 +153,7 @@ export default function TabBar() {
             state.startAngleDeg = state.curAngleDeg;
             state.targetAngleDeg = snappedEndAngle;
         }
-    }, [activeIndex, mounted]);
+    }, [activeIndex, tabCount, mounted]);
 
     useEffect(() => {
         if (!mounted) return;
@@ -243,6 +230,8 @@ export default function TabBar() {
 
     if (!mounted) return null;
 
+    const currentCenterPct = ((activeIndex + 0.5) / tabCount) * 100;
+
     return (
         <nav
             className="md:hidden fixed bottom-0 left-0 right-0 z-40 px-2.5 pt-1 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] pointer-events-none select-none"
@@ -261,14 +250,17 @@ export default function TabBar() {
                     aria-hidden="true"
                     className="pointer-events-none absolute bottom-1 w-28 h-16 -translate-x-1/2 transition-opacity duration-200"
                     style={{
-                        left: `${((activeIndex + 0.5) / 5) * 100}%`,
+                        left: `${currentCenterPct}%`,
                         background: darkMode
                             ? 'radial-gradient(ellipse at 50% 95%, rgba(163, 230, 53, 0.28) 0%, rgba(141, 182, 0, 0.09) 48%, transparent 75%)'
                             : 'radial-gradient(ellipse at 50% 95%, rgba(141, 182, 0, 0.24) 0%, rgba(141, 182, 0, 0.07) 48%, transparent 75%)'
                     }}
                 />
 
-                <div className="relative z-10 grid grid-cols-5 items-center">
+                <div
+                    className="relative z-10 grid items-center"
+                    style={{ gridTemplateColumns: `repeat(${tabCount}, minmax(0, 1fr))` }}
+                >
                     {tabs.map((item, idx) => {
                         const isActive = idx === activeIndex;
                         const IconComponent = item.icon;
@@ -323,7 +315,7 @@ export default function TabBar() {
                             aria-hidden="true"
                             className="absolute top-1/2 w-[30px] h-[30px] rounded-full pointer-events-none z-20"
                             style={{
-                                left: `${((activeIndex + 0.5) / 5) * 100}%`,
+                                left: `${currentCenterPct}%`,
                                 transform: 'translate(-50%, -50%)',
                                 boxShadow: darkMode
                                     ? '0 5px 12px rgba(0, 0, 0, 0.9), 0 0 14px rgba(141, 182, 0, 0.45)'

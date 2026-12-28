@@ -3,6 +3,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 import { logActivity } from './useActivityLogs';
+import {
+    ALL_MODULE_KEYS,
+    DEFAULT_STAFF_MODULE_KEYS,
+    buildUserDirectoryFilter,
+    normalizeAllowedModules
+} from '../components/admin/userManagementHelpers';
 
 const usersTableKey = ['usersTableData'];
 const categoriesTableKey = ['userCategoriesData'];
@@ -17,6 +23,7 @@ const DEMO_USERS = [
         categoryId: 1,
         categoryName: 'Admin',
         isAdmin: true,
+        allowedModules: [...ALL_MODULE_KEYS],
         dateAdded: new Date('2026-04-01T08:00:00+08:00')
     },
     {
@@ -28,6 +35,7 @@ const DEMO_USERS = [
         categoryId: 2,
         categoryName: 'Staff',
         isAdmin: false,
+        allowedModules: [...DEFAULT_STAFF_MODULE_KEYS],
         dateAdded: new Date('2026-05-10T08:00:00+08:00')
     },
     {
@@ -39,6 +47,7 @@ const DEMO_USERS = [
         categoryId: 1,
         categoryName: 'Admin',
         isAdmin: true,
+        allowedModules: [...ALL_MODULE_KEYS],
         dateAdded: new Date('2026-04-15T08:00:00+08:00')
     }
 ];
@@ -48,11 +57,34 @@ const FALLBACK_CATEGORIES = [
     { id: 2, name: 'Staff', is_admin: false }
 ];
 
+async function persistUserAllowedModules(userId, allowedModules) {
+    if (!userId || !Array.isArray(allowedModules)) return;
+
+    const rpcRes = await supabase.rpc('admin_set_user_allowed_modules', {
+        p_user_id: Number(userId),
+        p_allowed_modules: allowedModules
+    });
+
+    if (!rpcRes.error) return;
+
+    // Fallback direct update if the helper RPC has not been created yet
+    const updateQuery = supabase
+        .from('users')
+        .update({ allowed_modules: allowedModules })
+        .eq('id', Number(userId));
+
+    const { error: directErr } = await updateQuery;
+    if (directErr && !String(directErr.message || '').includes('allowed_modules')) {
+        throw directErr;
+    }
+}
+
 export function useUserCategories({ enabled = true } = {}) {
     const isDemo = useStore((s) => Boolean(s.user?.isDemo));
+    const storeId = useStore((s) => s.user?.store_id ?? s.user?.storeId ?? null);
 
     return useQuery({
-        queryKey: [...categoriesTableKey, isDemo],
+        queryKey: [...categoriesTableKey, isDemo, storeId],
         enabled: Boolean(enabled) || isDemo,
         queryFn: async () => {
             if (isDemo) {
@@ -106,22 +138,32 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', enabled
             const startIndex = (page - 1) * itemsPerPage;
             const endIndex = startIndex + itemsPerPage - 1;
 
-            // Fetch users first without assuming user_categories has is_admin
-            let query = supabase
-                .from('users')
-                .select(
-                    'id, name, email, phone, dateadded, category_id, color, isadmin, is_approved',
-                    { count: 'exact' }
-                )
-                .order('name', { ascending: true })
-                .range(startIndex, endIndex);
+            const buildQuery = (selectCols) => {
+                let q = supabase
+                    .from('users')
+                    .select(selectCols, { count: 'exact' })
+                    .order('name', { ascending: true })
+                    .range(startIndex, endIndex);
 
-            if (searchTerm) {
-                const term = searchTerm.trim().toLowerCase().replace(/[%_\\]/g, '\\$&');
-                query = query.or(`name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
+                const filter = buildUserDirectoryFilter(searchTerm);
+                if (filter) q = q.or(filter);
+                return q;
+            };
+
+            let { data, error, count } = await buildQuery(
+                'id, name, email, phone, dateadded, category_id, color, isadmin, is_approved, allowed_modules'
+            );
+
+            // Graceful fallback if allowed_modules migration hasn't been executed yet
+            if (error && String(error.message || '').includes('allowed_modules')) {
+                const fallbackRes = await buildQuery(
+                    'id, name, email, phone, dateadded, category_id, color, isadmin, is_approved'
+                );
+                data = fallbackRes.data;
+                error = fallbackRes.error;
+                count = fallbackRes.count;
             }
 
-            const { data, error, count } = await query;
             if (error) throw error;
 
             if (!data || !Array.isArray(data)) {
@@ -134,20 +176,24 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', enabled
             if (categoryIds.length > 0) {
                 const { data: catRows } = await supabase
                     .from('user_categories')
-                    .select('id, name')
+                    .select('id, name, is_admin')
                     .in('id', categoryIds);
 
                 if (Array.isArray(catRows)) {
-                    categoryMap = new Map(catRows.map((c) => [Number(c.id), c.name]));
+                    categoryMap = new Map(catRows.map((c) => [Number(c.id), c]));
                 }
             }
 
             const users = data.map((u) => {
+                const catRow = categoryMap.get(Number(u.category_id));
                 const categoryName =
-                    categoryMap.get(Number(u.category_id)) ||
-                    (u.isadmin ? 'Admin' : 'Staff');
+                    catRow?.name || (u.isadmin ? 'Admin' : 'Staff');
                 const isAdmin =
-                    Boolean(u.isadmin) || String(categoryName).toLowerCase() === 'admin';
+                    Boolean(u.isadmin) ||
+                    Boolean(catRow?.is_admin) ||
+                    String(categoryName).toLowerCase() === 'admin';
+
+                const rawAllowed = Array.isArray(u.allowed_modules) ? u.allowed_modules : null;
 
                 return {
                     id: u.id,
@@ -160,6 +206,9 @@ export function useUsers({ page = 1, itemsPerPage = 10, searchTerm = '', enabled
                     isAdmin,
                     isadmin: Boolean(u.isadmin),
                     isApproved: u.is_approved !== false,
+                    is_approved: u.is_approved !== false,
+                    allowed_modules: rawAllowed,
+                    allowedModules: normalizeAllowedModules(rawAllowed, isAdmin),
                     dateAdded: u.dateadded ? new Date(u.dateadded) : null
                 };
             });
@@ -185,7 +234,10 @@ export function useCreateUser() {
             if (!userData.password) throw new Error('Password is required.');
 
             const cleanName = String(userData.name || '').trim();
-            const isAdminCategory = Number(userData.categoryId) === 1;
+            const isAdminCategory =
+                typeof userData.isAdmin === 'boolean'
+                    ? userData.isAdmin
+                    : Number(userData.categoryId) === 1;
 
             const { data, error } = await supabase.rpc('create_new_user', {
                 p_name: cleanName,
@@ -201,11 +253,26 @@ export function useCreateUser() {
             if (error) throw error;
             if (!data?.success) throw new Error(data?.message || 'Failed to create user.');
 
+            const createdUserId = data?.user_id ?? data?.id ?? null;
+
+            // Persist per-user module access after the creation RPC returns the new ID.
+            if (createdUserId) {
+                if (Array.isArray(userData.allowedModules)) {
+                    await persistUserAllowedModules(createdUserId, userData.allowedModules);
+                }
+            }
+
             await logActivity({
                 user: currentUser,
                 action: 'CREATE',
                 entity_type: 'USER',
-                description: `Created new user: ${cleanName}`
+                description: `Created new user: ${cleanName} (${
+                    Array.isArray(userData.allowedModules)
+                        ? `${userData.allowedModules.length} modules enabled`
+                        : isAdminCategory
+                            ? 'Admin'
+                            : 'Staff'
+                })`
             });
 
             return data;
@@ -230,6 +297,7 @@ export function useUpdateUser() {
     const queryClient = useQueryClient();
     const addToast = useStore((s) => s.addToast);
     const currentUser = useStore((s) => s.user);
+    const syncUserAllowedModules = useStore((s) => s.syncUserAllowedModules);
     const isDemo = Boolean(currentUser?.isDemo);
 
     return useMutation({
@@ -241,7 +309,10 @@ export function useUpdateUser() {
             const { id, ...payload } = userData;
             if (!id) throw new Error('User ID required.');
 
-            const isAdminCategory = Number(payload.categoryId) === 1;
+            const isAdminCategory =
+                typeof payload.isAdmin === 'boolean'
+                    ? payload.isAdmin
+                    : Number(payload.categoryId) === 1;
             const newPassword =
                 payload.password && payload.password.trim() !== '' ? payload.password : null;
 
@@ -257,18 +328,26 @@ export function useUpdateUser() {
 
             if (error) throw error;
 
+            if (Array.isArray(payload.allowedModules)) {
+                await persistUserAllowedModules(id, payload.allowedModules);
+
+                if (String(id) === String(currentUser?.id)) {
+                    syncUserAllowedModules?.(payload.allowedModules);
+                }
+            }
+
             await logActivity({
                 user: currentUser,
                 action: 'UPDATE',
                 entity_type: 'USER',
-                description: `Updated user details for: ${payload.name}`
+                description: `Updated user details & permissions for: ${payload.name}`
             });
 
             return data;
         },
         onSuccess: () => {
             if (!isDemo) {
-                addToast?.({ title: 'User Updated', description: 'User details updated.', variant: 'success' });
+                addToast?.({ title: 'User Updated', description: 'User details and permissions updated.', variant: 'success' });
                 queryClient.invalidateQueries({ queryKey: usersTableKey });
                 queryClient.invalidateQueries({ queryKey: ['user-management-stats'] });
                 queryClient.invalidateQueries({ queryKey: ['activity-logs'] });
@@ -294,13 +373,16 @@ export function useDeleteUser() {
                 throw new Error('Demo Mode is read-only. Deleting users is disabled.');
             }
 
-            const { data: userToDelete } = await supabase
+            let fetchQuery = supabase
                 .from('users')
                 .select('name')
-                .eq('id', userId)
-                .maybeSingle();
+                .eq('id', userId);
 
-            const { error } = await supabase.from('users').delete().eq('id', userId);
+            const { data: userToDelete } = await fetchQuery.maybeSingle();
+
+            const deleteQuery = supabase.from('users').delete().eq('id', userId);
+
+            const { error } = await deleteQuery;
             if (error) throw error;
 
             if (userToDelete) {
@@ -335,6 +417,7 @@ export function useCreateUserCategory() {
     const addToast = useStore((s) => s.addToast);
     const currentUser = useStore((s) => s.user);
     const isDemo = Boolean(currentUser?.isDemo);
+    const storeId = currentUser?.store_id ?? currentUser?.storeId ?? null;
 
     return useMutation({
         mutationFn: async (payload) => {
@@ -342,9 +425,17 @@ export function useCreateUserCategory() {
                 throw new Error('Demo Mode is read-only. Creating roles is disabled.');
             }
 
+            const insertRow = {
+                name: payload.name,
+                is_admin: Boolean(payload.isAdmin)
+            };
+            if (storeId) {
+                insertRow.store_id = Number(storeId);
+            }
+
             const { data, error } = await supabase
                 .from('user_categories')
-                .insert([{ name: payload.name }])
+                .insert([insertRow])
                 .select()
                 .single();
             if (error) throw error;

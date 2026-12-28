@@ -1,6 +1,7 @@
 // src/components/pages/LoginPage.jsx
 import { useState } from 'react';
 import { useRouter } from 'next/router';
+import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import { logActivity } from '../../hooks/useActivityLogs';
@@ -27,6 +28,7 @@ function resolveRoleLabel(userObj) {
 
 export default function LoginPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const setAuth = useStore((state) => state.setAuth);
 
   // Tab State: 'signin' | 'signup'
@@ -88,6 +90,7 @@ export default function LoginPage() {
           email: userPayload.email || normalizedEmail,
           isDemo: false,
         };
+        queryClient.clear();
         setAuth(finalPayload);
 
         const resolvedName =
@@ -199,6 +202,7 @@ export default function LoginPage() {
             email: authPayload.email || cleanEmail,
             isDemo: false,
           };
+          queryClient.clear();
           setAuth(finalPayload);
 
           const resolvedName =
@@ -244,6 +248,7 @@ export default function LoginPage() {
       isDemo: true,
     };
 
+    queryClient.clear();
     setAuth(demoUser);
     router.push('/pos');
   };

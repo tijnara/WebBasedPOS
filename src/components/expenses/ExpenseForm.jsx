@@ -22,6 +22,7 @@ export default function ExpenseForm({
                                         categories,
                                         employees,
                                         isDemo,
+                                        canEditDeleteRecords = true,
                                         isPending
                                     }) {
     return (
@@ -99,15 +100,17 @@ export default function ExpenseForm({
                                 ➕ Add New Category
                             </option>
                         </select>
-                        <button
-                            type="button"
-                            onClick={handleEditCategory}
-                            className="btn bg-background text-text-muted hover:bg-border h-11 w-11 p-0 flex items-center justify-center shrink-0 rounded-2xl cursor-pointer"
-                            title="Edit Category Defaults"
-                            disabled={isDemo}
-                        >
-                            <Edit className="w-4 h-4" />
-                        </button>
+                        {canEditDeleteRecords && (
+                            <button
+                                type="button"
+                                onClick={handleEditCategory}
+                                className="btn bg-background text-text-muted hover:bg-border h-11 w-11 p-0 flex items-center justify-center shrink-0 rounded-2xl cursor-pointer"
+                                title="Edit Category Defaults"
+                                disabled={isDemo}
+                            >
+                                <Edit className="w-4 h-4" />
+                            </button>
+                        )}
                     </div>
                 </div>
 

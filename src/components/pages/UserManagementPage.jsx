@@ -11,7 +11,13 @@ import UserFiltersBar from '../admin/UserFiltersBar';
 import UserListView from '../admin/UserListView';
 import UserDetailsModal from '../admin/UserDetailsModal';
 import UserFormModals from '../admin/UserFormModals';
-import { DEMO_USERS, fetchAllUserPasswordRows } from '../admin/userManagementHelpers';
+import {
+    DEMO_USERS,
+    fetchAllUserPasswordRows,
+    checkIsUserAdmin,
+    getDefaultModulesForRole,
+    normalizeAllowedModules
+} from '../admin/userManagementHelpers';
 
 import {
     useUsers,
@@ -117,6 +123,7 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [categoryId, setCategoryId] = useState('');
+    const [allowedModules, setAllowedModules] = useState([]);
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [color, setColor] = useState('#3B82F6');
@@ -164,9 +171,10 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
             if (isDemo) {
                 return { total: 2, admins: 1, staff: 1, pending: 0 };
             }
-            const { data, error } = await supabase
+            let query = supabase
                 .from('users')
                 .select('id, isadmin, is_approved, category_id');
+            const { data, error } = await query;
 
             if (error || !data) return { total: 0, admins: 0, staff: 0, pending: 0 };
 
@@ -269,10 +277,16 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
     };
 
     const resetForm = useCallback(() => {
+        const defaultCategory = categories[0] || {};
+        const defaultCategoryIsAdmin = checkIsUserAdmin({
+            ...defaultCategory,
+            categoryName: defaultCategory.name
+        });
         setEditing(null);
         setName('');
         setEmail('');
-        setCategoryId(categories.length > 0 ? categories[0].id : '');
+        setCategoryId(defaultCategory.id || '');
+        setAllowedModules(getDefaultModulesForRole(defaultCategoryIsAdmin));
         setColor('#3B82F6');
         setPassword('');
         setConfirmPassword('');
@@ -323,6 +337,12 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
         setName(u?.name || '');
         setEmail(u?.email || '');
         setCategoryId(u?.categoryId || (categories.length > 0 ? categories[0].id : ''));
+        setAllowedModules(
+            normalizeAllowedModules(
+                u?.allowedModules ?? u?.allowed_modules,
+                checkIsUserAdmin(u)
+            )
+        );
         setColor(u?.color || '#3B82F6');
         setPassword('');
         setConfirmPassword('');
@@ -330,6 +350,22 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
         setShowFormPassword(false);
         setIsModalOpen(true);
     };
+
+    const handleUserRoleChange = (nextCategoryId) => {
+        const nextCategory = categories.find((category) => String(category.id) === String(nextCategoryId));
+        const isAdminRole = checkIsUserAdmin({
+            ...nextCategory,
+            categoryName: nextCategory?.name
+        });
+        setCategoryId(nextCategoryId);
+        setAllowedModules(getDefaultModulesForRole(isAdminRole));
+    };
+
+    const selectedCategory = categories.find((category) => String(category.id) === String(categoryId));
+    const isSelectedRoleAdmin = checkIsUserAdmin({
+        ...selectedCategory,
+        categoryName: selectedCategory?.name
+    });
 
     const save = async (e) => {
         if (e?.preventDefault) e.preventDefault();
@@ -367,7 +403,8 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
             name: name.trim(),
             email: email.trim(),
             categoryId: Number(categoryId),
-            color
+            color,
+            allowedModules
         };
         if (password) payload.password = password;
 
@@ -558,9 +595,13 @@ export default function UserManagementPage({ isDemo: propIsDemo }) {
                 setEmail={setEmail}
                 categoryId={categoryId}
                 setCategoryId={setCategoryId}
+                onRoleChange={handleUserRoleChange}
                 categories={categories}
                 color={color}
                 setColor={setColor}
+                allowedModules={allowedModules}
+                setAllowedModules={setAllowedModules}
+                isSelectedRoleAdmin={isSelectedRoleAdmin}
                 password={password}
                 setPassword={setPassword}
                 confirmPassword={confirmPassword}

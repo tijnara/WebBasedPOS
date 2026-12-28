@@ -43,6 +43,7 @@ export default function ExpenseDetailAndEditModals({
                                                        employees = [],
                                                        isUpdating = false,
                                                        isDemo = false,
+                                                       canEditDeleteRecords = true,
                                                    }) {
     const detailLoggedBy =
         detailExpense?.staff_name ||
@@ -164,7 +165,7 @@ export default function ExpenseDetailAndEditModals({
                         >
                             Close
                         </Button>
-                        {detailExpense && !isDemo && (
+                        {detailExpense && !isDemo && canEditDeleteRecords && onRequestEditFromDetail && (
                             <Button
                                 type="button"
                                 onClick={() => onRequestEditFromDetail?.(detailExpense)}

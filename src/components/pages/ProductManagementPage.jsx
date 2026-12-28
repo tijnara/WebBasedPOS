@@ -29,6 +29,7 @@ import {
     uploadUniformProductFile,
     exportProductsCsv
 } from '../products/productManagementHelpers';
+import { canUserEditOrDeleteRecords } from '../../utils/rolePermissions';
 
 export default function ProductManagementPage({ isDemo: propIsDemo }) {
     const router = useRouter();
@@ -41,6 +42,7 @@ export default function ProductManagementPage({ isDemo: propIsDemo }) {
     const addToast = useStore((s) => s.addToast);
     const user = useStore((s) => s.user);
     const isDemo = Boolean(propIsDemo ?? user?.isDemo);
+    const canEditDeleteRecords = canUserEditOrDeleteRecords(user);
 
     const { data: productsData = { products: [], totalPages: 1 }, isLoading: isLiveLoading } = useProducts({
         page: currentPage,
@@ -530,8 +532,9 @@ export default function ProductManagementPage({ isDemo: propIsDemo }) {
                     router.push(`/inventory?restockProductId=${p.id}`);
                 }}
                 onToggleHide={toggleHide}
-                onEdit={startEdit}
-                onDelete={remove}
+                onEdit={canEditDeleteRecords ? startEdit : undefined}
+                onDelete={canEditDeleteRecords ? remove : undefined}
+                canEditDeleteRecords={canEditDeleteRecords}
             />
 
             <ProductFormModal

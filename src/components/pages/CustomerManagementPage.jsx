@@ -24,6 +24,7 @@ import CustomerFormModal from '../customers/CustomerFormModal';
 import CustomerManagementTour from '../customers/CustomerManagementTour';
 import CustomerRegistrationModalTour from '../customers/CustomerRegistrationModalTour';
 import { capitalizeWords } from '../customers/customerFormatters';
+import { canUserEditOrDeleteRecords } from '../../utils/rolePermissions';
 
 import { UserPlus, FileText } from 'lucide-react';
 
@@ -40,6 +41,7 @@ export default function CustomerManagementPage() {
 
     const { user, addToast, setCurrentCustomer } = useStore();
     const isDemo = Boolean(user?.isDemo);
+    const canEditDeleteRecords = canUserEditOrDeleteRecords(user);
 
     const { data: customersData = { customers: [], totalPages: 1 }, isLoading: isCustomersRawLoading } = useCustomers({
         page: currentPage,
@@ -261,6 +263,7 @@ export default function CustomerManagementPage() {
     };
 
     const startEdit = (c) => {
+        if (!canEditDeleteRecords) return;
         setSelectedDetailCustomer(null);
         setEditing(c);
         // Default to 'existing' with this customer pre-selected so Add Existing is available while editing
@@ -277,6 +280,7 @@ export default function CustomerManagementPage() {
     const save = async (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (e?.stopPropagation) e.stopPropagation();
+        if (editing && !canEditDeleteRecords) return;
 
         if (entryMode === 'new') {
             if (!name || !name.trim()) {
@@ -356,6 +360,7 @@ export default function CustomerManagementPage() {
     };
 
     const remove = async (c) => {
+        if (!canEditDeleteRecords) return;
         if (!confirm(`Are you sure you want to delete ${c.name}? This action cannot be undone.`)) return;
         try {
             await deleteCustomer.mutateAsync(c.id);
@@ -493,11 +498,12 @@ export default function CustomerManagementPage() {
                 totalPages={totalPages}
                 setCurrentPage={setCurrentPage}
                 isDemo={isDemo}
+                canEditDeleteRecords={canEditDeleteRecords}
                 onSelectCustomer={setSelectedDetailCustomer}
                 onCollectDebt={handleCollectDebt}
                 onRingInPOS={handleRingInPOS}
-                onEditCustomer={startEdit}
-                onDeleteCustomer={remove}
+                onEditCustomer={canEditDeleteRecords ? startEdit : undefined}
+                onDeleteCustomer={canEditDeleteRecords ? remove : undefined}
             />
 
             <CustomerDetailsModal
@@ -516,8 +522,8 @@ export default function CustomerManagementPage() {
                     openModal(target);
                 }}
                 onCollectDebt={handleCollectDebt}
-                onEdit={startEdit}
-                onDelete={remove}
+                onEdit={canEditDeleteRecords ? startEdit : undefined}
+                onDelete={canEditDeleteRecords ? remove : undefined}
                 onRingInPOS={handleRingInPOS}
             />
 

@@ -25,7 +25,8 @@ export default function EmployeeManagementModal({
                                                     isEmpLoading,
                                                     employees = [],
                                                     handleEditClick,
-                                                    handleDeleteEmployee
+                                                    handleDeleteEmployee,
+                                                    canEditDeleteRecords = true
                                                 }) {
     const handleClose = () => {
         setIsManageModalOpen(false);
@@ -82,9 +83,9 @@ export default function EmployeeManagementModal({
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                                     <UserCheck className="w-4 h-4 text-[#8DB600] dark:text-lime-400" />
-                                    {editingEmpId ? 'Edit Employee Details' : 'Add New Employee'}
+                                    {canEditDeleteRecords && editingEmpId ? 'Edit Employee Details' : 'Add New Employee'}
                                 </span>
-                                {editingEmpId && (
+                                {canEditDeleteRecords && editingEmpId && (
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -175,8 +176,8 @@ export default function EmployeeManagementModal({
                                         disabled={isPending || !empFormName.trim()}
                                         className="w-full sm:w-auto h-10 px-6 rounded-xl bg-[#8DB600] hover:bg-[#7ca000] text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                                     >
-                                        {editingEmpId ? <Check className="w-4 h-4 stroke-[2.5]" /> : <Plus className="w-4 h-4 stroke-[2.5]" />}
-                                        <span>{isPending ? 'Saving...' : (editingEmpId ? 'Update Employee' : 'Add Employee')}</span>
+                                        {canEditDeleteRecords && editingEmpId ? <Check className="w-4 h-4 stroke-[2.5]" /> : <Plus className="w-4 h-4 stroke-[2.5]" />}
+                                        <span>{isPending ? 'Saving...' : (canEditDeleteRecords && editingEmpId ? 'Update Employee' : 'Add Employee')}</span>
                                     </Button>
                                 </div>
                             </div>
@@ -227,24 +228,26 @@ export default function EmployeeManagementModal({
                                                     </div>
                                                 </div>
                                             </div>
-                                            <div className="flex items-center gap-1.5 shrink-0">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleEditClick(emp)}
-                                                    className="w-8 h-8 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                                                    title="Edit Profile"
-                                                >
-                                                    <Pencil className="w-3.5 h-3.5" />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleDeleteEmployee(emp.id)}
-                                                    className="w-8 h-8 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                                                    title="Delete Profile"
-                                                >
-                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                </button>
-                                            </div>
+                                            {canEditDeleteRecords && (
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleEditClick?.(emp)}
+                                                        className="w-8 h-8 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                        title="Edit Profile"
+                                                    >
+                                                        <Pencil className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDeleteEmployee?.(emp.id)}
+                                                        className="w-8 h-8 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                        title="Delete Profile"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
                                     );
                                 })
@@ -257,19 +260,19 @@ export default function EmployeeManagementModal({
                                 <tr>
                                     <th className="px-4 py-3">Employee Name</th>
                                     <th className="px-4 py-3">Salary Structure</th>
-                                    <th className="px-4 py-3 text-right">Actions</th>
+                                    {canEditDeleteRecords && <th className="px-4 py-3 text-right">Actions</th>}
                                 </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900">
                                 {isEmpLoading ? (
                                     <tr>
-                                        <td colSpan="3" className="px-4 py-8 text-center text-slate-400 dark:text-slate-500">
+                                        <td colSpan={canEditDeleteRecords ? 3 : 2} className="px-4 py-8 text-center text-slate-400 dark:text-slate-500">
                                             Loading employees...
                                         </td>
                                     </tr>
                                 ) : employees?.length === 0 ? (
                                     <tr>
-                                        <td colSpan="3" className="px-4 py-8 text-center text-slate-400 dark:text-slate-500">
+                                        <td colSpan={canEditDeleteRecords ? 3 : 2} className="px-4 py-8 text-center text-slate-400 dark:text-slate-500">
                                             No employees found. Register staff members using the form above.
                                         </td>
                                     </tr>
@@ -305,26 +308,28 @@ export default function EmployeeManagementModal({
                                                     </div>
                                                 </td>
 
-                                                <td className="px-4 py-3 text-right">
-                                                    <div className="flex items-center justify-end gap-1.5">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleEditClick(emp)}
-                                                            className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                                                            title="Edit Profile"
-                                                        >
-                                                            <Pencil className="w-3.5 h-3.5" />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleDeleteEmployee(emp.id)}
-                                                            className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                                                            title="Delete Profile"
-                                                        >
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </div>
-                                                </td>
+                                                {canEditDeleteRecords && (
+                                                    <td className="px-4 py-3 text-right">
+                                                        <div className="flex items-center justify-end gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleEditClick?.(emp)}
+                                                                className="w-7 h-7 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                                title="Edit Profile"
+                                                            >
+                                                                <Pencil className="w-3.5 h-3.5" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteEmployee?.(emp.id)}
+                                                                className="w-7 h-7 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                                title="Delete Profile"
+                                                            >
+                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                )}
                                             </tr>
                                         );
                                     })

@@ -216,6 +216,7 @@ export default function SeasideNewLanding() {
         if (!isMountedRef.current) return;
 
         useStore.setState({ sessionLoaded: true });
+        queryClient.clear();
         setAuth(userPayload);
 
         if (userPayload?.isDemo) {

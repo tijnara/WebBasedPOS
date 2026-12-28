@@ -4,91 +4,26 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabaseClient';
 import { useStore } from '../store/useStore';
 
-const DOMAIN_QUERY_KEYS = {
-    sales: [
-        ['sales'],
-        ['sales-summary'],
-        ['daily-sales'],
-        ['weekly-growth'],
-        ['monthly-growth'],
-        ['dashboard-today-orders-count'],
-        ['dashboard-lifetime-refills-by-product-id'],
-        ['top-products-summary'],
-        ['frequent-customers']
-    ],
-    inventory: [
-        ['products'],
-        ['navbar-low-stock-products']
-    ],
-    customers: [
-        ['customers'],
-        ['customers-all-lookup'],
-        ['customer_debts'],
-        ['customer-stats']
-    ],
-    expenses: [
-        ['expenses'],
-        ['expense-summary'],
-        ['expense-categories'],
-        ['salary-records']
-    ],
-    employees: [
-        ['employees']
-    ],
-    debts: [
-        ['debts'],
-        ['salary-records']
-    ],
-    scannedLogs: [
-        ['scanned-logs'],
-        ['scanned-sales-logs']
-    ],
-    shifts: [
-        ['sales', 'active-shift']
-    ],
-    activityLogs: [
-        ['activity-logs']
-    ]
-};
-
-const TABLE_DOMAIN = {
-    sales: 'sales',
-    sale_items: 'sales',
-    products: 'inventory',
-    stock_movements: 'inventory',
-    customers: 'customers',
-    customer_debts: 'customers',
-    expenses: 'expenses',
-    expense_categories: 'expenses',
-    employees: 'employees',
-    debts: 'debts',
-    debt_payments: 'debts',
-    scanned_sales_logs: 'scannedLogs',
-    shifts: 'shifts',
-    activity_logs: 'activityLogs'
-};
+const REFRESH_DEBOUNCE_MS = 350;
 
 export function useRealtimeSync() {
     const queryClient = useQueryClient();
     const user = useStore((s) => s.user);
-    const timersRef = useRef({});
+    const refreshTimerRef = useRef(null);
     const hiddenAtRef = useRef(null);
 
     useEffect(() => {
         if (!user?.id || user?.isDemo) return undefined;
 
-        const scheduleInvalidate = (domain) => {
-            if (timersRef.current[domain]) {
-                clearTimeout(timersRef.current[domain]);
+        const scheduleRefresh = () => {
+            if (refreshTimerRef.current) {
+                clearTimeout(refreshTimerRef.current);
             }
 
-            timersRef.current[domain] = setTimeout(() => {
-                const keys = DOMAIN_QUERY_KEYS[domain] || [];
-                keys.forEach((queryKey) => {
-                    queryClient.invalidateQueries({ queryKey });
-                });
-                delete timersRef.current[domain];
-            }, 350);
+            refreshTimerRef.current = setTimeout(() => {
+                refreshTimerRef.current = null;
+                queryClient.invalidateQueries({ refetchType: 'active' });
+            }, REFRESH_DEBOUNCE_MS);
         };
 
         const channel = supabase
@@ -96,14 +31,15 @@ export function useRealtimeSync() {
             .on(
                 'postgres_changes',
                 { event: '*', schema: 'public' },
-                (payload) => {
-                    const domain = TABLE_DOMAIN[payload.table];
-                    if (domain) {
-                        scheduleInvalidate(domain);
-                    }
-                }
+                scheduleRefresh
             )
-            .subscribe();
+            .subscribe((status, error) => {
+                if (status === 'SUBSCRIBED') {
+                    scheduleRefresh();
+                } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                    console.warn('[useRealtimeSync] Realtime subscription failed:', error?.message || status);
+                }
+            });
 
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'hidden') {
@@ -116,7 +52,7 @@ export function useRealtimeSync() {
                 hiddenAtRef.current = null;
 
                 if (awayMs > 15000) {
-                    Object.keys(DOMAIN_QUERY_KEYS).forEach(scheduleInvalidate);
+                    scheduleRefresh();
                 }
             }
         };
@@ -125,8 +61,10 @@ export function useRealtimeSync() {
 
         return () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
-            Object.values(timersRef.current).forEach(clearTimeout);
-            timersRef.current = {};
+            if (refreshTimerRef.current) {
+                clearTimeout(refreshTimerRef.current);
+                refreshTimerRef.current = null;
+            }
             supabase.removeChannel(channel);
         };
     }, [user?.id, user?.isDemo, queryClient]);

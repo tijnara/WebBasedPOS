@@ -5,6 +5,7 @@ import { parseISO, format, subWeeks, addWeeks, subDays, addDays } from 'date-fns
 import { Receipt, BarChart3 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { useQueryClient } from '@tanstack/react-query';
+import { canUserEditOrDeleteRecords } from '../../utils/rolePermissions';
 
 import {
     useExpenses,
@@ -68,6 +69,7 @@ export default function ExpensesPage() {
     const user = useStore((s) => s.user);
     const addToast = useStore((s) => s.addToast);
     const isDemo = Boolean(user?.isDemo);
+    const canEditDeleteRecords = canUserEditOrDeleteRecords(user);
 
     const { todayStr, initialDateFrom, initialDateTo } = useMemo(() => {
         const bounds = getManilaWeekBounds(new Date());
@@ -389,7 +391,7 @@ export default function ExpensesPage() {
     }, []);
 
     const handleBulkDeleteClick = async () => {
-        if (!selectedExpenseIds.length || isBulkDeleting) return;
+        if (!canEditDeleteRecords || !selectedExpenseIds.length || isBulkDeleting) return;
         if (isDemo) {
             notify('Demo Mode', 'Deleting expenses is disabled in demo mode.', 'warning');
             return;
@@ -451,6 +453,7 @@ export default function ExpensesPage() {
     };
 
     const handleSaveCategory = async () => {
+        if (catForm?.id && !canEditDeleteRecords) return;
         if (isDemo) {
             notify('Demo Mode', 'Saving categories is disabled in demo mode.', 'warning');
             return;
@@ -512,6 +515,7 @@ export default function ExpensesPage() {
     };
 
     const handleEditCategory = () => {
+        if (!canEditDeleteRecords) return;
         if (isDemo) {
             notify('Demo Mode', 'Editing categories is disabled in demo mode.', 'warning');
             return;
@@ -533,6 +537,7 @@ export default function ExpensesPage() {
 
     const handleManualSubmit = async (e) => {
         e.preventDefault();
+        if (editingExpense && !canEditDeleteRecords) return;
         if (!amount || !description || !category || !expenseDate) return;
 
         const capitalizedDescription = capitalizeWords(description);
@@ -576,7 +581,7 @@ export default function ExpensesPage() {
     };
 
     const handleEditClick = (exp) => {
-        if (!exp) return;
+        if (!exp || !canEditDeleteRecords) return;
         if (isDemo) {
             notify('Demo Mode', 'Editing expenses is disabled in demo mode.', 'warning');
             return;
@@ -603,7 +608,7 @@ export default function ExpensesPage() {
 
     const handleSaveModalEdit = async (e) => {
         if (e?.preventDefault) e.preventDefault();
-        if (!modalEditExpense) return;
+        if (!modalEditExpense || !canEditDeleteRecords) return;
         if (isDemo) {
             notify('Demo Mode', 'Editing expenses is disabled in demo mode.', 'warning');
             return;
@@ -643,6 +648,7 @@ export default function ExpensesPage() {
     };
 
     const handleDeleteClick = async (id) => {
+        if (!canEditDeleteRecords) return;
         if (isDemo) {
             notify('Demo Mode', 'Deleting expenses is disabled in demo mode.', 'warning');
             return;
@@ -669,7 +675,7 @@ export default function ExpensesPage() {
     };
 
     const handleConfirmSkip = async () => {
-        if (!reasonText.trim() || !reasonModal.expense) return;
+        if (!canEditDeleteRecords || !reasonText.trim() || !reasonModal.expense) return;
         try {
             await updateExpense.mutateAsync({
                 id: reasonModal.expense.id,
@@ -862,6 +868,7 @@ export default function ExpensesPage() {
                                         categories={categories}
                                         employees={employees}
                                         isDemo={isDemo}
+                                        canEditDeleteRecords={canEditDeleteRecords}
                                         isPending={createExpense.isPending || updateExpense.isPending}
                                     />
                                 </div>
@@ -918,6 +925,7 @@ export default function ExpensesPage() {
                                 setReasonModal={setReasonModal}
                                 setReasonText={setReasonText}
                                 isDemo={isDemo}
+                                canEditDeleteRecords={canEditDeleteRecords}
                                 page={page}
                                 dateFrom={dateFrom}
                                 handlePrevPage={handlePrevPage}
@@ -945,10 +953,10 @@ export default function ExpensesPage() {
             <ExpenseDetailAndEditModals
                 detailExpense={detailExpense}
                 onCloseDetail={() => setDetailExpense(null)}
-                onRequestEditFromDetail={(target) => {
+                onRequestEditFromDetail={canEditDeleteRecords ? (target) => {
                     setDetailExpense(null);
                     handleEditClick(target);
-                }}
+                } : undefined}
                 currentUserName={user?.name}
                 modalEditExpense={modalEditExpense}
                 onCloseEdit={closeEditModal}
@@ -969,6 +977,7 @@ export default function ExpensesPage() {
                 employees={employees}
                 isUpdating={updateExpense.isPending}
                 isDemo={isDemo}
+                canEditDeleteRecords={canEditDeleteRecords}
             />
 
             <ExpenseModals
@@ -984,6 +993,7 @@ export default function ExpensesPage() {
                 reasonText={reasonText}
                 setReasonText={setReasonText}
                 handleConfirmSkip={handleConfirmSkip}
+                canEditDeleteRecords={canEditDeleteRecords}
             />
 
             <ExpensesProductTour
