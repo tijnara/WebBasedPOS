@@ -626,7 +626,7 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
     };
 
     return (
-        <div className="salary-page w-full max-w-7xl mx-auto px-1.5 py-2 sm:p-6 space-y-2.5 sm:space-y-6 pb-24 md:pb-8 transition-colors dark:[color-scheme:dark]">
+        <div className="salary-page w-full max-w-7xl mx-auto overflow-x-clip px-2 py-2.5 sm:p-6 space-y-3 sm:space-y-6 pb-28 md:pb-8 transition-colors dark:[color-scheme:dark]">
             <Head>
                 <title>Salary Monitoring | Seaside POS</title>
             </Head>
@@ -655,9 +655,9 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
                 }
             `}</style>
 
-            <div className="flex justify-between items-start sm:items-center gap-2.5 px-0.5 sm:px-0">
-                <div className="min-w-0">
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <div className="flex flex-wrap sm:flex-nowrap justify-between items-start sm:items-center gap-2.5 px-0.5 sm:px-0">
+                <div className="min-w-0 flex-1">
+                    <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-2">
                         <span>Salary Monitoring</span>
                         {isDemo && (
                             <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
@@ -676,7 +676,7 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
                     type="button"
                     onClick={() => setIsManageModalOpen(true)}
                     variant="outline"
-                    className="h-9 px-3 text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-2xs shrink-0 flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3 text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-2xs shrink-0 flex items-center gap-1.5 cursor-pointer"
                 >
                     <Users className="w-4 h-4 text-[#8DB600] dark:text-lime-400 shrink-0" />
                     <span>Manage Staff</span>
@@ -695,39 +695,39 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
 
             <div
                 id="tour-sal-mobile-tabs"
-                className="flex xl:hidden bg-white dark:bg-slate-800 p-1 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xs"
+                className="flex xl:hidden bg-slate-100 dark:bg-slate-900 p-1 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs gap-1"
             >
                 <button
                     type="button"
                     onClick={() => setMobileTab('payroll')}
-                    className={`flex-1 py-2 text-xs font-bold rounded-lg sm:rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`flex-1 py-2.5 px-2 text-xs font-bold rounded-lg sm:rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         mobileTab === 'payroll'
                             ? 'bg-[#8DB600] text-white shadow-xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                 >
-                    <Calculator className="w-3.5 h-3.5" />
-                    <span>Process &amp; Log</span>
+                    <Calculator className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Process &amp; Log</span>
                 </button>
                 <button
                     type="button"
                     onClick={() => setMobileTab('history')}
-                    className={`flex-1 py-2 text-xs font-bold rounded-lg sm:rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`flex-1 py-2.5 px-2 text-xs font-bold rounded-lg sm:rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                         mobileTab === 'history'
                             ? 'bg-slate-900 dark:bg-slate-700 text-white shadow-xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                 >
-                    <History className="w-3.5 h-3.5" />
-                    <span>Payout History</span>
+                    <History className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Payout History</span>
                 </button>
             </div>
 
             <div
                 className={
                     mobileTab === 'payroll'
-                        ? 'grid grid-cols-1 xl:grid-cols-2 gap-2.5 sm:gap-6 items-start'
-                        : 'hidden xl:grid xl:grid-cols-2 gap-2.5 sm:gap-6 items-start'
+                        ? 'grid grid-cols-1 xl:grid-cols-2 gap-3 sm:gap-6 items-start'
+                        : 'hidden xl:grid xl:grid-cols-2 gap-3 sm:gap-6 items-start'
                 }
             >
                 <div id="tour-sal-auto-payroll" className="min-w-0">
@@ -770,7 +770,7 @@ export default function SalaryMonitoringPage({ isDemo: propIsDemo }) {
 
             <div
                 id="tour-sal-history"
-                className={mobileTab === 'history' ? 'block' : 'hidden xl:block'}
+                className={mobileTab === 'history' ? 'block min-w-0' : 'hidden xl:block min-w-0'}
             >
                 <SalaryHistoryCard
                     period={period}

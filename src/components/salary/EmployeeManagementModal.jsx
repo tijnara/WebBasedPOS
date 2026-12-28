@@ -50,16 +50,16 @@ export default function EmployeeManagementModal({
             <DialogContent className="p-0 sm:max-w-2xl w-full bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden rounded-3xl dark:[color-scheme:dark] transition-colors">
 
                 {/* Modal Header */}
-                <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                <div className="px-4 sm:px-6 py-4 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-2xl bg-lime-100 dark:bg-lime-950/60 text-[#5f7d00] dark:text-lime-400 flex items-center justify-center shrink-0 shadow-2xs">
                             <Users className="w-5 h-5" />
                         </div>
-                        <div>
-                            <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight">
+                        <div className="min-w-0">
+                            <DialogTitle className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight truncate">
                                 Manage Employees
                             </DialogTitle>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1 sm:line-clamp-none">
                                 Configure staff wage structures, daily rates, and container commission multipliers.
                             </p>
                         </div>
@@ -67,20 +67,20 @@ export default function EmployeeManagementModal({
                     <button
                         type="button"
                         onClick={handleClose}
-                        className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                         title="Close"
                     >
                         <X className="w-4 h-4" />
                     </button>
                 </div>
 
-                <div className="p-5 sm:p-6 space-y-6 max-h-[75vh] overflow-y-auto">
+                <div className="p-4 sm:p-6 space-y-5 max-h-[75vh] overflow-y-auto">
 
                     {/* Add / Edit Form Card */}
                     <div id="tour-emp-modal-form">
-                        <form onSubmit={handleSaveEmployee} className="p-4 sm:p-5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-4">
+                        <form onSubmit={handleSaveEmployee} className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-4">
                             <div className="flex items-center justify-between">
-                                <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                                <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                                     <UserCheck className="w-4 h-4 text-[#8DB600] dark:text-lime-400" />
                                     {editingEmpId ? 'Edit Employee Details' : 'Add New Employee'}
                                 </span>
@@ -103,7 +103,7 @@ export default function EmployeeManagementModal({
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                 <div>
-                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
                                         Employee Name <span className="text-rose-500">*</span>
                                     </Label>
                                     <Input
@@ -116,7 +116,7 @@ export default function EmployeeManagementModal({
                                 </div>
 
                                 <div>
-                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
                                         Salary Type
                                     </Label>
                                     <Select
@@ -131,7 +131,7 @@ export default function EmployeeManagementModal({
 
                                 {empFormSalaryType === 'per_day' ? (
                                     <div>
-                                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
                                             Daily Wage Rate (₱) <span className="text-rose-500">*</span>
                                         </Label>
                                         <div className="relative mt-1">
@@ -150,7 +150,7 @@ export default function EmployeeManagementModal({
                                     </div>
                                 ) : (
                                     <div>
-                                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-200">
                                             Container Multiplier <span className="text-rose-500">*</span>
                                         </Label>
                                         <Select
@@ -183,7 +183,7 @@ export default function EmployeeManagementModal({
                         </form>
                     </div>
 
-                    {/* Employee Directory Table */}
+                    {/* Employee Directory */}
                     <div id="tour-emp-modal-list" className="space-y-3">
                         <div className="flex items-center justify-between">
                             <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -191,7 +191,67 @@ export default function EmployeeManagementModal({
                             </span>
                         </div>
 
-                        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
+                        <div className="sm:hidden space-y-2">
+                            {isEmpLoading ? (
+                                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center text-xs text-slate-400">
+                                    Loading employees...
+                                </div>
+                            ) : employees?.length === 0 ? (
+                                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center text-xs text-slate-400">
+                                    No employees found. Register staff members using the form above.
+                                </div>
+                            ) : (
+                                employees?.map((emp) => {
+                                    const isEditing = editingEmpId === emp.id;
+                                    return (
+                                        <div
+                                            key={emp.id}
+                                            className={`rounded-2xl border p-3 flex items-center justify-between gap-2.5 ${
+                                                isEditing
+                                                    ? 'bg-lime-50/70 dark:bg-lime-950/30 border-lime-300 dark:border-lime-800'
+                                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-black text-[11px] flex items-center justify-center shrink-0">
+                                                    {getInitials(emp.name)}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="font-bold text-xs text-slate-900 dark:text-slate-100 truncate">
+                                                        {emp.name}
+                                                    </div>
+                                                    <div className="text-[11px] font-mono text-[#5f7d00] dark:text-lime-400 mt-0.5">
+                                                        {emp.salary_type === 'per_container'
+                                                            ? `Per Container (x${emp.container_multiplier || 1})`
+                                                            : `${currency(emp.default_salary || 0, { symbol: '₱' }).format()} / day`}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleEditClick(emp)}
+                                                    className="w-8 h-8 flex items-center justify-center text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                    title="Edit Profile"
+                                                >
+                                                    <Pencil className="w-3.5 h-3.5" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteEmployee(emp.id)}
+                                                    className="w-8 h-8 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                                                    title="Delete Profile"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+
+                        <div className="hidden sm:block rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
                             <table className="w-full text-xs text-left">
                                 <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200/80 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
                                 <tr>
@@ -238,10 +298,10 @@ export default function EmployeeManagementModal({
                                                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold font-mono bg-lime-50 dark:bg-lime-950/40 text-[#5f7d00] dark:text-lime-400 border border-lime-200 dark:border-lime-900/50">
                                                         <Banknote className="w-3.5 h-3.5 text-[#8DB600] dark:text-lime-400" />
                                                         <span>
-                                                                {emp.salary_type === 'per_container'
-                                                                    ? `Per Container (x${emp.container_multiplier || 1})`
-                                                                    : `${currency(emp.default_salary || 0, { symbol: '₱' }).format()} / day`}
-                                                            </span>
+                                                            {emp.salary_type === 'per_container'
+                                                                ? `Per Container (x${emp.container_multiplier || 1})`
+                                                                : `${currency(emp.default_salary || 0, { symbol: '₱' }).format()} / day`}
+                                                        </span>
                                                     </div>
                                                 </td>
 
@@ -276,12 +336,12 @@ export default function EmployeeManagementModal({
                 </div>
 
                 {/* Modal Footer */}
-                <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-end">
+                <div className="px-4 sm:px-6 py-4 bg-slate-50 dark:bg-slate-800/70 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-end">
                     <Button
                         type="button"
                         onClick={handleClose}
                         variant="outline"
-                        className="h-10 px-6 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-2xs"
+                        className="h-10 px-6 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shadow-2xs"
                     >
                         Close
                     </Button>
