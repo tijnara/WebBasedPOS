@@ -54,12 +54,20 @@
         margin: 0;
         padding: 0;
         line-height: 1.5;
-        overflow-x: clip;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         transition: background-color 0.3s ease;
+    }
+
+    html {
+        overflow-x: clip;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body {
+        overflow-x: clip;
+        overflow-y: visible;
     }
 
     #__next {
@@ -1039,23 +1047,23 @@ select.input {
 }
 
 @media (display-mode: standalone) {
-    html,
+    html {
+        height: auto !important;
+        min-height: 100dvh;
+        overflow-x: clip !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
+        -webkit-tap-highlight-color: transparent;
+    }
+
     body,
     #__next,
     .app {
         height: auto !important;
         min-height: 100dvh;
         overflow-x: clip !important;
-        overflow-y: auto !important;
-        -webkit-overflow-scrolling: touch;
-        overscroll-behavior-y: contain;
+        overflow-y: visible !important;
         -webkit-tap-highlight-color: transparent;
-    }
-
-    .app:has(.pos-page) .main,
-    .app:has(.pos-page) .container {
-        overflow-y: auto !important;
-        -webkit-overflow-scrolling: touch;
     }
 }
 

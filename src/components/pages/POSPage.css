@@ -1,14 +1,19 @@
 /* src/components/pages/POSPage.css */
 
 /* Allow vertical scrolling on PWA / short viewports while avoiding outer page clipping */
-html:has(.pos-page),
-body:has(.pos-page) {
+html:has(.pos-page) {
     overflow-x: clip !important;
     overflow-y: auto !important;
     min-height: 100dvh;
+    -webkit-overflow-scrolling: touch;
+}
+
+body:has(.pos-page) {
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+    min-height: 100dvh;
     margin: 0 !important;
     padding: 0 !important;
-    -webkit-overflow-scrolling: touch;
 }
 
 /* Desktop (>= 768px): Subtract 4rem (h-16) Header */
@@ -18,21 +23,34 @@ body:has(.pos-page) {
         min-height: calc(100dvh - 4rem);
         margin-top: 4rem !important;
         padding: 0 !important;
-        overflow-y: auto !important;
-        -webkit-overflow-scrolling: touch;
         box-sizing: border-box !important;
     }
 }
 
 /* Mobile (< 768px): Subtract 3.5rem (h-14) Header AND 4rem (h-16) Bottom TabBar */
 @media (max-width: 767px) {
+    .pos-page {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    .pos-page > div:first-child {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    .pos-product-scroll-area {
+        flex: none !important;
+        overflow-y: visible !important;
+    }
+
     body:has(.pos-page) .main,
     .app:has(.pos-page) .main {
         min-height: calc(100dvh - 3.5rem - 4rem);
         margin-top: 3.5rem !important;
         padding: 0 !important;
-        overflow-y: auto !important;
-        -webkit-overflow-scrolling: touch;
         box-sizing: border-box !important;
     }
 }
@@ -43,8 +61,6 @@ body:has(.pos-page) .container,
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;
-    overflow-y: auto !important;
-    -webkit-overflow-scrolling: touch;
 }
 
 /* Hide floating mascot and notes buttons on POS, while preserving POS action bars */
