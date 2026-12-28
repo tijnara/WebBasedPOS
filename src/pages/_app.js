@@ -361,9 +361,7 @@ function AuthGate({ children }) {
     if (!sessionLoaded || isExpiringSession) {
         return (
             <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
-                <WaterRippleLoader
-                    text={isExpiringSession ? 'Session Expiring...' : 'Loading Workspace...'}
-                />
+                <WaterRippleLoader text="" />
             </div>
         );
     }
@@ -374,7 +372,7 @@ function AuthGate({ children }) {
 
     return (
         <div className="flex items-center justify-center min-h-screen bg-slate-50 dark:bg-slate-950">
-            <WaterRippleLoader text="Returning to login..." />
+            <WaterRippleLoader text="" />
         </div>
     );
 }

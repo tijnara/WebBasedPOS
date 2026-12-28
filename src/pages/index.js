@@ -6,7 +6,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from '../store/useStore';
 import { useSettings } from '../hooks/useSettings';
 import { login, register as registerAccount } from '../lib/api';
-import InlineWaterLoader from '../components/ui/InlineWaterLoader';
 
 import LandingBackground from '../components/landing/LandingBackground';
 import LandingNavbar from '../components/landing/LandingNavbar';
@@ -18,6 +17,15 @@ import LandingProductTour from '../components/landing/LandingProductTour';
 
 const useIsomorphicLayoutEffect =
     typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const ROBOT_LOGIN_SAYINGS = [
+    'Pure water, clear ledgers—welcome aboard!',
+    'Every gallon counted, every route ready!',
+    'RO-fresh and ready—opening your station!',
+    'Crystal-clear records, zero guesswork!'
+];
+
+const LOGIN_MATCH_HOLD_MS = 2000;
 
 class BackgroundErrorBoundary extends React.Component {
     constructor(props) {
@@ -67,6 +75,8 @@ export default function SeasideNewLanding() {
     const router = useRouter();
     const queryClient = useQueryClient();
     const shellRef = useRef(null);
+    const loginDelayTimerRef = useRef(null);
+    const isMountedRef = useRef(true);
 
     const { data: settings } = useSettings() || {};
     const businessHours =
@@ -88,12 +98,24 @@ export default function SeasideNewLanding() {
     const [pendingApprovalInfo, setPendingApprovalInfo] = useState(null);
     const [isDemoLoading, setIsDemoLoading] = useState(false);
     const [isLoggingIn, setIsLoggingIn] = useState(false);
+    const [loginMatched, setLoginMatched] = useState(false);
+    const [loginMatchedSaying, setLoginMatchedSaying] = useState(ROBOT_LOGIN_SAYINGS[0]);
     const [contactPrefill, setContactPrefill] = useState(null);
     const [tilt] = useState({ x: 0, y: 0 });
     const [diveSettled, setDiveSettled] = useState(true);
 
     const isDemo = Boolean(isDemoLoading || storeUser?.isDemo);
-    const showAuthLoader = Boolean(isLoggingIn && !isDemo);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+            if (loginDelayTimerRef.current) {
+                clearTimeout(loginDelayTimerRef.current);
+                loginDelayTimerRef.current = null;
+            }
+        };
+    }, []);
 
     useIsomorphicLayoutEffect(() => {
         if (typeof window === 'undefined') return undefined;
@@ -161,7 +183,23 @@ export default function SeasideNewLanding() {
         router.prefetch?.('/pos')?.catch(() => {});
     }, [router]);
 
+    const waitMs = (ms) =>
+        new Promise((resolve) => {
+            if (loginDelayTimerRef.current) {
+                clearTimeout(loginDelayTimerRef.current);
+            }
+            loginDelayTimerRef.current = setTimeout(() => {
+                loginDelayTimerRef.current = null;
+                resolve();
+            }, ms);
+        });
+
     const completeLoginAndNavigate = async (userPayload) => {
+        const saying =
+            ROBOT_LOGIN_SAYINGS[Math.floor(Math.random() * ROBOT_LOGIN_SAYINGS.length)];
+        setLoginMatchedSaying(saying);
+        setLoginMatched(true);
+
         if (typeof window !== 'undefined') {
             window.__SEASIDE_CINEMATIC_ACTIVE__ = false;
             window.dispatchEvent(new Event('seaside-cinematic-done'));
@@ -172,6 +210,10 @@ export default function SeasideNewLanding() {
                 // Ignore storage errors
             }
         }
+
+        // Wait 2 seconds so the robot's thought cloud is clearly visible before proceeding
+        await waitMs(LOGIN_MATCH_HOLD_MS);
+        if (!isMountedRef.current) return;
 
         useStore.setState({ sessionLoaded: true });
         setAuth(userPayload);
@@ -188,9 +230,15 @@ export default function SeasideNewLanding() {
             }
         }
 
-        const navigated = await router.replace('/pos');
-        if (!navigated && typeof window !== 'undefined') {
-            window.location.assign('/pos');
+        try {
+            const navigated = await router.replace('/pos');
+            if (!navigated && typeof window !== 'undefined') {
+                window.location.assign('/pos');
+            }
+        } catch {
+            if (typeof window !== 'undefined') {
+                window.location.assign('/pos');
+            }
         }
     };
 
@@ -198,12 +246,15 @@ export default function SeasideNewLanding() {
         if (isLoggingIn || isDemoLoading) return;
         setIsDemoLoading(true);
         setIsLoggingIn(true);
+        setLoginMatched(false);
         setAuthError(null);
         setPendingApprovalInfo(null);
 
         try {
             await completeLoginAndNavigate(DEMO_USER_PAYLOAD);
         } catch {
+            if (!isMountedRef.current) return;
+            setLoginMatched(false);
             setIsDemoLoading(false);
             setIsLoggingIn(false);
         }
@@ -212,6 +263,7 @@ export default function SeasideNewLanding() {
     const handleLogin = async (data) => {
         if (isLoggingIn) return;
         setIsLoggingIn(true);
+        setLoginMatched(false);
         setAuthError(null);
         setPendingApprovalInfo(null);
 
@@ -241,6 +293,7 @@ export default function SeasideNewLanding() {
 
             if (result?.status === 'INVALID_CREDENTIALS' || result?.status === 'ERROR') {
                 setAuthError(result.message || 'Invalid email or password.');
+                setIsDemoLoading(false);
                 setIsLoggingIn(false);
                 return;
             }
@@ -253,10 +306,13 @@ export default function SeasideNewLanding() {
                 });
             } else {
                 setAuthError('Invalid email or password.');
+                setIsDemoLoading(false);
                 setIsLoggingIn(false);
             }
         } catch (err) {
+            if (!isMountedRef.current) return;
             setAuthError(err?.message || 'Unable to sign in right now. Please try again.');
+            setLoginMatched(false);
             setIsDemoLoading(false);
             setIsLoggingIn(false);
         }
@@ -352,14 +408,18 @@ export default function SeasideNewLanding() {
                     />
                 </div>
 
-                <main className="seaside-landing-main relative z-20 flex-1 min-h-0 flex items-center justify-center px-3 py-1 sm:px-6 lg:px-12">
+                <main
+                    className={`seaside-landing-main relative ${
+                        loginMatched ? 'z-40' : 'z-20'
+                    } flex-1 min-h-0 flex items-center justify-center px-3 py-1 sm:px-6 lg:px-12`}
+                >
                     <div className="seaside-landing-grid max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-2 gap-0 lg:gap-12 items-center">
                         <div data-tour="hero-features" className="hidden lg:block">
                             <LandingHero />
                         </div>
 
                         <div className="seaside-volt-mobile-fit w-full flex justify-center lg:justify-end">
-                            <div className="relative w-full max-w-md">
+                            <div className="relative w-full max-w-md rounded-3xl">
                                 <VoltAuthCard
                                     activeCard={activeCard}
                                     onSwitchCard={switchCard}
@@ -367,6 +427,8 @@ export default function SeasideNewLanding() {
                                     onDemoLogin={handleDemoLogin}
                                     isDemoLoading={isDemoLoading}
                                     isLoggingIn={isLoggingIn}
+                                    loginMatched={loginMatched}
+                                    loginMatchedSaying={loginMatchedSaying}
                                     isDemo={isDemo}
                                     authError={authError}
                                     pendingApprovalInfo={pendingApprovalInfo}
@@ -381,16 +443,6 @@ export default function SeasideNewLanding() {
                                     contactPrefill={contactPrefill}
                                     isDarkMode={darkMode}
                                 />
-
-                                {showAuthLoader && (
-                                    <div className="mt-3 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 px-4 py-2 flex items-center justify-center shadow-sm">
-                                        <InlineWaterLoader
-                                            text=""
-                                            variant="neon-ring"
-                                            className="py-2 min-h-0"
-                                        />
-                                    </div>
-                                )}
                             </div>
                         </div>
                     </div>

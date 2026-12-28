@@ -13,6 +13,113 @@ import VoltLoginForm from './VoltLoginForm';
 import VoltSignUpForm from './VoltSignUpForm';
 import VoltContactForm from './VoltContactForm';
 
+function RobotThoughtCloud({ message, isDark }) {
+    return (
+        <div
+            role="status"
+            aria-live="polite"
+            className="seaside-robot-thought-cloud pointer-events-none select-none absolute left-1 -top-[104px] sm:left-auto sm:right-[calc(50%+18px)] sm:-top-[96px] z-50 w-[232px] sm:w-[264px]"
+        >
+            <div className="relative w-full">
+                <svg
+                    viewBox="0 0 275 170"
+                    className="w-full h-auto block overflow-visible"
+                    aria-hidden="true"
+                >
+                    <defs>
+                        <filter
+                            id="seasideThoughtCloudFilter"
+                            x="-16%"
+                            y="-16%"
+                            width="132%"
+                            height="138%"
+                        >
+                            <feMorphology
+                                in="SourceAlpha"
+                                operator="dilate"
+                                radius="1.5"
+                                result="dilated"
+                            />
+                            <feFlood
+                                floodColor={isDark ? '#38bdf8' : '#7dd3fc'}
+                                floodOpacity={isDark ? '0.6' : '0.9'}
+                                result="rimColor"
+                            />
+                            <feComposite
+                                in="rimColor"
+                                in2="dilated"
+                                operator="in"
+                                result="rim"
+                            />
+                            <feGaussianBlur
+                                in="dilated"
+                                stdDeviation="5"
+                                result="blur"
+                            />
+                            <feOffset
+                                in="blur"
+                                dx="0"
+                                dy="6"
+                                result="offsetBlur"
+                            />
+                            <feFlood
+                                floodColor={isDark ? '#020617' : '#0c4a6e'}
+                                floodOpacity={isDark ? '0.55' : '0.2'}
+                                result="shadowColor"
+                            />
+                            <feComposite
+                                in="shadowColor"
+                                in2="offsetBlur"
+                                operator="in"
+                                result="shadow"
+                            />
+                            <feMerge>
+                                <feMergeNode in="shadow" />
+                                <feMergeNode in="rim" />
+                                <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                        </filter>
+                    </defs>
+
+                    <g filter="url(#seasideThoughtCloudFilter)" fill="#ffffff">
+                        {/* Interior body + all-around scalloped cumulus puffs */}
+                        <ellipse cx="122" cy="72" rx="84" ry="40" />
+                        <circle cx="38" cy="74" r="23" />
+                        <circle cx="56" cy="47" r="24" />
+                        <circle cx="88" cy="33" r="25" />
+                        <circle cx="124" cy="29" r="26" />
+                        <circle cx="160" cy="35" r="25" />
+                        <circle cx="190" cy="51" r="24" />
+                        <circle cx="204" cy="76" r="23" />
+                        <circle cx="184" cy="99" r="23" />
+                        <circle cx="152" cy="109" r="24" />
+                        <circle cx="114" cy="111" r="25" />
+                        <circle cx="74" cy="103" r="24" />
+                        <circle cx="48" cy="93" r="20" />
+
+                        {/* Trailing thought dots pointing down-right toward the robot head */}
+                        <circle cx="198" cy="134" r="11" />
+                        <circle cx="225" cy="149" r="7.5" />
+                        <circle cx="246" cy="160" r="4.5" />
+                    </g>
+                </svg>
+
+                <div
+                    style={{ left: '12%', width: '64%', top: '18%', height: '55%' }}
+                    className="absolute flex flex-col items-center justify-center text-center px-2"
+                >
+                    <span className="text-[9px] font-black uppercase tracking-widest text-[#5f7d00] mb-0.5">
+                        Seaside Station
+                    </span>
+                    <span className="text-[11px] sm:text-[11.5px] font-extrabold leading-snug text-slate-800">
+                        {message}
+                    </span>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function VoltAuthCard({
                                          activeCard = 'login',
                                          onSwitchCard,
@@ -20,6 +127,8 @@ export default function VoltAuthCard({
                                          onDemoLogin,
                                          isDemoLoading = false,
                                          isLoggingIn = false,
+                                         loginMatched = false,
+                                         loginMatchedSaying = 'Pure water, clear ledgers—welcome aboard!',
                                          authError = null,
                                          pendingApprovalInfo = null,
                                          onDismissPending,
@@ -67,6 +176,13 @@ export default function VoltAuthCard({
     }, [contactPrefill]);
 
     useEffect(() => {
+        if (loginMatched) {
+            setEyesClosed(false);
+            setCelebrateEyes(true);
+        }
+    }, [loginMatched]);
+
+    useEffect(() => {
         if (authError) {
             setCelebrateEyes(false);
             setVoltMessage('Oops! Double-check your login details! 💧');
@@ -80,6 +196,7 @@ export default function VoltAuthCard({
     }, [regError]);
 
     const handleInputFocus = (type) => {
+        if (isLoggingIn || loginMatched) return;
         setEyesClosed(true);
         if (type === 'password') {
             setVoltMessage('Eyes closed tight! Your password is safe with me! 🤫');
@@ -92,6 +209,7 @@ export default function VoltAuthCard({
     };
 
     const handleInputBlur = () => {
+        if (isLoggingIn || loginMatched) return;
         setEyesClosed(false);
         setVoltMessage('Look at our pure Seaside water! 💧');
     };
@@ -113,24 +231,17 @@ export default function VoltAuthCard({
         if (isLoggingIn || isDemoLoading) return;
 
         setEyesClosed(false);
-        setCelebrateEyes(true);
-        setVoltMessage('Verifying credentials! Seaside Pure on deck! 💧');
 
         await onLogin?.({
             email: loginEmail,
             password: loginPassword
         });
-
-        setTimeout(() => {
-            setCelebrateEyes(false);
-        }, 1800);
     };
 
     const handleDemoClick = () => {
         if (isLoggingIn || isDemoLoading) return;
         setLoginEmail('demo@gmail.com');
         setLoginPassword('demodemo');
-        setVoltMessage('Demo credentials loaded! Ready to explore! 💧');
         onDemoLogin?.();
     };
 
@@ -257,14 +368,61 @@ export default function VoltAuthCard({
         : 'bg-white border-emerald-900/15 text-slate-900 placeholder-slate-400 focus:border-emerald-500 focus:ring-emerald-500/25 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)]';
 
     const iconAccentClass = isDark ? 'text-lime-400' : 'text-emerald-600';
+    const isAuthBusy = Boolean(isLoggingIn || isDemoLoading || loginMatched);
 
     return (
         <div className="volt-login-root w-full flex justify-center items-center">
             <style jsx>{VOLT_AUTH_CSS}</style>
+            <style jsx global>{`
+                @keyframes seasideThoughtPop {
+                    0% {
+                        opacity: 0;
+                        transform: scale(0.45) translateY(8px);
+                    }
+                    72% {
+                        opacity: 1;
+                        transform: scale(1.03) translateY(-2px);
+                    }
+                    100% {
+                        opacity: 1;
+                        transform: scale(1) translateY(0);
+                    }
+                }
+                .seaside-robot-thought-cloud {
+                    transform-origin: 90% 94%;
+                    animation: seasideThoughtPop 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .seaside-robot-thought-cloud {
+                        animation: none !important;
+                    }
+                }
+            `}</style>
 
-            <div className="w-full max-w-[385px] sm:max-w-[400px] flex flex-col items-center relative my-0 pb-14 z-10 mx-auto">
-                <VoltDialogueBubble voltMessage={voltMessage} />
-                <VoltRobotHead eyesClosed={eyesClosed} celebrateEyes={celebrateEyes} />
+            <div className="w-full max-w-[385px] sm:max-w-[400px] flex flex-col items-center relative pt-6 sm:pt-8 pb-10 z-10 mx-auto">
+                <div
+                    aria-hidden={isAuthBusy}
+                    className={
+                        isAuthBusy
+                            ? 'invisible pointer-events-none select-none'
+                            : 'transition-opacity duration-150'
+                    }
+                >
+                    <VoltDialogueBubble voltMessage={voltMessage} />
+                </div>
+
+                <div className="relative w-full flex flex-col items-center">
+                    {loginMatched && (
+                        <RobotThoughtCloud
+                            message={loginMatchedSaying}
+                            isDark={isDark}
+                        />
+                    )}
+                    <VoltRobotHead
+                        eyesClosed={eyesClosed && !loginMatched}
+                        celebrateEyes={celebrateEyes || loginMatched}
+                    />
+                </div>
 
                 <div className="relative w-full z-20">
                     <VoltCardLimbs />
@@ -280,6 +438,8 @@ export default function VoltAuthCard({
                             <div
                                 id="tour-auth-tabs"
                                 className={`w-full p-1 rounded-2xl flex items-center mb-3 transition-colors duration-300 ${
+                                    isAuthBusy ? 'pointer-events-none' : ''
+                                } ${
                                     isDark
                                         ? 'bg-[#0a101d] border border-white/5'
                                         : 'bg-emerald-950/[0.06] border border-emerald-900/10 shadow-inner'
@@ -342,30 +502,39 @@ export default function VoltAuthCard({
                         )}
 
                         {activeCard === 'login' && (
-                            <VoltLoginForm
-                                isDark={isDark}
-                                labelClass={labelClass}
-                                inputClass={inputClass}
-                                iconAccentClass={iconAccentClass}
-                                loginEmail={loginEmail}
-                                setLoginEmail={setLoginEmail}
-                                loginPassword={loginPassword}
-                                setLoginPassword={setLoginPassword}
-                                showPassword={showPassword}
-                                onTogglePassword={handleTogglePassword}
-                                onInputFocus={handleInputFocus}
-                                onInputBlur={handleInputBlur}
-                                onSubmit={handleLoginSubmit}
-                                onDemoClick={handleDemoClick}
-                                onSwitchCard={onSwitchCard}
-                                onForgotPassword={onForgotPassword}
-                                pendingApprovalInfo={pendingApprovalInfo}
-                                onDismissPending={onDismissPending}
-                                onNotifyAdmin={onNotifyAdmin}
-                                authError={authError}
-                                isLoggingIn={isLoggingIn}
-                                isDemoLoading={isDemoLoading}
-                            />
+                            <div
+                                aria-busy={isAuthBusy}
+                                className={
+                                    isAuthBusy
+                                        ? 'pointer-events-none select-none opacity-90 transition-opacity duration-150'
+                                        : 'transition-opacity duration-150'
+                                }
+                            >
+                                <VoltLoginForm
+                                    isDark={isDark}
+                                    labelClass={labelClass}
+                                    inputClass={inputClass}
+                                    iconAccentClass={iconAccentClass}
+                                    loginEmail={loginEmail}
+                                    setLoginEmail={setLoginEmail}
+                                    loginPassword={loginPassword}
+                                    setLoginPassword={setLoginPassword}
+                                    showPassword={showPassword}
+                                    onTogglePassword={handleTogglePassword}
+                                    onInputFocus={handleInputFocus}
+                                    onInputBlur={handleInputBlur}
+                                    onSubmit={handleLoginSubmit}
+                                    onDemoClick={handleDemoClick}
+                                    onSwitchCard={onSwitchCard}
+                                    onForgotPassword={onForgotPassword}
+                                    pendingApprovalInfo={pendingApprovalInfo}
+                                    onDismissPending={onDismissPending}
+                                    onNotifyAdmin={onNotifyAdmin}
+                                    authError={authError}
+                                    isLoggingIn={Boolean(isLoggingIn || loginMatched)}
+                                    isDemoLoading={isDemoLoading}
+                                />
+                            </div>
                         )}
 
                         {activeCard === 'signup' && (

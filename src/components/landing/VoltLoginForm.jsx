@@ -6,11 +6,9 @@ import {
     Eye,
     EyeOff,
     ArrowRight,
-    Loader2,
     AlertCircle,
     X
 } from 'lucide-react';
-import InlineWaterLoader from '../ui/InlineWaterLoader';
 
 export default function VoltLoginForm({
                                           isDark,
@@ -36,7 +34,7 @@ export default function VoltLoginForm({
                                           isLoggingIn,
                                           isDemoLoading
                                       }) {
-    const showLiveLoader = Boolean((isLoggingIn || isDemoLoading) && !isDemoLoading);
+    const isBusy = Boolean(isLoggingIn || isDemoLoading);
 
     return (
         <>
@@ -124,7 +122,7 @@ export default function VoltLoginForm({
                 </div>
             )}
 
-            <form onSubmit={onSubmit} className="space-y-2.5">
+            <form onSubmit={onSubmit} aria-busy={isBusy} className="space-y-2.5">
                 <div>
                     <label
                         htmlFor="volt-email"
@@ -206,23 +204,15 @@ export default function VoltLoginForm({
                     </div>
                 </div>
 
-                {showLiveLoader && (
-                    <div className="flex justify-center pt-1">
-                        <InlineWaterLoader text="" variant="neon-ring" className="py-1.5 min-h-0" />
-                    </div>
-                )}
-
                 <div className="pt-1">
                     <button
                         type="submit"
-                        disabled={isLoggingIn || isDemoLoading}
+                        disabled={isBusy}
+                        aria-busy={isBusy}
                         className="w-full py-2.5 px-4 btn-neon-glow text-slate-950 font-black text-[14px] rounded-2xl flex items-center justify-center gap-2 cursor-pointer select-none disabled:opacity-60"
                     >
                         {isLoggingIn ? (
-                            <>
-                                <span>Signing In...</span>
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                            </>
+                            <span>Verifying</span>
                         ) : (
                             <>
                                 <span>Sign In</span>
@@ -274,7 +264,7 @@ export default function VoltLoginForm({
                     <button
                         id="tour-demo-btn"
                         type="button"
-                        disabled={isDemoLoading || isLoggingIn}
+                        disabled={isBusy}
                         onClick={onDemoClick}
                         className={`w-full py-2 px-4 border font-bold text-[13px] rounded-2xl flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer disabled:opacity-60 ${
                             isDark
