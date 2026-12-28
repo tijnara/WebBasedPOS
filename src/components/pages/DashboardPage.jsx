@@ -17,6 +17,10 @@ import {
 import { supabase } from '../../lib/supabaseClient';
 import { useStore } from '../../store/useStore';
 import InlineWaterLoader from '../ui/InlineWaterLoader';
+import {
+    checkIsUserAdmin,
+    canUserAccessPath
+} from '../admin/userManagementHelpers';
 
 import { useSalesSummary } from '../../hooks/useSalesSummary';
 import { useDailySales } from '../../hooks/useDailySales';
@@ -24,6 +28,7 @@ import { useWeeklyGrowth } from '../../hooks/useWeeklyGrowth';
 import { useMonthlyGrowth } from '../../hooks/useMonthlyGrowth';
 
 import KpiMatrix from '../dashboard/KpiMatrix';
+import ProfitabilityHealthCard from '../dashboard/ProfitabilityHealthCard';
 import OperationsRow from '../dashboard/OperationsRow';
 import SalesPerformanceCard from '../dashboard/SalesPerformanceCard';
 import PeriodComparisonCard from '../dashboard/PeriodComparisonCard';
@@ -40,6 +45,16 @@ export default function DashboardPage() {
     const user = useStore((state) => state.user);
     const isDemo = Boolean(user?.isDemo);
     const cashDrawerBalance = useStore((state) => state.cashDrawer ?? state.drawerBalance ?? null);
+
+    const canViewProfitabilityHealth = useMemo(() => {
+        if (isDemo) return true;
+        if (!user) return false;
+        return (
+            checkIsUserAdmin(user) ||
+            canUserAccessPath(user, '/report') ||
+            canUserAccessPath(user, '/salary-monitoring')
+        );
+    }, [user, isDemo]);
 
     const [focusSection, setFocusSection] = useState('all');
 
@@ -392,6 +407,12 @@ export default function DashboardPage() {
                         </div>
                     ) : (
                         <>
+                            {showKpisAndAnalytics && canViewProfitabilityHealth && (
+                                <div id="tour-dash-profitability-health">
+                                    <ProfitabilityHealthCard enabled={canViewProfitabilityHealth} />
+                                </div>
+                            )}
+
                             {showKpisAndAnalytics && (
                                 <div id="tour-dash-kpis" className="seaside-lift-card rounded-2xl">
                                     <KpiMatrix
